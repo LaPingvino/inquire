@@ -93,6 +93,9 @@ type renderer struct {
 	notes map[string]*model.Block
 	page  string // the page number a fixed frame shows
 	pages string
+	// listStyle, on a slide, is the body frame's style: lists print in it
+	// and headings inside the body are bold paragraphs of it
+	listStyle string
 }
 
 // PageSize is the document's paper, in points: layout.toml's, styles'
@@ -338,6 +341,9 @@ func (r *renderer) block(b *model.Block, def string) []*prose.Block {
 	case model.Para:
 		return []*prose.Block{{Kind: prose.Para, Spans: r.spans(b.Inlines), Look: r.look(b, def)}}
 	case model.Heading:
+		if r.listStyle != "" {
+			return r.block(slideHeading(b), r.listStyle)
+		}
 		lv := min(max(b.Level, 1), 6)
 		return []*prose.Block{{Kind: prose.Heading, Level: lv, ID: b.ID(), Spans: r.spans(b.Inlines),
 			Look: r.look(b, "Heading"+strconv.Itoa(lv))}}
@@ -345,6 +351,9 @@ func (r *renderer) block(b *model.Block, def string) []*prose.Block {
 		item := "ListBullet"
 		if b.Ordered {
 			item = "ListNumber"
+		}
+		if r.listStyle != "" {
+			item = r.listStyle
 		}
 		if s := b.Attr.Style(); s != "" && r.b.Styles.Has(style.Paragraph, s) {
 			item = s

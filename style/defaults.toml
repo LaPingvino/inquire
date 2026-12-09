@@ -122,3 +122,8 @@ mono = true
 [table.Table]
 border = "0.5pt #999999"
 header-bold = true
+
+[paragraph.SlideSubtitle]
+based-on = "Normal"
+size = 24
+color = "#555555"

@@ -141,7 +141,7 @@ paper = "16:9"
 [master.Title]
 frames = [
   { name = "title", x = "1in", y = "2.4in", w = "11.333in", h = "1.5in", style = "SlideTitle" },
-  { name = "body",  x = "1in", y = "4.0in", w = "11.333in", h = "2.0in", style = "Subtitle" },
+  { name = "body",  x = "1in", y = "4.0in", w = "11.333in", h = "2.0in", style = "SlideSubtitle" },
 ]
 
 [master.Section]

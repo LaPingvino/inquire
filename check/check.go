@@ -40,11 +40,12 @@ func (p Problem) String() string {
 
 // KnownDivs are div names with a meaning of their own (not styles).
 var KnownDivs = map[string]bool{"notes": true, "columns": true, "column": true, "incremental": true,
-	"nonincremental": true, "slide": true, "Block": true, "block": true, "alertblock": true, "exampleblock": true}
+	"nonincremental": true, "slide": true, "Block": true, "block": true, "alertblock": true, "exampleblock": true,
+	"center": true}
 
 // KnownClasses are block classes with a meaning of their own.
 var KnownClasses = map[string]bool{"incremental": true, "nonincremental": true, "notes": true, "slide": true,
-	"PageBreak": true, "fragile": true}
+	"PageBreak": true, "fragile": true, "alert": true}
 
 // Builtin fields.
 var Builtin = map[string]bool{"page": true, "pages": true, "date": true, "title": true, "author": true}
