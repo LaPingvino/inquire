@@ -1,0 +1,630 @@
+# InQuire — design
+
+InQuire is a command-line document and presentation suite for assistants
+(Muse, Claude) and the people they work with: what Lexington is for
+screenplays, InQuire is for documents and slides. A quire is a gathering
+of pages; the commands query and change a document by address, hence the
+name.
+
+The source of truth is a small set of plain-text files a model can read,
+diff and edit with confidence. Office files (DOCX, ODT, PPTX, ODP) are
+import/export formats, and a client's file survives an edit through
+InQuire without being flattened.
+
+Status markers: **[done]** is implemented and tested in this repository,
+**[designed]** is specified here and not yet built.
+
+## 1. Principles
+
+1. **Text first.** Every layer is plain text a model reads without tools:
+   Djot-style content, TOML styles, TOML layout, TOML data.
+2. **Addresses, not positions.** Any block can carry a stable `{#id}`;
+   commands take `#id`. An edit through `set #id` changes the bytes of
+   that block and nothing else (byte-range splicing, never reformatting
+   the whole file).
+3. **Round trip is byte-exact.** Parsing and writing back an unedited
+   content file gives the same bytes. Importing an office file and
+   exporting it unedited gives the same parts (§7).
+4. **One content model** for documents and slides; the difference is
+   where blocks break and which layout they fall into.
+5. **Pure Go**, no LibreOffice, Word, Python or display. Pandoc is an
+   optional second reader in tests only.
+6. **Lexington as a library.** InQuire uses Lexington's packages (`prose`
+   for PDF layout and Markdown reading, `pdf` for drawing and rasterising,
+   `images`, the embedded Noto Sans) and extends them upstream when they
+   need more, rather than copying them.
+
+## 2. The bundle
+
+A document is one of three shapes; all three load to the same model.
+
+```
+report/                    folder bundle
+  content.dj               layer 1: text (required)
+  styles.toml              layer 2: styles (optional)
+  layout.toml              layer 3: pages, frames, slide masters (optional)
+  data.toml                values for {{fields}} (optional)
+  assets/                  pictures and other files the text names
+  passthrough/             what an import could not map (§7), by id
+
+report.inq                 the same folder, zipped (stored order as above)
+
+report.dj                  single file: the content with TOML front matter
+```
+
+A single file carries the other layers in front matter between `+++`
+lines, each layer a TOML table:
+
+```
++++
+[meta]
+title = "Quarterly report"
+kind = "document"          # or "slides"
+
+[styles.paragraph.Lead]
+based-on = "Body"
+size = 13
+italic = true
+
+[data]
+quarter = "Q3"
++++
+# Report for {{data.quarter}} {#top}
+
+{.Lead}
+This quarter we ...
+```
+
+`inquire convert report.dj report/` splits a single file into a bundle and
+`inquire convert report/ report.dj` joins it again. **[done]**
+
+`meta` (in front matter, or `[meta]` at the top of `data.toml` in a
+bundle) holds `title`, `author`, `date`, `lang`, `kind` (`document` or
+`slides`) and `paper` (`a4`, `letter`, `a5`, or `W×H` with units:
+`16cm×9cm`, `13.333in×7.5in`).
+
+## 3. Layer 1: content (`content.dj`)
+
+The text is Djot-style: Markdown's readable shapes with Djot's regular
+attribute syntax. Only the subset below is defined; anything else is
+plain text.
+
+### 3.1 Blocks
+
+| Text | Block | Notes |
+|---|---|---|
+| `# Title` … `###### Title` | heading 1–6 | gets an automatic id (§3.4) |
+| text lines | paragraph | ends at a blank line |
+| `- item`, `* item`, `+ item` | bullet list | nested by indentation |
+| `1. item`, `1) item` | numbered list | the first number is kept |
+| `> text` | quote | holds blocks |
+| ```` ``` lang ```` … ```` ``` ```` | code block | text as is |
+| `\| a \| b \|` + `\|---\|---\|` | table | first row the header; `:--:` aligns |
+| `* * *` or `---` | thematic break | in slides: a slide break (§9) |
+| `::: Name` … `:::` | div | a named container: `::: notes`, `::: columns`, any style |
+| `[^n]: text` | footnote | indented lines continue it |
+| `{=raw #id}` | passthrough block | an opaque piece kept from an import (§7) |
+
+### 3.2 Inline
+
+| Text | Meaning |
+|---|---|
+| `_emphasis_` | italic (Markdown's `*x*` is also read as italic) |
+| `*strong*` | bold (Markdown's `**x**` is also read as bold) |
+| `` `code` `` | code |
+| `~sub~`, `^sup^` | sub- and superscript |
+| `[text](url)` | link; `(#id)` links inside the document |
+| `![alt](assets/p.png)` | picture |
+| `[text]{.Name}` | a character style on a span |
+| `[^n]` | footnote reference |
+| `{{data.key}}` | field: replaced by `data.toml`'s value when rendered, kept as a field in DOCX/ODT |
+| `{{page}}`, `{{pages}}`, `{{date}}`, `{{title}}` | built-in fields |
+| `{++inserted++}` | tracked insertion |
+| `{--deleted--}` | tracked deletion |
+| `{~~old~>new~~}` | tracked substitution (a deletion and an insertion) |
+| `{==marked==}{>>comment<<}` | comment anchored on a range |
+| `{>>comment<<}` | comment at a point |
+| `\` + newline | hard line break |
+
+CriticMarkup may carry its author and date as attributes right after it:
+`{++new text++}{author="Muse" date=2026-12-09}`. In DOCX they become
+`w:ins`/`w:del`/`w:comment`; in ODT `text:tracked-changes` and
+`office:annotation`; in PDF insertions are underlined, deletions struck
+and comments become margin notes (or are hidden with `--final`, which
+accepts every change).
+
+### 3.3 Attributes
+
+An attribute block `{…}` gives a block or a span its style, id and
+key/value pairs:
+
+```
+{.Warning #budget-note keep-with-next=true}
+The budget assumes the grant is renewed.
+
+The [grant]{.Term #grant-word} runs until 2027.
+```
+
+* `.Name` names a paragraph style (on a block) or a character style (on a
+  span). The first class is the style; more classes are kept but only the
+  first maps to office styles.
+* `#id` is the stable address: letters, digits, `-`, `_`, `.`; unique in
+  the document.
+* `key=value` or `key="value"` are kept as properties. Known keys:
+  `keep-with-next`, `page-break-before`, `frame` (the frame a block goes
+  into, §5), `slide` and `notes` (§10), `lang`, `author`/`date` (on
+  CriticMarkup), `width` (pictures).
+
+A block's attributes stand on the line(s) directly above it; a span's
+directly after it. A heading may carry them at its end:
+`# Results {#results}`.
+
+### 3.4 Addresses
+
+`#id` names a block (or a span with an id). Headings without an explicit
+id get one from their text (`# Market Size` → `#market-size`, made unique
+with `-2`, `-3`). Other blocks can be reached by position under a heading,
+`#market-size/2` (the second block after that heading), or from the top,
+`#/5`. Positional addresses shift when blocks are inserted, so `inquire
+id #market-size/2 budget` pins an explicit id onto that block. `outline`
+lists every block with its address.
+
+### 3.5 Example
+
+```
+# Proposal {#title}
+
+{.Subtitle}
+For {{data.client}}, prepared {{date}}
+
+## Summary {#summary}
+
+{#summary-text}
+We propose a pilot of _six weeks_ with *two* teams.[^cost]
+{~~Ten~>Twelve~~} people take part.{>>check with Ana<<}{author="Muse"}
+
+| Phase | Weeks |
+|---|--:|
+| Pilot | 6 |
+| Review | 2 |
+
+[^cost]: Costs are in the appendix.
+```
+
+## 4. Layer 2: styles (`styles.toml`)
+
+Styles map close to 1:1 onto `styles.xml` in both ODF and OOXML. Three
+families: `paragraph`, `character`, `table`. A style is based on another
+(`based-on`) and inherits what it does not set. A default set exists
+(`Normal`/`Body`, `Heading1`–`Heading6`, `Title`, `Subtitle`, `Quote`,
+`Code`, `ListBullet`, `ListNumber`, `Caption`, `FootnoteText`, `Emphasis`,
+`Strong`, `CodeChar`, `Table`); `styles.toml` overrides or adds.
+
+```toml
+[page]                     # defaults for the whole document
+paper = "a4"
+margins = "2.5cm"          # one value, or "top right bottom left"
+font = "Noto Sans"
+size = 11
+
+[paragraph.Body]
+size = 11
+leading = 1.3              # line height as a factor of the size
+space-after = "6pt"
+
+[paragraph.Lead]
+based-on = "Body"
+size = 13
+italic = true
+color = "#334455"
+
+[paragraph.Warning]
+based-on = "Body"
+bold = true
+background = "#fff3cd"
+indent-left = "1cm"
+keep-with-next = true
+
+[character.Term]
+italic = true
+color = "#225588"
+
+[table.Grid]
+border = "0.5pt #888888"
+header-bold = true
+```
+
+### 4.1 Properties and their office equivalents
+
+| styles.toml | OOXML (`w:style`) | ODF (`style:style`) | PDF (prose layout) |
+|---|---|---|---|
+| table name `Lead` | `w:styleId`/`w:name` | `style:name`/`style:display-name` | look of blocks with `.Lead` |
+| `based-on` | `w:basedOn` | `style:parent-style-name` | resolved before layout |
+| `next` | `w:next` | `style:next-style-name` | — |
+| `font` | `w:rFonts` | `style:font-name` | Noto Sans / Go fonts only **[designed: more faces]** |
+| `size` | `w:sz` (half-points) | `fo:font-size` | size |
+| `bold`, `italic` | `w:b`, `w:i` | `fo:font-weight`, `fo:font-style` | bold, italic |
+| `underline`, `strike` | `w:u`, `w:strike` | `style:text-underline-style`, `…line-through…` | underline, strike |
+| `color` | `w:color` | `fo:color` | text colour |
+| `background` | `w:shd` | `fo:background-color` | box behind the block |
+| `align` (left, center, right, justify) | `w:jc` | `fo:text-align` | alignment (justify sets as left) |
+| `space-before`, `space-after` | `w:spacing before/after` | `fo:margin-top/bottom` | gaps |
+| `leading` | `w:spacing line` (auto) | `fo:line-height` (%) | line height |
+| `indent-left`, `indent-right`, `indent-first` | `w:ind left/right/firstLine` | `fo:margin-left/right`, `fo:text-indent` | indents |
+| `keep-with-next` | `w:keepNext` | `fo:keep-with-next` | kept with next |
+| `page-break-before` | `w:pageBreakBefore` | `fo:break-before="page"` | new page/frame |
+| `outline-level` | `w:outlineLvl` | `style:default-outline-level` | PDF outline |
+
+Lengths take `pt`, `cm`, `mm`, `in`, `px` (1/96 in); a bare number is
+points. Colours are `#rrggbb`.
+
+What styles.toml does not express (theme fonts, latent styles, numbering
+definitions, style links, conditional table formatting) stays in the
+imported `styles.xml`, which InQuire keeps and patches (§7).
+
+## 5. Layer 3: layout (`layout.toml`)
+
+Without a layout file the document flows: one text frame per page inside
+the margins, footnotes at the page foot, page numbers centred at the
+foot. A layout file adds master pages and frames, in the spirit of
+Scribus SLA:
+
+```toml
+[page]
+paper = "a4"
+
+[master.Default]
+frames = [
+  { name = "body",   x = "2.5cm", y = "2.5cm", w = "16cm", h = "24cm", flow = "main" },
+  { name = "footer", x = "2.5cm", y = "27.5cm", w = "16cm", h = "1cm",
+    text = "{{title}} — {{page}}/{{pages}}", style = "Footer" },
+]
+
+[master.TwoColumn]
+based-on = "Default"
+frames = [
+  { name = "left",  x = "2.5cm", y = "2.5cm", w = "7.7cm", h = "24cm", flow = "main" },
+  { name = "right", x = "10.8cm", y = "2.5cm", w = "7.7cm", h = "24cm", flow = "main" },
+]
+
+[[sequence]]               # which master the pages use, in order
+master = "Default"
+pages = 1
+[[sequence]]
+master = "TwoColumn"       # the rest
+```
+
+* A **frame** is a rectangle on a master page. `flow = "main"` makes it
+  part of the main story: text fills the frames of a flow in order (left
+  then right, page after page), which is the SLA frame chain. A frame
+  with `text` holds fixed text with fields (running heads, footers).
+* `background = "#…"` or `image = "assets/…"` on a master or frame draws
+  behind its text.
+* A block with `frame=name` goes into that named frame instead of the
+  main flow (a sidebar, a pull quote).
+* `page-break-before` (or `{.PageBreak}`) moves to the next page;
+  `frame-break` to the next frame in the chain.
+
+### 5.1 Slide masters
+
+Slides use the same masters, with named placeholder frames (`title`,
+`body`, `notes`) as PPTX layouts and ODP presentation masters do:
+
+```toml
+[page]
+paper = "13.333in×7.5in"   # 16:9
+
+[master.Title]
+frames = [
+  { name = "title", x = "1in", y = "2.6in", w = "11.333in", h = "1.4in", style = "SlideTitle" },
+  { name = "body",  x = "1in", y = "4.1in", w = "11.333in", h = "1.2in", style = "Subtitle" },
+]
+
+[master.Content]
+frames = [
+  { name = "title", x = "0.6in", y = "0.4in", w = "12.1in", h = "1.1in", style = "SlideTitle" },
+  { name = "body",  x = "0.6in", y = "1.6in", w = "12.1in", h = "5.4in" },
+]
+```
+
+A slide picks its master with `{master=Title}` on its first block; the
+first slide defaults to `Title`, the rest to `Content`.
+
+### 5.2 Mapping
+
+| layout.toml | ODF | OOXML (DOCX) | PPTX | SLA |
+|---|---|---|---|---|
+| `[page] paper`, margins | `style:page-layout-properties` | `w:sectPr/w:pgSz`, `w:pgMar` | `p:sldSz` | `<DOCUMENT PAGEWIDTH…>` |
+| master | `style:master-page` | section (header/footer refs) | `p:sldLayout` (+ `p:sldMaster`) | `<MASTERPAGE>` |
+| frame with `flow` | text body area / frame chain via `draw:chain-next-name` | body (only one flow) | placeholder `p:sp` with `p:ph` | text frame `<PAGEOBJECT PTYPE=4 NEXTITEM>` |
+| fixed-text frame | `style:header`/`style:footer` or `draw:frame` | header/footer part | shape on the layout | text frame on master |
+| frame `background` | `draw:fill-color` | — | `p:bg` | `PCOLOR` |
+| `sequence` | pages' `style:master-page-name` | sections | slides' layout relationship | pages' `MNAM` |
+
+DOCX has one flow per section: extra frames export as text boxes
+(`wp:anchor`) **[designed]**; columns as `w:cols` **[designed]**.
+
+## 6. Data (`data.toml`)
+
+Plain TOML. `{{data.client}}` reads `client`; `{{data.team.lead}}`
+nested keys. Rendering to PDF substitutes the value; DOCX keeps a
+`w:fldSimple` (`DOCVARIABLE`-free: a plain field with the value as its
+result) and ODT a `text:user-field-get`, so the value can still be
+updated in the office suite. **[done for PDF; DOCX/ODT keep the value as
+text with the field name in a bookmark — designed: real fields]**
+
+## 7. Round-trip faithfulness (passthrough)
+
+Importing a client's DOCX/ODT must not flatten it. The rule: **InQuire
+patches the original package; it never regenerates parts it did not
+change.**
+
+On import:
+
+1. The original package is kept whole at `passthrough/source.docx` (or
+   `.odt`, `.pptx`, `.odp`).
+2. Every body-level element (paragraph, table, section break, content
+   control, …) gets an id, its position in the original body.
+   Paragraphs and tables that map are written to `content.dj` with that
+   id: `{#p12}`. The imported text of each mapped block is hashed and the
+   hash recorded in `passthrough/index.toml`.
+3. Elements that do not map (content controls, fields InQuire does not
+   know, text boxes, charts, SmartArt, section breaks, …) become a
+   passthrough block in the text: `{=raw #p13 kind="w:sdt"}` with a
+   one-line preview in a comment. Moving or deleting that line moves or
+   deletes the element; its XML is never edited.
+4. Inline pieces of a mapped paragraph that do not map (a field, a
+   bookmark, a drawing inside a run) are kept in the index too; if the
+   paragraph is edited, InQuire keeps them where their neighbouring text
+   still is and `check` warns about any it had to drop.
+5. `styles.toml` is generated from the package's styles (properties of
+   §4.1 only), and the hashes of each style recorded.
+
+On export to the same format:
+
+* The package's parts are copied unchanged, except `word/document.xml`
+  (or `content.xml`), and `styles.xml` when `styles.toml` changed.
+* In the body, each block whose id is known and whose text hash is
+  unchanged is written as the **original XML, byte for byte**. A block
+  that changed keeps its original paragraph properties (`w:pPr`) and the
+  run properties of the run it started in, and its text is rewritten. New
+  blocks are generated from their style. Blocks removed from the text are
+  left out. Order follows `content.dj`.
+* A style changed in `styles.toml` is rewritten in `styles.xml`; other
+  styles keep their XML.
+
+Acceptance: import → export without edits gives identical parts; one
+`set #id` changes exactly one paragraph in `document.xml`. **[done for
+DOCX and ODT body blocks and styles; designed: inline passthrough of
+fields/bookmarks inside edited paragraphs, PPTX/ODP import]**
+
+## 8. Output formats
+
+| Format | Direction | Path |
+|---|---|---|
+| PDF (documents) | out **[done]** | model → `prose.Doc` with per-block looks and a page layout → Lexington's PDF writer |
+| PDF (slides) | out **[done]** | each slide a page of the slide size, frames from the master |
+| PNG | out **[done]** | the PDF's `pdf.Drawing` rasterised (`render --png N`) |
+| DOCX | in/out **[done]** | own OOXML reader/writer (styles, tracked changes, comments, notes, tables, pictures) |
+| ODT | in/out **[done]** | own ODF reader/writer, same coverage |
+| PPTX | out **[done]**, in **[designed]** | slide per slide, layouts from masters, notes slides |
+| ODP | out **[done]**, in **[designed]** | `draw:page` per slide, `presentation:notes` |
+| Beamer `.tex` | in/out **[done]** (common subset) | §9.3 |
+| Markdown | in **[done]** | pandoc/Marp conventions; via Lexington's goldmark-based reader for documents |
+| HTML | out **[designed]** | |
+
+Why an own DOCX/ODT reader and writer rather than `prose`'s: prose's
+model deliberately drops styles, ids and anything it cannot show, which
+is right for Accolade's notes and wrong for a client's file. InQuire needs
+the raw XML of each body element to write it back unchanged. The prose
+writers remain the path for plain Markdown → DOCX in Lexington itself.
+
+## 9. Presentations
+
+### 9.1 Slides in the content model
+
+A document with `kind = "slides"` breaks into slides:
+
+* a thematic break `---` (or `* * *`) ends a slide;
+* a heading at the **slide level** (default: the highest heading level
+  that is followed directly by content, pandoc's rule) starts a slide;
+  headings above the slide level make section title slides;
+* `::: notes` … `:::` is the slide's speaker notes;
+* `::: incremental` … `:::` (or a list with `{.incremental}`) reveals its
+  items one at a time; `. . .` on its own line is a pause.
+* `::: columns` with `::: column` children lays out side by side.
+
+```
++++
+[meta]
+title = "Pilot plan"
+kind = "slides"
++++
+# Pilot plan {master=Title}
+
+Ana Souza · December 2026
+
+## Why a pilot {#why}
+
+{.incremental}
+- Six weeks
+- Two teams
+- One question
+
+::: notes
+Stress that the review is built in.
+:::
+
+## Budget {#budget}
+
+![Cost per week](assets/cost.png)
+```
+
+### 9.2 Markdown slides in
+
+Pandoc and Marp conventions: `---` slide separators, Marp front matter
+(`marp: true`, `theme`, `paginate`), `<!-- notes -->` / Marp `<!-- … -->`
+comments as speaker notes, pandoc `::: notes`, `. . .` pauses,
+`incremental` lists, `{.columns}`. Markdown emphasis is converted to
+Djot's. **[done: separators, headings, notes in both styles, pauses,
+incremental, front-matter title]**
+
+### 9.3 Beamer
+
+| Beamer | InQuire |
+|---|---|
+| `\title`, `\author`, `\date` + `\titlepage`/`\maketitle` | meta + a `master=Title` slide |
+| `\section{…}` | a level-1 heading (section slide) |
+| `\begin{frame}{Title}` / `\frametitle{}` | `## Title` slide |
+| `\begin{frame}[fragile]` | kept as attribute `fragile=true` |
+| `itemize`/`enumerate` + `\item` | lists |
+| `\item<2->`, `\pause`, `[<+->]` | incremental / pause |
+| `\textbf`, `\emph`, `\textit`, `\texttt`, `\href`, `\url` | inline |
+| `\includegraphics[width=…]{f}` | picture with `width` |
+| `\begin{columns}`/`\column{…}` | `::: columns` |
+| `\note{…}` | `::: notes` |
+| `block`, `alertblock`, `exampleblock` | `::: Block` div with its title |
+| `\footnote` | footnote |
+| `verbatim`, `lstlisting` | code block |
+| anything else | kept as raw LaTeX `{=latex}` and written back verbatim on Beamer output; dropped with a `check` warning elsewhere |
+
+Out: a Beamer `.tex` with the same constructs, compiling with a stock
+`pdflatex` (not available here; tests check the text, not a compile).
+
+### 9.4 PPTX and ODP out
+
+Each master becomes a slide layout (PPTX `slideLayoutN.xml` on one
+`slideMaster1.xml`; ODP `style:master-page`), each frame a placeholder of
+the matching type (`title`, `body`, `subTitle`). Speaker notes go to
+`notesSlideN.xml` / `presentation:notes`. Incremental items become
+PPTX `p:timing` build steps / ODP `anim:par` effects **[designed: the
+animation; done: items marked so a renderer can tell]**. Pictures are
+embedded from `assets/`.
+
+## 10. Documents ↔ slides
+
+Both kinds share the content model, so a conversion is a re-grouping of
+the same blocks, keeping their ids. `inquire convert --to slides
+report/ deck/` and `--to doc`; `--dryrun` prints the split (which block
+goes to which slide or section, and what moves to notes) without writing.
+
+### 10.1 Document → slides (deterministic rules)
+
+1. **Slide level**: headings at `--slide-level N` (default: the level of
+   the most frequent heading with content under it, pandoc's rule) start
+   a slide; headings above it become section slides; headings below it
+   become bold paragraphs on their slide.
+2. **Bullets stay**: lists move to the slide as they are.
+3. **Paragraphs**: a paragraph of at most `--max-words` (default 30) stays
+   on the slide. A longer one moves to the slide's speaker notes, and its
+   first sentence stays on the slide as a bullet with `from=<id>`. The CLI
+   does not invent condensed wording: condensing is the assistant's job,
+   done afterwards with `set #id`.
+4. **Overflow**: when a slide's content exceeds the body frame (measured
+   by laying it out), trailing blocks move to a continuation slide titled
+   "<title> (cont.)".
+5. **Figures and tables** get their own slide, titled with their caption
+   (or the slide's title).
+6. **Overrides**: `{slide=new}` starts a slide at that block,
+   `{slide=same}` keeps it on the previous slide, `{slide=skip}` leaves it
+   out; `{notes=true}` sends it to the notes; `{.slide}` on a div makes the
+   div one slide; `{.notes}` on a div makes it notes.
+7. Every block keeps its id; a block that was split gets `from=<id>` on
+   each part, so the way back can join them.
+
+### 10.2 Slides → document
+
+1. Slide titles become headings at the slide level; section slides at the
+   level above.
+2. Speaker notes become body paragraphs after the slide's content (a
+   block with `from=<id>` is replaced by the notes block of that id: the
+   original paragraph returns).
+3. Bullets stay lists; pauses and `incremental` are dropped; columns
+   become their contents in order.
+4. Ids are kept, so `inquire diff` between the original document and the
+   round-tripped one shows only what was edited on the slide side.
+
+**[done: both directions, the rules above except overflow measuring
+(rule 4) — designed]**
+
+## 11. Commands
+
+All commands read a bundle folder, a `.inq` zip or a `.dj` single file.
+Output goes to stdout unless `-o`. `--dryrun` on any command that writes
+prints a unified diff of what would change and exits 0 without writing.
+`--json` gives machine-readable output where it makes sense.
+
+| Command | What it does |
+|---|---|
+| `inquire new [--slides] PATH` | a fresh bundle or single file |
+| `inquire outline DOC` | every block: address, kind, style, first words; headings nested |
+| `inquire get DOC #id` | the block's source text (Djot), exactly as in the file |
+| `inquire set DOC #id < text` | replaces the block's source with stdin; keeps the id unless the new text sets another |
+| `inquire insert DOC --after #id < text` / `--before` | adds blocks |
+| `inquire delete DOC #id` | removes a block |
+| `inquire id DOC ADDRESS NEWID` | pins an id on a block reached by position |
+| `inquire styles DOC` | the resolved styles (after based-on), with where each is used |
+| `inquire check DOC` | problems: duplicate ids, unknown styles, missing assets, unknown fields, broken `#links`, footnotes without text, slides that overflow |
+| `inquire diff A B` | block-level diff keyed by id: moved, changed, added, removed |
+| `inquire render DOC [-o out.pdf]` | PDF |
+| `inquire render DOC --png N [-o page.png] [--scale 1.5]` | one page (or slide) as a picture, so a model can see the layout |
+| `inquire convert IN OUT` | by extension: `.docx .odt .pptx .odp .pdf .tex .md .dj .inq` or a folder |
+| `inquire convert --to slides\|doc IN OUT [--dryrun]` | §10 |
+
+Exit status: 0 ok, 1 problems found (`check`) or failure, 2 usage.
+
+## 12. Out of scope, and why
+
+* **Spreadsheets.** Joop uses VisiData and Dolt; a table here is a
+  document table. Embedded spreadsheet objects pass through untouched.
+* **WYSIWYG editing.** The editor is a text editor or a model; `render
+  --png` is how the layout is seen.
+* **Full TeX typesetting quality** (Knuth–Plass line breaking,
+  hyphenation, microtypography): Lexington's line breaker is greedy. A
+  later step could add hyphenation patterns.
+* **Arbitrary fonts.** PDF uses the embedded Noto Sans (and Lexington's
+  script fallbacks). Rare scripts take a system font at runtime, never a
+  bundled one.
+* **Office features without a text form**: macros, form controls,
+  SmartArt, charts, embedded OLE objects. They survive as passthrough,
+  they are not editable.
+* **Animations beyond builds** (motion paths, transitions): kept on
+  passthrough, never generated.
+* **Rendering through LibreOffice/Word.** None exists on the machines this
+  runs on; output is checked structurally and with pandoc when present.
+
+## 13. Prior art: OfficeCLI
+
+[OfficeCLI](https://github.com/iOfficeAI/OfficeCLI) (.NET, Apache-2.0) is a
+single-binary agent CLI for DOCX/XLSX/PPTX: element paths
+(`/body/p[3]/r[1]`, `/slide[1]/shape[2]`), CSS-like queries, `get --depth`
+subtrees, `dump` of a file or subtree to batch JSON that `batch` replays
+atomically, `view` as HTML/screenshot, `--json` everywhere with
+structured error codes, raw-XML access as a last layer, and `{{key}}`
+template merge. Ideas only; no code is taken.
+
+Taken from it:
+
+* `--json` on every command, with exit codes 0/1/2 and structured error
+  codes (`not_found`, `duplicate_id`, `unknown_style`, …) in the JSON.
+* Subtree addressing: `get #id --depth N` returns a heading with what is
+  under it; `outline #id` an outline of one section.
+* A batch of edits applied atomically: `inquire apply DOC < edits.json`
+  (a list of `set`/`insert`/`delete`) **[designed]**.
+* Self-correction loop: `check` plays the role of its `validate`/`view
+  issues`; `render --png` of its screenshots, without a browser.
+* Layers of access: text (content.dj) for nearly everything, raw XML
+  only through passthrough.
+
+Where InQuire differs:
+
+* **A text middle format** is the source of truth, not the office XML:
+  a model edits Djot and TOML it can read and diff in full, and the
+  addresses are ids written in the text rather than element indexes that
+  shift when something is inserted.
+* **ODF as well as OOXML**, both ways, from the same model.
+* **A layout layer** (masters, frames, frame chains) and own PDF/PNG
+  rendering in pure Go, no browser.
+* **Documents ↔ slides** from one content model, keeping ids (§10).
+* **Beamer** in and out, and Markdown slides (pandoc/Marp) in.
+* No spreadsheets (§12).
