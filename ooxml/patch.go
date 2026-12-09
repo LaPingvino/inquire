@@ -308,10 +308,20 @@ func (p *patcher) patchNotes(orig []byte) []byte {
 	return []byte(insertString(s, "</w:footnotes>", add.String()))
 }
 
+// insertString puts add before the closing tag "before" of the root
+// element, opening a root written as an empty element first.
 func insertString(s, before, add string) string {
-	i := strings.LastIndex(s, before)
-	if i < 0 || add == "" {
+	if add == "" {
 		return s
+	}
+	i := strings.LastIndex(s, before)
+	if i < 0 {
+		t, err := office.Parse([]byte(s))
+		if err != nil || t.Root() == nil || !strings.HasSuffix(s[:t.Root().End], "/>") {
+			return s
+		}
+		end := t.Root().End
+		return s[:end-2] + ">" + add + before + s[end:]
 	}
 	return s[:i] + add + s[i:]
 }

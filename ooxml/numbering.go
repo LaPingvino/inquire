@@ -88,12 +88,14 @@ func (n *numbering) patch(orig []byte) []byte {
 	if len(n.nums) == 0 {
 		return orig
 	}
-	s := string(orig)
+	s := insertString(string(orig), "</w:numbering>", "<!---->")
 	i := strings.Index(s, "<w:num ")
 	end := strings.LastIndex(s, "</w:numbering>")
 	if end < 0 {
 		return n.xml()
 	}
+	s = strings.Replace(s, "<!---->", "", 1)
+	end = strings.LastIndex(s, "</w:numbering>")
 	if i < 0 {
 		i = end
 	}
