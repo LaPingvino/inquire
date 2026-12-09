@@ -201,6 +201,9 @@ func ToSlides(b *bundle.Bundle, o Options) (*bundle.Bundle, Plan) {
 	if level == 0 {
 		level = Level(b)
 	}
+	if level == 0 { // no headings: slides break at breaks (Marp's rule)
+		level = -1
+	}
 	maxWords := o.MaxWords
 	if maxWords <= 0 {
 		maxWords = 30
@@ -229,7 +232,11 @@ func ToSlides(b *bundle.Bundle, o Options) (*bundle.Bundle, Plan) {
 			continue
 		}
 		if cont { // after a figure's own slide, the rest goes on a continuation slide
-			r.add(r.madeHeading(level, append(append([]model.Inline{}, title...), model.T(" (cont.)"))), "", "continuation slide")
+			var t []model.Inline
+			if len(title) > 0 {
+				t = append(append(t, title...), model.T(" (cont.)"))
+			}
+			r.made(level, t, "continuation slide")
 			cont = false
 		}
 		switch {
@@ -252,7 +259,11 @@ func ToSlides(b *bundle.Bundle, o Options) (*bundle.Bundle, Plan) {
 				} else if c := bl.Attr.Get("caption"); c != "" {
 					caption = c
 				}
-				r.add(r.madeHeading(level, []model.Inline{model.T(caption)}), "", "a slide of its own")
+				var t []model.Inline
+				if caption != "" {
+					t = []model.Inline{model.T(caption)}
+				}
+				r.made(level, t, "a slide of its own")
 			}
 			r.keep(bl, i)
 			body, cont = true, true
@@ -281,12 +292,23 @@ func ToSlides(b *bundle.Bundle, o Options) (*bundle.Bundle, Plan) {
 	return nb, r.plan("document → slides", level)
 }
 
-// madeHeading is a title the conversion made, at the slide level.
-func (r *regrouped) madeHeading(level int, ins []model.Inline) *model.Block {
+// made starts a slide the conversion made: a heading at the slide
+// level; without slide headings (level -1, Marp's rule) a break, and the
+// title, if any, as the heading that opens the slide.
+func (r *regrouped) made(level int, ins []model.Inline, what string) {
+	if level <= 0 {
+		br := &model.Block{Kind: model.Break}
+		br.Attr.Set(keyMade, "slides")
+		r.add(br, "", what)
+		if len(ins) == 0 {
+			return
+		}
+		what = ""
+	}
 	h := &model.Block{Kind: model.Heading, Level: max(level, 1), Inlines: ins}
 	h.Attr.ID = r.newID("slide-" + model.Slug(model.PlainText(ins)))
 	h.Attr.Set(keyMade, "slides")
-	return h
+	r.add(h, "", what)
 }
 
 var sentenceEnd = regexp.MustCompile(`[.!?…]["'”’)\]]*(\s|$)`)

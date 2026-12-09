@@ -117,3 +117,16 @@ func TestEscapeStart(t *testing.T) {
 		}
 	}
 }
+
+// A pipe in a table cell's code span needs no escape, and gets none: the
+// table is a fixed point.
+func TestTablePipeInCode(t *testing.T) {
+	src := "| `x | y` | a \\| b |\n"
+	d := Parse(src)
+	if got := Write(d.Blocks); got != src {
+		t.Errorf("%q", got)
+	}
+	if c := d.Blocks[0].Rows[0][0]; len(c) != 1 || c[0].Text != "x | y" {
+		t.Errorf("%+v", c)
+	}
+}

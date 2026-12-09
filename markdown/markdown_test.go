@@ -176,3 +176,18 @@ func TestImportFileAssets(t *testing.T) {
 		t.Errorf("%v %s", b.Files, b.Content)
 	}
 }
+
+// GFM: \| in a table cell is a pipe, inside code spans too.
+func TestTablePipeInCode(t *testing.T) {
+	b, err := Import("| a | b |\n|---|---|\n| `x \\| y` | z |\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.Content, "`x | y`") && !strings.Contains(b.Content, "`x \\| y`") {
+		t.Fatalf("%s", b.Content)
+	}
+	cell := b.Doc.Blocks[0].Rows[1][0]
+	if len(cell) != 1 || cell[0].Text != "x | y" {
+		t.Errorf("cell %+v", cell)
+	}
+}

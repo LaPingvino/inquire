@@ -578,7 +578,9 @@ writing. Blocks a conversion leaves unchanged keep their source text.
 5. **Figures and tables** get their own slide, titled with their caption
    (a picture's alt text, a table's `caption=`, else the slide's title);
    what follows them goes to a continuation slide "<title> (cont.)". A
-   figure that opens its slide stays on it.
+   figure that opens its slide stays on it. A document without headings is
+   converted with Marp's rule (`slide-level = -1`): such a slide starts
+   at a break `{made=slides}`, its title the heading that opens it.
 6. **Overrides**: `{slide=new}` starts a slide at that block,
    `{slide=same}` keeps it on the previous slide, `{slide=skip}` leaves it
    out; `{notes=true}` sends it to the notes; `{.slide}` on a div makes the
@@ -614,8 +616,9 @@ the split the dry run prints is the split the deck gets.
 
 **[done: both directions, the rules above except overflow measuring
 (rule 4) — designed]**. Tested: document → slides → document gives an
-empty `inquire diff`; slides → document → slides keeps every id and
-loses only what rule 3 drops.
+empty `inquire diff` (this file included); slides → document → slides
+keeps every id and loses only what rule 3 drops; the dry run's slides
+are the saved deck's.
 
 ## 11. Commands
 
