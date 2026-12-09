@@ -1,0 +1,8 @@
+# Test files are compared byte for byte: keep their line endings as written on every OS
+* text=auto eol=lf
+*.docx binary
+*.odt binary
+*.epub binary
+*.png binary
+*.pptx binary
+*.odp binary
