@@ -1,0 +1,175 @@
+package render
+
+import (
+	"github.com/LaPingvino/lexington/prose"
+
+	"github.com/LaPingvino/inquire/model"
+	"github.com/LaPingvino/inquire/style"
+)
+
+// fmtState is the formatting inlines inherit from those around them.
+type fmtState struct {
+	bold, italic, code, strike bool
+	link                       string
+	look                       *prose.SpanLook
+}
+
+func (r *renderer) spans(ins []model.Inline) []prose.Span {
+	var out []prose.Span
+	r.inlines(&out, ins, fmtState{})
+	return out
+}
+
+var (
+	insertColor  = [3]int{0, 110, 40}
+	deleteColor  = [3]int{180, 30, 30}
+	commentColor = [3]int{110, 90, 20}
+)
+
+func withLook(f fmtState, change func(l *prose.SpanLook)) fmtState {
+	l := prose.SpanLook{}
+	if f.look != nil {
+		l = *f.look
+	}
+	change(&l)
+	f.look = &l
+	return f
+}
+
+//nolint:gocyclo,funlen // one case a kind of inline
+func (r *renderer) inlines(out *[]prose.Span, ins []model.Inline, f fmtState) {
+	text := func(s string, f fmtState) {
+		*out = append(*out, prose.Span{Text: s, Bold: f.bold, Italic: f.italic, Code: f.code, Strike: f.strike,
+			Link: f.link, Look: f.look})
+	}
+	for _, in := range ins {
+		switch in.Kind {
+		case model.Text:
+			text(in.Text, f)
+		case model.SoftBreak:
+			text(" ", f)
+		case model.HardBreak:
+			*out = append(*out, prose.Span{Break: true})
+		case model.CodeSpan:
+			g := f
+			g.code = true
+			text(in.Text, g)
+		case model.RawInline:
+		case model.Emph:
+			g := f
+			g.italic = true
+			r.inlines(out, in.Children, g)
+		case model.Strong:
+			g := f
+			g.bold = true
+			r.inlines(out, in.Children, g)
+		case model.Strike:
+			g := f
+			g.strike = true
+			r.inlines(out, in.Children, g)
+		case model.Sub, model.Sup:
+			rise := 0.35
+			if in.Kind == model.Sub {
+				rise = -0.15
+			}
+			r.inlines(out, in.Children, withLook(f, func(l *prose.SpanLook) { l.Rise = rise }))
+		case model.Link:
+			g := f
+			g.link = in.URL
+			r.inlines(out, in.Children, g)
+		case model.Image:
+			*out = append(*out, prose.Span{Text: in.Text, Link: f.link,
+				Image: &prose.Image{Src: in.URL, Alt: in.Text, Title: in.Title, Data: r.b.Files[in.URL]}})
+		case model.Span:
+			g := f
+			if s := in.Attr.Style(); s != "" && r.b.Styles.Has(style.Character, s) {
+				g = r.charStyle(g, s)
+			}
+			r.inlines(out, in.Children, g)
+		case model.NoteRef:
+			if n := r.notes[in.Text]; n != nil {
+				*out = append(*out, prose.Span{Note: r.blocks(n.Children, "FootnoteText")})
+			} else {
+				text("[^"+in.Text+"]", f)
+			}
+		case model.Field:
+			text(r.field(in.Text), f)
+		case model.Insert:
+			if r.o.Final {
+				r.inlines(out, in.Children, f)
+				continue
+			}
+			r.inlines(out, in.Children, withLook(f, func(l *prose.SpanLook) {
+				c := insertColor
+				l.Color, l.Underline = &c, true
+			}))
+		case model.Delete:
+			if r.o.Final {
+				continue
+			}
+			g := withLook(f, func(l *prose.SpanLook) { c := deleteColor; l.Color = &c })
+			g.strike = true
+			r.inlines(out, in.Children, g)
+		case model.Mark:
+			r.inlines(out, in.Children, f)
+		case model.Comment:
+			if r.o.Final {
+				continue
+			}
+			who := in.Attr.Get("author")
+			if who != "" {
+				who += ": "
+			}
+			g := withLook(f, func(l *prose.SpanLook) { c := commentColor; l.Color = &c })
+			g.italic = true
+			text(" ["+who+in.Text+"]", g)
+		}
+	}
+}
+
+// charStyle is the formatting a character style adds.
+func (r *renderer) charStyle(f fmtState, name string) fmtState {
+	p := r.b.Styles.Resolve(style.Character, name)
+	if p.Bold != nil && *p.Bold {
+		f.bold = true
+	}
+	if p.Italic != nil && *p.Italic {
+		f.italic = true
+	}
+	if p.Mono != nil && *p.Mono {
+		f.code = true
+	}
+	if p.Strike != nil && *p.Strike {
+		f.strike = true
+	}
+	return withLook(f, func(l *prose.SpanLook) {
+		if p.Color != nil {
+			l.Color = rgb(*p.Color)
+		}
+		if p.Size != nil {
+			l.Size = p.Size.Pt()
+		}
+		if p.Underline != nil && *p.Underline {
+			l.Underline = true
+		}
+	})
+}
+
+// field is a field's value: the page's number in a fixed frame, data's
+// values, else the field as written.
+func (r *renderer) field(name string) string {
+	switch name {
+	case "page":
+		if r.page != "" {
+			return r.page
+		}
+	case "pages":
+		if r.pages != "" {
+			return r.pages
+		}
+	}
+	if v, ok := r.b.Field(name); ok {
+		return v
+	}
+	return "{{" + name + "}}"
+}

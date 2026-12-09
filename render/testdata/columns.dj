@@ -1,0 +1,45 @@
++++
+[meta]
+title = "Columns"
+
+[layout.page]
+paper = "a5"
+
+[layout.master.Default]
+background = "#fbfaf5"
+frames = [
+  { name = "left",  x = "1cm", y = "1.5cm", w = "6cm", h = "17cm", flow = "main" },
+  { name = "right", x = "7.8cm", y = "1.5cm", w = "6cm", h = "17cm", flow = "main" },
+  { name = "foot", x = "1cm", y = "19.6cm", w = "12.8cm", h = "0.6cm", text = "{{title}} — {{page}}/{{pages}}", style = "Footer" },
+]
++++
+# Two columns
+
+Paragraph 1 flows from the left column into the right one and then onto the next page, as a frame chain does in Scribus.
+
+Paragraph 2 flows from the left column into the right one and then onto the next page, as a frame chain does in Scribus.
+
+Paragraph 3 flows from the left column into the right one and then onto the next page, as a frame chain does in Scribus.
+
+Paragraph 4 flows from the left column into the right one and then onto the next page, as a frame chain does in Scribus.
+
+Paragraph 5 flows from the left column into the right one and then onto the next page, as a frame chain does in Scribus.
+
+Paragraph 6 flows from the left column into the right one and then onto the next page, as a frame chain does in Scribus.
+
+Paragraph 7 flows from the left column into the right one and then onto the next page, as a frame chain does in Scribus.
+
+Paragraph 8 flows from the left column into the right one and then onto the next page, as a frame chain does in Scribus.
+
+Paragraph 9 flows from the left column into the right one and then onto the next page, as a frame chain does in Scribus.
+
+Paragraph 10 flows from the left column into the right one and then onto the next page, as a frame chain does in Scribus.
+
+Paragraph 11 flows from the left column into the right one and then onto the next page, as a frame chain does in Scribus.
+
+Paragraph 12 flows from the left column into the right one and then onto the next page, as a frame chain does in Scribus.
+
+Paragraph 13 flows from the left column into the right one and then onto the next page, as a frame chain does in Scribus.
+
+Paragraph 14 flows from the left column into the right one and then onto the next page, as a frame chain does in Scribus.
+

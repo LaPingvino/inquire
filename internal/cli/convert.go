@@ -107,10 +107,6 @@ func describe(p style.Props) string {
 // overflow); filled in by the renderer.
 var renderProblems = func(*bundle.Bundle) []check.Problem { return nil }
 
-func cmdRender(e *Env, c *ctx) error {
-	return fmt.Errorf("render: not built yet")
-}
-
 // converters write a bundle in a format, by the output's extension.
 var converters = map[string]func(b *bundle.Bundle, out string) error{}
 

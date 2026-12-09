@@ -628,3 +628,82 @@ Where InQuire differs:
 * **Documents ↔ slides** from one content model, keeping ids (§10).
 * **Beamer** in and out, and Markdown slides (pandoc/Marp) in.
 * No spreadsheets (§12).
+
+## 14. Format conversion as a library
+
+InQuire should be good enough to stand in for pandoc and Calibre
+(`ebook-convert`) for common documents, as a Go library, with no external
+program. It need not be perfect.
+
+### 14.1 The registry **[designed]**
+
+```go
+package formats
+
+type Reader interface {
+    Read(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error)
+}
+type Writer interface {
+    Write(b *bundle.Bundle, w io.Writer, opt Options) error
+}
+type Format struct {
+    Name       string   // "epub", "fb2", "docx", …
+    Extensions []string // ".epub"
+    MIME       string
+    Reader     Reader   // nil: write only
+    Writer     Writer   // nil: read only
+    Lossy      []string // what the format cannot carry, for check/--dryrun
+}
+
+func Register(f Format)
+func ByExtension(ext string) (Format, bool)
+func Convert(in, out string, opt Options) error // read by in's extension, write by out's
+```
+
+Every reader produces the same model (with passthrough where the format
+has a package to patch, §7); every writer takes it. `inquire convert`
+is this registry; other programs call `formats.Convert` instead of
+running pandoc or ebook-convert. The current `converters`/`importers`
+maps in the CLI become this package.
+
+### 14.2 Matrix and priorities
+
+| Format | Read | Write | Priority | Notes |
+|---|---|---|---|---|
+| InQuire (.dj, folder, .inq) | done | done | — | |
+| Markdown | done | designed | — | pandoc/Marp slides too |
+| PDF | — | done | — | prose layout; PNG pages |
+| DOCX, ODT | done | done | — | with passthrough |
+| PPTX, ODP | designed | done | — | |
+| Beamer .tex | done | done | — | |
+| **EPUB 3** | 1 | 1 | first | XHTML + nav + OPF; EPUB 2 read; covers, pictures, notes as EPUB footnotes (`epub:type`) |
+| **FB2** | 1 | 1 | first | FictionBook XML: sections, emphasis, notes, binary pictures |
+| **HTML** | 1 | 1 | first | one file, styles as CSS classes; reading via `x/net/html` |
+| **RTF** | 2 | 2 | then | the common control words: styles, emphasis, tables, pictures |
+| **LaTeX** | — | 2 | then | article/report classes; Beamer exists |
+| **Word .doc** | 2 | — | then | legacy binary (CFB + Word 97 piece table): text, paragraph/character styles' names, basic emphasis; no write |
+| **AZW3 (KF8)** | — | 3 | later | PalmDB container + KF8 (EPUB-like XHTML, FDST/skeleton/fragments) |
+| **MOBI** | — | 3 | later | the MOBI 6 part of the same container, for old readers |
+| PDB (eReader/PalmDoc) | — | 4 | maybe | PalmDoc text is a few lines more on the MOBI container; eReader dropped |
+| LRF (Sony BBeB) | — | — | dropped | readers discontinued in 2010; undocumented format |
+| LIT (MS Reader) | — | — | dropped | Microsoft retired Reader in 2012; DRM-oriented, encrypted parts |
+
+Order of work after the milestones of this first version: the registry
+(moving the CLI's maps into it), then EPUB 3 and FB2 (both XML in a
+zip or alone, small, and the formats most asked for), HTML, then RTF,
+LaTeX out and `.doc` in, then AZW3/MOBI.
+
+## 15. Later
+
+Long-term direction, not a constraint on the design above: InQuire is
+the base (format, document model, office formats, PDF engine,
+typesetting, the `inquire` CLI); Lexington's screenplay support may come
+to sit on top of it, and Accolade may become a front end for InQuire
+documents and slides as well as screenplays. InQuire stands on its own;
+for that later use its APIs stay front-end friendly — no GUI toolkit in
+the engine, an editable model with stable ids, layout that can be redone
+per page. Today InQuire borrows Lexington's general packages (`prose`
+for PDF layout and its looks/frames extension on the `inquire-layout`
+branch, `pdf` for drawing and rasterising, the embedded Noto Sans); new
+InQuire code uses none of Lexington's screenplay packages (`lex`,
+`fountain`, `rules`, the screenplay parts of `pdf`).
