@@ -56,9 +56,11 @@ type Slide struct {
 // master=…, and a first block that is a heading and the only one of its
 // level (the deck's title), are left out of that count. With no such
 // heading the deepest heading's level is used; 0 when there are no
-// headings (slides break at --- only).
+// headings (slides break at --- only). Meta's slide-level -1 (Marp's
+// rule) is breaks only, whatever the headings: a heading that opens a
+// slide is its title.
 func Level(b *bundle.Bundle) int {
-	if b.Meta.SlideLevel > 0 {
+	if b.Meta.SlideLevel != 0 {
 		return b.Meta.SlideLevel
 	}
 	return LevelOf(b.Doc)
@@ -198,6 +200,18 @@ func SplitDoc(d *model.Doc, level int) []Slide {
 			continue
 		case bl.Kind == model.Heading && bl.Level <= level && slide != "same":
 			start(bl, addr, "")
+			continue
+		case bl.Kind == model.Heading && level <= 0 && slide != "same" &&
+			(cur == nil || cur.Heading == nil && len(cur.Body) == 0 && len(cur.Notes) == 0):
+			if cur == nil {
+				start(bl, addr, "")
+			} else {
+				cur.Heading, cur.Title = bl, bl.Inlines
+				cur.Source = append(cur.Source, addr)
+				if m := bl.Attr.Get("master"); m != "" {
+					cur.Master = m
+				}
+			}
 			continue
 		case bl.Kind == model.Div && bl.Attr.HasClass("slide"):
 			var h *model.Block
