@@ -490,8 +490,12 @@ func (f *Fragment) noteRef(s *strings.Builder, label string) {
 	if f.EPUB {
 		typ = ` epub:type="noteref"`
 	}
-	fmt.Fprintf(s, `<a href="#%s" id="%s" class="footnote-ref" role="doc-noteref"%s><sup>%d</sup></a>`,
-		NoteID(label), NoteRefID(label, f.refs[label]), typ, n)
+	href := "#" + NoteID(label)
+	if f.Href != nil {
+		href = f.Href(href)
+	}
+	fmt.Fprintf(s, `<a href="%s" id="%s" class="footnote-ref" role="doc-noteref"%s><sup>%d</sup></a>`,
+		Esc(href), NoteRefID(label, f.refs[label]), typ, n)
 }
 
 // Notes writes the footnotes referred to since the last call (and the

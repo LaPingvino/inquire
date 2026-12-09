@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/epub"
 	"github.com/LaPingvino/inquire/html"
 )
 
@@ -29,6 +30,19 @@ func init() {
 		}
 		dir := filepath.Dir(in)
 		return html.Read(bytes.NewReader(data), int64(len(data)), html.ReadOptions{Asset: besideFile(dir)})
+	}
+	converters[".epub"] = writeWith(func(b *bundle.Bundle, w *bytes.Buffer) error { return epub.Write(b, w, epub.Options{}) })
+	importers[".epub"] = func(in string) (*bundle.Bundle, error) {
+		f, err := os.Open(in)
+		if err != nil {
+			return nil, err
+		}
+		defer f.Close()
+		st, err := f.Stat()
+		if err != nil {
+			return nil, err
+		}
+		return epub.Read(f, st.Size())
 	}
 	for _, ext := range []string{".html", ".htm", ".xhtml"} {
 		converters[ext] = writeWith(func(b *bundle.Bundle, w *bytes.Buffer) error { return html.Write(b, w, html.Options{}) })

@@ -479,7 +479,7 @@ func internalClass(c string) bool {
 	case "footnote-ref", "footnote-back", "footnotes", "footnote", "noteref", "sourceCode", "comment":
 		return true
 	}
-	return strings.HasPrefix(c, "language-")
+	return strings.HasPrefix(c, "language-") || structural.MatchString(c) && strings.HasPrefix(c, "calibre")
 }
 
 // attrOf is an element's id, classes and data- properties.
@@ -538,7 +538,8 @@ func (im *Importer) skip(n *xhtml.Node) bool {
 	if n.Type != xhtml.ElementNode {
 		return false
 	}
-	if skipped[n.DataAtom] || isNotes(n) || attr(n, "id") == "title-block-header" {
+	if skipped[n.DataAtom] || isNotes(n) || attr(n, "id") == "title-block-header" ||
+		hasWord(attr(n, "epub:type"), "titlepage") || im.repeatsMeta(n) || repeatsAlt(n) {
 		return true
 	}
 	if id := attr(n, "id"); id != "" && im.notes[im.cur+"#"+id] != "" {
@@ -546,6 +547,40 @@ func (im *Importer) skip(n *xhtml.Node) bool {
 	}
 	return false
 }
+
+// repeatsMeta reports whether an element is a title page's title,
+// author or date (pandoc's classes) that the metadata already has.
+func (im *Importer) repeatsMeta(n *xhtml.Node) bool {
+	cls := attr(n, "class")
+	if cls == "" {
+		return false
+	}
+	t := strings.Join(strings.Fields(textOf(n)), " ")
+	switch {
+	case hasWord(cls, "title"):
+		return t == im.Meta.Title
+	case hasWord(cls, "author"):
+		return t != "" && strings.Contains(im.Meta.Author, t)
+	case hasWord(cls, "date"):
+		return t == im.Meta.Date
+	}
+	return false
+}
+
+// repeatsAlt reports whether an element is a figure's caption that only
+// repeats its picture's alt text (pandoc writes both).
+func repeatsAlt(n *xhtml.Node) bool {
+	if n.Type != xhtml.ElementNode || n.Parent == nil || n.DataAtom != atom.Figcaption && !hasWord(attr(n, "class"), "figcaption") {
+		return false
+	}
+	img := find(n.Parent, atom.Img)
+	return img != nil && strings.TrimSpace(attr(img, "alt")) == strings.Join(strings.Fields(textOf(n)), " ")
+}
+
+// structural are classes that say what a div stands for in XHTML 1.1
+// (pandoc's section, figure) or are a converter's own (Calibre's): not
+// styles.
+var structural = regexp.MustCompile(`^(section|level[1-6]|float|figure|chapter|part|calibre\d*)$`)
 
 // blocks are an element's children as blocks; inline runs between
 // blocks become paragraphs.
@@ -587,10 +622,18 @@ func (im *Importer) withID(n *xhtml.Node, bs []*model.Block) []*model.Block {
 	if _, ok := im.ids[k]; ok {
 		return bs
 	}
-	if bs[0].Attr.ID == "" && bs[0].Kind != model.Heading {
-		bs[0].Attr.ID = im.giveID(id)
-	} else if fid := blockID(bs[0]); fid != "" {
-		im.ids[k] = fid
+	first := bs[0]
+	switch {
+	case first.Attr.ID == "" && first.Kind == model.Heading: // pandoc's <section id> around a heading
+		if slug := model.Slug(model.PlainText(first.Inlines)); slug == id && !im.used[slug] {
+			im.used[slug], im.ids[k] = true, slug
+		} else {
+			first.Attr.ID = im.giveID(id)
+		}
+	case first.Attr.ID == "":
+		first.Attr.ID = im.giveID(id)
+	default:
+		im.ids[k] = first.Attr.ID
 	}
 	return bs
 }
@@ -671,15 +714,28 @@ func (im *Importer) block(n *xhtml.Node) []*model.Block {
 	case atom.Hr:
 		return []*model.Block{{Kind: model.Break, Attr: im.attrOf(n, false)}}
 	case atom.Div:
+		if hasWord(attr(n, "class"), "figcaption") {
+			ins := im.inlineRun(children(n))
+			if len(ins) == 0 {
+				return nil
+			}
+			return []*model.Block{{Kind: model.Para, Attr: model.Attr{Classes: []string{"Caption"}}, Inlines: ins}}
+		}
 		a := im.attrOf(n, false)
+		var cls []string
+		for _, c := range a.Classes {
+			if !structural.MatchString(c) {
+				cls = append(cls, c)
+			}
+		}
+		a.Classes = cls
 		kids := im.blocks(n)
-		if len(a.Classes) == 0 {
-			if a.ID != "" && len(kids) > 0 && kids[0].Attr.ID == "" && kids[0].Kind != model.Heading {
-				kids[0].Attr.ID, a.ID = a.ID, ""
+		if len(a.Classes) == 0 && len(a.KV) == 0 {
+			if a.ID != "" {
+				im.used[a.ID] = false // given to what it holds instead
+				delete(im.ids, im.cur+"#"+attr(n, "id"))
 			}
-			if a.Empty() {
-				return kids
-			}
+			return im.withID(n, kids)
 		}
 		if len(kids) == 0 {
 			return nil

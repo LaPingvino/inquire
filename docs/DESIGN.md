@@ -411,6 +411,7 @@ fields/bookmarks inside edited paragraphs, PPTX/ODP import]**
 | ODP | out **[done]**, in **[designed]** | `draw:page` per slide, `presentation:notes` |
 | Beamer `.tex` | in/out **[done]** (common subset) | §9.3 |
 | Markdown | in **[done]** | pandoc/Marp conventions; via Lexington's goldmark-based reader for documents |
+| EPUB 3 | in/out **[done]** | `epub`: a chapter a file (split at the highest heading level), nav.xhtml + toc.ncx, CSS from the styles, pictures from the bundle, EPUB footnotes; reads EPUB 2 and 3 through the HTML reader |
 | HTML | in/out **[done]** | `html`: one polyglot XHTML5 file, styles as CSS classes from the resolved styles, footnotes as an end list with back links, pictures as data: URIs; read via `x/net/html` (CSS classes back to styles) |
 
 Why an own DOCX/ODT reader and writer rather than `prose`'s: prose's
@@ -676,7 +677,7 @@ maps in the CLI become this package.
 | DOCX, ODT | done | done | — | with passthrough |
 | PPTX, ODP | designed | done | — | |
 | Beamer .tex | done | done | — | |
-| **EPUB 3** | 1 | 1 | first | XHTML + nav + OPF; EPUB 2 read; covers, pictures, notes as EPUB footnotes (`epub:type`) |
+| **EPUB 3** | done | done | first | XHTML + nav + OPF; EPUB 2 read; covers, pictures, notes as EPUB footnotes (`epub:type`) |
 | **FB2** | 1 | 1 | first | FictionBook XML: sections, emphasis, notes, binary pictures |
 | **HTML** | done | done | first | one file, styles as CSS classes; reading via `x/net/html` |
 | **RTF** | 2 | 2 | then | the common control words: styles, emphasis, tables, pictures |
