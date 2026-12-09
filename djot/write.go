@@ -157,7 +157,7 @@ func writeBlock(b *strings.Builder, bl *model.Block, indent, lead string) {
 			var cells []string
 			for _, c := range row {
 				t := strings.ReplaceAll(WriteInlines(c), "\n", " ")
-				cells = append(cells, strings.ReplaceAll(t, "|", `\|`))
+				cells = append(cells, escapeCell(t))
 			}
 			line(l + "| " + strings.Join(cells, " | ") + " |")
 			if r == 0 && bl.Header {
@@ -279,4 +279,27 @@ func escapeStart(s string) string {
 		return s
 	}
 	return `\` + s
+}
+
+// escapeCell escapes a cell's pipes outside code spans, as splitCells
+// reads them (a pipe in code does not split the row).
+func escapeCell(t string) string {
+	var b strings.Builder
+	code := false
+	for i := 0; i < len(t); i++ {
+		switch c := t[i]; {
+		case c == '\\' && i+1 < len(t) && t[i+1] == '|':
+			b.WriteByte(c)
+			i++
+			b.WriteByte(t[i])
+		case c == '`':
+			code = !code
+			b.WriteByte(c)
+		case c == '|' && !code:
+			b.WriteString(`\|`)
+		default:
+			b.WriteByte(c)
+		}
+	}
+	return b.String()
 }
