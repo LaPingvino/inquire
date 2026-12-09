@@ -340,12 +340,12 @@ func fraction(v string) float64 {
 
 // Run is a piece of text with one look, as office formats write runs.
 type Run struct {
-	Text                                  string
-	Bold, Italic, Code, Strike, Sub, Sup  bool
-	Underline                             bool
-	URL                                   string // a link's target
-	Break                                 bool   // a line break (Text empty)
-	Field                                 string // a page field: "page", "pages"
+	Text                                 string
+	Bold, Italic, Code, Strike, Sub, Sup bool
+	Underline                            bool
+	URL                                  string // a link's target
+	Break                                bool   // a line break (Text empty)
+	Field                                string // a page field: "page", "pages"
 }
 
 // Runs flattens inlines into runs: fields take the bundle's values

@@ -31,7 +31,7 @@ func TestImport(t *testing.T) {
 		"# Pilot _plan_ {master=Title}\n\n{.Subtitle}\nSix weeks\n\nAna Souza · December 2026\n",
 		"# Why\n",
 		"## Why a pilot {fragile=true}\n\n{.incremental}\n- Six *weeks*, 50% of the cost\n- Two _teams_ [only]{.alert}\n  - nested",
-				". . .\n\nSee [the site](https://example.org/a_b) and [https://x.org](https://x.org).[^fn1]",
+		". . .\n\nSee [the site](https://example.org/a_b) and [https://x.org](https://x.org).[^fn1]",
 		"::: notes\nStress that the review is built in.\n:::",
 		"::: columns\n::: column {width=\"0.5\\\\textwidth\"}\nLeft `$x^2$`{=latex} text\n:::",
 		"![](cost.png){width=\"0.8\\\\textwidth\"}",

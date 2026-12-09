@@ -95,13 +95,13 @@ func line(b *strings.Builder, lead string, bl PlanBlock) {
 // regrouped is a conversion's output: blocks, the source text of those
 // unchanged (so their formatting survives), where each came from.
 type regrouped struct {
-	src    *bundle.Bundle
-	addrs  []string
-	out    []*model.Block
-	same   map[*model.Block]bool   // unchanged: written as in the source
-	origin map[*model.Block]string // input address
-	what   map[*model.Block]string // what happened to it
-	ids    map[string]bool         // ids in use
+	src     *bundle.Bundle
+	addrs   []string
+	out     []*model.Block
+	same    map[*model.Block]bool   // unchanged: written as in the source
+	origin  map[*model.Block]string // input address
+	what    map[*model.Block]string // what happened to it
+	ids     map[string]bool         // ids in use
 	dropped []PlanBlock
 }
 
