@@ -7,22 +7,22 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LaPingvino/lexington/pdf"
+	"github.com/LaPingvino/inquire/canvas"
 
 	"github.com/LaPingvino/inquire/bundle"
 )
 
-func texts(p pdf.DrawnPage) []pdf.Text {
-	var out []pdf.Text
+func texts(p canvas.DrawnPage) []canvas.Text {
+	var out []canvas.Text
 	for _, m := range p.Marks {
-		if t, ok := m.(pdf.Text); ok {
+		if t, ok := m.(canvas.Text); ok {
 			out = append(out, t)
 		}
 	}
 	return out
 }
 
-func find(ts []pdf.Text, s string) *pdf.Text {
+func find(ts []canvas.Text, s string) *canvas.Text {
 	for i := range ts {
 		if strings.Contains(ts[i].Text, s) {
 			return &ts[i]

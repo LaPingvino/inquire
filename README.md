@@ -108,7 +108,7 @@ inquire render report.dj --png 1          # page 1 as report-1.png, to look at t
 inquire render report.dj --png 2 --scale 2 -o page2.png
 ```
 
-The PDF is laid out by Lexington's prose writer with Noto Sans: each
+The PDF is laid out by the prose writer with Noto Sans: each
 paragraph in the look its style resolves to, footnotes at the page foot,
 tracked insertions underlined and deletions struck through. With a
 `layout.toml`, text flows through the master pages' frames:

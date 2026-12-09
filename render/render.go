@@ -12,9 +12,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/LaPingvino/lexington/pdf"
-	"github.com/LaPingvino/lexington/prose"
-	"github.com/LaPingvino/lexington/prose/notosans"
+	"github.com/LaPingvino/inquire/canvas"
+	"github.com/LaPingvino/inquire/prose"
+	"github.com/LaPingvino/inquire/prose/notosans"
 
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/djot"
@@ -35,7 +35,7 @@ type Options struct {
 // Result is a rendered document: its PDF's drawing, and what laying it
 // out found.
 type Result struct {
-	Drawing pdf.Drawing
+	Drawing canvas.Drawing
 	// Overflow are the pages (from 1) whose frames the text overflowed
 	Overflow []int
 	// Slides, for a presentation: the page each slide starts on

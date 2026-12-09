@@ -3,8 +3,8 @@ package render
 import (
 	"io"
 
-	"github.com/LaPingvino/lexington/prose"
-	"github.com/LaPingvino/lexington/prose/notosans"
+	"github.com/LaPingvino/inquire/prose"
+	"github.com/LaPingvino/inquire/prose/notosans"
 
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/layout"
