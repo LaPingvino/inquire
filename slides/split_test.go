@@ -211,3 +211,32 @@ func TestStepsIncrementalDiv(t *testing.T) {
 		t.Errorf("%+v", st)
 	}
 }
+
+func TestArrange(t *testing.T) {
+	b := parse(t, "## S\n\n- one\n  1. sub\n- two\n\n![P](assets/p.png)\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n::: columns\n::: column {width=40%}\nLeft\n:::\n::: column\nRight\n:::\n:::\n")
+	s := Split(b)[0]
+	box := Box{0, 100, 900, 400}
+	rs := Arrange(s, box, 20)
+	if len(rs) != 5 {
+		t.Fatalf("%d regions: %+v", len(rs), rs)
+	}
+	if !rs[0].Text() || len(rs[0].Paras) != 3 || rs[0].Paras[1].Level != 1 || rs[0].Paras[1].Bullet != "number" || rs[0].Paras[1].Number != 1 {
+		t.Errorf("text %+v", rs[0])
+	}
+	if rs[1].Picture == nil || rs[2].Table == nil {
+		t.Errorf("visuals %+v %+v", rs[1], rs[2])
+	}
+	last := rs[4].Box
+	if last.Y+last.H > box.Y+box.H+0.01 || rs[3].Box.W >= rs[4].Box.W || rs[3].Box.Y != rs[4].Box.Y {
+		t.Errorf("columns %+v %+v", rs[3].Box, rs[4].Box)
+	}
+	for i := 1; i < len(rs)-1; i++ {
+		if rs[i].Box.Y < rs[i-1].Box.Y+rs[i-1].Box.H-0.01 {
+			t.Errorf("region %d overlaps the one before: %+v %+v", i, rs[i-1].Box, rs[i].Box)
+		}
+	}
+	runs := Runs(b.Doc.Blocks[0].Inlines, b)
+	if len(runs) != 1 || runs[0].Text != "S" {
+		t.Errorf("runs %+v", runs)
+	}
+}
