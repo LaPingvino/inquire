@@ -375,11 +375,11 @@ func cssColor(v string) (string, bool) {
 	return "", false
 }
 
-// stylesFromCSS defines, in the sheet, the styles the document's classes
+// StylesFromCSS defines, in the sheet, the styles the document's classes
 // name and its CSS describes, when the sheet has no such style yet: a
 // block's class as a paragraph style, a span's as a character style.
 // Properties equal to the base style's are left to inherit.
-func stylesFromCSS(sheet *style.Sheet, css string, blockClasses, spanClasses map[string]bool) {
+func StylesFromCSS(sheet *style.Sheet, css string, blockClasses, spanClasses map[string]bool) {
 	rules := classRules(css)
 	normal := sheet.Resolve(style.Paragraph, "Normal")
 	add := func(fam string, used map[string]bool) {

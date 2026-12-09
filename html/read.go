@@ -356,7 +356,7 @@ func (im *Importer) Bundle() (*bundle.Bundle, error) {
 	b.Files = im.files
 	b.Content = djot.Write(blocks)
 	b.Reparse()
-	stylesFromCSS(b.Styles, im.css.String(), im.blockClass, im.spanClass)
+	StylesFromCSS(b.Styles, im.css.String(), im.blockClass, im.spanClass)
 	toml, err := b.Styles.Encode()
 	if err != nil {
 		return nil, err
@@ -888,9 +888,16 @@ func (im *Importer) inlineRun(ns []*xhtml.Node) []model.Inline {
 	for _, n := range ns {
 		out = append(out, im.inline(n)...)
 	}
+	return CollapseSpace(out)
+}
+
+// CollapseSpace applies HTML's (and FB2's) white space rules to a
+// paragraph's inlines read from markup: runs of white space become one
+// space, none at the paragraph's ends or after a line break, and spaces
+// at a container's edges move out of it.
+func CollapseSpace(ins []model.Inline) []model.Inline {
 	space := true
-	out = normSpace(out, &space)
-	return trimRight(out)
+	return trimRight(normSpace(ins, &space))
 }
 
 //nolint:gocyclo,funlen // one case an element

@@ -9,6 +9,7 @@ import (
 
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/epub"
+	"github.com/LaPingvino/inquire/fb2"
 	"github.com/LaPingvino/inquire/html"
 )
 
@@ -43,6 +44,14 @@ func init() {
 			return nil, err
 		}
 		return epub.Read(f, st.Size())
+	}
+	converters[".fb2"] = writeWith(func(b *bundle.Bundle, w *bytes.Buffer) error { return fb2.Write(b, w, fb2.Options{}) })
+	importers[".fb2"] = func(in string) (*bundle.Bundle, error) {
+		data, err := os.ReadFile(in)
+		if err != nil {
+			return nil, err
+		}
+		return fb2.Read(bytes.NewReader(data), int64(len(data)))
 	}
 	for _, ext := range []string{".html", ".htm", ".xhtml"} {
 		converters[ext] = writeWith(func(b *bundle.Bundle, w *bytes.Buffer) error { return html.Write(b, w, html.Options{}) })

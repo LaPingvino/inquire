@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-var ebookExts = []string{".html", ".epub"}
+var ebookExts = []string{".html", ".epub", ".fb2"}
 
 func TestConvertEbooks(t *testing.T) {
 	dir := t.TempDir()
