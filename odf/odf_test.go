@@ -4,9 +4,9 @@ import (
 	"archive/zip"
 	"bytes"
 	"fmt"
+	"os"
 	"regexp"
 	"strconv"
-	"os"
 	"strings"
 	"testing"
 

@@ -12,8 +12,8 @@ import (
 
 // item is one body element as read.
 type item struct {
-	el *office.Node // the body element
-	kind    string // p, h, li, quote, code, table, break, raw
+	el      *office.Node // the body element
+	kind    string       // p, h, li, quote, code, table, break, raw
 	block   *model.Block
 	level   int // a list item's depth
 	ordered bool

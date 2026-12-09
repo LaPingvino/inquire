@@ -10,8 +10,8 @@ import (
 
 // Package is a zip package (DOCX, ODT) read from bytes.
 type Package struct {
-	Data  []byte
-	Files []*zip.File
+	Data   []byte
+	Files  []*zip.File
 	byName map[string]*zip.File
 }
 
