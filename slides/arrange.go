@@ -15,6 +15,7 @@ type Para struct {
 	Level   int    // list depth (0 at the top)
 	Bullet  string // "", "bullet" or "number"
 	Number  int    // a numbered item's number
+	Start   int    // a numbered item's list's first number
 	Heading bool   // a heading inside the slide (shown bold)
 	Code    bool   // a code block (monospaced, lines kept)
 	Quote   bool   // in a quote (indented, italic)
@@ -62,6 +63,13 @@ func Arrange(s Slide, body Box, fontSize float64) []Region {
 		units = append(units, unit{paras: ps})
 	}
 	return a.place(units, body)
+}
+
+// Paras flattens blocks (speaker notes, a text frame) into paragraphs,
+// without build steps.
+func Paras(bs []*model.Block) []Para {
+	a := &arranger{steps: Build{At: map[*model.Block]int{}}, size: 20}
+	return a.paras(bs, 0, 0, false)
 }
 
 type arranger struct {
@@ -166,7 +174,7 @@ func (a *arranger) list(bl *model.Block, level, step int, quote bool) []Para {
 			if first && (ch.Kind == model.Para || ch.Kind == model.Heading) {
 				p := Para{Inlines: ch.Inlines, Level: level, Bullet: "bullet", Quote: quote, Step: st}
 				if bl.Ordered {
-					p.Bullet, p.Number = "number", max(bl.Start, 1)+i
+					p.Bullet, p.Number, p.Start = "number", max(bl.Start, 1)+i, max(bl.Start, 1)
 				}
 				out = append(out, p)
 				first = false

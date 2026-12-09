@@ -1,0 +1,403 @@
+//nolint:lll // XML templates read best on one line each
+package pptx
+
+import (
+	"bytes"
+	"fmt"
+	"image"
+	_ "image/gif" // picture sizes
+	_ "image/jpeg"
+	_ "image/png"
+	"path"
+	"strings"
+
+	"github.com/LaPingvino/inquire/model"
+	"github.com/LaPingvino/inquire/slides"
+)
+
+func xfrm(b slides.Box) string {
+	return fmt.Sprintf(`<a:xfrm><a:off x="%d" y="%d"/><a:ext cx="%d" cy="%d"/></a:xfrm>`, e(b.X), e(b.Y), e(max(b.W, 1)), e(max(b.H, 1)))
+}
+
+func emptyPara(lang string) string { return `<a:p><a:endParaRPr lang="` + lang + `"/></a:p>` }
+
+// shape is a placeholder shape (ph the p:ph attributes) with its box
+// (nil: the layout's) and paragraphs.
+func shape(id int, name, ph string, box *slides.Box, bodyPr, paras string) string {
+	return shapeLst(id, name, ph, box, bodyPr, "", paras)
+}
+
+func shapeLst(id int, name, ph string, box *slides.Box, bodyPr, lst, paras string) string {
+	sp := `<p:spPr/>`
+	if box != nil {
+		sp = `<p:spPr>` + xfrm(*box) + `</p:spPr>`
+	}
+	if lst != "" {
+		lst = `<a:lstStyle>` + lst + `</a:lstStyle>`
+	} else {
+		lst = `<a:lstStyle/>`
+	}
+	return fmt.Sprintf(`<p:sp><p:nvSpPr><p:cNvPr id="%d" name="%s"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph %s/></p:nvPr></p:nvSpPr>`+
+		`%s<p:txBody>%s%s%s</p:txBody></p:sp>`, id, esc(name), ph, sp, bodyPr, lst, paras)
+}
+
+// target is what a build step shows: a shape, or paragraphs of it.
+type target struct {
+	spid     int
+	from, to int // paragraph range; -1: the whole shape
+}
+
+type slideW struct {
+	*writer
+	r      rels
+	id     int
+	builds map[int][]target
+	x      strings.Builder
+}
+
+func (s *slideW) next() int { s.id++; return s.id }
+
+// writeSlide writes slide n and its notes.
+func (w *writer) writeSlide(n int, s slides.Slide) error {
+	sw := &slideW{writer: w, id: 1, builds: map[int][]target{}}
+	master := slides.MasterOf(w.l, s.Master)
+	sw.r.add(relLayout, fmt.Sprintf("../slideLayouts/slideLayout%d.xml", w.layoutOf[master]))
+	_, hasTitle := w.l.Frame(master, "title")
+	tb, _ := slides.FrameBox(w.l, master, "title", w.w, w.h)
+	bb, hasBody := slides.FrameBox(w.l, master, "body", w.w, w.h)
+	sw.x.WriteString(xmlHead + `<p:sld ` + nsDecl + `><p:cSld><p:spTree>` + grpSp)
+	if len(s.Title) > 0 {
+		ph := `type="title"`
+		if master == slides.TitleMaster {
+			ph = `type="ctrTitle"`
+		}
+		var box *slides.Box
+		if !hasTitle {
+			box = &tb
+		}
+		para := w.para(slides.Para{Inlines: s.Title}, &sw.r, 0, "")
+		sw.x.WriteString(shape(sw.next(), "Title", ph, box, `<a:bodyPr/>`, para))
+	}
+	regions := slides.Arrange(s, bb, w.bodySize)
+	usedPh := !hasBody
+	for _, rg := range regions {
+		switch {
+		case rg.Picture != nil:
+			sw.picture(rg)
+		case rg.Table != nil:
+			sw.table(rg)
+		case !usedPh:
+			usedPh = true
+			ph := `idx="1"`
+			if master == slides.TitleMaster {
+				ph = `type="subTitle" idx="1"`
+			}
+			var box *slides.Box
+			if len(regions) > 1 || rg.Box != bb {
+				box = &rg.Box
+			}
+			id := sw.next()
+			sw.x.WriteString(shape(id, "Body", ph, box, `<a:bodyPr><a:normAutofit/></a:bodyPr>`, sw.paras(id, rg.Paras, w.bodySize)))
+		default:
+			id := sw.next()
+			fmt.Fprintf(&sw.x, `<p:sp><p:nvSpPr><p:cNvPr id="%d" name="Text %d"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>`+
+				`<p:spPr>%s<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr>`+
+				`<p:txBody><a:bodyPr wrap="square" rtlCol="0"><a:normAutofit/></a:bodyPr><a:lstStyle/>%s</p:txBody></p:sp>`,
+				id, id, xfrm(rg.Box), sw.paras(id, rg.Paras, w.bodySize))
+		}
+	}
+	sw.x.WriteString(`</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>`)
+	sw.x.WriteString(sw.timing())
+	sw.x.WriteString(`</p:sld>`)
+	part := fmt.Sprintf("ppt/slides/slide%d.xml", n)
+	if len(s.Notes) > 0 {
+		w.writeNotes(n, s, &sw.r)
+	}
+	w.p.add(part, []byte(sw.x.String()), ctSlide)
+	w.p.add(relsName(part), sw.r.xml(), "")
+	return nil
+}
+
+// paras writes a text shape's paragraphs, noting their build steps.
+func (s *slideW) paras(spid int, ps []slides.Para, size float64) string {
+	var b strings.Builder
+	for i, p := range ps {
+		if p.Step > 0 {
+			ts := s.builds[p.Step]
+			if k := len(ts) - 1; k >= 0 && ts[k].spid == spid && ts[k].to == i-1 {
+				ts[k].to = i
+			} else {
+				ts = append(ts, target{spid, i, i})
+			}
+			s.builds[p.Step] = ts
+		}
+		b.WriteString(s.para(p, &s.r, size, ""))
+	}
+	if len(ps) == 0 {
+		b.WriteString(emptyPara(s.lang))
+	}
+	return b.String()
+}
+
+// para is one paragraph: its bullet, level and runs; size is the text
+// size in points (0: the placeholder's own), algn an alignment.
+//
+//nolint:gocyclo // one flag a look
+func (w *writer) para(p slides.Para, r *rels, size float64, algn string) string {
+	var b strings.Builder
+	lvl := min(p.Level, 8)
+	b.WriteString(`<a:p><a:pPr`)
+	quote := 0.0
+	if p.Quote {
+		quote = indent
+	}
+	switch p.Bullet {
+	case "bullet", "number":
+		fmt.Fprintf(&b, ` marL="%d" lvl="%d" indent="%d"`, e(indent*float64(lvl+1)+quote), lvl, -e(indent))
+	default:
+		fmt.Fprintf(&b, ` marL="%d" lvl="%d" indent="0"`, e(indent*float64(lvl)+quote), lvl)
+	}
+	if algn != "" {
+		fmt.Fprintf(&b, ` algn="%s"`, algn)
+	}
+	b.WriteString(`>`)
+	switch p.Bullet {
+	case "bullet":
+		char := "•"
+		if lvl%2 == 1 {
+			char = "–"
+		}
+		b.WriteString(`<a:buFont typeface="Arial"/><a:buChar char="` + char + `"/>`)
+	case "number":
+		start := ""
+		if p.Start > 1 {
+			start = fmt.Sprintf(` startAt="%d"`, p.Start)
+		}
+		b.WriteString(`<a:buFont typeface="+mj-lt"/><a:buAutoNum type="arabicPeriod"` + start + `/>`)
+	default:
+		b.WriteString(`<a:buNone/>`)
+	}
+	b.WriteString(`</a:pPr>`)
+	runSize := 0.0
+	switch {
+	case p.Small && size > 0:
+		runSize = size * 0.6
+	case p.Code && size > 0:
+		runSize = size * 0.85
+	}
+	for _, run := range slides.Runs(p.Inlines, w.b) {
+		run.Bold = run.Bold || p.Heading
+		run.Italic = run.Italic || p.Quote
+		run.Code = run.Code || p.Code
+		b.WriteString(w.run(run, r, runSize))
+	}
+	b.WriteString(`<a:endParaRPr lang="` + w.lang + `" dirty="0"/></a:p>`)
+	return b.String()
+}
+
+func (w *writer) run(run slides.Run, r *rels, size float64) string {
+	if run.Break {
+		return `<a:br><a:rPr lang="` + w.lang + `"/></a:br>`
+	}
+	var a strings.Builder
+	a.WriteString(`<a:rPr lang="` + w.lang + `"`)
+	if size > 0 {
+		fmt.Fprintf(&a, ` sz="%d"`, int(size*100))
+	}
+	for _, f := range []struct {
+		on   bool
+		attr string
+	}{{run.Bold, ` b="1"`}, {run.Italic, ` i="1"`}, {run.Underline, ` u="sng"`}, {run.Strike, ` strike="sngStrike"`},
+		{run.Sup, ` baseline="30000"`}, {run.Sub, ` baseline="-25000"`}} {
+		if f.on {
+			a.WriteString(f.attr)
+		}
+	}
+	a.WriteString(` dirty="0"`)
+	var kids string
+	if run.Code {
+		kids += `<a:latin typeface="Courier New"/><a:cs typeface="Courier New"/>`
+	}
+	if run.URL != "" {
+		kids += `<a:hlinkClick r:id="` + r.external(relLink, run.URL) + `"/>`
+	}
+	if kids == "" {
+		a.WriteString(`/>`)
+	} else {
+		a.WriteString(`>` + kids + `</a:rPr>`)
+	}
+	if run.Field == "page" {
+		return `<a:fld id="{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}" type="slidenum">` + a.String() + `<a:t>‹#›</a:t></a:fld>`
+	}
+	return `<a:r>` + a.String() + `<a:t>` + esc(run.Text) + `</a:t></a:r>`
+}
+
+// picture fits a figure's picture into its region, keeping its aspect;
+// one the bundle lacks (or cannot show) becomes its alt text.
+func (s *slideW) picture(rg slides.Region) {
+	pic := *rg.Picture
+	data, ok := s.b.Files[pic.URL]
+	ext := strings.ToLower(strings.TrimPrefix(path.Ext(pic.URL), "."))
+	ct := map[string]string{"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "gif": "image/gif"}[ext]
+	id := s.next()
+	if rg.Step > 0 {
+		s.builds[rg.Step] = append(s.builds[rg.Step], target{id, -1, -1})
+	}
+	if !ok || ct == "" {
+		alt := pic.Text
+		if alt == "" {
+			alt = pic.URL
+		}
+		var r rels
+		fmt.Fprintf(&s.x, `<p:sp><p:nvSpPr><p:cNvPr id="%d" name="Picture %d"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>`+
+			`<p:spPr>%s<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr anchor="ctr"/><a:lstStyle/>%s</p:txBody></p:sp>`,
+			id, id, xfrm(rg.Box), s.para(slides.Para{Inlines: []model.Inline{model.T("[" + alt + "]")}}, &r, 0, "ctr"))
+		return
+	}
+	media, ok := s.media[pic.URL]
+	if !ok {
+		media = fmt.Sprintf("ppt/media/image%d.%s", len(s.media)+1, ext)
+		s.media[pic.URL] = media
+		s.p.add(media, data, "")
+		s.p.defaults[ext] = ct
+	}
+	rid := s.r.add(relImage, "../media/"+path.Base(media))
+	box := rg.Box
+	if cfg, _, err := image.DecodeConfig(bytes.NewReader(data)); err == nil && cfg.Width > 0 && cfg.Height > 0 {
+		scale := min(box.W/float64(cfg.Width), box.H/float64(cfg.Height))
+		w, h := float64(cfg.Width)*scale, float64(cfg.Height)*scale
+		box = slides.Box{X: box.X + (box.W-w)/2, Y: box.Y + (box.H-h)/2, W: w, H: h}
+	}
+	fmt.Fprintf(&s.x, `<p:pic><p:nvPicPr><p:cNvPr id="%d" name="Picture %d" descr="%s"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>`+
+		`<p:blipFill><a:blip r:embed="%s"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>`+
+		`<p:spPr>%s<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`, id, id, esc(pic.Text), rid, xfrm(box))
+}
+
+// table writes a table as a graphic frame with PowerPoint's default
+// table style.
+func (s *slideW) table(rg slides.Region) {
+	t := rg.Table
+	cols := 0
+	for _, r := range t.Rows {
+		cols = max(cols, len(r))
+	}
+	if cols == 0 {
+		return
+	}
+	id := s.next()
+	if rg.Step > 0 {
+		s.builds[rg.Step] = append(s.builds[rg.Step], target{id, -1, -1})
+	}
+	size := min(s.bodySize, 18)
+	rowH := size * 1.9
+	h := min(rowH*float64(len(t.Rows)), rg.Box.H)
+	first := ""
+	if t.Header {
+		first = ` firstRow="1"`
+	}
+	var x strings.Builder
+	fmt.Fprintf(&x, `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="%d" name="Table %d"/><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr>`+
+		`<p:xfrm><a:off x="%d" y="%d"/><a:ext cx="%d" cy="%d"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table">`+
+		`<a:tbl><a:tblPr%s bandRow="1"><a:tableStyleId>%s</a:tableStyleId></a:tblPr><a:tblGrid>`,
+		id, id, e(rg.Box.X), e(rg.Box.Y), e(rg.Box.W), e(h), first, tableStyle)
+	colW := e(rg.Box.W) / int64(cols)
+	for c := 0; c < cols; c++ {
+		fmt.Fprintf(&x, `<a:gridCol w="%d"/>`, colW)
+	}
+	x.WriteString(`</a:tblGrid>`)
+	for _, row := range t.Rows {
+		fmt.Fprintf(&x, `<a:tr h="%d">`, e(h/float64(len(t.Rows))))
+		for c := 0; c < cols; c++ {
+			var cell []model.Inline
+			if c < len(row) {
+				cell = row[c]
+			}
+			algn := ""
+			if c < len(t.Align) {
+				algn = map[string]string{"left": "l", "center": "ctr", "right": "r"}[t.Align[c]]
+			}
+			x.WriteString(`<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>` + s.para(slides.Para{Inlines: cell}, &s.r, size, algn) + `</a:txBody><a:tcPr/></a:tc>`)
+		}
+		x.WriteString(`</a:tr>`)
+	}
+	x.WriteString(`</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`)
+	s.x.WriteString(x.String())
+}
+
+// timing is the slide's builds: a click a step, each showing its
+// shapes or paragraphs with PowerPoint's "appear" effect.
+func (s *slideW) timing() string {
+	if len(s.builds) == 0 {
+		return ""
+	}
+	steps := 0
+	for k := range s.builds {
+		steps = max(steps, k)
+	}
+	var x strings.Builder
+	ctn := 2
+	next := func() int { ctn++; return ctn }
+	bld := map[int]bool{}
+	for k := 1; k <= steps; k++ {
+		ts := s.builds[k]
+		if len(ts) == 0 {
+			continue
+		}
+		fmt.Fprintf(&x, `<p:par><p:cTn id="%d" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst>`, next())
+		fmt.Fprintf(&x, `<p:par><p:cTn id="%d" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst>`, next())
+		for i, t := range ts {
+			node := "clickEffect"
+			if i > 0 {
+				node = "withEffect"
+			}
+			tgt := fmt.Sprintf(`<p:spTgt spid="%d"/>`, t.spid)
+			if t.from >= 0 {
+				tgt = fmt.Sprintf(`<p:spTgt spid="%d"><p:txEl><p:pRg st="%d" end="%d"/></p:txEl></p:spTgt>`, t.spid, t.from, t.to)
+				bld[t.spid] = true
+			}
+			fmt.Fprintf(&x, `<p:par><p:cTn id="%d" presetID="1" presetClass="entr" presetSubtype="0" fill="hold" grpId="0" nodeType="%s">`+
+				`<p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="%d" dur="1" fill="hold">`+
+				`<p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl>%s</p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName>`+
+				`</p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set></p:childTnLst></p:cTn></p:par>`, next(), node, next(), tgt)
+		}
+		x.WriteString(`</p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>`)
+	}
+	var bl strings.Builder // text shapes built by paragraph; pictures and tables need no entry
+	for k := 1; k <= steps; k++ {
+		for _, t := range s.builds[k] {
+			if t.from >= 0 && bld[t.spid] {
+				fmt.Fprintf(&bl, `<p:bldP spid="%d" grpId="0" build="p"/>`, t.spid)
+				bld[t.spid] = false
+			}
+		}
+	}
+	bldLst := ""
+	if bl.Len() > 0 {
+		bldLst = `<p:bldLst>` + bl.String() + `</p:bldLst>`
+	}
+	return `<p:timing><p:tnLst><p:par><p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot"><p:childTnLst>` +
+		`<p:seq concurrent="1" nextAc="seek"><p:cTn id="2" dur="indefinite" nodeType="mainSeq"><p:childTnLst>` + x.String() +
+		`</p:childTnLst></p:cTn><p:prevCondLst><p:cond evt="onPrev" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:prevCondLst>` +
+		`<p:nextCondLst><p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst></p:seq>` +
+		`</p:childTnLst></p:cTn></p:par></p:tnLst>` + bldLst + `</p:timing>`
+}
+
+// writeNotes writes slide n's notes slide.
+func (w *writer) writeNotes(n int, s slides.Slide, slideRels *rels) {
+	part := fmt.Sprintf("ppt/notesSlides/notesSlide%d.xml", n)
+	slideRels.add(relNotes, fmt.Sprintf("../notesSlides/notesSlide%d.xml", n))
+	var r rels
+	r.add(relNotesM, "../notesMasters/notesMaster1.xml")
+	r.add(relSlide, fmt.Sprintf("../slides/slide%d.xml", n))
+	var paras strings.Builder
+	for _, p := range slides.Paras(s.Notes) {
+		paras.WriteString(w.para(p, &r, 12, ""))
+	}
+	x := xmlHead + `<p:notes ` + nsDecl + `><p:cSld><p:spTree>` + grpSp +
+		`<p:sp><p:nvSpPr><p:cNvPr id="2" name="Slide Image Placeholder 1"/><p:cNvSpPr><a:spLocks noGrp="1" noRot="1" noChangeAspect="1"/></p:cNvSpPr>` +
+		`<p:nvPr><p:ph type="sldImg" idx="2"/></p:nvPr></p:nvSpPr><p:spPr/></p:sp>` +
+		shape(3, "Notes Placeholder 2", `type="body" idx="3"`, nil, `<a:bodyPr/>`, paras.String()) +
+		`</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:notes>`
+	w.p.add(part, []byte(x), ctNotes)
+	w.p.add(relsName(part), r.xml(), "")
+}
