@@ -171,8 +171,11 @@ inquire diff report.dj report-again.dj                    # nothing, if nothing 
 
 A DOCX or ODT imported and exported again without edits comes back with
 every part byte for byte the same; an edited paragraph changes that
-paragraph only, keeping its formatting, and the rest of the client's
-file (headers, numbering, content controls, its styles.xml) stays.
+paragraph only, keeping its paragraph and first run's formatting, and
+the rest of the client's file (headers, numbering, content controls, its
+styles.xml) stays. Fields, bookmarks or drawings *inside* an edited
+paragraph are not kept yet: `inquire check` warns (`passthrough_lost`)
+before you export.
 
 ```sh
 inquire convert client.docx work/

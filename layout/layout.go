@@ -80,6 +80,15 @@ func (l *Layout) Frames(master string) []Frame {
 	}
 	var out []Frame
 	for i := len(chain) - 1; i >= 0; i-- {
+		// a master that gives frames for a flow drops its base's frames of
+		// that flow (TwoColumn's left and right replace Default's body)
+		flows := map[string]bool{}
+		for _, f := range chain[i].Frames {
+			if f.Flow != "" {
+				flows[f.Flow] = true
+			}
+		}
+		out = slices.DeleteFunc(out, func(g Frame) bool { return g.Flow != "" && flows[g.Flow] })
 		for _, f := range chain[i].Frames {
 			if j := slices.IndexFunc(out, func(g Frame) bool { return g.Name == f.Name }); j >= 0 && f.Name != "" {
 				out[j] = f
@@ -88,7 +97,6 @@ func (l *Layout) Frames(master string) []Frame {
 			out = append(out, f)
 		}
 	}
-	// a master that redefines the flow's frames drops its base's
 	return out
 }
 

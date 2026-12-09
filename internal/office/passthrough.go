@@ -53,6 +53,9 @@ type Entry struct {
 	// Opaque are inline pieces of the block that did not map (lost if the
 	// block is edited).
 	Opaque []string `toml:"opaque,omitempty"`
+	// Source is the block's canonical text, hashed (Key), when it has
+	// opaque pieces: check warns when an edit is about to drop them.
+	Source string `toml:"source,omitempty"`
 	// Made is set when the import made the id up (p12): it is not
 	// written into the document as a bookmark.
 	Made bool `toml:"made,omitempty"`

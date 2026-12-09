@@ -130,8 +130,9 @@ CriticMarkup may carry its author and date as attributes right after it:
 `{++new text++}{author="Muse" date=2026-12-09}`. In DOCX they become
 `w:ins`/`w:del`/`w:comment`; in ODT `text:tracked-changes` and
 `office:annotation`; in PDF insertions are underlined, deletions struck
-and comments become margin notes (or are hidden with `--final`, which
-accepts every change).
+and comments are shown inline in brackets with their author (margin
+notes **[designed]**), or all are settled with `--final`, which accepts
+every change and leaves comments out.
 
 ### 3.3 Attributes
 
@@ -229,7 +230,7 @@ keep-with-next = true
 italic = true
 color = "#225588"
 
-[table.Grid]
+[table.Grid]                # DOCX/ODT; the PDF's tables keep their own look [designed]
 border = "0.5pt #888888"
 header-bold = true
 ```
@@ -244,7 +245,7 @@ header-bold = true
 | `font` | `w:rFonts` | `style:font-name` | Noto Sans / Go fonts only **[designed: more faces]** |
 | `size` | `w:sz` (half-points) | `fo:font-size` | size |
 | `bold`, `italic` | `w:b`, `w:i` | `fo:font-weight`, `fo:font-style` | bold, italic |
-| `underline`, `strike` | `w:u`, `w:strike` | `style:text-underline-style`, `…line-through…` | underline, strike |
+| `underline`, `strike` | `w:u`, `w:strike` | `style:text-underline-style`, `…line-through…` | on character styles; on paragraphs **[designed]** |
 | `color` | `w:color` | `fo:color` | text colour |
 | `background` | `w:shd` | `fo:background-color` | box behind the block |
 | `align` (left, center, right, justify) | `w:jc` | `fo:text-align` | alignment (justify sets as left) |
@@ -253,7 +254,7 @@ header-bold = true
 | `indent-left`, `indent-right`, `indent-first` | `w:ind left/right/firstLine` | `fo:margin-left/right`, `fo:text-indent` | indents |
 | `keep-with-next` | `w:keepNext` | `fo:keep-with-next` | kept with next |
 | `page-break-before` | `w:pageBreakBefore` | `fo:break-before="page"` | new page/frame |
-| `outline-level` | `w:outlineLvl` | `style:default-outline-level` | PDF outline |
+| `outline-level` | `w:outlineLvl` | `style:default-outline-level` | headings only make the PDF outline **[designed: by level]** |
 
 Lengths take `pt`, `cm`, `mm`, `in`, `px` (1/96 in); a bare number is
 points. Colours are `#rrggbb`.
@@ -301,7 +302,7 @@ master = "TwoColumn"       # the rest
 * `background = "#…"` or `image = "assets/…"` on a master or frame draws
   behind its text.
 * A block with `frame=name` goes into that named frame instead of the
-  main flow (a sidebar, a pull quote).
+  main flow (a sidebar, a pull quote). **[designed]**
 * `page-break-before` (or `{.PageBreak}`) moves to the next page;
   `frame-break` to the next frame in the chain.
 
@@ -399,9 +400,9 @@ Acceptance: import → export without edits gives identical parts; one
 `set #id` changes exactly one paragraph in `document.xml`. **[done for
 DOCX and ODT: points 1–3 and 5 (the preview is the raw block's `text`
 attribute), byte-equal parts, pPr and first-run look kept on edit, table
-rows spliced; point 4 records the opaque pieces in the index only —
-designed: keeping them in an edited paragraph and the `check` warning;
-PPTX/ODP import]**
+rows spliced; point 4: the opaque pieces are recorded in the index and
+`check` warns (`passthrough_lost`) when a block holding them was edited —
+designed: keeping them in the edited paragraph; PPTX/ODP import]**
 
 ## 8. Output formats
 
@@ -686,9 +687,12 @@ template merge. Ideas only; no code is taken.
 Taken from it:
 
 * `--json` on every command, with exit codes 0/1/2 and structured error
-  codes (`not_found`, `duplicate_id`, `unknown_style`, …) in the JSON.
-* Subtree addressing: `get #id --depth N` returns a heading with what is
-  under it; `outline #id` an outline of one section.
+  codes in the JSON (`not_found`, `duplicate_id`, `failed` **[done]**;
+  finer ones **[designed]**); `check`'s problems carry codes
+  (`unknown_style`, `missing_asset`, … **[done]**).
+* Subtree addressing: `outline DOC #id` an outline of one section
+  **[done]**; `get #id --depth N` a heading with what is under it
+  **[designed]**.
 * A batch of edits applied atomically: `inquire apply DOC < edits.json`
   (a list of `set`/`insert`/`delete`) **[designed]**.
 * Self-correction loop: `check` plays the role of its `validate`/`view

@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/djot"
 	"github.com/LaPingvino/inquire/internal/office"
 	"github.com/LaPingvino/inquire/model"
 )
@@ -27,6 +28,9 @@ func (r *reader) index(b *bundle.Bundle) error {
 	for i, top := range tops {
 		e := r.entries[i]
 		ent := office.Entry{ID: top.ID(), Kind: top.Kind.String(), Slots: e.slots, Opaque: dedupe(e.opaque), Made: e.made}
+		if len(ent.Opaque) > 0 {
+			ent.Source = office.Key(djot.WriteBlock(top))
+		}
 		if top.Kind != model.Raw {
 			us := unitsOf(top)
 			if len(us) != len(e.slots) {

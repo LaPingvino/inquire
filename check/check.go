@@ -10,7 +10,9 @@ import (
 	"strings"
 
 	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/djot"
 	"github.com/LaPingvino/inquire/edit"
+	"github.com/LaPingvino/inquire/internal/office"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
 )
@@ -154,6 +156,7 @@ func Run(b *bundle.Bundle) []Problem {
 			}
 		}
 	}
+	ps = append(ps, passthroughLoss(b)...)
 	sort.SliceStable(ps, func(i, j int) bool { return rank(ps[i].Severity) < rank(ps[j].Severity) })
 	return ps
 }
@@ -209,4 +212,31 @@ func checkInlines(b *bundle.Bundle, ins []model.Inline, at string, ids, refs map
 	if changes > 0 {
 		add(Info, "tracked_changes", at, "%d tracked change(s) or comment(s) open", changes)
 	}
+}
+
+// passthroughLoss warns of imported blocks that held pieces InQuire
+// could not map (fields, bookmarks, drawings in a run) and that were
+// edited: exporting to their format writes them without those pieces.
+func passthroughLoss(b *bundle.Bundle) []Problem {
+	data, ok := b.Files[office.IndexFile]
+	if !ok {
+		return nil
+	}
+	idx, err := office.ReadIndex(data)
+	if err != nil {
+		return []Problem{{Warning, "passthrough_index", "", "passthrough/index.toml: " + err.Error()}}
+	}
+	var ps []Problem
+	for _, e := range idx.Blocks {
+		if e.Source == "" || len(e.Opaque) == 0 {
+			continue
+		}
+		t, err := edit.Resolve(b.Doc, "#"+e.ID)
+		if err != nil || t.Block != t.Top || office.Key(djot.WriteBlock(t.Block)) == e.Source {
+			continue
+		}
+		ps = append(ps, Problem{Warning, "passthrough_lost", "#" + e.ID,
+			"edited; on export it loses what InQuire could not map in it: " + strings.Join(e.Opaque, ", ")})
+	}
+	return ps
 }
