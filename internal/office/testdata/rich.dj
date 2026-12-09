@@ -1,0 +1,48 @@
+# Proposal {#title}
+
+{.Subtitle}
+For {{data.client}}, page {{page}} of {{pages}}
+
+## Summary
+
+{#summary-text}
+We propose a pilot of _six weeks_ with *two* teams.[^1] See [the plan](#plan) and [the site](https://example.org).
+
+{~~Ten~>Twelve~~}{author=Muse date=2026-12-09} people take part.{>>check with Ana<<}{author=Muse} The {==budget==}{>>is it final?<<}{author=Ana date=2026-12-08} holds.
+
+Some {++new++}{author=Muse} and {--old--}{author=Muse} text, with `code`, H~2~O, x^2^, {-struck-} and a [Term]{.Term} span.
+
+- one
+- two
+  - nested
+- three
+
+3. third
+4. fourth
+
+> quoted *text*
+>
+> more
+
+| Phase | Weeks |
+|---|--:|
+| Pilot | 6 |
+| Review | 2 |
+
+{#plan}
+Inside a [Term]{.Term #t1} and *bold _italic_ text*.
+
+![Cost](assets/cost.png)
+
+```
+fmt.Println("hi")
+	indented	tab
+```
+
+{.Lead}
+A styled paragraph.\
+With a hard break.
+
+* * *
+
+[^1]: Costs are in the appendix.

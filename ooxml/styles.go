@@ -1,0 +1,431 @@
+package ooxml
+
+import (
+	"fmt"
+	"math"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/LaPingvino/inquire/internal/office"
+	"github.com/LaPingvino/inquire/style"
+	"github.com/LaPingvino/inquire/units"
+)
+
+// prop is one row of docs/DESIGN.md §4.1 for OOXML: how a style property
+// is written into w:pPr or w:rPr (put, "" when unset) and read back.
+type prop struct {
+	inRun bool
+	elem  string // the element's local name, for schema order
+	put   func(p *style.Props) string
+	get   func(n *office.Node, p *style.Props)
+}
+
+func twips(l *units.Length) string { return strconv.Itoa(int(math.Round(l.Pt() * 20))) }
+
+func fromTwips(s string) *units.Length {
+	f, err := strconv.ParseFloat(s, 64)
+	if err != nil {
+		return nil
+	}
+	l := units.Length(math.Round(f/20*100) / 100)
+	return &l
+}
+
+func onOff(n *office.Node) *bool {
+	if n == nil {
+		return nil
+	}
+	v := n.Get(W, "val")
+	b := v == "" || v == "1" || v == "true" || v == "on"
+	return &b
+}
+
+func flagProp(inRun bool, elem string, f func(p *style.Props) **bool) prop {
+	return prop{inRun, elem,
+		func(p *style.Props) string {
+			v := *f(p)
+			if v == nil {
+				return ""
+			}
+			if *v {
+				return "<w:" + elem + "/>"
+			}
+			return `<w:` + elem + ` w:val="0"/>`
+		},
+		func(n *office.Node, p *style.Props) {
+			if b := onOff(n.Child(W, elem)); b != nil {
+				*f(p) = b
+			}
+		}}
+}
+
+var monoFonts = map[string]bool{"Courier New": true, "Consolas": true, "Courier": true, "Liberation Mono": true,
+	"DejaVu Sans Mono": true, "Noto Sans Mono": true, "Menlo": true, "Monaco": true}
+
+const monoFont = "Courier New"
+
+var props = []prop{
+	flagProp(false, "keepNext", func(p *style.Props) **bool { return &p.KeepWithNext }),
+	flagProp(false, "pageBreakBefore", func(p *style.Props) **bool { return &p.PageBreakBefore }),
+	{false, "shd", func(p *style.Props) string { return shd(p.Background) },
+		func(n *office.Node, p *style.Props) { p.Background = getShd(n) }},
+	{false, "spacing", putSpacing, getSpacing},
+	{false, "ind", putInd, getInd},
+	{false, "jc", putJc, getJc},
+	{false, "outlineLvl", func(p *style.Props) string {
+		if p.OutlineLevel == nil {
+			return ""
+		}
+		return fmt.Sprintf(`<w:outlineLvl w:val="%d"/>`, *p.OutlineLevel-1)
+	}, func(n *office.Node, p *style.Props) {
+		if o := n.Child(W, "outlineLvl"); o != nil {
+			if v, err := strconv.Atoi(o.Get(W, "val")); err == nil && v < 9 {
+				v++
+				p.OutlineLevel = &v
+			}
+		}
+	}},
+	{true, "rFonts", putFonts, getFonts},
+	flagProp(true, "b", func(p *style.Props) **bool { return &p.Bold }),
+	flagProp(true, "i", func(p *style.Props) **bool { return &p.Italic }),
+	flagProp(true, "strike", func(p *style.Props) **bool { return &p.Strike }),
+	{true, "color", func(p *style.Props) string {
+		if p.Color == nil {
+			return ""
+		}
+		return `<w:color w:val="` + strings.ToUpper(strings.TrimPrefix(*p.Color, "#")) + `"/>`
+	}, func(n *office.Node, p *style.Props) {
+		if c := n.Child(W, "color"); c != nil && c.Get(W, "val") != "auto" && c.Get(W, "val") != "" {
+			s := "#" + strings.ToLower(c.Get(W, "val"))
+			p.Color = &s
+		}
+	}},
+	{true, "sz", func(p *style.Props) string {
+		if p.Size == nil {
+			return ""
+		}
+		return `<w:sz w:val="` + strconv.Itoa(int(math.Round(p.Size.Pt()*2))) + `"/>`
+	}, func(n *office.Node, p *style.Props) {
+		if s := n.Child(W, "sz"); s != nil {
+			if f, err := strconv.ParseFloat(s.Get(W, "val"), 64); err == nil {
+				l := units.Length(f / 2)
+				p.Size = &l
+			}
+		}
+	}},
+	{true, "u", func(p *style.Props) string {
+		if p.Underline == nil {
+			return ""
+		}
+		if *p.Underline {
+			return `<w:u w:val="single"/>`
+		}
+		return `<w:u w:val="none"/>`
+	}, func(n *office.Node, p *style.Props) {
+		if u := n.Child(W, "u"); u != nil {
+			b := u.Get(W, "val") != "none"
+			p.Underline = &b
+		}
+	}},
+}
+
+func shd(c *string) string {
+	if c == nil {
+		return ""
+	}
+	return `<w:shd w:val="clear" w:color="auto" w:fill="` + strings.ToUpper(strings.TrimPrefix(*c, "#")) + `"/>`
+}
+
+func getShd(n *office.Node) *string {
+	s := n.Child(W, "shd")
+	if s == nil || s.Get(W, "fill") == "" || s.Get(W, "fill") == "auto" {
+		return nil
+	}
+	c := "#" + strings.ToLower(s.Get(W, "fill"))
+	return &c
+}
+
+func putSpacing(p *style.Props) string {
+	var a []string
+	if p.SpaceBefore != nil {
+		a = append(a, `w:before="`+twips(p.SpaceBefore)+`"`)
+	}
+	if p.SpaceAfter != nil {
+		a = append(a, `w:after="`+twips(p.SpaceAfter)+`"`)
+	}
+	if p.Leading != nil {
+		a = append(a, fmt.Sprintf(`w:line="%d" w:lineRule="auto"`, int(math.Round(*p.Leading*240))))
+	}
+	if len(a) == 0 {
+		return ""
+	}
+	return "<w:spacing " + strings.Join(a, " ") + "/>"
+}
+
+func getSpacing(n *office.Node, p *style.Props) {
+	s := n.Child(W, "spacing")
+	if s == nil {
+		return
+	}
+	if v := s.Get(W, "before"); v != "" {
+		p.SpaceBefore = fromTwips(v)
+	}
+	if v := s.Get(W, "after"); v != "" {
+		p.SpaceAfter = fromTwips(v)
+	}
+	if v := s.Get(W, "line"); v != "" && (s.Get(W, "lineRule") == "auto" || s.Get(W, "lineRule") == "") {
+		if f, err := strconv.ParseFloat(v, 64); err == nil {
+			l := math.Round(f/240*1000) / 1000
+			p.Leading = &l
+		}
+	}
+}
+
+func putInd(p *style.Props) string {
+	var a []string
+	if p.IndentLeft != nil {
+		a = append(a, `w:left="`+twips(p.IndentLeft)+`"`)
+	}
+	if p.IndentRight != nil {
+		a = append(a, `w:right="`+twips(p.IndentRight)+`"`)
+	}
+	if p.IndentFirst != nil {
+		a = append(a, `w:firstLine="`+twips(p.IndentFirst)+`"`)
+	}
+	if len(a) == 0 {
+		return ""
+	}
+	return "<w:ind " + strings.Join(a, " ") + "/>"
+}
+
+func getInd(n *office.Node, p *style.Props) {
+	s := n.Child(W, "ind")
+	if s == nil {
+		return
+	}
+	for _, k := range [][2]string{{"left", "start"}, {"right", "end"}} {
+		v := s.Get(W, k[0])
+		if v == "" {
+			v = s.Get(W, k[1])
+		}
+		if v != "" {
+			if k[0] == "left" {
+				p.IndentLeft = fromTwips(v)
+			} else {
+				p.IndentRight = fromTwips(v)
+			}
+		}
+	}
+	if v := s.Get(W, "firstLine"); v != "" {
+		p.IndentFirst = fromTwips(v)
+	} else if v := s.Get(W, "hanging"); v != "" {
+		if l := fromTwips(v); l != nil {
+			neg := -*l
+			p.IndentFirst = &neg
+		}
+	}
+}
+
+var jcOut = map[string]string{"left": "left", "center": "center", "right": "right", "justify": "both"}
+var jcIn = map[string]string{"left": "left", "start": "left", "center": "center", "right": "right", "end": "right", "both": "justify",
+	"distribute": "justify"}
+
+func putJc(p *style.Props) string {
+	if p.Align == nil || jcOut[*p.Align] == "" {
+		return ""
+	}
+	return `<w:jc w:val="` + jcOut[*p.Align] + `"/>`
+}
+
+func getJc(n *office.Node, p *style.Props) {
+	if j := n.Child(W, "jc"); j != nil && jcIn[j.Get(W, "val")] != "" {
+		a := jcIn[j.Get(W, "val")]
+		p.Align = &a
+	}
+}
+
+func putFonts(p *style.Props) string {
+	f := ""
+	switch {
+	case p.Font != nil:
+		f = *p.Font
+	case p.Mono != nil && *p.Mono:
+		f = monoFont
+	default:
+		return ""
+	}
+	a := office.Attr(f)
+	return `<w:rFonts w:ascii="` + a + `" w:hAnsi="` + a + `" w:cs="` + a + `"/>`
+}
+
+func getFonts(n *office.Node, p *style.Props) {
+	f := n.Child(W, "rFonts")
+	if f == nil {
+		return
+	}
+	name := f.Get(W, "ascii")
+	if name == "" {
+		name = f.Get(W, "hAnsi")
+	}
+	if name == "" {
+		return
+	}
+	if monoFonts[name] {
+		t := true
+		p.Mono = &t
+		return
+	}
+	p.Font = &name
+}
+
+// pPrXML and rPrXML are a style's properties as w:pPr / w:rPr children,
+// in schema order.
+func propsXML(p *style.Props, inRun bool) string {
+	var b strings.Builder
+	for _, pr := range props {
+		if pr.inRun == inRun {
+			b.WriteString(pr.put(p))
+		}
+	}
+	return b.String()
+}
+
+// readProps reads a style's (or paragraph's) w:pPr and w:rPr.
+func readProps(pPr, rPr *office.Node, p *style.Props) {
+	for _, pr := range props {
+		n := pPr
+		if pr.inRun {
+			n = rPr
+		}
+		if n != nil {
+			pr.get(n, p)
+		}
+	}
+}
+
+// styleXML is one w:style element.
+func styleXML(fam, name string, p *style.Props, isDefault bool, display string) string {
+	typ := map[string]string{style.Paragraph: "paragraph", style.Character: "character", style.Table: "table"}[fam]
+	var b strings.Builder
+	fmt.Fprintf(&b, `<w:style w:type="%s" w:styleId="%s"`, typ, office.Attr(name))
+	if isDefault {
+		b.WriteString(` w:default="1"`)
+	}
+	if display == "" {
+		display = name
+	}
+	fmt.Fprintf(&b, `><w:name w:val="%s"/>`, office.Attr(display))
+	if p.BasedOn != "" {
+		fmt.Fprintf(&b, `<w:basedOn w:val="%s"/>`, office.Attr(p.BasedOn))
+	}
+	if p.Next != "" {
+		fmt.Fprintf(&b, `<w:next w:val="%s"/>`, office.Attr(p.Next))
+	}
+	b.WriteString(`<w:qFormat/>`)
+	if fam == style.Paragraph {
+		if x := propsXML(p, false); x != "" {
+			b.WriteString("<w:pPr>" + x + "</w:pPr>")
+		}
+	}
+	if x := propsXML(p, true); x != "" {
+		b.WriteString("<w:rPr>" + x + "</w:rPr>")
+	}
+	if fam == style.Table {
+		b.WriteString(tableStyleXML(p))
+	}
+	if fam == style.Table && p.HeaderBold != nil && *p.HeaderBold {
+		b.WriteString(`<w:tblStylePr w:type="firstRow"><w:rPr><w:b/></w:rPr></w:tblStylePr>`)
+	}
+	b.WriteString("</w:style>")
+	return b.String()
+}
+
+func tableStyleXML(p *style.Props) string {
+	if p.Border == nil {
+		return ""
+	}
+	sz, color := borderSpec(*p.Border)
+	var b strings.Builder
+	b.WriteString("<w:tblPr><w:tblBorders>")
+	for _, side := range []string{"top", "left", "bottom", "right", "insideH", "insideV"} {
+		fmt.Fprintf(&b, `<w:%s w:val="single" w:sz="%d" w:space="0" w:color="%s"/>`, side, sz, color)
+	}
+	b.WriteString("</w:tblBorders></w:tblPr>")
+	return b.String()
+}
+
+// borderSpec reads "0.5pt #888888": eighths of a point and the colour.
+func borderSpec(s string) (int, string) {
+	sz, color := 4, "auto"
+	for _, f := range strings.Fields(s) {
+		if strings.HasPrefix(f, "#") {
+			color = strings.ToUpper(f[1:])
+		} else if pt, err := units.ParseLength(f); err == nil {
+			sz = max(2, int(math.Round(pt*8)))
+		}
+	}
+	return sz, color
+}
+
+func readBorder(tblPr *office.Node) *string {
+	top := tblPr.Path(W, "tblBorders", "top")
+	if top == nil || top.Get(W, "val") == "nil" || top.Get(W, "val") == "none" {
+		return nil
+	}
+	sz, _ := strconv.ParseFloat(top.Get(W, "sz"), 64)
+	s := strconv.FormatFloat(sz/8, 'f', -1, 64) + "pt"
+	if c := top.Get(W, "color"); c != "" && c != "auto" {
+		s += " #" + strings.ToLower(c)
+	}
+	return &s
+}
+
+// displayNames are Word's names for the default styles, which other
+// readers (pandoc) go by.
+var displayNames = map[string]string{"Heading1": "heading 1", "Heading2": "heading 2", "Heading3": "heading 3",
+	"Heading4": "heading 4", "Heading5": "heading 5", "Heading6": "heading 6", "Code": "Source Code",
+	"CodeChar": "Verbatim Char", "FootnoteText": "footnote text", "Caption": "caption", "ListBullet": "List Bullet",
+	"ListNumber": "List Number"}
+
+// plumbing styles the writer adds for links, notes and comments; they are
+// not listed in styles.toml on import
+var plumbing = map[string]bool{"Hyperlink": true, "FootnoteReference": true, "CommentReference": true,
+	"DefaultParagraphFont": true, "TableNormal": true, "NoList": true, "FootnoteTextChar": true}
+
+// plumbingXML are the plumbing styles' definitions.
+var plumbingXML = map[string]string{
+	"Hyperlink": `<w:style w:type="character" w:styleId="Hyperlink"><w:name w:val="Hyperlink"/><w:rPr><w:color w:val="0563C1"/>` +
+		`<w:u w:val="single"/></w:rPr></w:style>`,
+	"FootnoteReference": `<w:style w:type="character" w:styleId="FootnoteReference"><w:name w:val="footnote reference"/>` +
+		`<w:rPr><w:vertAlign w:val="superscript"/></w:rPr></w:style>`,
+}
+
+func plumbingStyles() string { return plumbingXML["Hyperlink"] + plumbingXML["FootnoteReference"] }
+
+// stylesXML is a fresh styles.xml from a sheet.
+func stylesXML(s *style.Sheet) []byte {
+	var b strings.Builder
+	b.WriteString(xmlHeader + `<w:styles xmlns:w="` + W + `">`)
+	b.WriteString(`<w:docDefaults><w:rPrDefault><w:rPr/></w:rPrDefault><w:pPrDefault><w:pPr/></w:pPrDefault></w:docDefaults>`)
+	for _, fam := range []string{style.Paragraph, style.Character, style.Table} {
+		names := s.Names(fam)
+		sort.Strings(names)
+		for _, n := range names {
+			b.WriteString(styleXML(fam, n, s.Get(fam, n), fam == style.Paragraph && n == "Normal", displayNames[n]))
+		}
+	}
+	b.WriteString(plumbingStyles())
+	b.WriteString(`</w:styles>`)
+	return []byte(b.String())
+}
+
+// propsHash is a style's properties as the passthrough index knows them.
+func propsHash(p *style.Props) string {
+	if p == nil {
+		return ""
+	}
+	s := style.Sheet{Paragraph: map[string]*style.Props{"x": p}, Own: map[string]map[string]bool{style.Paragraph: {"x": true}}}
+	t, _ := s.Encode()
+	return office.Key(t)
+}

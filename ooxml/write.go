@@ -1,0 +1,295 @@
+package ooxml
+
+import (
+	"archive/zip"
+	"fmt"
+	"io"
+	"sort"
+	"strings"
+
+	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/internal/office"
+	"github.com/LaPingvino/inquire/model"
+	"github.com/LaPingvino/inquire/style"
+	"github.com/LaPingvino/inquire/units"
+)
+
+// Source is where an imported DOCX is kept in a bundle.
+const Source = office.SourcePrefix + "docx"
+
+// writer is the state of one export.
+type writer struct {
+	b     *bundle.Bundle
+	sheet *style.Sheet
+	docRels, noteRels,
+	cur *rels // the relationships of the part being written
+	num     *numbering
+	listNum map[*model.Block]int
+
+	notes    map[string]*model.Block // footnotes by label
+	noteIDs  map[string]int          // label → w:id written
+	noteXML  map[string]string       // label → the w:footnote written
+	noteList []string                // labels in the order written
+	nextNote int
+
+	comments    []string // w:comment elements written
+	pairIDs     map[int]int
+	nextID      int // bookmarks, changes and comments
+	docPr       int
+	fieldN      int
+	media       map[string]string // asset → part name
+	mediaParts  []office.Part
+	usedStyles  map[string]bool // "family/name"
+	reuseNote   func(label string, bl *model.Block) (int, bool)
+	reuseComent func(in *model.Inline) (int, bool)
+	tmplRun     string // the template run's look (rPr children) for regenerated text
+	// quietIDs are ids an import made up (p12): no bookmark is written
+	quietIDs map[string]bool
+	// existing are the parts a patched package has
+	existing map[string]bool
+}
+
+func newWriter(b *bundle.Bundle) *writer {
+	sheet := b.Styles
+	if sheet == nil {
+		sheet = style.Default()
+	}
+	w := &writer{b: b, sheet: sheet, docRels: newRels("rId"), noteRels: newRels("rId"), num: &numbering{next: 1},
+		listNum: map[*model.Block]int{}, notes: map[string]*model.Block{}, noteIDs: map[string]int{},
+		noteXML: map[string]string{}, nextNote: 1, pairIDs: map[int]int{}, media: map[string]string{},
+		usedStyles: map[string]bool{}, nextID: 1, docPr: 1}
+	w.cur = w.docRels
+	for _, bl := range b.Doc.Blocks {
+		if bl.Kind == model.Footnote {
+			w.notes[bl.Label] = bl
+		}
+	}
+	return w
+}
+
+// Export writes a bundle as DOCX: the imported package patched when the
+// bundle came from one (docs/DESIGN.md §7), else a fresh package.
+func Export(b *bundle.Bundle, out io.Writer) error {
+	if src, ok := b.Files[Source]; ok {
+		if idxData, ok := b.Files[office.IndexFile]; ok {
+			if idx, err := office.ReadIndex(idxData); err == nil && idx.Format == "docx" {
+				return patch(b, src, idx, out)
+			}
+		}
+	}
+	return fresh(b, out)
+}
+
+// body is the document's blocks as body elements.
+func (w *writer) body() string {
+	var s strings.Builder
+	for _, top := range w.b.Doc.Blocks {
+		if top.Kind == model.Footnote {
+			continue
+		}
+		for _, u := range unitsOf(top) {
+			s.WriteString(w.unitXML(u, nil))
+		}
+	}
+	return s.String()
+}
+
+func fresh(b *bundle.Bundle, out io.Writer) error {
+	w := newWriter(b)
+	body := w.body()
+	doc := xmlHeader + `<w:document ` + docNS + `><w:body>` + body + w.sectPr() + `</w:body></w:document>`
+	parts := []office.Part{{Name: "word/document.xml", Data: []byte(doc)}}
+	w.docRels.id(relStyles, "styles.xml", false)
+	parts = append(parts, office.Part{Name: "word/styles.xml", Data: stylesXML(w.sheet)})
+	w.docRels.id(relSettings, "settings.xml", false)
+	parts = append(parts, office.Part{Name: "word/settings.xml", Data: []byte(settingsXML)})
+	if len(w.num.nums) > 0 {
+		w.docRels.id(relNumbering, "numbering.xml", false)
+		parts = append(parts, office.Part{Name: "word/numbering.xml", Data: w.num.xml()})
+	}
+	if len(w.noteList) > 0 {
+		w.docRels.id(relNotes, "footnotes.xml", false)
+		parts = append(parts, office.Part{Name: "word/footnotes.xml", Data: w.footnotesXML()})
+		if len(w.noteRels.added) > 0 {
+			parts = append(parts, office.Part{Name: "word/_rels/footnotes.xml.rels", Data: w.noteRels.xml()})
+		}
+	}
+	if len(w.comments) > 0 {
+		w.docRels.id(relComments, "comments.xml", false)
+		parts = append(parts, office.Part{Name: "word/comments.xml", Data: commentsXML(w.comments)})
+	}
+	parts = append(parts, office.Part{Name: "word/_rels/document.xml.rels", Data: w.docRels.xml()})
+	parts = append(parts, w.mediaParts...)
+	pkgRels := newRels("rId")
+	pkgRels.id(relDoc, "word/document.xml", false)
+	pkgRels.id(relCore, "docProps/core.xml", false)
+	pkgRels.id(relApp, "docProps/app.xml", false)
+	parts = append(parts, office.Part{Name: "_rels/.rels", Data: pkgRels.xml()},
+		office.Part{Name: "docProps/core.xml", Data: coreXML(b.Meta.Title, b.Meta.Author, b.Meta.Date)},
+		office.Part{Name: "docProps/app.xml", Data: []byte(appXML)})
+	var names []string
+	for _, p := range parts {
+		names = append(names, p.Name)
+	}
+	z := zip.NewWriter(out)
+	if err := office.AddPart(z, "[Content_Types].xml", contentTypes(names), false); err != nil {
+		return err
+	}
+	for _, p := range parts {
+		if err := office.AddPart(z, p.Name, p.Data, false); err != nil {
+			return err
+		}
+	}
+	return z.Close()
+}
+
+// sectPr is the page: its size and margins from styles.toml's [page] or
+// the document's paper.
+func (w *writer) sectPr() string {
+	paper, _ := w.sheet.Page["paper"].(string)
+	if paper == "" {
+		paper = w.b.Meta.Paper
+	}
+	pw, ph, err := units.Paper(paper)
+	if err != nil {
+		pw, ph, _ = units.Paper("a4")
+	}
+	m := units.Box{72, 72, 72, 72}
+	if v, ok := w.sheet.Page["margins"]; ok {
+		if bx, err := units.ParseBox(v); err == nil {
+			m = bx
+		}
+	}
+	tw := func(pt float64) int { return int(pt*20 + 0.5) }
+	return fmt.Sprintf(`<w:sectPr><w:pgSz w:w="%d" w:h="%d"/><w:pgMar w:top="%d" w:right="%d" w:bottom="%d" w:left="%d" `+
+		`w:header="708" w:footer="708" w:gutter="0"/></w:sectPr>`, tw(pw), tw(ph), tw(m[0]), tw(m[1]), tw(m[2]), tw(m[3]))
+}
+
+// footnotesXML is the footnotes part: the separators and the notes.
+func (w *writer) footnotesXML() []byte {
+	var b strings.Builder
+	b.WriteString(xmlHeader + `<w:footnotes ` + docNS + `>`)
+	b.WriteString(`<w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>`)
+	b.WriteString(`<w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>`)
+	for _, l := range w.noteList {
+		b.WriteString(w.noteXML[l])
+	}
+	b.WriteString("</w:footnotes>")
+	return []byte(b.String())
+}
+
+func commentsXML(cs []string) []byte {
+	return []byte(xmlHeader + `<w:comments ` + docNS + `>` + strings.Join(cs, "") + `</w:comments>`)
+}
+
+// footnote is a note's w:footnote element.
+func (w *writer) footnote(id int, bl *model.Block) string {
+	saved := w.cur
+	w.cur = w.noteRels
+	defer func() { w.cur = saved }()
+	var b strings.Builder
+	fmt.Fprintf(&b, `<w:footnote w:id="%d">`, id)
+	first := true
+	var kids []*model.Block
+	if bl != nil {
+		kids = bl.Children
+	}
+	if len(kids) == 0 {
+		kids = []*model.Block{{Kind: model.Para}}
+	}
+	for _, c := range kids {
+		for _, u := range unitsOf(c) {
+			if first && u.b.Kind == model.Para {
+				b.WriteString(w.para(u, `<w:pStyle w:val="FootnoteText"/>`,
+					`<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteRef/></w:r>`+
+						`<w:r><w:t xml:space="preserve"> </w:t></w:r>`))
+				first = false
+				continue
+			}
+			b.WriteString(w.unitXML(u, nil))
+		}
+	}
+	b.WriteString("</w:footnote>")
+	return b.String()
+}
+
+// noteRef is the run that refers to a footnote; the note is written the
+// first time.
+func (w *writer) noteRef(label string) string {
+	id, ok := w.noteIDs[label]
+	if !ok {
+		bl := w.notes[label]
+		reused := false
+		if w.reuseNote != nil {
+			id, reused = w.reuseNote(label, bl)
+		}
+		if !reused {
+			id = w.nextNote
+			w.nextNote++
+			w.noteXML[label] = w.footnote(id, bl)
+			w.noteList = append(w.noteList, label)
+		}
+		w.noteIDs[label] = id
+	}
+	w.useStyle(style.Character, "FootnoteReference")
+	return fmt.Sprintf(`<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteReference w:id="%d"/></w:r>`, id)
+}
+
+// comment registers a comment; its id.
+func (w *writer) comment(in *model.Inline, pair int) int {
+	if pair > 0 {
+		if id, ok := w.pairIDs[pair]; ok {
+			return id
+		}
+	}
+	id, reused := 0, false
+	if w.reuseComent != nil && in != nil {
+		id, reused = w.reuseComent(in)
+	}
+	if !reused {
+		id = w.nextID
+		w.nextID++
+		w.comments = append(w.comments, commentXML(id, in))
+	}
+	if pair > 0 {
+		w.pairIDs[pair] = id
+	}
+	return id
+}
+
+func commentXML(id int, in *model.Inline) string {
+	author := in.Attr.Get("author")
+	if author == "" {
+		author = "InQuire"
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, `<w:comment w:id="%d" w:author="%s"`, id, office.Attr(author))
+	if d := in.Attr.Get("date"); d != "" {
+		fmt.Fprintf(&b, ` w:date="%s"`, office.Attr(dateTime(d)))
+	}
+	if ini := in.Attr.Get("initials"); ini != "" {
+		fmt.Fprintf(&b, ` w:initials="%s"`, office.Attr(ini))
+	}
+	b.WriteString(">")
+	for _, line := range strings.Split(in.Text, "\n") {
+		b.WriteString(`<w:p><w:r><w:t xml:space="preserve">` + office.Esc(line) + `</w:t></w:r></w:p>`)
+	}
+	b.WriteString("</w:comment>")
+	return b.String()
+}
+
+// useStyle notes that a style is used (so a patched styles.xml gets it).
+func (w *writer) useStyle(fam, name string) {
+	if name != "" {
+		w.usedStyles[fam+"/"+name] = true
+	}
+}
+
+func sortedKeys(m map[string]bool) []string {
+	var out []string
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}

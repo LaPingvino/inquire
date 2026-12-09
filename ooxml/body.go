@@ -1,0 +1,494 @@
+package ooxml
+
+import (
+	"fmt"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/LaPingvino/inquire/internal/office"
+	"github.com/LaPingvino/inquire/model"
+)
+
+// item is one body element as read.
+type item struct {
+	kind    string // p, h, li, quote, code, table, break, raw
+	block   *model.Block
+	level   int // a list item's depth
+	ordered bool
+	start   int
+	paren   bool
+	bm      string // the element's own bookmark: its id
+	opaque  []string
+	slot    int
+}
+
+// entry is a top-level block read and the body elements it came from.
+type entry struct {
+	block  *model.Block
+	slots  []int
+	opaque []string
+	made   bool // its id was made up (p12)
+}
+
+// body elements that are not blocks: they stay with the element after
+// them (or the body's end)
+var minor = map[string]bool{"bookmarkStart": true, "bookmarkEnd": true, "proofErr": true, "permStart": true,
+	"permEnd": true, "commentRangeStart": true, "commentRangeEnd": true, "moveFromRangeStart": true,
+	"moveFromRangeEnd": true, "moveToRangeStart": true, "moveToRangeEnd": true}
+
+// majors are the body's block elements, without the minor ones and the
+// final section properties.
+func majors(body *office.Node) []*office.Node {
+	els := body.Elements()
+	if n := len(els); n > 0 && els[n-1].Is(W, "sectPr") {
+		els = els[:n-1]
+	}
+	var out []*office.Node
+	for _, e := range els {
+		if e.Name.Space == W && minor[e.Name.Local] {
+			continue
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
+func (r *reader) body(body *office.Node) []*model.Block {
+	if s := body.Elements(); len(s) > 0 && s[len(s)-1].Is(W, "sectPr") {
+		r.readPage(s[len(s)-1])
+	}
+	r.collectBookmarks(body)
+	els := majors(body)
+	r.idx.Elements = len(els)
+	items := make([]item, len(els))
+	glueBM := r.glueBookmarks(body)
+	for i, e := range els {
+		items[i] = r.element(e)
+		items[i].slot = i
+		if items[i].bm == "" {
+			items[i].bm = glueBM[e]
+		}
+	}
+	return r.group(items)
+}
+
+// glueBookmarks are the bookmarks that stand at body level right before
+// an element (as pandoc writes a heading's id): the element's id when it
+// has none of its own.
+func (r *reader) glueBookmarks(body *office.Node) map[*office.Node]string {
+	out := map[*office.Node]string{}
+	pending := ""
+	for _, e := range body.Elements() {
+		switch {
+		case e.Is(W, "bookmarkStart"):
+			if pending == "" && validID(e.Get(W, "name")) {
+				pending = e.Get(W, "name")
+			}
+		case e.Name.Space == W && minor[e.Name.Local]:
+		default:
+			if pending != "" {
+				out[e] = pending
+				r.glueNames = append(r.glueNames, pending)
+			}
+			pending = ""
+		}
+	}
+	return out
+}
+
+// collectBookmarks notes every bookmark name, so a made-up id never
+// takes one.
+func (r *reader) collectBookmarks(n *office.Node) {
+	if n.Is(W, "bookmarkStart") {
+		r.used[n.Get(W, "name")] = true
+	}
+	for _, k := range n.Kids {
+		r.collectBookmarks(k)
+	}
+}
+
+func (r *reader) element(e *office.Node) item {
+	switch {
+	case e.Is(W, "p"):
+		return r.paragraph(e)
+	case e.Is(W, "tbl"):
+		if it, ok := r.table(e); ok {
+			return it
+		}
+	}
+	return rawItem(e)
+}
+
+// rawItem is an element kept as it is: a {=raw} block with a preview.
+func rawItem(e *office.Node) item {
+	kind := e.Name.Local
+	if e.Name.Space == W {
+		kind = "w:" + kind
+	}
+	b := &model.Block{Kind: model.Raw, Lang: "raw", Text: preview(e.InnerText())}
+	b.Attr.Set("kind", kind)
+	return item{kind: "raw", block: b}
+}
+
+func preview(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if utf8.RuneCountInString(s) > 60 {
+		s = string([]rune(s)[:60]) + "…"
+	}
+	return s
+}
+
+// paraStyle is a paragraph's style id (the default one when it names
+// none).
+func (r *reader) paraStyle(pPr *office.Node) string {
+	if s := pPr.Child(W, "pStyle").Get(W, "val"); s != "" {
+		return s
+	}
+	return r.defPara
+}
+
+// chain is a style and those it is based on.
+func (r *reader) chain(id string) []*styleInfo {
+	var out []*styleInfo
+	for i := 0; i < 12 && id != ""; i++ {
+		si := r.styles[id]
+		if si == nil {
+			break
+		}
+		out = append(out, si)
+		id = si.basedOn
+	}
+	return out
+}
+
+func (r *reader) headingOf(sid string) int {
+	for _, si := range r.chain(sid) {
+		if o := si.n.Path(W, "pPr", "outlineLvl"); o != nil {
+			if v := atoi(o.Get(W, "val")); v < 9 {
+				return min(v+1, 6)
+			}
+			return 0
+		}
+		if l := headingLevel(si); l > 0 {
+			return min(l, 6)
+		}
+	}
+	if m := headingName.FindStringSubmatch(sid); m != nil {
+		return min(int(m[1][0]-'0'), 6)
+	}
+	return 0
+}
+
+// numPr is a paragraph's list: numId and level (directly or from its
+// style); "" when none.
+func (r *reader) numPr(pPr *office.Node, sid string) (string, int) {
+	if n := pPr.Child(W, "numPr"); n != nil {
+		return n.Child(W, "numId").Get(W, "val"), atoi(n.Child(W, "ilvl").Get(W, "val"))
+	}
+	for _, si := range r.chain(sid) {
+		if n := si.n.Path(W, "pPr", "numPr"); n != nil {
+			return n.Child(W, "numId").Get(W, "val"), atoi(n.Child(W, "ilvl").Get(W, "val"))
+		}
+	}
+	return "", 0
+}
+
+var (
+	codeStyles  = map[string]bool{"Code": true, "SourceCode": true, "HTMLPreformatted": true}
+	quoteStyles = map[string]bool{"Quote": true, "BlockText": true, "IntenseQuote": true}
+	plainStyles = map[string]bool{"Normal": true, "BodyText": true, "FirstParagraph": true, "Compact": true}
+	itemStyles  = map[string]bool{"ListBullet": true, "ListNumber": true, "ListParagraph": true, "Compact": true}
+)
+
+// class is the style class a paragraph gets: none for the style its kind
+// is written with anyway.
+func (r *reader) class(sid, kind string, level int) string {
+	switch {
+	case sid == "" || sid == r.defPara || plainStyles[sid]:
+		return ""
+	case kind == "h" && sid == fmt.Sprintf("Heading%d", level):
+		return ""
+	case kind == "code" && codeStyles[sid], kind == "quote" && quoteStyles[sid], kind == "li" && itemStyles[sid]:
+		return ""
+	}
+	return sid
+}
+
+func (r *reader) paragraph(e *office.Node) item {
+	pPr := e.Child(W, "pPr")
+	sid := r.paraStyle(pPr)
+	if codeStyles[sid] {
+		b := &model.Block{Kind: model.Code, Text: codeText(e)}
+		b.Attr.Classes = classes(r.class(sid, "code", 0))
+		ps := r.inlinesOf(e)
+		return item{kind: "code", block: b, bm: ps.bm}
+	}
+	ps := r.inlinesOf(e)
+	ins := ps.inlines()
+	if len(ins) == 0 {
+		if pPr.Path(W, "pBdr", "bottom") != nil && !ps.content {
+			return item{kind: "break", block: &model.Block{Kind: model.Break}, bm: ps.bm, opaque: ps.opaque}
+		}
+		it := rawItem(e)
+		if pPr.Child(W, "sectPr") != nil {
+			it.block.Attr.Set("kind", "w:sectPr")
+		}
+		return it
+	}
+	it := item{block: &model.Block{Kind: model.Para, Inlines: ins}, bm: ps.bm, opaque: ps.opaque}
+	numID, lvl := r.numPr(pPr, sid)
+	switch {
+	case numID != "" && numID != "0":
+		f := r.nums[numID][lvl]
+		it.kind, it.level, it.ordered, it.start, it.paren = "li", lvl, f.ordered, max(f.start, 1), f.paren
+	case r.headingOf(sid) > 0:
+		it.kind = "h"
+		it.block.Kind, it.block.Level = model.Heading, r.headingOf(sid)
+	case quoteStyles[sid]:
+		it.kind = "quote"
+	default:
+		it.kind = "p"
+	}
+	it.block.Attr.Classes = classes(r.class(sid, it.kind, it.block.Level))
+	return it
+}
+
+func classes(c string) []string {
+	if c == "" {
+		return nil
+	}
+	return []string{c}
+}
+
+// codeText is a code paragraph's text: breaks as newlines.
+func codeText(e *office.Node) string {
+	var b strings.Builder
+	var walk func(n *office.Node)
+	walk = func(n *office.Node) {
+		for _, k := range n.Kids {
+			switch {
+			case k.Is(W, "t"):
+				b.WriteString(k.InnerText())
+			case k.Is(W, "tab"):
+				b.WriteString("\t")
+			case k.Is(W, "br"), k.Is(W, "cr"):
+				b.WriteString("\n")
+			case k.Is(W, "pPr"), k.Is(W, "rPr"), k.Is(W, "del"), k.Is(W, "instrText"):
+			default:
+				walk(k)
+			}
+		}
+	}
+	walk(e)
+	return b.String()
+}
+
+// table reads a table that maps: one paragraph a cell, no merged cells.
+func (r *reader) table(e *office.Node) (item, bool) {
+	tb := &model.Block{Kind: model.Table}
+	if s := e.Path(W, "tblPr", "tblStyle").Get(W, "val"); s != "" && s != "Table" && s != "TableGrid" {
+		tb.Attr.Classes = []string{s}
+	}
+	var opaque []string
+	bm := ""
+	for ri, tr := range e.Children(W, "tr") {
+		if ri == 0 && tr.Path(W, "trPr", "tblHeader") != nil {
+			tb.Header = true
+		}
+		var row [][]model.Inline
+		for ci, tc := range tr.Elements() {
+			if tc.Is(W, "trPr") || tc.Is(W, "tblPrEx") || tc.Name.Space == W && minor[tc.Name.Local] {
+				continue
+			}
+			ps, ok := r.cell(tc)
+			if !ok {
+				return item{}, false
+			}
+			if ri == 0 && ci == 0 || ri == 0 && bm == "" {
+				bm = ps.bm
+			}
+			opaque = append(opaque, ps.opaque...)
+			row = append(row, ps.inlines())
+			r.cellAlign(tb, len(row)-1, tc)
+		}
+		tb.Rows = append(tb.Rows, row)
+	}
+	if len(tb.Rows) == 0 {
+		return item{}, false
+	}
+	if !tb.Header {
+		tb.Header = true // djot tables have a header row
+		opaque = append(opaque, "table without header row")
+	}
+	return item{kind: "table", block: tb, bm: bm, opaque: opaque}, true
+}
+
+// cell reads a cell that maps.
+func (r *reader) cell(tc *office.Node) (*pstate, bool) {
+	if !tc.Is(W, "tc") {
+		return nil, false
+	}
+	if pr := tc.Child(W, "tcPr"); pr != nil && (pr.Child(W, "gridSpan") != nil || pr.Child(W, "vMerge") != nil ||
+		pr.Child(W, "hMerge") != nil) {
+		return nil, false
+	}
+	var ps []*office.Node
+	for _, k := range tc.Elements() {
+		switch {
+		case k.Is(W, "tcPr"), k.Name.Space == W && minor[k.Name.Local]:
+		case k.Is(W, "p"):
+			ps = append(ps, k)
+		default:
+			return nil, false
+		}
+	}
+	if len(ps) != 1 {
+		return nil, false
+	}
+	st := r.inlinesOf(ps[0])
+	return st, !st.content
+}
+
+func (r *reader) cellAlign(tb *model.Block, c int, tc *office.Node) {
+	for len(tb.Align) <= c {
+		tb.Align = append(tb.Align, "")
+	}
+	if tb.Align[c] != "" {
+		return
+	}
+	if j := tc.Path(W, "p", "pPr", "jc"); j != nil {
+		if a := jcIn[j.Get(W, "val")]; a != "" && a != "justify" {
+			tb.Align[c] = a
+		}
+	}
+}
+
+// group makes top-level blocks of the items: neighbouring list items one
+// list, neighbouring quoted paragraphs one quote.
+func (r *reader) group(items []item) []*model.Block {
+	var out []*model.Block
+	for i := 0; i < len(items); {
+		j := i + 1
+		switch items[i].kind {
+		case "li":
+			for j < len(items) && items[j].kind == "li" && (items[j].level > 0 || items[j].ordered == items[i].ordered) {
+				j++
+			}
+		case "quote":
+			for j < len(items) && items[j].kind == "quote" {
+				j++
+			}
+		}
+		if items[i].kind == "raw" && !r.opt.Passthrough {
+			i = j
+			continue
+		}
+		out = append(out, r.top(items[i:j]))
+		i = j
+	}
+	return out
+}
+
+// top is the top-level block of a group of items, with its id.
+func (r *reader) top(items []item) *model.Block {
+	var b *model.Block
+	e := entry{}
+	for _, it := range items {
+		e.slots = append(e.slots, it.slot)
+		e.opaque = append(e.opaque, it.opaque...)
+	}
+	switch items[0].kind {
+	case "li":
+		b = listOf(items)
+		for _, it := range items[1:] {
+			if it.bm != "" && validID(it.bm) {
+				it.block.Attr.ID = it.bm
+			}
+		}
+	case "quote":
+		b = &model.Block{Kind: model.Quote}
+		for k, it := range items {
+			if k > 0 && it.bm != "" && validID(it.bm) {
+				it.block.Attr.ID = it.bm
+			}
+			b.Children = append(b.Children, it.block)
+		}
+	default:
+		b = items[0].block
+	}
+	e.block = b
+	e.made = r.setID(b, items[0].bm, items[0].slot)
+	r.entries = append(r.entries, e)
+	return b
+}
+
+// setID gives a block its id: its bookmark's name, else (passthrough) one
+// made from its place in the body, p1, p2, …; made reports the latter.
+func (r *reader) setID(b *model.Block, bm string, slot int) bool {
+	if bm != "" && validID(bm) {
+		if b.Kind == model.Heading && !r.opt.Passthrough && bm == model.Slug(model.PlainText(b.Inlines)) {
+			return false // the id it gets anyway
+		}
+		b.Attr.ID = bm
+		return false
+	}
+	if !r.opt.Passthrough {
+		return false
+	}
+	id := fmt.Sprintf("p%d", slot+1)
+	for r.used[id] {
+		id += "x"
+	}
+	r.used[id] = true
+	b.Attr.ID = id
+	return true
+}
+
+// validID reports whether a bookmark name can be a block id: visible (no
+// leading _) and of id characters.
+func validID(s string) bool {
+	if s == "" || s[0] == '_' {
+		return false
+	}
+	for _, c := range []byte(s) {
+		ok := c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_' || c == '.'
+		if !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// listOf nests list items by their level.
+func listOf(items []item) *model.Block {
+	newList := func(it item) *model.Block {
+		l := &model.Block{Kind: model.List, Ordered: it.ordered, Marker: "-"}
+		if it.ordered {
+			l.Start, l.Marker = it.start, "."
+			if it.paren {
+				l.Marker = ")"
+			}
+		}
+		return l
+	}
+	root := newList(items[0])
+	stack := []*model.Block{root}
+	for _, it := range items {
+		d := min(it.level, len(stack))
+		if d < len(stack) {
+			stack = stack[:d+1]
+		} else {
+			parent := stack[len(stack)-1]
+			if len(parent.Children) == 0 {
+				parent.Children = append(parent.Children, &model.Block{Kind: model.Item})
+			}
+			last := parent.Children[len(parent.Children)-1]
+			nl := newList(it)
+			last.Children = append(last.Children, nl)
+			stack = append(stack, nl)
+		}
+		l := stack[d]
+		l.Children = append(l.Children, &model.Block{Kind: model.Item, Children: []*model.Block{it.block}})
+	}
+	return root
+}
