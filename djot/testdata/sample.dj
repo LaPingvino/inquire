@@ -1,0 +1,44 @@
+# Proposal {#title}
+
+{.Subtitle}
+For {{data.client}}, prepared {{date}}
+
+## Summary
+
+{#summary-text}
+We propose a pilot of _six weeks_ with *two* teams.[^cost]
+{~~Ten~>Twelve~~}{author=Muse} people take part.{>>check with Ana<<}
+
+- one
+- two
+  - nested
+- three
+
+1. first
+2. second
+
+> quoted *text*
+> more
+
+| Phase | Weeks |
+|---|--:|
+| Pilot | 6 |
+| Review | 2 |
+
+::: Warning {#warn}
+Inside the div, a [Term]{.Term #t1} and a [link](https://example.org "Ex").
+
+![Cost](assets/cost.png)
+:::
+
+```go
+fmt.Println("hi")
+```
+
+{=raw #p13 kind=w:sdt text="Table of contents"}
+
+* * *
+
+. . .
+
+[^cost]: Costs are in the appendix.

@@ -109,7 +109,7 @@ plain text.
 
 | Text | Meaning |
 |---|---|
-| `_emphasis_` | italic (Markdown's `*x*` is also read as italic) |
+| `_emphasis_` | italic |
 | `*strong*` | bold (Markdown's `**x**` is also read as bold) |
 | `` `code` `` | code |
 | `~sub~`, `^sup^` | sub- and superscript |

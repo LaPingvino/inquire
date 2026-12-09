@@ -1,0 +1,158 @@
+// Package layout reads layout.toml (docs/DESIGN.md §5): the page, master
+// pages with their frames, and which master each page or slide uses.
+package layout
+
+import (
+	"fmt"
+	"slices"
+
+	"github.com/BurntSushi/toml"
+
+	"github.com/LaPingvino/inquire/units"
+)
+
+// Frame is a rectangle on a master page.
+type Frame struct {
+	Name       string       `toml:"name"`
+	X          units.Length `toml:"x"`
+	Y          units.Length `toml:"y"`
+	W          units.Length `toml:"w"`
+	H          units.Length `toml:"h"`
+	Flow       string       `toml:"flow,omitempty"`  // the story it is part of ("main")
+	Text       string       `toml:"text,omitempty"`  // fixed text, with fields
+	Style      string       `toml:"style,omitempty"` // the paragraph style of its text
+	Background string       `toml:"background,omitempty"`
+	Image      string       `toml:"image,omitempty"`
+}
+
+// Master is a master page.
+type Master struct {
+	BasedOn    string  `toml:"based-on,omitempty"`
+	Background string  `toml:"background,omitempty"`
+	Image      string  `toml:"image,omitempty"`
+	Frames     []Frame `toml:"frames"`
+}
+
+// Step is a run of pages on one master (Pages 0: the rest).
+type Step struct {
+	Master string `toml:"master"`
+	Pages  int    `toml:"pages,omitempty"`
+}
+
+// Page is the page's size and margins.
+type Page struct {
+	Paper   string `toml:"paper,omitempty"`
+	Margins any    `toml:"margins,omitempty"`
+}
+
+// Layout is layout.toml.
+type Layout struct {
+	Page     Page               `toml:"page"`
+	Masters  map[string]*Master `toml:"master"`
+	Sequence []Step             `toml:"sequence"`
+}
+
+// Parse reads layout.toml ("" is no layout: flow on plain pages).
+func Parse(src string) (*Layout, error) {
+	l := &Layout{}
+	if _, err := toml.Decode(src, l); err != nil {
+		return nil, fmt.Errorf("layout: %w", err)
+	}
+	if l.Masters == nil {
+		l.Masters = map[string]*Master{}
+	}
+	return l, nil
+}
+
+// Frames are the master's frames with those of the masters it is based
+// on (a frame of the same name replaced).
+func (l *Layout) Frames(master string) []Frame {
+	var chain []*Master
+	var seen []string
+	for master != "" && !slices.Contains(seen, master) {
+		m := l.Masters[master]
+		if m == nil {
+			break
+		}
+		seen = append(seen, master)
+		chain = append(chain, m)
+		master = m.BasedOn
+	}
+	var out []Frame
+	for i := len(chain) - 1; i >= 0; i-- {
+		for _, f := range chain[i].Frames {
+			if j := slices.IndexFunc(out, func(g Frame) bool { return g.Name == f.Name }); j >= 0 && f.Name != "" {
+				out[j] = f
+				continue
+			}
+			out = append(out, f)
+		}
+	}
+	// a master that redefines the flow's frames drops its base's
+	return out
+}
+
+// MasterOf is the master page n (from 1) uses ("" if the layout says
+// none).
+func (l *Layout) MasterOf(n int) string {
+	at := 0
+	for _, s := range l.Sequence {
+		if s.Pages == 0 || n <= at+s.Pages {
+			return s.Master
+		}
+		at += s.Pages
+	}
+	if len(l.Sequence) > 0 {
+		return l.Sequence[len(l.Sequence)-1].Master
+	}
+	if _, ok := l.Masters["Default"]; ok {
+		return "Default"
+	}
+	return ""
+}
+
+// FlowFrames are the master's frames of the flow, in order.
+func (l *Layout) FlowFrames(master, flow string) []Frame {
+	var out []Frame
+	for _, f := range l.Frames(master) {
+		if f.Flow == flow {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// Frame is the master's frame of that name.
+func (l *Layout) Frame(master, name string) (Frame, bool) {
+	for _, f := range l.Frames(master) {
+		if f.Name == name {
+			return f, true
+		}
+	}
+	return Frame{}, false
+}
+
+// DefaultSlides is the layout slides use when the document has none:
+// 16:9, a title master and a content master (DESIGN.md §5.1).
+const DefaultSlides = `
+[page]
+paper = "16:9"
+
+[master.Title]
+frames = [
+  { name = "title", x = "1in", y = "2.4in", w = "11.333in", h = "1.5in", style = "SlideTitle" },
+  { name = "body",  x = "1in", y = "4.0in", w = "11.333in", h = "2.0in", style = "Subtitle" },
+]
+
+[master.Section]
+frames = [
+  { name = "title", x = "1in", y = "3in", w = "11.333in", h = "1.5in", style = "SlideTitle" },
+]
+
+[master.Content]
+frames = [
+  { name = "title", x = "0.6in", y = "0.4in", w = "12.133in", h = "1.0in", style = "SlideTitle" },
+  { name = "body",  x = "0.6in", y = "1.5in", w = "12.133in", h = "5.6in", style = "SlideBody" },
+  { name = "number", x = "12.2in", y = "7.0in", w = "0.8in", h = "0.35in", text = "{{page}}", style = "Footer" },
+]
+`

@@ -1,0 +1,40 @@
+version: "2"
+run:
+  go: "1.26"
+linters:
+  enable:
+    - funlen
+    - gocyclo
+    - lll
+    - misspell
+  settings:
+    errcheck:
+      check-type-assertions: true
+    funlen:
+      lines: 120
+      statements: 60
+    gocyclo:
+      min-complexity: 20
+    govet:
+      enable:
+        - shadow
+    lll:
+      line-length: 140
+    misspell:
+      ignore-rules:
+        - colour
+        - centred
+  exclusions:
+    generated: lax
+    presets:
+      - comments
+      - common-false-positives
+      - legacy
+      - std-error-handling
+    rules:
+      - linters:
+          - funlen
+          - gocyclo
+          - lll
+          - govet
+        path: _test\.go

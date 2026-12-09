@@ -1,0 +1,147 @@
+// Package units reads lengths ("2.5cm", "12pt", 11), paper sizes
+// ("a4", "13.333in×7.5in") and colours ("#rrggbb") as InQuire's TOML
+// layers write them. Lengths are kept in points.
+package units
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+)
+
+// Length is a length in points, read from a number (points) or a string
+// with a unit: pt, cm, mm, in, px (1/96 in).
+type Length float64
+
+// UnmarshalTOML reads a TOML number or string.
+func (l *Length) UnmarshalTOML(v any) error {
+	switch x := v.(type) {
+	case int64:
+		*l = Length(x)
+	case float64:
+		*l = Length(x)
+	case string:
+		pt, err := ParseLength(x)
+		if err != nil {
+			return err
+		}
+		*l = Length(pt)
+	default:
+		return fmt.Errorf("length: want a number or a string, got %T", v)
+	}
+	return nil
+}
+
+// Pt is the length in points.
+func (l Length) Pt() float64 { return float64(l) }
+
+var perUnit = map[string]float64{"pt": 1, "cm": 72 / 2.54, "mm": 72 / 25.4, "in": 72, "px": 0.75, "": 1}
+
+// ParseLength reads "2.5cm", "12pt", "1in", "10" (points).
+func ParseLength(s string) (float64, error) {
+	s = strings.TrimSpace(s)
+	i := len(s)
+	for i > 0 && (s[i-1] >= 'a' && s[i-1] <= 'z') {
+		i--
+	}
+	num, unit := strings.TrimSpace(s[:i]), s[i:]
+	f, err := strconv.ParseFloat(num, 64)
+	k, ok := perUnit[unit]
+	if err != nil || !ok {
+		return 0, fmt.Errorf("not a length: %q (want e.g. 12pt, 2.5cm, 10mm, 1in)", s)
+	}
+	return f * k, nil
+}
+
+// Box is four lengths: top, right, bottom, left.
+type Box [4]float64
+
+// ParseBox reads one to four lengths, as CSS margins.
+func ParseBox(v any) (Box, error) {
+	var parts []string
+	switch x := v.(type) {
+	case string:
+		parts = strings.Fields(x)
+	case int64:
+		parts = []string{strconv.FormatInt(x, 10)}
+	case float64:
+		parts = []string{strconv.FormatFloat(x, 'f', -1, 64)}
+	}
+	var ls []float64
+	for _, p := range parts {
+		f, err := ParseLength(p)
+		if err != nil {
+			return Box{}, err
+		}
+		ls = append(ls, f)
+	}
+	switch len(ls) {
+	case 1:
+		return Box{ls[0], ls[0], ls[0], ls[0]}, nil
+	case 2:
+		return Box{ls[0], ls[1], ls[0], ls[1]}, nil
+	case 3:
+		return Box{ls[0], ls[1], ls[2], ls[1]}, nil
+	case 4:
+		return Box{ls[0], ls[1], ls[2], ls[3]}, nil
+	}
+	return Box{}, fmt.Errorf("margins: want 1 to 4 lengths, got %v", v)
+}
+
+// Papers are the named paper sizes, in points (portrait).
+var Papers = map[string][2]float64{
+	"a4":     {595.28, 841.89},
+	"a5":     {419.53, 595.28},
+	"a3":     {841.89, 1190.55},
+	"letter": {612, 792},
+	"legal":  {612, 1008},
+	"16:9":   {960, 540},       // 13.333in × 7.5in, PowerPoint's widescreen
+	"4:3":    {720, 540},       // 10in × 7.5in
+	"16:10":  {720, 450},       // 10in × 6.25in
+	"slides": {960, 540},       // the default for slides
+	"beamer": {364.19, 273.14}, // 128mm × 96mm
+}
+
+// Paper reads a paper name or "W×H" (or "WxH") with units; "" is A4.
+func Paper(s string) (w, h float64, err error) {
+	s = strings.ToLower(strings.TrimSpace(s))
+	if s == "" {
+		s = "a4"
+	}
+	landscape := strings.HasSuffix(s, " landscape")
+	s = strings.TrimSuffix(s, " landscape")
+	if p, ok := Papers[s]; ok {
+		w, h = p[0], p[1]
+	} else {
+		a, b, ok := strings.Cut(strings.ReplaceAll(s, "×", "x"), "x")
+		if !ok {
+			return 0, 0, fmt.Errorf("unknown paper %q (a4, a5, letter, 16:9, or W×H like 16cm×9cm)", s)
+		}
+		if w, err = ParseLength(a); err == nil {
+			h, err = ParseLength(b)
+		}
+		if err != nil {
+			return 0, 0, err
+		}
+	}
+	if landscape && w < h {
+		w, h = h, w
+	}
+	return w, h, nil
+}
+
+// Color reads "#rrggbb" or "#rgb"; ok false for anything else.
+func Color(s string) (r, g, b uint8, ok bool) {
+	s = strings.TrimPrefix(strings.TrimSpace(s), "#")
+	if len(s) == 3 {
+		s = string([]byte{s[0], s[0], s[1], s[1], s[2], s[2]})
+	}
+	if len(s) != 6 {
+		return 0, 0, 0, false
+	}
+	v, err := strconv.ParseUint(s, 16, 32)
+	if err != nil {
+		return 0, 0, 0, false
+	}
+	return uint8(v >> 16), uint8(v >> 8), uint8(v), true
+}

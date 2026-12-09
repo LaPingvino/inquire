@@ -1,0 +1,124 @@
+# InQuire's default styles. A document's styles.toml overrides or adds;
+# these names match Word's and LibreOffice's built-in styles where they
+# have one.
+
+[paragraph.Normal]
+font = "Noto Sans"
+size = 11
+leading = 1.3
+space-after = "6pt"
+color = "#000000"
+
+[paragraph.Body]
+based-on = "Normal"
+
+[paragraph.Title]
+based-on = "Normal"
+size = 26
+bold = true
+space-after = "12pt"
+
+[paragraph.Subtitle]
+based-on = "Normal"
+size = 15
+color = "#555555"
+space-after = "12pt"
+
+[paragraph.Heading1]
+based-on = "Normal"
+size = 20
+bold = true
+space-before = "18pt"
+space-after = "6pt"
+keep-with-next = true
+outline-level = 1
+
+[paragraph.Heading2]
+based-on = "Heading1"
+size = 16
+space-before = "14pt"
+outline-level = 2
+
+[paragraph.Heading3]
+based-on = "Heading1"
+size = 13.5
+space-before = "12pt"
+outline-level = 3
+
+[paragraph.Heading4]
+based-on = "Heading1"
+size = 12
+space-before = "10pt"
+outline-level = 4
+
+[paragraph.Heading5]
+based-on = "Heading1"
+size = 11
+space-before = "10pt"
+outline-level = 5
+
+[paragraph.Heading6]
+based-on = "Heading1"
+size = 11
+italic = true
+space-before = "10pt"
+outline-level = 6
+
+[paragraph.Quote]
+based-on = "Normal"
+italic = true
+indent-left = "0.5in"
+
+[paragraph.Code]
+based-on = "Normal"
+mono = true
+size = 9.5
+leading = 1.2
+background = "#f2f2f2"
+
+[paragraph.ListBullet]
+based-on = "Normal"
+space-after = "2pt"
+
+[paragraph.ListNumber]
+based-on = "Normal"
+space-after = "2pt"
+
+[paragraph.Caption]
+based-on = "Normal"
+size = 9.5
+italic = true
+
+[paragraph.FootnoteText]
+based-on = "Normal"
+size = 9
+
+[paragraph.Footer]
+based-on = "Normal"
+size = 9
+color = "#555555"
+align = "center"
+
+[paragraph.SlideTitle]
+based-on = "Normal"
+size = 32
+bold = true
+
+[paragraph.SlideBody]
+based-on = "Normal"
+size = 20
+leading = 1.25
+space-after = "8pt"
+
+[character.Emphasis]
+italic = true
+
+[character.Strong]
+bold = true
+
+[character.CodeChar]
+mono = true
+
+[table.Table]
+border = "0.5pt #999999"
+header-bold = true

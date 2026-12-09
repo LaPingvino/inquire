@@ -1,0 +1,277 @@
+// Package style reads styles.toml (docs/DESIGN.md §4): paragraph,
+// character and table styles with based-on, over a default set, and
+// resolves a style to the properties it ends up with.
+package style
+
+import (
+	_ "embed"
+	"fmt"
+	"slices"
+	"sort"
+
+	"github.com/BurntSushi/toml"
+
+	"github.com/LaPingvino/inquire/units"
+)
+
+// Props are a style's properties; nil is "not set here" (inherited).
+type Props struct {
+	BasedOn         string        `toml:"based-on,omitempty"`
+	Next            string        `toml:"next,omitempty"`
+	Font            *string       `toml:"font,omitempty"`
+	Size            *units.Length `toml:"size,omitempty"`
+	Leading         *float64      `toml:"leading,omitempty"`
+	Bold            *bool         `toml:"bold,omitempty"`
+	Italic          *bool         `toml:"italic,omitempty"`
+	Underline       *bool         `toml:"underline,omitempty"`
+	Strike          *bool         `toml:"strike,omitempty"`
+	Mono            *bool         `toml:"mono,omitempty"`
+	Color           *string       `toml:"color,omitempty"`
+	Background      *string       `toml:"background,omitempty"`
+	Align           *string       `toml:"align,omitempty"`
+	SpaceBefore     *units.Length `toml:"space-before,omitempty"`
+	SpaceAfter      *units.Length `toml:"space-after,omitempty"`
+	IndentLeft      *units.Length `toml:"indent-left,omitempty"`
+	IndentRight     *units.Length `toml:"indent-right,omitempty"`
+	IndentFirst     *units.Length `toml:"indent-first,omitempty"`
+	KeepWithNext    *bool         `toml:"keep-with-next,omitempty"`
+	PageBreakBefore *bool         `toml:"page-break-before,omitempty"`
+	OutlineLevel    *int          `toml:"outline-level,omitempty"`
+	Border          *string       `toml:"border,omitempty"`
+	HeaderBold      *bool         `toml:"header-bold,omitempty"`
+}
+
+// Families of style.
+const (
+	Paragraph = "paragraph"
+	Character = "character"
+	Table     = "table"
+)
+
+// Sheet is a document's styles: the defaults with styles.toml over them.
+type Sheet struct {
+	Page      map[string]any             `toml:"page"`
+	Paragraph map[string]*Props          `toml:"paragraph"`
+	Character map[string]*Props          `toml:"character"`
+	Table     map[string]*Props          `toml:"table"`
+	Own       map[string]map[string]bool `toml:"-"` // the styles styles.toml defines, by family
+}
+
+//go:embed defaults.toml
+var defaultsTOML string
+
+// DefaultsTOML is the default styles as TOML.
+func DefaultsTOML() string { return defaultsTOML }
+
+// Parse reads styles.toml over the defaults.
+func Parse(src string) (*Sheet, error) {
+	s := &Sheet{}
+	if _, err := toml.Decode(defaultsTOML, s); err != nil {
+		return nil, fmt.Errorf("default styles: %w", err)
+	}
+	own := &Sheet{}
+	if _, err := toml.Decode(src, own); err != nil {
+		return nil, fmt.Errorf("styles: %w", err)
+	}
+	s.Own = map[string]map[string]bool{Paragraph: {}, Character: {}, Table: {}}
+	merge := func(fam string, dst *map[string]*Props, src map[string]*Props) {
+		if *dst == nil {
+			*dst = map[string]*Props{}
+		}
+		for k, v := range src {
+			(*dst)[k] = v
+			s.Own[fam][k] = true
+		}
+	}
+	merge(Paragraph, &s.Paragraph, own.Paragraph)
+	merge(Character, &s.Character, own.Character)
+	merge(Table, &s.Table, own.Table)
+	if s.Page == nil {
+		s.Page = map[string]any{}
+	}
+	for k, v := range own.Page {
+		s.Page[k] = v
+	}
+	return s, nil
+}
+
+// Default is the default sheet.
+func Default() *Sheet {
+	s, err := Parse("")
+	if err != nil {
+		panic(err)
+	}
+	return s
+}
+
+func (s *Sheet) family(fam string) map[string]*Props {
+	switch fam {
+	case Character:
+		return s.Character
+	case Table:
+		return s.Table
+	}
+	return s.Paragraph
+}
+
+// Has reports whether the family has the style.
+func (s *Sheet) Has(fam, name string) bool { _, ok := s.family(fam)[name]; return ok }
+
+// Names are the family's styles, sorted.
+func (s *Sheet) Names(fam string) []string {
+	var ns []string
+	for k := range s.family(fam) {
+		ns = append(ns, k)
+	}
+	sort.Strings(ns)
+	return ns
+}
+
+// Get is the style as written (nil if none).
+func (s *Sheet) Get(fam, name string) *Props { return s.family(fam)[name] }
+
+// Chain is the style and those it is based on, itself first (a loop is
+// cut where it closes).
+func (s *Sheet) Chain(fam, name string) []string {
+	var chain []string
+	for name != "" && !slices.Contains(chain, name) {
+		p := s.family(fam)[name]
+		if p == nil {
+			break
+		}
+		chain = append(chain, name)
+		name = p.BasedOn
+	}
+	return chain
+}
+
+// Resolve is the style with everything it inherits filled in, over the
+// base paragraph style "Normal" for paragraphs.
+func (s *Sheet) Resolve(fam, name string) Props {
+	chain := s.Chain(fam, name)
+	if fam == Paragraph && !slices.Contains(chain, "Normal") {
+		chain = append(chain, s.Chain(Paragraph, "Normal")...)
+	}
+	var out Props
+	for i := len(chain) - 1; i >= 0; i-- {
+		out = Over(out, *s.family(fam)[chain[i]])
+	}
+	if len(chain) > 0 {
+		out.BasedOn = s.family(fam)[chain[0]].BasedOn
+	}
+	return out
+}
+
+// Over is base with top's set properties over it.
+//
+//nolint:gocyclo // one line a property
+func Over(base, top Props) Props {
+	o := base
+	set := func(dst **units.Length, v *units.Length) {
+		if v != nil {
+			*dst = v
+		}
+	}
+	setB := func(dst **bool, v *bool) {
+		if v != nil {
+			*dst = v
+		}
+	}
+	setS := func(dst **string, v *string) {
+		if v != nil {
+			*dst = v
+		}
+	}
+	o.Next = top.Next
+	setS(&o.Font, top.Font)
+	set(&o.Size, top.Size)
+	if top.Leading != nil {
+		o.Leading = top.Leading
+	}
+	setB(&o.Bold, top.Bold)
+	setB(&o.Italic, top.Italic)
+	setB(&o.Underline, top.Underline)
+	setB(&o.Strike, top.Strike)
+	setB(&o.Mono, top.Mono)
+	setS(&o.Color, top.Color)
+	setS(&o.Background, top.Background)
+	setS(&o.Align, top.Align)
+	set(&o.SpaceBefore, top.SpaceBefore)
+	set(&o.SpaceAfter, top.SpaceAfter)
+	set(&o.IndentLeft, top.IndentLeft)
+	set(&o.IndentRight, top.IndentRight)
+	set(&o.IndentFirst, top.IndentFirst)
+	setB(&o.KeepWithNext, top.KeepWithNext)
+	setB(&o.PageBreakBefore, top.PageBreakBefore)
+	if top.OutlineLevel != nil {
+		o.OutlineLevel = top.OutlineLevel
+	}
+	setS(&o.Border, top.Border)
+	setB(&o.HeaderBold, top.HeaderBold)
+	return o
+}
+
+// Encode writes the styles a document defines (not the defaults) as
+// styles.toml.
+func (s *Sheet) Encode() (string, error) {
+	own := struct {
+		Page      map[string]any    `toml:"page,omitempty"`
+		Paragraph map[string]*Props `toml:"paragraph,omitempty"`
+		Character map[string]*Props `toml:"character,omitempty"`
+		Table     map[string]*Props `toml:"table,omitempty"`
+	}{Paragraph: map[string]*Props{}, Character: map[string]*Props{}, Table: map[string]*Props{}}
+	if len(s.Page) > 0 {
+		own.Page = s.Page
+	}
+	for fam, names := range s.Own {
+		for n := range names {
+			own2 := s.family(fam)[n]
+			switch fam {
+			case Paragraph:
+				own.Paragraph[n] = own2
+			case Character:
+				own.Character[n] = own2
+			case Table:
+				own.Table[n] = own2
+			}
+		}
+	}
+	return encode(own)
+}
+
+// Set defines (or replaces) a style the document owns.
+func (s *Sheet) Set(fam, name string, p *Props) {
+	m := s.family(fam)
+	if m == nil {
+		m = map[string]*Props{}
+		switch fam {
+		case Character:
+			s.Character = m
+		case Table:
+			s.Table = m
+		default:
+			s.Paragraph = m
+		}
+	}
+	m[name] = p
+	if s.Own == nil {
+		s.Own = map[string]map[string]bool{Paragraph: {}, Character: {}, Table: {}}
+	}
+	s.Own[fam][name] = true
+}
+
+// MarshalTOML writes a length as a string with its unit.
+func encode(v any) (string, error) {
+	var b bytesBuffer
+	enc := toml.NewEncoder(&b)
+	enc.Indent = ""
+	if err := enc.Encode(v); err != nil {
+		return "", err
+	}
+	return b.String(), nil
+}
+
+type bytesBuffer struct{ b []byte }
+
+func (w *bytesBuffer) Write(p []byte) (int, error) { w.b = append(w.b, p...); return len(p), nil }
+func (w *bytesBuffer) String() string              { return string(w.b) }

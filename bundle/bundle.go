@@ -1,0 +1,527 @@
+// Package bundle loads and saves an InQuire document in its three shapes
+// (docs/DESIGN.md §2): a folder (content.dj, styles.toml, layout.toml,
+// data.toml, assets/, passthrough/), the same zipped (.inq), or a single
+// .dj file with the other layers as TOML front matter between +++ lines.
+//
+// Edits change Content (the text of content.dj) only; Save writes back
+// what changed and leaves every other byte as it was.
+package bundle
+
+import (
+	"archive/zip"
+	"bytes"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/BurntSushi/toml"
+
+	"github.com/LaPingvino/inquire/djot"
+	"github.com/LaPingvino/inquire/layout"
+	"github.com/LaPingvino/inquire/model"
+	"github.com/LaPingvino/inquire/style"
+)
+
+// Form is a bundle's shape on disk.
+type Form int
+
+// The shapes.
+const (
+	Folder Form = iota
+	Zip
+	Single
+)
+
+// The files of a bundle.
+const (
+	ContentFile = "content.dj"
+	StylesFile  = "styles.toml"
+	LayoutFile  = "layout.toml"
+	DataFile    = "data.toml"
+)
+
+// Meta is the document's metadata (front matter's [meta], or data.toml's).
+type Meta struct {
+	Title  string `toml:"title,omitempty"`
+	Author string `toml:"author,omitempty"`
+	Date   string `toml:"date,omitempty"`
+	Lang   string `toml:"lang,omitempty"`
+	Kind   string `toml:"kind,omitempty"` // "document" or "slides"
+	Paper  string `toml:"paper,omitempty"`
+	// SlideLevel is the heading level that starts a slide (0: found)
+	SlideLevel int `toml:"slide-level,omitempty"`
+}
+
+// Slides reports whether the document is a presentation.
+func (m Meta) Slides() bool { return m.Kind == "slides" }
+
+// Bundle is a loaded document.
+type Bundle struct {
+	Path string
+	Form Form
+
+	// Content is content.dj's text; Doc is it parsed (Reparse after
+	// changing Content).
+	Content string
+	Doc     *model.Doc
+
+	// The other layers' text as on disk ("" if absent). For a single
+	// file they are re-encoded from its front matter when it is split.
+	StylesTOML, LayoutTOML, DataTOML string
+	// Front is a single file's front matter as written (without the +++
+	// lines), kept byte for byte.
+	Front string
+
+	Meta   Meta
+	Data   map[string]any
+	Styles *style.Sheet
+	Layout *layout.Layout
+
+	// Files are the bundle's other files (assets/…, passthrough/…), by
+	// their path in it with / separators.
+	Files map[string][]byte
+
+	original string // Content as loaded
+}
+
+// New is an empty document.
+func New(kind string) *Bundle {
+	b := &Bundle{Form: Folder, Files: map[string][]byte{}, Meta: Meta{Kind: kind}}
+	_ = b.parseLayers()
+	b.Reparse()
+	return b
+}
+
+// Load reads a bundle folder, a .inq zip or a single .dj file.
+func Load(path string) (*Bundle, error) {
+	st, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	b := &Bundle{Path: path, Files: map[string][]byte{}}
+	switch {
+	case st.IsDir():
+		b.Form = Folder
+		err = b.loadFolder(path)
+	case strings.HasSuffix(strings.ToLower(path), ".inq"):
+		b.Form = Zip
+		err = b.loadZip(path)
+	default:
+		b.Form = Single
+		var data []byte
+		if data, err = os.ReadFile(path); err == nil {
+			err = b.loadSingle(string(data))
+			if err == nil {
+				err = b.loadSiblingAssets(filepath.Dir(path))
+			}
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	b.original = b.Content
+	b.Reparse()
+	return b, nil
+}
+
+// Parse reads a single file's text (front matter and content).
+func Parse(text string) (*Bundle, error) {
+	b := &Bundle{Form: Single, Files: map[string][]byte{}}
+	if err := b.loadSingle(text); err != nil {
+		return nil, err
+	}
+	b.original = b.Content
+	b.Reparse()
+	return b, nil
+}
+
+// Reparse parses Content again (after an edit).
+func (b *Bundle) Reparse() { b.Doc = djot.Parse(b.Content) }
+
+// Changed reports whether Content differs from what was loaded.
+func (b *Bundle) Changed() bool { return b.Content != b.original }
+
+// Original is Content as loaded.
+func (b *Bundle) Original() string { return b.original }
+
+func (b *Bundle) loadFolder(dir string) error {
+	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if strings.HasPrefix(d.Name(), ".") && p != dir {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		rel, _ := filepath.Rel(dir, p)
+		rel = filepath.ToSlash(rel)
+		data, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		b.setFile(rel, data)
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	return b.parseLayers()
+}
+
+func (b *Bundle) setFile(name string, data []byte) {
+	switch name {
+	case ContentFile:
+		b.Content = string(data)
+	case StylesFile:
+		b.StylesTOML = string(data)
+	case LayoutFile:
+		b.LayoutTOML = string(data)
+	case DataFile:
+		b.DataTOML = string(data)
+	default:
+		b.Files[name] = data
+	}
+}
+
+func (b *Bundle) loadZip(path string) error {
+	z, err := zip.OpenReader(path)
+	if err != nil {
+		return err
+	}
+	defer z.Close()
+	for _, f := range z.File {
+		if f.FileInfo().IsDir() {
+			continue
+		}
+		r, err := f.Open()
+		if err != nil {
+			return err
+		}
+		data, err := io.ReadAll(r)
+		r.Close()
+		if err != nil {
+			return err
+		}
+		b.setFile(f.Name, data)
+	}
+	return b.parseLayers()
+}
+
+// loadSiblingAssets reads the files a single file's text names beside it
+// (assets/… relative to its folder) when they exist.
+func (b *Bundle) loadSiblingAssets(dir string) error {
+	model.WalkInlines(b.Doc.Blocks, func(in *model.Inline) {
+		if in.Kind != model.Image || strings.Contains(in.URL, "://") || strings.HasPrefix(in.URL, "data:") {
+			return
+		}
+		if _, ok := b.Files[in.URL]; ok {
+			return
+		}
+		if data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(in.URL))); err == nil {
+			b.Files[in.URL] = data
+		}
+	})
+	return nil
+}
+
+// front matter's tables
+type frontMatter struct {
+	Meta   Meta           `toml:"meta"`
+	Data   map[string]any `toml:"data"`
+	Styles toml.Primitive `toml:"styles"`
+	Layout toml.Primitive `toml:"layout"`
+}
+
+func (b *Bundle) loadSingle(text string) error {
+	b.Content = text
+	if strings.HasPrefix(text, "+++\n") || strings.HasPrefix(text, "+++\r\n") {
+		rest := text[strings.IndexByte(text, '\n')+1:]
+		end := strings.Index(rest, "\n+++")
+		if end < 0 {
+			return fmt.Errorf("front matter: no closing +++")
+		}
+		b.Front = rest[:end+1]
+		after := rest[end+4:]
+		after = strings.TrimPrefix(strings.TrimPrefix(after, "\r"), "\n")
+		b.Content = after
+	}
+	if err := b.parseLayers(); err != nil {
+		return err
+	}
+	b.Doc = djot.Parse(b.Content)
+	return nil
+}
+
+// parseLayers reads the TOML layers (front matter's, or the files').
+func (b *Bundle) parseLayers() error {
+	var err error
+	b.Data = map[string]any{}
+	if b.Form == Single && b.Front != "" {
+		var fm frontMatter
+		md, ferr := toml.Decode(b.Front, &fm)
+		if ferr != nil {
+			return fmt.Errorf("front matter: %w", ferr)
+		}
+		b.Meta = fm.Meta
+		if fm.Data != nil {
+			b.Data = fm.Data
+		}
+		b.StylesTOML, b.LayoutTOML = primitiveTOML(md, fm.Styles), primitiveTOML(md, fm.Layout)
+		if b.DataTOML == "" && len(fm.Data) > 0 {
+			b.DataTOML, _ = encodeTOML(fm.Data)
+		}
+	} else if b.DataTOML != "" {
+		var data map[string]any
+		if _, derr := toml.Decode(b.DataTOML, &data); derr != nil {
+			return fmt.Errorf("data.toml: %w", derr)
+		}
+		if m, ok := data["meta"].(map[string]any); ok {
+			mt, _ := encodeTOML(m)
+			_, _ = toml.Decode(mt, &b.Meta)
+			delete(data, "meta")
+		}
+		b.Data = data
+	}
+	if b.Styles, err = style.Parse(b.StylesTOML); err != nil {
+		return err
+	}
+	if b.Layout, err = layout.Parse(b.LayoutTOML); err != nil {
+		return err
+	}
+	return nil
+}
+
+// primitiveTOML is a front-matter table as a TOML file of its own.
+func primitiveTOML(md toml.MetaData, p toml.Primitive) string {
+	var m map[string]any
+	if err := md.PrimitiveDecode(p, &m); err != nil || len(m) == 0 {
+		return ""
+	}
+	s, _ := encodeTOML(m)
+	return s
+}
+
+func encodeTOML(v any) (string, error) {
+	var buf bytes.Buffer
+	enc := toml.NewEncoder(&buf)
+	enc.Indent = ""
+	err := enc.Encode(v)
+	return buf.String(), err
+}
+
+// Text is the single-file text: front matter and content.
+func (b *Bundle) Text() string {
+	if b.Form != Single {
+		return b.joinedFront() + b.Content
+	}
+	if b.Front == "" {
+		return b.Content
+	}
+	return "+++\n" + b.Front + "+++\n" + b.Content
+}
+
+// joinedFront is the front matter a bundle has when it becomes a single
+// file.
+func (b *Bundle) joinedFront() string {
+	var parts []string
+	if b.Meta != (Meta{}) {
+		s, _ := encodeTOML(map[string]any{"meta": b.Meta})
+		parts = append(parts, s)
+	}
+	if len(b.Data) > 0 {
+		s, _ := encodeTOML(map[string]any{"data": b.Data})
+		parts = append(parts, s)
+	}
+	for _, l := range []struct{ name, text string }{{"styles", b.StylesTOML}, {"layout", b.LayoutTOML}} {
+		if strings.TrimSpace(l.text) == "" {
+			continue
+		}
+		var m map[string]any
+		if _, err := toml.Decode(l.text, &m); err == nil {
+			s, _ := encodeTOML(map[string]any{l.name: m})
+			parts = append(parts, s)
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "+++\n" + strings.Join(parts, "\n") + "+++\n"
+}
+
+// dataTOML is data.toml for a folder: the data with [meta] first.
+func (b *Bundle) dataTOML() string {
+	if b.Form != Single && b.DataTOML != "" {
+		return b.DataTOML
+	}
+	if b.Meta == (Meta{}) && len(b.Data) == 0 {
+		return ""
+	}
+	m := map[string]any{}
+	for k, v := range b.Data {
+		m[k] = v
+	}
+	if b.Meta != (Meta{}) {
+		m["meta"] = b.Meta
+	}
+	s, _ := encodeTOML(m)
+	return s
+}
+
+// files are the bundle's files as a folder holds them.
+func (b *Bundle) files() map[string][]byte {
+	out := map[string][]byte{ContentFile: []byte(b.Content)}
+	if b.StylesTOML != "" {
+		out[StylesFile] = []byte(b.StylesTOML)
+	}
+	if b.LayoutTOML != "" {
+		out[LayoutFile] = []byte(b.LayoutTOML)
+	}
+	if d := b.dataTOML(); d != "" {
+		out[DataFile] = []byte(d)
+	}
+	for k, v := range b.Files {
+		out[k] = v
+	}
+	return out
+}
+
+// Save writes the bundle back where it was loaded from.
+func (b *Bundle) Save() error { return b.SaveAs(b.Path, b.Form) }
+
+// FormOf is the shape a path asks for: a .inq zip, a .dj single file,
+// else a folder.
+func FormOf(path string) Form {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".inq":
+		return Zip
+	case ".dj":
+		return Single
+	}
+	return Folder
+}
+
+// SaveAs writes the bundle to path in a shape.
+func (b *Bundle) SaveAs(path string, form Form) error {
+	switch form {
+	case Single:
+		text := b.Text()
+		if b.Form != Single {
+			text = b.joinedFront() + b.Content
+		}
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			return err
+		}
+		dir := filepath.Dir(path)
+		for name, data := range b.Files { // assets beside it
+			if !strings.HasPrefix(name, "assets/") {
+				continue
+			}
+			if err := writeFile(filepath.Join(dir, filepath.FromSlash(name)), data); err != nil {
+				return err
+			}
+		}
+	case Zip:
+		var buf bytes.Buffer
+		z := zip.NewWriter(&buf)
+		files := b.files()
+		for _, name := range sortedNames(files) {
+			w, err := z.Create(name)
+			if err != nil {
+				return err
+			}
+			if _, err := w.Write(files[name]); err != nil {
+				return err
+			}
+		}
+		if err := z.Close(); err != nil {
+			return err
+		}
+		if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil {
+			return err
+		}
+	default:
+		for name, data := range b.files() {
+			p := filepath.Join(path, filepath.FromSlash(name))
+			if old, err := os.ReadFile(p); err == nil && bytes.Equal(old, data) {
+				continue // unchanged: not touched
+			}
+			if err := writeFile(p, data); err != nil {
+				return err
+			}
+		}
+	}
+	b.Path, b.Form, b.original = path, form, b.Content
+	return nil
+}
+
+func writeFile(p string, data []byte) error {
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(p, data, 0o644)
+}
+
+// sortedNames are the files' names in a bundle's order: content first,
+// then the layers, then the rest sorted.
+func sortedNames(files map[string][]byte) []string {
+	rank := map[string]int{ContentFile: 0, StylesFile: 1, LayoutFile: 2, DataFile: 3}
+	var names []string
+	for n := range files {
+		names = append(names, n)
+	}
+	sort.Slice(names, func(i, j int) bool {
+		ri, iok := rank[names[i]]
+		rj, jok := rank[names[j]]
+		switch {
+		case iok && jok:
+			return ri < rj
+		case iok:
+			return true
+		case jok:
+			return false
+		}
+		return names[i] < names[j]
+	})
+	return names
+}
+
+// Field is the value a {{field}} shows ("", false when unknown); page
+// fields are the renderer's.
+func (b *Bundle) Field(name string) (string, bool) {
+	switch name {
+	case "title":
+		return b.Meta.Title, true
+	case "author":
+		return b.Meta.Author, true
+	case "date":
+		return b.Meta.Date, true
+	}
+	key, ok := strings.CutPrefix(name, "data.")
+	if !ok {
+		return "", false
+	}
+	var cur any = b.Data
+	for _, k := range strings.Split(key, ".") {
+		m, ok := cur.(map[string]any)
+		if !ok {
+			return "", false
+		}
+		if cur, ok = m[k]; !ok {
+			return "", false
+		}
+	}
+	switch v := cur.(type) {
+	case string:
+		return v, true
+	case map[string]any, []any:
+		return "", false
+	default:
+		return fmt.Sprint(v), true
+	}
+}

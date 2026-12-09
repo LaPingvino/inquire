@@ -1,0 +1,484 @@
+package djot
+
+import (
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/LaPingvino/inquire/model"
+)
+
+// line is a line of the source without its newline; off is where its
+// text starts in the source.
+type line struct {
+	text string
+	off  int
+}
+
+func splitLines(src string) []line {
+	var ls []line
+	off := 0
+	for off < len(src) {
+		j := strings.IndexByte(src[off:], '\n')
+		if j < 0 {
+			ls = append(ls, line{strings.TrimSuffix(src[off:], "\r"), off})
+			break
+		}
+		ls = append(ls, line{strings.TrimSuffix(src[off:off+j], "\r"), off})
+		off += j + 1
+	}
+	return ls
+}
+
+func blank(s string) bool { return strings.TrimSpace(s) == "" }
+
+func (l line) end() int { return l.off + len(l.text) }
+
+// strip is the line without its first n bytes (as many as it has).
+func (l line) strip(n int) line {
+	n = min(n, len(l.text))
+	return line{l.text[n:], l.off + n}
+}
+
+// indent is the number of leading spaces (a tab as 4).
+func indent(s string) int {
+	n := 0
+	for _, c := range s {
+		switch c {
+		case ' ':
+			n++
+		case '\t':
+			n += 4
+		default:
+			return n
+		}
+	}
+	return n
+}
+
+var (
+	headingRE   = regexp.MustCompile(`^(#{1,6})(?:[ \t]+(.*?))?[ \t]*$`)
+	breakRE     = regexp.MustCompile(`^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$`)
+	listRE      = regexp.MustCompile(`^( {0,3})([-*+]|\d{1,9}[.)])([ \t]+|$)`)
+	fenceRE     = regexp.MustCompile("^( {0,3})(`{3,}|~{3,})[ \t]*([^`]*?)[ \t]*$")
+	divRE       = regexp.MustCompile(`^(:{3,})[ \t]*([\p{L}\p{N}_-]*)[ \t]*(\{.*\})?[ \t]*$`)
+	footnoteRE  = regexp.MustCompile(`^\[\^([^\]\s]+)\]:[ \t]?(.*)$`)
+	tableSepRE  = regexp.MustCompile(`^\|?[ \t]*:?-+:?[ \t]*(\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$`)
+	pauseRE     = regexp.MustCompile(`^\. \. \.[ \t]*$`)
+	attrOnlyRE  = regexp.MustCompile(`^[ \t]*\{.*\}[ \t]*$`)
+	headingAttr = regexp.MustCompile(`[ \t]+(\{[^{}]*\})[ \t]*$`)
+)
+
+// Parse reads content text into blocks; top-level blocks keep their
+// byte ranges in src.
+func Parse(src string) *model.Doc {
+	d := &model.Doc{Blocks: parseBlocks(splitLines(src), true)}
+	AssignAutoIDs(d)
+	return d
+}
+
+// AssignAutoIDs gives every heading without an id one from its text,
+// unique in the document (explicit ids are never taken).
+func AssignAutoIDs(d *model.Doc) {
+	used := map[string]bool{}
+	model.Walk(d.Blocks, func(b, _ *model.Block) bool {
+		if b.Attr.ID != "" {
+			used[b.Attr.ID] = true
+		}
+		return true
+	})
+	model.Walk(d.Blocks, func(b, _ *model.Block) bool {
+		b.AutoID = ""
+		if b.Kind == model.Heading && b.Attr.ID == "" {
+			base := model.Slug(model.PlainText(b.Inlines))
+			id := base
+			for n := 2; used[id]; n++ {
+				id = base + "-" + strconv.Itoa(n)
+			}
+			used[id] = true
+			b.AutoID = id
+		}
+		return true
+	})
+}
+
+// startsBlock reports whether a line would start a block other than a
+// paragraph (and so ends a paragraph before it).
+func startsBlock(s string) bool {
+	t := strings.TrimLeft(s, " ")
+	if indent(s) > 3 {
+		return false
+	}
+	switch {
+	case headingRE.MatchString(t) && strings.HasPrefix(t, "#"),
+		breakRE.MatchString(s),
+		fenceRE.MatchString(s),
+		strings.HasPrefix(t, ">"),
+		divRE.MatchString(t),
+		pauseRE.MatchString(t):
+		return true
+	}
+	if m := listRE.FindStringSubmatch(s); m != nil && m[3] != "" {
+		// an ordered list interrupts a paragraph only from 1
+		return !isDigit(m[2][0]) || strings.TrimRight(m[2], ".)") == "1"
+	}
+	return false
+}
+
+func isDigit(c byte) bool { return c >= '0' && c <= '9' }
+
+//nolint:gocyclo,funlen // one case a kind of block
+func parseBlocks(ls []line, top bool) []*model.Block {
+	var out []*model.Block
+	var pending model.Attr
+	hasPending, pendingStart := false, 0
+	add := func(b *model.Block, from, to int) {
+		if hasPending {
+			b.Attr = mergeAttr(pending, b.Attr)
+		}
+		if top {
+			start := ls[from].off
+			if hasPending {
+				start = pendingStart
+			}
+			b.Src = model.Range{Start: start, End: ls[to-1].end()}
+		}
+		out = append(out, b)
+		pending, hasPending = model.Attr{}, false
+	}
+	i := 0
+	for i < len(ls) {
+		l := ls[i]
+		t := l.text
+		if blank(t) {
+			i++
+			continue
+		}
+		trimmed := strings.TrimSpace(t)
+		// an attribute line: for the block under it, or a raw block
+		if attrOnlyRE.MatchString(t) {
+			if a, format, n, ok := ParseAttr(trimmed); ok && n == len(trimmed) {
+				if format != "" {
+					a.Delete("text")
+					b := &model.Block{Kind: model.Raw, Attr: a, Lang: format}
+					if raw, _, _, _ := ParseAttr(trimmed); raw.Has("text") {
+						b.Text = raw.Get("text")
+					}
+					add(b, i, i+1)
+					i++
+					continue
+				}
+				if !hasPending {
+					pendingStart = l.off
+				}
+				pending = mergeAttr(pending, a)
+				hasPending = true
+				i++
+				continue
+			}
+		}
+		ind := indent(t)
+		lt := strings.TrimLeft(t, " \t")
+		switch {
+		case ind < 4 && strings.HasPrefix(lt, "#") && headingRE.MatchString(lt):
+			m := headingRE.FindStringSubmatch(lt)
+			text := m[2]
+			b := &model.Block{Kind: model.Heading, Level: len(m[1])}
+			if am := headingAttr.FindStringSubmatchIndex(text); am != nil {
+				if a, format, n, ok := ParseAttr(text[am[2]:am[3]]); ok && format == "" && n == am[3]-am[2] {
+					b.Attr = a
+					text = text[:am[0]]
+				}
+			}
+			b.Inlines = parseInlines(text)
+			add(b, i, i+1)
+			i++
+		case breakRE.MatchString(t):
+			add(&model.Block{Kind: model.Break}, i, i+1)
+			i++
+		case pauseRE.MatchString(lt):
+			add(&model.Block{Kind: model.Pause}, i, i+1)
+			i++
+		case fenceRE.MatchString(t):
+			m := fenceRE.FindStringSubmatch(t)
+			fence := m[2]
+			b := &model.Block{Kind: model.Code, Lang: m[3]}
+			j := i + 1
+			var body []string
+			for j < len(ls) {
+				ct := strings.TrimSpace(ls[j].text)
+				if strings.HasPrefix(ct, fence[:3]) && strings.Trim(ct, fence[:1]) == "" && len(ct) >= len(fence) {
+					break
+				}
+				body = append(body, strings.TrimPrefix(ls[j].text, m[1]))
+				j++
+			}
+			b.Text = strings.Join(body, "\n")
+			if len(body) > 0 {
+				b.Text += "\n"
+			}
+			end := min(j+1, len(ls))
+			add(b, i, end)
+			i = end
+		case divRE.MatchString(lt) && ind < 4:
+			m := divRE.FindStringSubmatch(lt)
+			b := &model.Block{Kind: model.Div}
+			if m[2] != "" {
+				b.Attr.Classes = []string{m[2]}
+			}
+			if m[3] != "" {
+				if a, _, _, ok := ParseAttr(m[3]); ok {
+					b.Attr = mergeAttr(b.Attr, a)
+				}
+			}
+			depth, j := 1, i+1
+			for ; j < len(ls); j++ {
+				dm := divRE.FindStringSubmatch(strings.TrimLeft(ls[j].text, " "))
+				if dm == nil || len(dm[1]) < len(m[1]) && dm[2] == "" {
+					continue
+				}
+				if dm[2] == "" && dm[3] == "" {
+					depth--
+					if depth == 0 {
+						break
+					}
+				} else {
+					depth++
+				}
+			}
+			b.Children = parseBlocks(ls[i+1:min(j, len(ls))], false)
+			end := min(j+1, len(ls))
+			add(b, i, end)
+			i = end
+		case ind < 4 && footnoteRE.MatchString(lt):
+			m := footnoteRE.FindStringSubmatch(lt)
+			b := &model.Block{Kind: model.Footnote, Label: m[1]}
+			first := line{m[2], l.off + len(t) - len(m[2])}
+			body := []line{first}
+			j := i + 1
+			for j < len(ls) {
+				if blank(ls[j].text) {
+					if j+1 < len(ls) && indent(ls[j+1].text) >= 2 && !blank(ls[j+1].text) {
+						body = append(body, ls[j])
+						j++
+						continue
+					}
+					break
+				}
+				if indent(ls[j].text) >= 2 {
+					body = append(body, ls[j].strip(min(indent(ls[j].text), 4)))
+				} else if !startsBlock(ls[j].text) && !footnoteRE.MatchString(ls[j].text) {
+					body = append(body, ls[j])
+				} else {
+					break
+				}
+				j++
+			}
+			b.Children = parseBlocks(body, false)
+			add(b, i, j)
+			i = j
+		case strings.HasPrefix(lt, "|") && ind < 4:
+			j := i
+			var rows []line
+			for j < len(ls) && strings.HasPrefix(strings.TrimSpace(ls[j].text), "|") {
+				rows = append(rows, ls[j])
+				j++
+			}
+			add(parseTable(rows), i, j)
+			i = j
+		case strings.HasPrefix(lt, ">") && ind < 4:
+			j := i
+			var body []line
+			for j < len(ls) {
+				qt := strings.TrimLeft(ls[j].text, " ")
+				if !strings.HasPrefix(qt, ">") {
+					break
+				}
+				skip := len(ls[j].text) - len(qt) + 1
+				if strings.HasPrefix(qt, "> ") {
+					skip++
+				}
+				body = append(body, ls[j].strip(skip))
+				j++
+			}
+			add(&model.Block{Kind: model.Quote, Children: parseBlocks(body, false)}, i, j)
+			i = j
+		case listRE.MatchString(t):
+			b, j := parseList(ls, i)
+			add(b, i, j)
+			i = j
+		default:
+			j := i + 1
+			for j < len(ls) && !blank(ls[j].text) && !startsBlock(ls[j].text) && !isAttrLine(ls[j].text) {
+				j++
+			}
+			var parts []string
+			for _, pl := range ls[i:j] {
+				parts = append(parts, strings.TrimLeft(pl.text, " \t"))
+			}
+			text := strings.Join(parts, "\n")
+			add(&model.Block{Kind: model.Para, Inlines: parseInlines(text)}, i, j)
+			i = j
+		}
+	}
+	return out
+}
+
+// parseList reads the list starting at ls[i]: its items while their marks
+// are of its kind; j is the line after it.
+//
+//nolint:gocyclo // marks, continuation lines, laziness and looseness
+func parseList(ls []line, i int) (*model.Block, int) {
+	m := listRE.FindStringSubmatch(ls[i].text)
+	mark := m[2]
+	b := &model.Block{Kind: model.List}
+	if isDigit(mark[0]) {
+		b.Ordered = true
+		b.Start, _ = strconv.Atoi(mark[:len(mark)-1])
+		b.Marker = mark[len(mark)-1:]
+	} else {
+		b.Marker = mark
+	}
+	same := func(s string) (int, bool) {
+		mm := listRE.FindStringSubmatch(s)
+		if mm == nil {
+			return 0, false
+		}
+		if b.Ordered {
+			if !isDigit(mm[2][0]) || mm[2][len(mm[2])-1:] != b.Marker {
+				return 0, false
+			}
+		} else if mm[2] != b.Marker {
+			return 0, false
+		}
+		w := len(mm[1]) + len(mm[2]) + len(mm[3])
+		if len(mm[3]) > 4 {
+			w = len(mm[1]) + len(mm[2]) + 1
+		}
+		if mm[3] == "" {
+			w = len(mm[1]) + len(mm[2]) + 1
+		}
+		return w, true
+	}
+	j := i
+	for j < len(ls) {
+		w, ok := same(ls[j].text)
+		if !ok || indent(ls[j].text) > indent(ls[i].text)+1 {
+			break
+		}
+		body := []line{ls[j].strip(min(w, len(ls[j].text)))}
+		k := j + 1
+		for k < len(ls) {
+			t := ls[k].text
+			switch {
+			case blank(t):
+				body = append(body, line{"", ls[k].off})
+			case indent(t) >= w:
+				body = append(body, ls[k].strip(w))
+			case !blank(body[len(body)-1].text) && !startsBlock(t) && !isAttrLine(t) && !listRE.MatchString(t):
+				body = append(body, ls[k].strip(indent(t))) // a lazy continuation
+			default:
+				k = -k // done
+			}
+			if k < 0 {
+				k = -k
+				break
+			}
+			k++
+		}
+		trailing := 0
+		for len(body) > 1 && blank(body[len(body)-1].text) {
+			body = body[:len(body)-1]
+			trailing++
+		}
+		item := &model.Block{Kind: model.Item, Children: parseBlocks(body, false)}
+		for x := 1; x < len(body); x++ {
+			if blank(body[x].text) && len(item.Children) > 1 {
+				b.Loose = true
+			}
+		}
+		b.Children = append(b.Children, item)
+		if k < len(ls) {
+			if _, ok := same(ls[k].text); ok && indent(ls[k].text) <= indent(ls[i].text)+1 {
+				if trailing > 0 {
+					b.Loose = true
+				}
+				j = k
+				continue
+			}
+		}
+		j = k - trailing
+		break
+	}
+	return b, j
+}
+
+// parseTable reads pipe-table rows; a separator row under the first makes
+// it the header and gives the columns' alignment.
+func parseTable(rows []line) *model.Block {
+	b := &model.Block{Kind: model.Table}
+	for n, r := range rows {
+		t := strings.TrimSpace(r.text)
+		if n == 1 && tableSepRE.MatchString(t) {
+			b.Header = true
+			for _, c := range splitCells(t) {
+				c = strings.TrimSpace(c)
+				switch {
+				case strings.HasPrefix(c, ":") && strings.HasSuffix(c, ":"):
+					b.Align = append(b.Align, "center")
+				case strings.HasSuffix(c, ":"):
+					b.Align = append(b.Align, "right")
+				case strings.HasPrefix(c, ":"):
+					b.Align = append(b.Align, "left")
+				default:
+					b.Align = append(b.Align, "")
+				}
+			}
+			continue
+		}
+		var row [][]model.Inline
+		for _, c := range splitCells(t) {
+			row = append(row, parseInlines(strings.TrimSpace(c)))
+		}
+		b.Rows = append(b.Rows, row)
+	}
+	return b
+}
+
+// splitCells splits a table row at its unescaped pipes outside code.
+func splitCells(t string) []string {
+	t = strings.TrimPrefix(t, "|")
+	if strings.HasSuffix(t, "|") && !strings.HasSuffix(t, `\|`) {
+		t = t[:len(t)-1]
+	}
+	var cells []string
+	var cur strings.Builder
+	code := 0
+	for i := 0; i < len(t); i++ {
+		c := t[i]
+		switch {
+		case c == '\\' && i+1 < len(t) && t[i+1] == '|':
+			cur.WriteString(`\|`)
+			i++
+		case c == '`':
+			code ^= 1
+			cur.WriteByte(c)
+		case c == '|' && code == 0:
+			cells = append(cells, cur.String())
+			cur.Reset()
+		default:
+			cur.WriteByte(c)
+		}
+	}
+	return append(cells, cur.String())
+}
+
+// isAttrLine reports whether a line is an attribute block alone.
+func isAttrLine(s string) bool {
+	t := strings.TrimSpace(s)
+	if !strings.HasPrefix(t, "{") {
+		return false
+	}
+	_, _, n, ok := ParseAttr(t)
+	return ok && n == len(t)
+}

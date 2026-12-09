@@ -1,0 +1,331 @@
+// Package model is InQuire's content model: a tree of blocks with
+// attributes, holding inline runs. Documents and slides share it.
+// Blocks parsed from text remember the bytes they came from (Src), so an
+// edit splices one block and leaves the rest of the file as it was.
+package model
+
+import (
+	"strings"
+	"unicode"
+)
+
+// KV is one key=value attribute, kept in the order written.
+type KV struct{ Key, Value string }
+
+// Attr is what {…} gives a block or an inline: its classes (the first is
+// its style), its id and its other properties.
+type Attr struct {
+	Classes []string
+	ID      string
+	KV      []KV
+}
+
+// Empty reports whether the attribute set says nothing.
+func (a Attr) Empty() bool { return len(a.Classes) == 0 && a.ID == "" && len(a.KV) == 0 }
+
+// Style is the first class: the named paragraph or character style.
+func (a Attr) Style() string {
+	if len(a.Classes) == 0 {
+		return ""
+	}
+	return a.Classes[0]
+}
+
+// Get is the value of key ("" if absent).
+func (a Attr) Get(key string) string {
+	for _, kv := range a.KV {
+		if kv.Key == key {
+			return kv.Value
+		}
+	}
+	return ""
+}
+
+// Has reports whether key is set.
+func (a Attr) Has(key string) bool {
+	for _, kv := range a.KV {
+		if kv.Key == key {
+			return true
+		}
+	}
+	return false
+}
+
+// HasClass reports whether c is one of the classes.
+func (a Attr) HasClass(c string) bool {
+	for _, x := range a.Classes {
+		if x == c {
+			return true
+		}
+	}
+	return false
+}
+
+// Set sets key to value, replacing an existing one.
+func (a *Attr) Set(key, value string) {
+	for i, kv := range a.KV {
+		if kv.Key == key {
+			a.KV[i].Value = value
+			return
+		}
+	}
+	a.KV = append(a.KV, KV{key, value})
+}
+
+// Delete removes key.
+func (a *Attr) Delete(key string) {
+	for i, kv := range a.KV {
+		if kv.Key == key {
+			a.KV = append(a.KV[:i], a.KV[i+1:]...)
+			return
+		}
+	}
+}
+
+// String writes the attributes as {…} ("" when empty).
+func (a Attr) String() string {
+	if a.Empty() {
+		return ""
+	}
+	var parts []string
+	for _, c := range a.Classes {
+		parts = append(parts, "."+c)
+	}
+	if a.ID != "" {
+		parts = append(parts, "#"+a.ID)
+	}
+	for _, kv := range a.KV {
+		parts = append(parts, kv.Key+"="+QuoteValue(kv.Value))
+	}
+	return "{" + strings.Join(parts, " ") + "}"
+}
+
+// QuoteValue quotes an attribute value when it needs it.
+func QuoteValue(v string) string {
+	if v != "" && !strings.ContainsAny(v, " \t\"{}=\\") && !strings.HasPrefix(v, "#") && !strings.HasPrefix(v, ".") {
+		return v
+	}
+	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(v) + `"`
+}
+
+// Kind is a block's kind.
+type Kind int
+
+// The kinds of block.
+const (
+	Para     Kind = iota
+	Heading       // Level 1–6
+	List          // Children: Items; Ordered, Start, Marker
+	Item          // Children: the item's blocks
+	Quote         // Children: the quoted blocks
+	Code          // Text, Lang; Lang "=fmt" is raw content for that format
+	Table         // Rows, Align
+	Break         // a thematic break: * * * or ---
+	Div           // ::: Name … ::: ; Name is its first class
+	Raw           // {=fmt #id …}: passthrough kept from an import
+	Footnote      // [^Label]: Children
+	Pause         // . . .
+)
+
+var kindNames = [...]string{"para", "heading", "list", "item", "quote", "code", "table", "break", "div", "raw", "footnote", "pause"}
+
+func (k Kind) String() string {
+	if int(k) < len(kindNames) {
+		return kindNames[k]
+	}
+	return "?"
+}
+
+// Range is a byte range of the source, [Start, End).
+type Range struct{ Start, End int }
+
+// Block is one block of the text.
+type Block struct {
+	Kind     Kind
+	Attr     Attr
+	Level    int      // a heading's
+	Inlines  []Inline // a paragraph's or heading's text
+	Children []*Block
+
+	Ordered bool   // a list's
+	Start   int    // an ordered list's first number
+	Marker  string // the list's mark: "-", "*", "+", "." or ")"
+	Loose   bool   // a list with blank lines between items
+
+	Lang string // a code block's language; a raw block's format
+	Text string // a code block's lines
+
+	Rows   [][][]Inline // a table's cells, the first row the header
+	Align  []string     // a table's column alignment: "", "left", "center", "right"
+	Header bool         // the table has a header row
+
+	Label string // a footnote's label
+
+	// AutoID is the id a heading gets from its text when it has none.
+	AutoID string
+	// Src is where the block (with its attribute lines) is in the
+	// source; TopLevel blocks only (nested ones have a zero Range).
+	Src Range
+}
+
+// ID is the block's id: its own, else its automatic one.
+func (b *Block) ID() string {
+	if b.Attr.ID != "" {
+		return b.Attr.ID
+	}
+	return b.AutoID
+}
+
+// InlineKind is an inline's kind.
+type InlineKind int
+
+// The kinds of inline.
+const (
+	Text      InlineKind = iota
+	Emph                 // _x_
+	Strong               // *x*
+	CodeSpan             // `x`
+	Link                 // [x](URL)
+	Image                // ![Text](URL)
+	Span                 // [x]{.Style}
+	NoteRef              // [^Text]
+	Field                // {{Text}}
+	Insert               // {++x++}
+	Delete               // {--x--}; Subst: the deleted half of {~~a~>b~~}
+	Mark                 // {==x==}: the range a comment is on
+	Comment              // {>>Text<<}
+	HardBreak            // \ at a line's end
+	SoftBreak            // a line break in the source
+	Sub                  // ~x~
+	Sup                  // ^x^
+	RawInline            // `x`{=fmt}: URL is the format
+	Strike               // {-x-}, or Markdown's ~~x~~
+)
+
+// Inline is a run of text or a container of runs.
+type Inline struct {
+	Kind     InlineKind
+	Text     string
+	Children []Inline
+	Attr     Attr
+	URL      string
+	Title    string
+	Subst    bool // a Delete followed by its Insert, written {~~a~>b~~}
+}
+
+// T makes a text inline.
+func T(s string) Inline { return Inline{Kind: Text, Text: s} }
+
+// Doc is a document's content.
+type Doc struct {
+	Blocks []*Block
+}
+
+// PlainText is inlines' text without markup (fields as their name,
+// deletions left out, comments left out).
+func PlainText(ins []Inline) string {
+	var b strings.Builder
+	var walk func([]Inline)
+	walk = func(ins []Inline) {
+		for _, in := range ins {
+			switch in.Kind {
+			case Text, CodeSpan:
+				b.WriteString(in.Text)
+			case SoftBreak, HardBreak:
+				b.WriteString(" ")
+			case Field:
+				b.WriteString("{{" + in.Text + "}}")
+			case Delete, Comment, NoteRef, RawInline:
+			case Image:
+				b.WriteString(in.Text)
+			default:
+				walk(in.Children)
+			}
+		}
+	}
+	walk(ins)
+	return b.String()
+}
+
+// BlockText is a block's plain text, its children's joined by spaces.
+func BlockText(b *Block) string {
+	switch b.Kind {
+	case Code, Raw:
+		return b.Text
+	case Table:
+		var cells []string
+		for _, r := range b.Rows {
+			for _, c := range r {
+				cells = append(cells, PlainText(c))
+			}
+		}
+		return strings.Join(cells, " ")
+	}
+	if len(b.Children) > 0 {
+		var parts []string
+		for _, c := range b.Children {
+			if t := BlockText(c); t != "" {
+				parts = append(parts, t)
+			}
+		}
+		return strings.Join(parts, " ")
+	}
+	return PlainText(b.Inlines)
+}
+
+// Slug is the automatic id of a heading's text: lower case, words joined
+// by -.
+func Slug(s string) string {
+	var b strings.Builder
+	dash := false
+	for _, r := range strings.ToLower(s) {
+		switch {
+		case unicode.IsLetter(r) || unicode.IsDigit(r):
+			if dash && b.Len() > 0 {
+				b.WriteByte('-')
+			}
+			dash = false
+			b.WriteRune(r)
+		default:
+			dash = true
+		}
+	}
+	if b.Len() == 0 {
+		return "section"
+	}
+	return b.String()
+}
+
+// Walk calls f on every block, depth first, with its parent (nil at the
+// top); f returning false skips the block's children.
+func Walk(bs []*Block, f func(b, parent *Block) bool) {
+	var walk func(bs []*Block, parent *Block)
+	walk = func(bs []*Block, parent *Block) {
+		for _, b := range bs {
+			if f(b, parent) {
+				walk(b.Children, b)
+			}
+		}
+	}
+	walk(bs, nil)
+}
+
+// WalkInlines calls f on every inline in the blocks (table cells too).
+func WalkInlines(bs []*Block, f func(in *Inline)) {
+	var walk func(ins []Inline)
+	walk = func(ins []Inline) {
+		for i := range ins {
+			f(&ins[i])
+			walk(ins[i].Children)
+		}
+	}
+	Walk(bs, func(b, _ *Block) bool {
+		walk(b.Inlines)
+		for _, r := range b.Rows {
+			for _, c := range r {
+				walk(c)
+			}
+		}
+		return true
+	})
+}

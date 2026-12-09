@@ -1,0 +1,461 @@
+// Package cli is the inquire command (docs/DESIGN.md §11).
+package cli
+
+import (
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+
+	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/check"
+	"github.com/LaPingvino/inquire/edit"
+	"github.com/LaPingvino/inquire/model"
+	"github.com/LaPingvino/inquire/style"
+)
+
+// Env is where a command reads and writes.
+type Env struct {
+	Stdin          io.Reader
+	Stdout, Stderr io.Writer
+}
+
+// usageError is a command used wrongly (exit 2).
+type usageError struct{ msg string }
+
+func (e usageError) Error() string { return e.msg }
+
+func usage(f string, a ...any) error { return usageError{fmt.Sprintf(f, a...)} }
+
+// problemsFound is check's exit 1 without an error message.
+var errProblems = errors.New("problems found")
+
+type command struct {
+	name, args, help string
+	run              func(e *Env, c *ctx) error
+}
+
+var commands []command
+
+func init() {
+	commands = []command{
+		{"new", "[--slides] PATH", "make a fresh document (folder, .inq or .dj)", cmdNew},
+		{"outline", "DOC [ADDRESS]", "every block with its address, kind, style and first words", cmdOutline},
+		{"get", "DOC ADDRESS", "a block's source text", cmdGet},
+		{"set", "DOC ADDRESS < text", "replace a block with stdin (its id kept)", cmdSet},
+		{"insert", "DOC (--after|--before) ADDRESS < text", "add blocks from stdin; --end to append", cmdInsert},
+		{"delete", "DOC ADDRESS", "remove a block", cmdDelete},
+		{"id", "DOC ADDRESS NEWID", "pin an explicit id on a block", cmdID},
+		{"styles", "DOC [NAME]", "the resolved styles and where they are used", cmdStyles},
+		{"check", "DOC", "problems: ids, styles, assets, fields, links, notes, overflow", cmdCheck},
+		{"diff", "A B", "block-level differences, keyed by id", cmdDiff},
+		{"render", "DOC [-o out.pdf] [--png N] [--scale S]", "PDF, or one page as PNG", cmdRender},
+		{"convert", "IN OUT [--to slides|doc]", "between formats, by extension", cmdConvert},
+	}
+}
+
+// ctx is a command's parsed arguments.
+type ctx struct {
+	args   []string
+	json   bool
+	dryrun bool
+	out    string
+	flags  *flag.FlagSet
+}
+
+// Main runs the command line; it returns the exit status.
+func Main(args []string, e *Env) int {
+	if len(args) == 0 || args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
+		printUsage(e.Stdout)
+		return 0
+	}
+	if args[0] == "version" || args[0] == "--version" {
+		fmt.Fprintln(e.Stdout, "inquire", Version)
+		return 0
+	}
+	var cmd *command
+	for i := range commands {
+		if commands[i].name == args[0] {
+			cmd = &commands[i]
+		}
+	}
+	if cmd == nil {
+		fmt.Fprintf(e.Stderr, "inquire: unknown command %q (inquire help)\n", args[0])
+		return 2
+	}
+	c := &ctx{flags: flag.NewFlagSet(cmd.name, flag.ContinueOnError)}
+	c.flags.SetOutput(e.Stderr)
+	c.flags.BoolVar(&c.json, "json", false, "machine-readable output")
+	c.flags.BoolVar(&c.dryrun, "dryrun", false, "show what would change, write nothing")
+	c.flags.StringVar(&c.out, "o", "", "output file")
+	err := cmd.run(e, c.withArgs(args[1:]))
+	if err == nil {
+		return 0
+	}
+	if errors.Is(err, errProblems) {
+		return 1
+	}
+	var ue usageError
+	if errors.As(err, &ue) {
+		fmt.Fprintf(e.Stderr, "inquire %s: %s\nusage: inquire %s %s\n", cmd.name, ue.msg, cmd.name, cmd.args)
+		return 2
+	}
+	if c.json {
+		code := "failed"
+		if errors.Is(err, edit.ErrNotFound) {
+			code = "not_found"
+		} else if strings.HasPrefix(err.Error(), "duplicate_id") {
+			code = "duplicate_id"
+		}
+		writeJSON(e.Stdout, map[string]any{"ok": false, "error": map[string]string{"code": code, "message": err.Error()}})
+	} else {
+		fmt.Fprintf(e.Stderr, "inquire %s: %v\n", cmd.name, err)
+	}
+	return 1
+}
+
+// Version is inquire's version.
+var Version = "0.1.0-dev"
+
+func printUsage(w io.Writer) {
+	fmt.Fprintln(w, "InQuire: documents and slides as plain text, for assistants.")
+	fmt.Fprintln(w, "\nusage: inquire COMMAND ARGS  (DOC: a bundle folder, a .inq zip or a .dj file)")
+	fmt.Fprintln(w)
+	for _, c := range commands {
+		fmt.Fprintf(w, "  %-8s %-38s %s\n", c.name, c.args, c.help)
+	}
+	fmt.Fprintln(w, "\nADDRESS: #id, #heading-id/N (Nth block after it), #/N (Nth from the top);")
+	fmt.Fprintln(w, "the # may be left out (a shell takes an unquoted # for a comment).")
+	fmt.Fprintln(w, "Every command takes --json; commands that write take --dryrun (a diff, nothing written).")
+}
+
+// withArgs parses flags wherever they stand among the arguments.
+func (c *ctx) withArgs(args []string) *ctx {
+	c.args = args
+	return c
+}
+
+// parse defines the command's own flags (by def) and parses them, flags
+// anywhere among the arguments; min/max bound the positional arguments.
+func (c *ctx) parse(minArgs, maxArgs int) error {
+	var flags, pos []string
+	for i := 0; i < len(c.args); i++ {
+		a := c.args[i]
+		if len(a) > 1 && a[0] == '-' && a != "--" {
+			name := strings.TrimLeft(a, "-")
+			name, _, hasValue := strings.Cut(name, "=")
+			flags = append(flags, a)
+			f := c.flags.Lookup(name)
+			if f == nil {
+				return usage("unknown flag %s", a)
+			}
+			if bf, ok := f.Value.(interface{ IsBoolFlag() bool }); !hasValue && (!ok || !bf.IsBoolFlag()) && i+1 < len(c.args) {
+				i++
+				flags = append(flags, c.args[i])
+			}
+			continue
+		}
+		pos = append(pos, a)
+	}
+	if err := c.flags.Parse(flags); err != nil {
+		return usageError{err.Error()}
+	}
+	if len(pos) < minArgs || maxArgs >= 0 && len(pos) > maxArgs {
+		return usage("want %d to %d arguments, got %d", minArgs, maxArgs, len(pos))
+	}
+	c.args = pos
+	return nil
+}
+
+func writeJSON(w io.Writer, v any) {
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(v)
+}
+
+func (c *ctx) ok(e *Env, result any, text string) error {
+	if c.json {
+		writeJSON(e.Stdout, map[string]any{"ok": true, "result": result})
+		return nil
+	}
+	fmt.Fprint(e.Stdout, text)
+	return nil
+}
+
+// save writes an edited bundle, or with --dryrun shows the change.
+func (c *ctx) save(e *Env, b *bundle.Bundle) error {
+	diff := edit.Unified(b.Original(), b.Content, bundle.ContentFile, bundle.ContentFile+" (edited)")
+	if c.dryrun {
+		return c.ok(e, map[string]any{"diff": diff, "written": false}, diff)
+	}
+	if err := b.Save(); err != nil {
+		return err
+	}
+	if c.json {
+		writeJSON(e.Stdout, map[string]any{"ok": true, "result": map[string]any{"written": true, "diff": diff}})
+	}
+	// a new problem the edit made (a duplicate id) is said at once
+	for _, p := range check.Run(b) {
+		if p.Severity == check.Error && !c.json {
+			fmt.Fprintln(e.Stderr, "inquire: after the edit:", p)
+		}
+	}
+	return nil
+}
+
+func load(path string) (*bundle.Bundle, error) { return bundle.Load(path) }
+
+func cmdNew(e *Env, c *ctx) error {
+	slides := c.flags.Bool("slides", false, "a presentation")
+	if err := c.parse(1, 1); err != nil {
+		return err
+	}
+	path := c.args[0]
+	if _, err := os.Stat(path); err == nil {
+		return fmt.Errorf("%s exists", path)
+	}
+	kind := "document"
+	content := "# Title\n\nText.\n"
+	if *slides {
+		kind = "slides"
+		content = "# Title {master=Title}\n\nSubtitle\n\n## First slide\n\n- a point\n- another\n\n::: notes\nWhat to say.\n:::\n"
+	}
+	b := bundle.New(kind)
+	b.Meta.Title = "Title"
+	b.Content = content
+	b.Reparse()
+	if err := b.SaveAs(path, bundle.FormOf(path)); err != nil {
+		return err
+	}
+	return c.ok(e, map[string]string{"path": path}, "")
+}
+
+func cmdOutline(e *Env, c *ctx) error {
+	words := c.flags.Int("words", 10, "words of text shown per block (0: all)")
+	if err := c.parse(1, 2); err != nil {
+		return err
+	}
+	b, err := load(c.args[0])
+	if err != nil {
+		return err
+	}
+	es := edit.Outline(b.Doc, *words)
+	if len(c.args) == 2 { // one section: the heading and what is under it
+		t, err := edit.Resolve(b.Doc, c.args[1])
+		if err != nil {
+			return err
+		}
+		end := len(es)
+		if t.Top.Kind == model.Heading { // a heading: until the next of its level or higher
+			for i := t.Index + 1; i < len(b.Doc.Blocks); i++ {
+				if bl := b.Doc.Blocks[i]; bl.Kind == t.Top.Kind && bl.Level <= t.Top.Level {
+					end = i
+					break
+				}
+			}
+		} else {
+			end = t.Index + 1
+		}
+		es = es[t.Index:end]
+	}
+	return c.ok(e, es, edit.FormatOutline(es))
+}
+
+func cmdGet(e *Env, c *ctx) error {
+	if err := c.parse(2, 2); err != nil {
+		return err
+	}
+	b, err := load(c.args[0])
+	if err != nil {
+		return err
+	}
+	src, err := edit.Get(b, c.args[1])
+	if err != nil {
+		return err
+	}
+	return c.ok(e, map[string]string{"address": c.args[1], "source": src}, src+"\n")
+}
+
+func readStdin(e *Env) (string, error) {
+	data, err := io.ReadAll(e.Stdin)
+	return string(data), err
+}
+
+func cmdSet(e *Env, c *ctx) error {
+	if err := c.parse(2, 2); err != nil {
+		return err
+	}
+	b, err := load(c.args[0])
+	if err != nil {
+		return err
+	}
+	text, err := readStdin(e)
+	if err != nil {
+		return err
+	}
+	if err := edit.Set(b, c.args[1], text); err != nil {
+		return err
+	}
+	return c.save(e, b)
+}
+
+func cmdInsert(e *Env, c *ctx) error {
+	after := c.flags.String("after", "", "insert after this address")
+	before := c.flags.String("before", "", "insert before this address")
+	end := c.flags.Bool("end", false, "append at the end")
+	if err := c.parse(1, 1); err != nil {
+		return err
+	}
+	if (*after == "") == (*before == "") && !*end {
+		return usage("give one of --after ADDRESS, --before ADDRESS or --end")
+	}
+	b, err := load(c.args[0])
+	if err != nil {
+		return err
+	}
+	text, err := readStdin(e)
+	if err != nil {
+		return err
+	}
+	switch {
+	case *end:
+		edit.Append(b, text)
+	case *after != "":
+		err = edit.Insert(b, *after, text, true)
+	default:
+		err = edit.Insert(b, *before, text, false)
+	}
+	if err != nil {
+		return err
+	}
+	return c.save(e, b)
+}
+
+func cmdDelete(e *Env, c *ctx) error {
+	if err := c.parse(2, 2); err != nil {
+		return err
+	}
+	b, err := load(c.args[0])
+	if err != nil {
+		return err
+	}
+	if err := edit.Delete(b, c.args[1]); err != nil {
+		return err
+	}
+	return c.save(e, b)
+}
+
+func cmdID(e *Env, c *ctx) error {
+	if err := c.parse(3, 3); err != nil {
+		return err
+	}
+	b, err := load(c.args[0])
+	if err != nil {
+		return err
+	}
+	if err := edit.Pin(b, c.args[1], strings.TrimPrefix(c.args[2], "#")); err != nil {
+		return err
+	}
+	return c.save(e, b)
+}
+
+func cmdStyles(e *Env, c *ctx) error {
+	all := c.flags.Bool("all", false, "list the default styles too, used or not")
+	if err := c.parse(1, 2); err != nil {
+		return err
+	}
+	b, err := load(c.args[0])
+	if err != nil {
+		return err
+	}
+	used := usedStyles(b)
+	type entry struct {
+		Family   string      `json:"family"`
+		Name     string      `json:"name"`
+		Own      bool        `json:"own"`
+		Chain    []string    `json:"based_on_chain"`
+		Resolved style.Props `json:"resolved"`
+		UsedBy   []string    `json:"used_by,omitempty"`
+	}
+	var out []entry
+	var text strings.Builder
+	for _, fam := range []string{style.Paragraph, style.Character, style.Table} {
+		for _, n := range b.Styles.Names(fam) {
+			if len(c.args) == 2 && n != c.args[1] {
+				continue
+			}
+			own := b.Styles.Own[fam][n]
+			u := used[fam+"/"+n]
+			if !*all && !own && len(u) == 0 && len(c.args) < 2 {
+				continue
+			}
+			en := entry{fam, n, own, b.Styles.Chain(fam, n), b.Styles.Resolve(fam, n), u}
+			out = append(out, en)
+			fmt.Fprintf(&text, "%s %s", fam, n)
+			if len(en.Chain) > 1 {
+				fmt.Fprintf(&text, " (based on %s)", strings.Join(en.Chain[1:], " < "))
+			}
+			if !own {
+				text.WriteString(" [default]")
+			}
+			text.WriteString("\n  " + describe(en.Resolved) + "\n")
+			if len(u) > 0 {
+				fmt.Fprintf(&text, "  used by: %s\n", strings.Join(u, " "))
+			}
+		}
+	}
+	return c.ok(e, out, text.String())
+}
+
+func cmdCheck(e *Env, c *ctx) error {
+	if err := c.parse(1, 1); err != nil {
+		return err
+	}
+	b, err := load(c.args[0])
+	if err != nil {
+		return err
+	}
+	ps := check.Run(b)
+	ps = append(ps, renderProblems(b)...)
+	var text strings.Builder
+	bad := false
+	for _, p := range ps {
+		text.WriteString(p.String() + "\n")
+		bad = bad || p.Severity == check.Error
+	}
+	if len(ps) == 0 {
+		text.WriteString("ok\n")
+	}
+	if err := c.ok(e, ps, text.String()); err != nil {
+		return err
+	}
+	if bad {
+		return errProblems
+	}
+	return nil
+}
+
+func cmdDiff(e *Env, c *ctx) error {
+	textDiff := c.flags.Bool("text", false, "a unified diff of the content text instead")
+	if err := c.parse(2, 2); err != nil {
+		return err
+	}
+	a, err := load(c.args[0])
+	if err != nil {
+		return err
+	}
+	b, err := load(c.args[1])
+	if err != nil {
+		return err
+	}
+	if *textDiff {
+		d := edit.Unified(a.Content, b.Content, c.args[0], c.args[1])
+		return c.ok(e, d, d)
+	}
+	cs := edit.Diff(a.Doc, b.Doc)
+	return c.ok(e, cs, edit.FormatDiff(cs))
+}
