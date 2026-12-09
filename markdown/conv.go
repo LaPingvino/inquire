@@ -160,7 +160,13 @@ func (c *conv) table(n *east.Table) *model.Block {
 		}
 		var row [][]model.Inline
 		for cell := r.FirstChild(); cell != nil; cell = cell.NextSibling() {
-			row = append(row, c.inlines(cell))
+			ins := c.inlines(cell)
+			for i := range ins { // GFM: \| in a cell is a pipe, in code too
+				if ins[i].Kind == model.CodeSpan {
+					ins[i].Text = strings.ReplaceAll(ins[i].Text, `\|`, "|")
+				}
+			}
+			row = append(row, ins)
 		}
 		b.Rows = append(b.Rows, row)
 	}

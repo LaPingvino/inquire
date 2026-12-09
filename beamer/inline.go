@@ -160,6 +160,15 @@ func (p *inl) command(s string, i int) int {
 		}
 	}
 	switch name {
+	case "ensuremath":
+		if arg, next, ok := group(s, n); ok {
+			for c, cmd := range mathSymbols {
+				if strings.TrimSpace(arg) == cmd {
+					p.text(c)
+					return next
+				}
+			}
+		}
 	case "texttt":
 		if arg, next, ok := group(s, n); ok {
 			p.add(model.Inline{Kind: model.CodeSpan, Text: model.PlainText(inlines(arg, p.r))})

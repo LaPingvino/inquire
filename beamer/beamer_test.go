@@ -77,7 +77,7 @@ func TestRoundTrip(t *testing.T) {
 // A deck written in Djot comes out as stock Beamer.
 func TestWriteFromDjot(t *testing.T) {
 	b, err := bundle.Parse("+++\n[meta]\ntitle = \"Deck\"\nauthor = \"Ana\"\nkind = \"slides\"\n+++\n# Deck {master=Title}\n\nAna\n\n## One\n\n" +
-		"{.incremental}\n- a & b\n- {-gone-} 100% _x_\n\n::: notes\nSay *this*.\n:::\n\n## Two\n\n```python\nprint(1)\n```\n\n![Cap](assets/p.png){width=50%}\n")
+		"{.incremental}\n- a & b\n- {-gone-} 100% _x_ → ≤\n\n::: notes\nSay *this*.\n:::\n\n## Two\n\n```python\nprint(1)\n```\n\n![Cap](assets/p.png){width=50%}\n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +87,7 @@ func TestWriteFromDjot(t *testing.T) {
 		"\\usepackage[normalem]{ulem}\n\\usepackage{listings}\n",
 		"\\title{Deck}\n\\author{Ana}\n\\date{}\n",
 		"\\begin{document}\n\n\\begin{frame}\n\\titlepage\n\\end{frame}\n\n",
-		"\\begin{frame}{One}\n\\begin{itemize}[<+->]\n\\item a \\& b\n\\item \\sout{gone} 100\\% \\emph{x}\n\\end{itemize}\n\n\\note{Say \\textbf{this}.}\n\\end{frame}",
+		"\\begin{frame}{One}\n\\begin{itemize}[<+->]\n\\item a \\& b\n\\item \\sout{gone} 100\\% \\emph{x} \\ensuremath{\\rightarrow} \\ensuremath{\\leq}\n\\end{itemize}\n\n\\note{Say \\textbf{this}.}\n\\end{frame}",
 		"\\begin{frame}[fragile]{Two}\n\\begin{lstlisting}[language=python]\nprint(1)\n\\end{lstlisting}\n\n\\includegraphics[width=0.5\\textwidth]{assets/p.png}\n\n\\end{frame}",
 		"\\end{document}\n",
 	} {
@@ -97,5 +97,15 @@ func TestWriteFromDjot(t *testing.T) {
 	}
 	if strings.Count(out, "\\begin{frame}") != strings.Count(out, "\\end{frame}") {
 		t.Error("unbalanced frames")
+	}
+}
+
+func TestMathSymbolsBack(t *testing.T) {
+	b, err := Import(`\begin{document}\begin{frame}{A}a \ensuremath{\rightarrow} b\end{frame}\end{document}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.Content, "a → b") {
+		t.Errorf("%s", b.Content)
 	}
 }

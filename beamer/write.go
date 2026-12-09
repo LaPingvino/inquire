@@ -350,8 +350,21 @@ func latexWidth(v string) string {
 	return v
 }
 
-var escaper = strings.NewReplacer(`\`, `\textbackslash{}`, `{`, `\{`, `}`, `\}`, `$`, `\$`, `&`, `\&`, `#`, `\#`,
-	`%`, `\%`, `_`, `\_`, `~`, `\textasciitilde{}`, `^`, `\textasciicircum{}`, "\u00a0", "~", "…", `\ldots{}`)
+var escaper = strings.NewReplacer(append([]string{`\`, `\textbackslash{}`, `{`, `\{`, `}`, `\}`, `$`, `\$`, `&`, `\&`, `#`, `\#`,
+	`%`, `\%`, `_`, `\_`, `~`, `\textasciitilde{}`, `^`, `\textasciicircum{}`, "\u00a0", "~", "…", `\ldots{}`}, mathChars()...)...)
+
+// mathSymbols are characters a stock pdflatex (utf8 inputenc) does not
+// know in text, and their math commands; the reader maps them back.
+var mathSymbols = map[string]string{"→": `\rightarrow`, "←": `\leftarrow`, "↔": `\leftrightarrow`, "⇒": `\Rightarrow`,
+	"≤": `\leq`, "≥": `\geq`, "≠": `\neq`, "≈": `\approx`, "∞": `\infty`}
+
+func mathChars() []string {
+	var out []string
+	for c, cmd := range mathSymbols {
+		out = append(out, c, `\ensuremath{`+cmd+`}`)
+	}
+	return out
+}
 
 func escape(s string) string { return escaper.Replace(s) }
 

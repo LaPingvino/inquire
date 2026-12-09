@@ -423,16 +423,38 @@ writers remain the path for plain Markdown → DOCX in Lexington itself.
 
 ### 9.1 Slides in the content model
 
-A document with `kind = "slides"` breaks into slides:
+A document with `kind = "slides"` breaks into slides (`slides.Split`,
+the one structure every slide writer lays out: per slide a master, a
+title, body blocks and notes blocks) **[done]**:
 
 * a thematic break `---` (or `* * *`) ends a slide;
-* a heading at the **slide level** (default: the highest heading level
-  that is followed directly by content, pandoc's rule) starts a slide;
-  headings above the slide level make section title slides;
-* `::: notes` … `:::` is the slide's speaker notes;
-* `::: incremental` … `:::` (or a list with `{.incremental}`) reveals its
-  items one at a time; `. . .` on its own line is a pause.
-* `::: columns` with `::: column` children lays out side by side.
+* a heading at the **slide level** starts a slide. The slide level is
+  meta's `slide-level`, else pandoc's rule: the highest heading level
+  that is followed directly by content. A heading with an explicit
+  `master=…`, and a first block that is a heading and the only one of
+  its level (the deck's title), are left out of that count, so a
+  `# Title` followed by a subtitle does not pull the level up to 1.
+  Headings above the slide level make section title slides; headings
+  below it stay on their slide. With no heading followed by content the
+  deepest heading's level is used; with no headings, slides break at
+  `---` only. `slide-level = -1` is Marp's rule: breaks only, and a
+  heading that opens a slide is its title;
+* `::: notes` … `:::` (and a block with `notes=true`) is the slide's
+  speaker notes;
+* `::: incremental` … `:::` (or a list with `{.incremental}`;
+  `.nonincremental` undoes it inside) reveals its items one at a time;
+  `. . .` on its own line is a pause. `slides.Steps` numbers the build
+  steps;
+* `::: columns` with `::: column` children (`width=40%`,
+  `width=0.4\textwidth`) lays out side by side;
+* the first slide uses the `Title` master, section slides `Section`,
+  the rest `Content`; `master=…` on the heading (or on the break or the
+  first block that starts the slide) overrides;
+* `{slide=new}`, `{slide=same}`, `{slide=skip}` and a `{.slide}` div
+  (§10.1 rule 6) are honoured here too;
+* raw blocks (```` ```=latex ````, `{=raw …}`) before any content, or
+  marked `outside=slide`, stand between slides (a Beamer `\appendix`),
+  not on one; footnote definitions go with the slides that cite them.
 
 ```
 +++
@@ -462,90 +484,138 @@ Stress that the review is built in.
 
 ### 9.2 Markdown slides in
 
-Pandoc and Marp conventions: `---` slide separators, Marp front matter
-(`marp: true`, `theme`, `paginate`), `<!-- notes -->` / Marp `<!-- … -->`
-comments as speaker notes, pandoc `::: notes`, `. . .` pauses,
-`incremental` lists, `{.columns}`. Markdown emphasis is converted to
-Djot's. **[done: separators, headings, notes in both styles, pauses,
-incremental, front-matter title]**
+Pandoc and Marp conventions: `---` slide separators, front matter
+(`title`, `author`, `date`, `lang`, `marp: true`, `slide-level`, Marp's
+`headingDivider`), `<!-- … -->` comments as speaker notes (a leading
+`notes:` dropped; Marp directive comments such as `<!-- _class: lead -->`
+are not notes and stay as raw HTML), pandoc `::: notes`, `. . .` pauses,
+`::: incremental` and `{.incremental}`, `::: columns`, Djot attribute
+lines, `{=fmt}` raw code and `` `x`{=latex} `` raw inlines,
+`![a](p.png){width=50%}`. A pandoc deck with a front-matter title gets
+pandoc's title slide; a Marp deck gets `slide-level = -1`. Markdown
+emphasis is converted to Djot's (`*x*`/`_x_` emphasis, `**x**` strong)
+by reading CommonMark with goldmark (tables, strikethrough, footnotes);
+a line pre-pass turns what goldmark does not know (fenced divs, pauses,
+attribute lines) into markers, so references and footnotes resolve
+across divs. Markdown with none of the slide conventions imports as a
+document; pictures beside the file go into `assets/`. **[done]**
 
 ### 9.3 Beamer
 
 | Beamer | InQuire |
 |---|---|
-| `\title`, `\author`, `\date` + `\titlepage`/`\maketitle` | meta + a `master=Title` slide |
-| `\section{…}` | a level-1 heading (section slide) |
-| `\begin{frame}{Title}` / `\frametitle{}` | `## Title` slide |
-| `\begin{frame}[fragile]` | kept as attribute `fragile=true` |
-| `itemize`/`enumerate` + `\item` | lists |
+| `\title`, `\subtitle`, `\author`, `\date` + `\titlepage`/`\maketitle` | meta + a `master=Title` slide (subtitle `{.Subtitle}`, author · date) |
+| `\section{…}`, `\subsection{…}` | a level-1 (level-2) heading: a section slide; frames are then level 2 (3) |
+| `\begin{frame}{Title}` / `\frametitle{}` / `\frame{…}` | `## Title` slide; an untitled frame starts after a `* * *` |
+| `\begin{frame}[fragile]`, other options | `fragile=true`, `frame-options="…"` (fragile is implied by code) |
+| `itemize`/`enumerate`/`description` + `\item` | lists (description terms bold) |
 | `\item<2->`, `\pause`, `[<+->]` | incremental / pause |
-| `\textbf`, `\emph`, `\textit`, `\texttt`, `\href`, `\url` | inline |
-| `\includegraphics[width=…]{f}` | picture with `width` |
-| `\begin{columns}`/`\column{…}` | `::: columns` |
+| `\textbf`, `\emph`, `\textit`, `\texttt`, `\sout`, `\textsuperscript`, `\href`, `\url`, `\alert` | inline (`\alert` as `[x]{.alert}`) |
+| `\includegraphics[width=…]{f}` | picture with `width` (other options kept in `options`) |
+| `\begin{columns}`/`\column{…}`/`column` | `::: columns` |
 | `\note{…}` | `::: notes` |
-| `block`, `alertblock`, `exampleblock` | `::: Block` div with its title |
+| `block`, `alertblock`, `exampleblock` | `::: block {title="…"}` (and the others by name) |
+| `center`, `quote` | `::: center`, quote |
 | `\footnote` | footnote |
-| `verbatim`, `lstlisting` | code block |
-| anything else | kept as raw LaTeX `{=latex}` and written back verbatim on Beamer output; dropped with a `check` warning elsewhere |
+| `verbatim`, `lstlisting`, `minted` | code block (with its language) |
+| a simple `tabular` (l/c/r, `&`, `\\`, `\hline`) | table |
+| `$…$`, `\(…\)`, unknown commands | raw LaTeX inlines `` `x`{=latex} `` |
+| anything else | kept as raw LaTeX ```` ```=latex ```` (between frames: `outside=slide`) and written back verbatim on Beamer output; dropped elsewhere |
 
-Out: a Beamer `.tex` with the same constructs, compiling with a stock
-`pdflatex` (not available here; tests check the text, not a compile).
+The preamble is kept whole in `passthrough/beamer-preamble.tex` and
+written back as it was; without one, Beamer output writes a stock
+preamble (`ulem` and `listings` when used). Out: a Beamer `.tex` with
+the same constructs, for a stock `pdflatex` (not available here; tests
+check the text, and Beamer in → out → in gives the same content).
+**[done]**
 
 ### 9.4 PPTX and ODP out
 
 Each master becomes a slide layout (PPTX `slideLayoutN.xml` on one
-`slideMaster1.xml`; ODP `style:master-page`), each frame a placeholder of
-the matching type (`title`, `body`, `subTitle`). Speaker notes go to
-`notesSlideN.xml` / `presentation:notes`. Incremental items become
-PPTX `p:timing` build steps / ODP `anim:par` effects **[designed: the
-animation; done: items marked so a renderer can tell]**. Pictures are
-embedded from `assets/`.
+`slideMaster1.xml`; ODP `style:master-page`), its `title` and `body`
+frames placeholders of the matching type (`title`/`ctrTitle`, `body`
+or `subTitle`; ODP `title`, `outline`, `subtitle`), frames with fixed
+text shapes on the layout (`{{page}}` a slide-number field). The
+bundle's layout is used when it has masters, else
+`layout.DefaultSlides`. A slide's body frame is divided among its
+content (`slides.Arrange`): runs of text, figures (fitted, aspect kept)
+and tables stacked in order, `::: columns` side by side. Lists keep
+their levels and numbering; emphasis, strong, code, links, sub/sup and
+footnote references are runs; footnotes go small at the foot. Speaker
+notes go to `notesSlideN.xml` / `presentation:notes`. Incremental items
+and pauses become click-by-click "appear" builds: PPTX `p:timing` by
+paragraph (`p:bldP build="p"`), ODP `anim:par` effects on paragraphs
+and frames by `xml:id`. Pictures are embedded from `assets/` (PNG,
+JPEG, GIF; others show their alt text). **[done]** Checked structurally
+(well-formed parts, every relationship target and `r:id`, content
+types or manifest, ODP `mimetype` first and stored); no PPTX/ODP reader
+is available here to open them.
 
 ## 10. Documents ↔ slides
 
 Both kinds share the content model, so a conversion is a re-grouping of
 the same blocks, keeping their ids. `inquire convert --to slides
 report/ deck/` and `--to doc`; `--dryrun` prints the split (which block
-goes to which slide or section, and what moves to notes) without writing.
+goes to which slide or section, and what moves to notes) without
+writing. Blocks a conversion leaves unchanged keep their source text.
 
 ### 10.1 Document → slides (deterministic rules)
 
-1. **Slide level**: headings at `--slide-level N` (default: the level of
-   the most frequent heading with content under it, pandoc's rule) start
-   a slide; headings above it become section slides; headings below it
-   become bold paragraphs on their slide.
+1. **Slide level**: headings at `--slide-level N` (default: meta's
+   `slide-level`, else pandoc's rule as in §9.1) start a slide;
+   headings above it become section slides; headings below it become
+   bold paragraphs on their slide (marked `heading=N`).
 2. **Bullets stay**: lists move to the slide as they are.
 3. **Paragraphs**: a paragraph of at most `--max-words` (default 30) stays
    on the slide. A longer one moves to the slide's speaker notes, and its
-   first sentence stays on the slide as a bullet with `from=<id>`. The CLI
-   does not invent condensed wording: condensing is the assistant's job,
-   done afterwards with `set #id`.
+   first sentence stays on the slide as a bullet with `from=<id>` (its
+   first `--max-words` words and "…" when the sentence is longer, or
+   there is no end mark). The CLI does not invent condensed wording:
+   condensing is the assistant's job, done afterwards with `set #id`.
 4. **Overflow**: when a slide's content exceeds the body frame (measured
    by laying it out), trailing blocks move to a continuation slide titled
-   "<title> (cont.)".
+   "<title> (cont.)". **[designed]**
 5. **Figures and tables** get their own slide, titled with their caption
-   (or the slide's title).
+   (a picture's alt text, a table's `caption=`, else the slide's title);
+   what follows them goes to a continuation slide "<title> (cont.)". A
+   figure that opens its slide stays on it.
 6. **Overrides**: `{slide=new}` starts a slide at that block,
    `{slide=same}` keeps it on the previous slide, `{slide=skip}` leaves it
    out; `{notes=true}` sends it to the notes; `{.slide}` on a div makes the
-   div one slide; `{.notes}` on a div makes it notes.
+   div one slide; `{.notes}` on a div makes it notes. They are kept in
+   the output and honoured by the split (§9.1).
 7. Every block keeps its id; a block that was split gets `from=<id>` on
    each part, so the way back can join them.
+
+What the way back needs is written as attributes:
+
+| Rule | Mark | Way back |
+|---|---|---|
+| 1, a heading below the slide level | `{heading=N}` on a bold paragraph | the heading again |
+| 3, a long paragraph | a bullet whose paragraph has `{from=ID}`; the paragraph in `::: notes` after it | the paragraph in the bullet's place |
+| 5, a figure's or table's slide, a continuation | a heading `{made=slides}` with a fresh id | dropped |
+| a block that had no id and needs one | `{#ID auto-id=true}` | the id dropped |
+
+The output's meta has `kind = "slides"` and the `slide-level` used, so
+the split the dry run prints is the split the deck gets.
 
 ### 10.2 Slides → document
 
 1. Slide titles become headings at the slide level; section slides at the
-   level above.
-2. Speaker notes become body paragraphs after the slide's content (a
+   level above (headings keep their levels).
+2. Speaker notes become body paragraphs after the slide's content, marked
+   `notes=true` so that converting back sends them to the notes again (a
    block with `from=<id>` is replaced by the notes block of that id: the
    original paragraph returns).
 3. Bullets stay lists; pauses and `incremental` are dropped; columns
-   become their contents in order.
+   become their contents in order. Breaks stay.
 4. Ids are kept, so `inquire diff` between the original document and the
    round-tripped one shows only what was edited on the slide side.
 
 **[done: both directions, the rules above except overflow measuring
-(rule 4) — designed]**
+(rule 4) — designed]**. Tested: document → slides → document gives an
+empty `inquire diff`; slides → document → slides keeps every id and
+loses only what rule 3 drops.
 
 ## 11. Commands
 
