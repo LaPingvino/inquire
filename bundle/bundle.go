@@ -53,7 +53,7 @@ type Meta struct {
 	Kind   string `toml:"kind,omitempty"` // "document" or "slides"
 	Paper  string `toml:"paper,omitempty"`
 	// SlideLevel is the heading level that starts a slide (0: found)
-	SlideLevel int `toml:"slide-level,omitempty"`
+	SlideLevel int `toml:"slide-level,omitzero"`
 }
 
 // Slides reports whether the document is a presentation.
