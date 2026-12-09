@@ -1,7 +1,7 @@
 package render
 
 import (
-	"github.com/LaPingvino/lexington/prose"
+	"github.com/LaPingvino/inquire/prose"
 
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
