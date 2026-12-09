@@ -29,10 +29,12 @@ Status markers: **[done]** is implemented and tested in this repository,
    where blocks break and which layout they fall into.
 5. **Pure Go**, no LibreOffice, Word, Python or display. Pandoc is an
    optional second reader in tests only.
-6. **Lexington as a library.** InQuire uses Lexington's packages (`prose`
-   for PDF layout and Markdown reading, `pdf` for drawing and rasterising,
-   `images`, the embedded Noto Sans) and extends them upstream when they
-   need more, rather than copying them.
+6. **The engine is InQuire's own.** The general document engine that
+   grew in Lexington lives here (`prose` for PDF layout and Markdown
+   reading, `canvas` for drawing, shaping and rasterising, `pdfw` the PDF
+   writer, `images`, `cite`, `syntax`, the embedded fonts); Lexington's
+   screenplay support builds on it, and InQuire never imports Lexington
+   (`imports_test.go`).
 
 ## 2. The bundle
 
@@ -408,7 +410,7 @@ designed: keeping them in the edited paragraph; PPTX/ODP import]**
 
 | Format | Direction | Path |
 |---|---|---|
-| PDF (documents) | out **[done]** | model → `prose.Doc` with per-block looks and a page layout → Lexington's PDF writer |
+| PDF (documents) | out **[done]** | model → `prose.Doc` with per-block looks and a page layout → the PDF writer (`canvas`, `pdfw`) |
 | PDF (slides) | out **[done]** | each slide a page of the slide size, frames from the master |
 | PNG | out **[done]** | the PDF's `pdf.Drawing` rasterised (`render --png N`) |
 | DOCX | in/out **[done]** | own OOXML reader/writer (styles, tracked changes, comments, notes, tables, pictures) |
@@ -661,9 +663,9 @@ Exit status: 0 ok, 1 problems found (`check`) or failure, 2 usage.
 * **WYSIWYG editing.** The editor is a text editor or a model; `render
   --png` is how the layout is seen.
 * **Full TeX typesetting quality** (Knuth–Plass line breaking,
-  hyphenation, microtypography): Lexington's line breaker is greedy. A
+  hyphenation, microtypography): prose's line breaker is greedy. A
   later step could add hyphenation patterns.
-* **Arbitrary fonts.** PDF uses the embedded Noto Sans (and Lexington's
+* **Arbitrary fonts.** PDF uses the embedded Noto Sans (and canvas's
   script fallbacks). Rare scripts take a system font at runtime, never a
   bundled one.
 * **Office features without a text form**: macros, form controls,
@@ -786,8 +788,8 @@ document and every view is a view of it. The engine stays front-end
 friendly for that: no GUI toolkit in the library, an editable model with
 stable ids, layout that can be redone page by page. InQuire is the base
 (format, document model, office formats, PDF engine, typesetting, the
-`inquire` CLI); Lexington's screenplay support may come to sit on it,
-and Accolade uses InQuire as a backend for import and export only.
+`inquire` CLI); Lexington's screenplay support sits on it, and Accolade
+uses InQuire as a backend for import and export only.
 
 The audience includes people who loved WordStar and WordPerfect. The
 model for the editor is WordPerfect's **Reveal Codes**: the formatted
@@ -804,8 +806,7 @@ and glyph box (a `Src` on prose's spans and pieces, recorded in the
 drawing beside each text mark), so a click on the page finds its byte
 and a byte finds its place on the page. **[designed]**
 
-Today InQuire borrows Lexington's general packages (`prose` for PDF
-layout, with its looks/frames extension on the `inquire-layout` branch;
-`pdf` for drawing and rasterising; the embedded Noto Sans); new InQuire
-code uses none of Lexington's screenplay packages (`lex`, `fountain`,
-`rules`, the screenplay parts of `pdf`).
+The general packages came from Lexington (`prose`, the drawing half of
+its `pdf` as `canvas`, `pdfw`, `images`, `cite`, Markdown's `syntax`, the
+fonts); the screenplay (`lex`, `fountain`, `rules`, the screenplay
+layout) stays in Lexington, which imports InQuire.
