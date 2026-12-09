@@ -695,15 +695,18 @@ LaTeX out and `.doc` in, then AZW3/MOBI.
 
 ## 15. Later
 
-Long-term direction, not a constraint on the design above: InQuire is
-the base (format, document model, office formats, PDF engine,
-typesetting, the `inquire` CLI); Lexington's screenplay support may come
-to sit on top of it, and Accolade may become a front end for InQuire
-documents and slides as well as screenplays. InQuire stands on its own;
-for that later use its APIs stay front-end friendly — no GUI toolkit in
-the engine, an editable model with stable ids, layout that can be redone
-per page. Today InQuire borrows Lexington's general packages (`prose`
-for PDF layout and its looks/frames extension on the `inquire-layout`
-branch, `pdf` for drawing and rasterising, the embedded Noto Sans); new
-InQuire code uses none of Lexington's screenplay packages (`lex`,
-`fountain`, `rules`, the screenplay parts of `pdf`).
+Long-term direction, not a constraint on the design above. InQuire grows
+its own front ends — a GUI and a TUI — into a new office suite from a
+new philosophy: word processing for hackers, where the text file is the
+document and every view is a view of it. The engine stays front-end
+friendly for that: no GUI toolkit in the library, an editable model with
+stable ids, layout that can be redone page by page. InQuire is the base
+(format, document model, office formats, PDF engine, typesetting, the
+`inquire` CLI); Lexington's screenplay support may come to sit on it,
+and Accolade uses InQuire as a backend for import and export only.
+
+Today InQuire borrows Lexington's general packages (`prose` for PDF
+layout, with its looks/frames extension on the `inquire-layout` branch;
+`pdf` for drawing and rasterising; the embedded Noto Sans); new InQuire
+code uses none of Lexington's screenplay packages (`lex`, `fountain`,
+`rules`, the screenplay parts of `pdf`).
