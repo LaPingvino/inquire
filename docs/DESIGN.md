@@ -705,6 +705,21 @@ stable ids, layout that can be redone page by page. InQuire is the base
 `inquire` CLI); Lexington's screenplay support may come to sit on it,
 and Accolade uses InQuire as a backend for import and export only.
 
+The audience includes people who loved WordStar and WordPerfect. The
+model for the editor is WordPerfect's **Reveal Codes**: the formatted
+view and the editable source together, the cursor kept in step between
+them. WordStar's **dot commands** (`.pa`, `.mt`, `.he` on lines of their
+own) are kin to the attribute lines and the layout layer here: layout
+said in the text, in plain words. The front ends are keyboard first,
+with selectable keymaps (WordStar's diamond, vim, the common one).
+
+For that cursor sync the library keeps a source↔layout mapping ready:
+every block already knows its byte range in content.dj (`Block.Src`);
+the next step is to carry source offsets through to every laid-out line
+and glyph box (a `Src` on prose's spans and pieces, recorded in the
+drawing beside each text mark), so a click on the page finds its byte
+and a byte finds its place on the page. **[designed]**
+
 Today InQuire borrows Lexington's general packages (`prose` for PDF
 layout, with its looks/frames extension on the `inquire-layout` branch;
 `pdf` for drawing and rasterising; the embedded Noto Sans); new InQuire
