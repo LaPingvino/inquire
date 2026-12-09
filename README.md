@@ -20,9 +20,6 @@ Pure Go: no LibreOffice, Word, Python or display needed.
 go install github.com/LaPingvino/inquire@latest
 ```
 
-(While InQuire uses an unreleased Lexington branch, build it from a
-checkout with `../lexington-inquire` beside it; see `go.mod`.)
-
 ## A document
 
 `report.dj`, a single file with its other layers as front matter:
@@ -196,4 +193,4 @@ open it.
 
 ## Licence
 
-MIT OR GPL-3.0-or-later, as Lexington.
+MIT (see LICENSE).
