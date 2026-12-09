@@ -184,3 +184,14 @@ func TestWindows1251(t *testing.T) {
 		t.Errorf("%q", b.Content)
 	}
 }
+
+func TestListNumbers(t *testing.T) {
+	data := []byte(`<FictionBook xmlns="` + NS + `"><body><section><p>1. one</p><p>2. two</p><p>5. five</p></section></body></FictionBook>`)
+	b, err := Read(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.Content, "1. one\n2. two") || !strings.Contains(b.Content, "5. five") {
+		t.Errorf("%s", b.Content)
+	}
+}

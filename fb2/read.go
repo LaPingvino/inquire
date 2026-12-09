@@ -595,8 +595,8 @@ func list(bs []*model.Block, depth int) (l *model.Block, n int) {
 			n += m
 			continue
 		}
-		if (k > 0) != l.Ordered {
-			break
+		if (k > 0) != l.Ordered || l.Ordered && k != l.Start+len(l.Children) {
+			break // another kind of list, or numbers that do not follow on
 		}
 		p := bs[n]
 		ins := append([]model.Inline{}, p.Inlines...)

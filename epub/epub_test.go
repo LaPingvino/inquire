@@ -207,3 +207,64 @@ func TestReadPandoc(t *testing.T) {
 		}
 	}
 }
+
+// TestPicturesAndCover: a picture outside assets/ (as a single .dj file
+// loads one) is carried; a file named cover.* is the cover and reads back.
+func TestPicturesAndCover(t *testing.T) {
+	b := ebooktest.Sample()
+	b.Content = strings.Replace(b.Content, "assets/dot.png", "pic.png", 1)
+	b.Reparse()
+	b.Files["pic.png"] = b.Files["assets/dot.png"]
+	delete(b.Files, "assets/dot.png")
+	b.Files["../evil.png"] = ebooktest.Dot()
+	b.Content += "\n![Evil](../evil.png)\n"
+	b.Reparse()
+	b.Files["assets/cover.png"] = ebooktest.Dot()
+	var buf bytes.Buffer
+	if err := Write(b, &buf, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	z, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := map[string]bool{}
+	var opf, ch string
+	for _, f := range z.File {
+		names[f.Name] = true
+		rc, _ := f.Open()
+		data, _ := io.ReadAll(rc)
+		rc.Close()
+		switch f.Name {
+		case "EPUB/content.opf":
+			opf = string(data)
+		case "EPUB/ch001.xhtml":
+			ch = string(data)
+		}
+	}
+	if !names["EPUB/pic.png"] || !names["EPUB/assets/evil.png"] || names["evil.png"] {
+		t.Errorf("files: %v", names)
+	}
+	if !strings.Contains(ch, `src="pic.png"`) {
+		t.Error("picture's src")
+	}
+	if !strings.Contains(opf, `href="pic.png"`) || !strings.Contains(opf, `properties="cover-image"`) ||
+		!strings.Contains(opf, `<meta name="cover" content="i-assets_cover.png"/>`) {
+		t.Errorf("opf:\n%s", opf)
+	}
+	back, err := Read(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if back.Files["assets/cover.png"] == nil || back.Files["assets/pic.png"] == nil {
+		t.Errorf("read back: %v", keys(back.Files))
+	}
+}
+
+func keys(m map[string][]byte) []string {
+	var out []string
+	for k := range m {
+		out = append(out, k)
+	}
+	return out
+}

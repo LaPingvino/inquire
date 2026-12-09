@@ -84,7 +84,15 @@ func Write(b *bundle.Bundle, w io.Writer, opt Options) error {
 		}
 		return u
 	}
-	f.Src = func(u string) string { return u }
+	files := bookFiles(b)
+	f.Src = func(u string) string {
+		for _, bf := range files {
+			if bf.src == u {
+				return bf.path
+			}
+		}
+		return u
+	}
 
 	z := zip.NewWriter(w)
 	if err := writeMimetype(z); err != nil {
@@ -122,23 +130,23 @@ func Write(b *bundle.Bundle, w io.Writer, opt Options) error {
 	if id == "" {
 		id = identifier(b)
 	}
-	files := map[string]string{
+	own := map[string]string{
 		navFile: navXHTML(lang, toc),
 		ncxFile: ncx(id, title, toc),
 		cssFile: html.CSS(b.Styles),
-		opfFile: opf(b, opt, id, title, chs),
+		opfFile: opf(b, opt, id, title, chs, files),
 	}
 	for _, name := range []string{opfFile, navFile, ncxFile, cssFile} {
-		if err := add(dir+name, files[name]); err != nil {
+		if err := add(dir+name, own[name]); err != nil {
 			return err
 		}
 	}
-	for _, name := range assetNames(b) {
-		fw, err := z.CreateHeader(&zip.FileHeader{Name: dir + name, Method: zip.Deflate})
+	for _, bf := range files {
+		fw, err := z.CreateHeader(&zip.FileHeader{Name: dir + bf.path, Method: zip.Deflate})
 		if err != nil {
 			return err
 		}
-		if _, err := fw.Write(b.Files[name]); err != nil {
+		if _, err := fw.Write(b.Files[bf.src]); err != nil {
 			return err
 		}
 	}
@@ -358,20 +366,50 @@ func dateOf(s string) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-// assetNames are the bundle's files a book carries: its pictures and
-// other assets, not passthrough.
-func assetNames(b *bundle.Bundle) []string {
-	var out []string
+// bookFile is a file of the bundle the book carries, and its path in
+// the book.
+type bookFile struct{ src, path string }
+
+// bookFiles are the files a book carries: the bundle's assets/ and every
+// other file a picture names (not passthrough). A name that would leave
+// the book's folder or meet one of its own files goes into assets/.
+func bookFiles(b *bundle.Bundle) []bookFile {
+	srcs := map[string]bool{}
 	for name := range b.Files {
 		if strings.HasPrefix(name, "assets/") {
-			out = append(out, name)
+			srcs[name] = true
 		}
 	}
-	sort.Strings(out)
+	model.WalkInlines(b.Doc.Blocks, func(in *model.Inline) {
+		if in.Kind == model.Image && b.Files[in.URL] != nil {
+			srcs[in.URL] = true
+		}
+	})
+	names := make([]string, 0, len(srcs))
+	for n := range srcs {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	taken := map[string]bool{navFile: true, ncxFile: true, cssFile: true, opfFile: true}
+	var out []bookFile
+	for _, src := range names {
+		p := path.Clean(src)
+		if path.IsAbs(p) || p == ".." || strings.HasPrefix(p, "../") || taken[p] || strings.HasPrefix(p, "ch") &&
+			strings.HasSuffix(p, ".xhtml") {
+			p = "assets/" + path.Base(p)
+		}
+		for i := 2; taken[p]; i++ {
+			ext := path.Ext(p)
+			p = strings.TrimSuffix(p, ext) + "-" + strconv.Itoa(i) + ext
+		}
+		taken[p] = true
+		out = append(out, bookFile{src, p})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].path < out[j].path })
 	return out
 }
 
-func opf(b *bundle.Bundle, opt Options, id, title string, chs []chapter) string {
+func opf(b *bundle.Bundle, opt Options, id, title string, chs []chapter, files []bookFile) string {
 	var s strings.Builder
 	lang := b.Meta.Lang
 	if lang == "" {
@@ -399,10 +437,10 @@ func opf(b *bundle.Bundle, opt Options, id, title string, chs []chapter) string 
 	}
 	s.WriteString(`<meta property="dcterms:modified">` + mod.UTC().Format("2006-01-02T15:04:05Z") + "</meta>\n")
 	cover := ""
-	for _, name := range assetNames(b) {
-		if strings.HasPrefix(path.Base(name), "cover.") && strings.HasPrefix(html.MediaType(name), "image/") {
-			cover = name
-			s.WriteString(`<meta name="cover" content="` + itemID(name) + "\"/>\n")
+	for _, bf := range files {
+		if strings.HasPrefix(path.Base(bf.path), "cover.") && strings.HasPrefix(html.MediaType(bf.path), "image/") {
+			cover = bf.path
+			s.WriteString(`<meta name="cover" content="` + itemID(bf.path) + "\"/>\n")
 			break
 		}
 	}
@@ -413,7 +451,8 @@ func opf(b *bundle.Bundle, opt Options, id, title string, chs []chapter) string 
 	for _, ch := range chs {
 		s.WriteString(`<item id="` + itemID(ch.file) + `" href="` + ch.file + `" media-type="application/xhtml+xml"/>` + "\n")
 	}
-	for _, name := range assetNames(b) {
+	for _, bf := range files {
+		name := bf.path
 		props := ""
 		if name == cover {
 			props = ` properties="cover-image"`

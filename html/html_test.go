@@ -207,3 +207,20 @@ func checkPandocFixture(t *testing.T, content, title string) {
 		}
 	}
 }
+
+func TestReadNotesFallThrough(t *testing.T) {
+	s := `<p>Body.</p><section class="footnotes"><hr/><p>Extra text.</p><ol><li id="fn1">Uncited.</li></ol></section>` +
+		`<ul><li><p>a</p></li><li><p>b</p></li></ul>`
+	b, err := Read(strings.NewReader(s), int64(len(s)), ReadOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Extra text.", "[^1]: Uncited.", "- a\n\n- b"} {
+		if !strings.Contains(b.Content, want) {
+			t.Errorf("lacks %q:\n%s", want, b.Content)
+		}
+	}
+	if strings.Contains(b.Content, "* * *") {
+		t.Errorf("the notes' rule stayed:\n%s", b.Content)
+	}
+}

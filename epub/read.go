@@ -28,6 +28,10 @@ type pkg struct {
 		Creator  []string `xml:"creator"`
 		Language []string `xml:"language"`
 		Date     []string `xml:"date"`
+		Meta     []struct {
+			Name    string `xml:"name,attr"`
+			Content string `xml:"content,attr"`
+		} `xml:"meta"`
 	} `xml:"metadata"`
 	Items []struct {
 		ID         string `xml:"id,attr"`
@@ -38,6 +42,25 @@ type pkg struct {
 	Spine []struct {
 		IDRef string `xml:"idref,attr"`
 	} `xml:"spine>itemref"`
+}
+
+// coverID is the EPUB 2 cover's manifest id (<meta name="cover">).
+func (p *pkg) coverID() string {
+	for _, m := range p.Metadata.Meta {
+		if m.Name == "cover" {
+			return m.Content
+		}
+	}
+	return ""
+}
+
+func hasWord(s, w string) bool {
+	for _, x := range strings.Fields(s) {
+		if x == w {
+			return true
+		}
+	}
+	return false
 }
 
 // Read reads an EPUB (2 or 3): its spine's pages in order as one
@@ -52,22 +75,7 @@ func Read(r io.ReaderAt, size int64) (*bundle.Bundle, error) {
 		return nil, err
 	}
 	im := html.NewImporter(html.ReadOptions{Asset: open})
-	first := func(ss []string) string {
-		if len(ss) == 0 {
-			return ""
-		}
-		return strings.TrimSpace(ss[0])
-	}
-	im.Meta.Title = first(p.Metadata.Title)
-	var authors []string
-	for _, a := range p.Metadata.Creator {
-		if a = strings.TrimSpace(a); a != "" {
-			authors = append(authors, a)
-		}
-	}
-	im.Meta.Author = strings.Join(authors, ", ")
-	im.Meta.Lang = first(p.Metadata.Language)
-	im.Meta.Date = first(p.Metadata.Date)
+	im.Meta = metaOf(p)
 
 	base := path.Dir(opfPath)
 	href := func(h string) string {
@@ -84,6 +92,11 @@ func Read(r io.ReaderAt, size int64) (*bundle.Bundle, error) {
 	items := map[string]item{}
 	for _, it := range p.Items {
 		items[it.ID] = item{href(it.Href), it.MediaType, it.Properties}
+		if hasWord(it.Properties, "cover-image") || it.ID == p.coverID() && strings.HasPrefix(it.MediaType, "image/") {
+			if data, ok := open(href(it.Href)); ok { // the cover, as Write names it
+				im.AddFile("cover"+path.Ext(it.Href), data)
+			}
+		}
 		if it.MediaType == "text/css" {
 			if css, ok := open(href(it.Href)); ok {
 				im.AddCSS(string(css))
@@ -93,7 +106,7 @@ func Read(r io.ReaderAt, size int64) (*bundle.Bundle, error) {
 	pages := 0
 	for _, ref := range p.Spine {
 		it, ok := items[ref.IDRef]
-		if !ok || strings.Contains(" "+it.props+" ", " nav ") {
+		if !ok || hasWord(it.props, "nav") {
 			continue
 		}
 		if it.mediaType != "application/xhtml+xml" && it.mediaType != "text/html" {
@@ -112,6 +125,28 @@ func Read(r io.ReaderAt, size int64) (*bundle.Bundle, error) {
 		return nil, errors.New("epub: no pages in the spine")
 	}
 	return im.Bundle()
+}
+
+// metaOf is the package's metadata.
+func metaOf(p *pkg) bundle.Meta {
+	var m bundle.Meta
+	first := func(ss []string) string {
+		if len(ss) == 0 {
+			return ""
+		}
+		return strings.TrimSpace(ss[0])
+	}
+	m.Title = first(p.Metadata.Title)
+	var authors []string
+	for _, a := range p.Metadata.Creator {
+		if a = strings.TrimSpace(a); a != "" {
+			authors = append(authors, a)
+		}
+	}
+	m.Author = strings.Join(authors, ", ")
+	m.Lang = first(p.Metadata.Language)
+	m.Date = first(p.Metadata.Date)
+	return m
 }
 
 // opener reads the zip's files by name (any case when the exact name

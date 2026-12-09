@@ -58,6 +58,7 @@ type Importer struct {
 	noteRefs   map[string]bool   // keys of the references to notes
 	noteOrder  []string          // note keys by first reference
 	noteSeen   map[string]bool
+	uncited    []string          // notes nothing refers to
 	ids        map[string]string // key → the id it has in the document
 	used       map[string]bool   // ids given out
 	firstID    map[string]string // a page → the key of its first block's id
@@ -202,6 +203,10 @@ func (im *Importer) head(root *xhtml.Node) {
 		}
 	}
 }
+
+// AddFile adds a file the pages may not name (an EPUB's cover) to the
+// document's assets, as name; it is the file's path in the bundle.
+func (im *Importer) AddFile(name string, data []byte) string { return im.newAsset(name, data) }
 
 // AddCSS adds a style sheet the pages link to (an EPUB's).
 func (im *Importer) AddCSS(css string) { im.css.WriteString(css + "\n") }
@@ -390,8 +395,14 @@ func (im *Importer) noteBlocks() []*model.Block {
 		walk(p.root)
 	}
 	var out []*model.Block
-	for i := 0; i < len(im.noteOrder); i++ { // notes may refer to notes: the order grows
-		k := im.noteOrder[i]
+	im.findUncited()
+	for i := 0; i < len(im.noteOrder)+len(im.uncited); i++ { // notes may refer to notes: the order grows
+		var k string
+		if i < len(im.noteOrder) {
+			k = im.noteOrder[i]
+		} else {
+			k = im.uncited[i-len(im.noteOrder)]
+		}
 		a := byKey[k]
 		if a.n == nil {
 			continue
@@ -411,6 +422,25 @@ func (im *Importer) noteBlocks() []*model.Block {
 		out = append(out, fn)
 	}
 	return out
+}
+
+// findUncited lists the notes nothing cites, to come last.
+func (im *Importer) findUncited() {
+	for _, p := range im.pages {
+		var walk func(n *xhtml.Node)
+		walk = func(n *xhtml.Node) {
+			if n.Type == xhtml.ElementNode && attr(n, "id") != "" {
+				if k := p.name + "#" + attr(n, "id"); im.notes[k] != "" && !im.noteSeen[k] {
+					im.noteSeen[k] = true
+					im.uncited = append(im.uncited, k)
+				}
+			}
+			for c := n.FirstChild; c != nil; c = c.NextSibling {
+				walk(c)
+			}
+		}
+		walk(p.root)
+	}
 }
 
 // leadPunct is what is left of "1. " when a note's number was a back link.
@@ -538,7 +568,7 @@ func (im *Importer) skip(n *xhtml.Node) bool {
 	if n.Type != xhtml.ElementNode {
 		return false
 	}
-	if skipped[n.DataAtom] || isNotes(n) || attr(n, "id") == "title-block-header" ||
+	if skipped[n.DataAtom] || attr(n, "id") == "title-block-header" ||
 		hasWord(attr(n, "epub:type"), "titlepage") || im.repeatsMeta(n) || repeatsAlt(n) {
 		return true
 	}
@@ -640,6 +670,15 @@ func (im *Importer) withID(n *xhtml.Node, bs []*model.Block) []*model.Block {
 
 //nolint:gocyclo,funlen // one case an element
 func (im *Importer) block(n *xhtml.Node) []*model.Block {
+	if isNotes(n) { // its notes became footnotes; what else it holds stays, but its rule
+		var out []*model.Block
+		for _, b := range im.blocks(n) {
+			if b.Kind != model.Break {
+				out = append(out, b)
+			}
+		}
+		return out
+	}
 	switch n.DataAtom {
 	case atom.P:
 		ins := im.inlineRun(children(n))
@@ -685,8 +724,10 @@ func (im *Importer) block(n *xhtml.Node) []*model.Block {
 			}
 			if c.Type == xhtml.ElementNode && c.DataAtom == atom.Li {
 				it := &model.Block{Kind: model.Item, Attr: im.attrOf(c, false), Children: im.blocks(c)}
-				if find(c, atom.P) != nil && len(it.Children) > 1 {
-					l.Loose = true
+				for k := c.FirstChild; k != nil; k = k.NextSibling {
+					if k.Type == xhtml.ElementNode && k.DataAtom == atom.P {
+						l.Loose = true // <p> in an item: a loose list
+					}
 				}
 				l.Children = append(l.Children, it)
 			} else if bs := im.block(c); len(bs) > 0 && len(l.Children) > 0 { // stray content: the last item's
