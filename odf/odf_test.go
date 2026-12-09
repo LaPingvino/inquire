@@ -11,6 +11,7 @@ import (
 	"github.com/LaPingvino/inquire/edit"
 	"github.com/LaPingvino/inquire/internal/office"
 	"github.com/LaPingvino/inquire/internal/office/officetest"
+	"github.com/LaPingvino/inquire/ooxml"
 	"github.com/LaPingvino/inquire/style"
 	"github.com/LaPingvino/inquire/units"
 )
@@ -144,6 +145,9 @@ func TestOneEditOneParagraph(t *testing.T) {
 			if !strings.Contains(added[0], "new ") {
 				t.Errorf("new paragraph %s", added[0])
 			}
+			if name == "messy" && !strings.HasPrefix(added[0], `<text:p text:style-name="P1">`) {
+				t.Errorf("paragraph style not kept: %s", added[0])
+			}
 			_, a := officetest.Parts(t, src)
 			_, c := officetest.Parts(t, out)
 			for n := range a {
@@ -229,5 +233,33 @@ func TestStyleChange(t *testing.T) {
 	}
 	if !bytes.Equal(before["content.xml"], after["content.xml"]) {
 		t.Error("content.xml changed")
+	}
+}
+
+// A DOCX's bundle written as ODT is generated fresh.
+func TestFromDocx(t *testing.T) {
+	data, err := os.ReadFile("../internal/office/testdata/client.docx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := ooxml.Read(data, ooxml.Options{Passthrough: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := export(t, b)
+	md := officetest.Pandoc(t, out, "odt", "markdown", "--wrap=none")
+	for _, want := range []string{"Introduction", "- Second finding", "1.  detail one", "North", "A footnote with *emphasis*"} {
+		if !strings.Contains(md, want) {
+			t.Errorf("lacks %q:\n%s", want, md)
+		}
+	}
+	back, err := Read(out, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"{#p4}\nThis report covers _three_", "{#p12}\n| Area | Score |\n|:--|--:|", "{.Author #p2}"} {
+		if !strings.Contains(back.Content, want) {
+			t.Errorf("docx → odt → content lacks %q:\n%s", want, back.Content)
+		}
 	}
 }

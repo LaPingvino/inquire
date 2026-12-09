@@ -395,8 +395,11 @@ On export to the same format:
 
 Acceptance: import → export without edits gives identical parts; one
 `set #id` changes exactly one paragraph in `document.xml`. **[done for
-DOCX and ODT body blocks and styles; designed: inline passthrough of
-fields/bookmarks inside edited paragraphs, PPTX/ODP import]**
+DOCX and ODT: points 1–3 and 5 (the preview is the raw block's `text`
+attribute), byte-equal parts, pPr and first-run look kept on edit, table
+rows spliced; point 4 records the opaque pieces in the index only —
+designed: keeping them in an edited paragraph and the `check` warning;
+PPTX/ODP import]**
 
 ## 8. Output formats
 

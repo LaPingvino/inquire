@@ -174,6 +174,10 @@ func TestOneEditOneParagraph(t *testing.T) {
 			if !strings.Contains(added[0], "new ") || !strings.Contains(added[0], "<w:b/>") {
 				t.Errorf("new paragraph %s", added[0])
 			}
+			if name == "messy" && (!strings.Contains(added[0], `<w:jc w:val="both"/>`) ||
+				!strings.Contains(added[0], `<w:rPr><w:rFonts w:ascii="Georgia" w:hAnsi="Georgia"/><w:b/><w:sz w:val="24"/></w:rPr>`)) {
+				t.Errorf("paragraph and run look not kept: %s", added[0])
+			}
 			_, a := officetest.Parts(t, src)
 			_, c := officetest.Parts(t, out)
 			for n := range a {
