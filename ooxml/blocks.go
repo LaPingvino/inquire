@@ -1,0 +1,349 @@
+package ooxml
+
+import (
+	"fmt"
+	"regexp"
+	"strings"
+
+	"github.com/LaPingvino/inquire/djot"
+	"github.com/LaPingvino/inquire/internal/office"
+	"github.com/LaPingvino/inquire/model"
+	"github.com/LaPingvino/inquire/style"
+)
+
+// tmpl is the original element a changed unit is written over: its
+// paragraph properties (and table and row properties) are kept.
+type tmpl struct {
+	n     *office.Node
+	src   []byte
+	kind  model.Kind // what the import made of it
+	level int        // a heading's level
+	depth int        // a list item's depth
+	class string     // the style class the import gave it
+	item  bool       // a numbered list paragraph
+	// rows are a table's rows as imported (their cells' text), to keep
+	// the rows that did not change.
+	rows [][]string
+}
+
+func (t *tmpl) bytes(n *office.Node) string {
+	if n == nil {
+		return ""
+	}
+	return string(t.src[n.Start:n.End])
+}
+
+// unitXML is one body element.
+func (w *writer) unitXML(u unit, t *tmpl) string {
+	switch u.b.Kind {
+	case model.Table:
+		return w.table(u, t)
+	case model.Raw:
+		return ""
+	}
+	saved := w.tmplRun
+	defer func() { w.tmplRun = saved }()
+	pPr := ""
+	if t != nil && t.n.Is(W, "p") && t.item == (u.level >= 0 && !u.cont) {
+		pPr = w.keptPPr(u, t)
+		w.tmplRun = runLook(t)
+	} else {
+		pPr = w.freshPPr(u)
+	}
+	return w.para(u, pPr, "")
+}
+
+// para is a w:p with its properties, the unit's bookmark and content.
+func (w *writer) para(u unit, pPr, lead string) string {
+	var b strings.Builder
+	b.WriteString("<w:p>" + pPr)
+	bm := w.bookmark(u.id)
+	b.WriteString(bm[0] + lead)
+	switch u.b.Kind {
+	case model.Code:
+		b.WriteString(w.codeRuns(u.b.Text))
+	case model.Para, model.Heading:
+		b.WriteString(w.inlines(u.b.Inlines))
+	}
+	b.WriteString(bm[1] + "</w:p>")
+	return b.String()
+}
+
+// bookmark is the start and end of a bookmark named id ("" when none).
+func (w *writer) bookmark(id string) [2]string {
+	if id == "" || w.quietIDs[id] {
+		return [2]string{}
+	}
+	n := w.nextID
+	w.nextID++
+	return [2]string{fmt.Sprintf(`<w:bookmarkStart w:id="%d" w:name="%s"/>`, n, office.Attr(id)),
+		fmt.Sprintf(`<w:bookmarkEnd w:id="%d"/>`, n)}
+}
+
+// styleOf is the paragraph style a unit is written with.
+func styleOf(u unit) string {
+	if s := u.b.Attr.Style(); s != "" {
+		return s
+	}
+	switch {
+	case u.b.Kind == model.Heading:
+		return fmt.Sprintf("Heading%d", min(max(u.b.Level, 1), 6))
+	case u.b.Kind == model.Code:
+		return "Code"
+	case u.level >= 0 && !u.cont && u.ordered:
+		return "ListNumber"
+	case u.level >= 0 && !u.cont:
+		return "ListBullet"
+	case u.quote:
+		return "Quote"
+	}
+	return ""
+}
+
+func (w *writer) freshPPr(u unit) string {
+	var b strings.Builder
+	if s := styleOf(u); s != "" {
+		w.useStyle(style.Paragraph, s)
+		b.WriteString(`<w:pStyle w:val="` + office.Attr(s) + `"/>`)
+	}
+	if u.b.Attr.Get("keep-with-next") == "true" {
+		b.WriteString("<w:keepNext/>")
+	}
+	if u.b.Attr.Get("page-break-before") == "true" {
+		b.WriteString("<w:pageBreakBefore/>")
+	}
+	if u.level >= 0 && !u.cont {
+		id, ok := w.listNum[u.list]
+		if !ok {
+			id = w.num.add(u.list)
+			w.listNum[u.list] = id
+		}
+		fmt.Fprintf(&b, `<w:numPr><w:ilvl w:val="%d"/><w:numId w:val="%d"/></w:numPr>`, min(u.level, 8), id)
+	}
+	if u.b.Kind == model.Break {
+		b.WriteString(`<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="auto"/></w:pBdr>`)
+	}
+	if u.cont {
+		fmt.Fprintf(&b, `<w:ind w:left="%d"/>`, 720*(min(u.level, 8)+1))
+	}
+	if b.Len() == 0 {
+		return ""
+	}
+	return "<w:pPr>" + b.String() + "</w:pPr>"
+}
+
+var ilvlRE = regexp.MustCompile(`(<w:ilvl w:val=")\d+(")`)
+
+// keptPPr is the template's paragraph properties, with the style (and
+// list level) changed if the unit's changed.
+func (w *writer) keptPPr(u unit, t *tmpl) string {
+	pPr := t.n.Child(W, "pPr")
+	s := t.bytes(pPr)
+	same := t.kind == u.b.Kind && t.class == u.b.Attr.Style() && (u.b.Kind != model.Heading || t.level == u.b.Level)
+	if !same {
+		st := styleOf(u)
+		w.useStyle(style.Paragraph, st)
+		el := ""
+		if st != "" {
+			el = `<w:pStyle w:val="` + office.Attr(st) + `"/>`
+		}
+		switch {
+		case pPr == nil:
+			if el != "" {
+				s = "<w:pPr>" + el + "</w:pPr>"
+			}
+		case pPr.Child(W, "pStyle") != nil:
+			old := t.bytes(pPr.Child(W, "pStyle"))
+			s = strings.Replace(s, old, el, 1)
+		case strings.HasSuffix(s, "/>"):
+			s = "<w:pPr>" + el + "</w:pPr>"
+		default:
+			i := strings.IndexByte(s, '>')
+			s = s[:i+1] + el + s[i+1:]
+		}
+	}
+	if t.item && t.depth != u.level {
+		s = ilvlRE.ReplaceAllString(s, fmt.Sprintf("${1}%d${2}", min(u.level, 8)))
+	}
+	return s
+}
+
+// runLook is the look of the template's first run: its run properties
+// without those the text's own markup gives (bold, italic, a character
+// style, …).
+func runLook(t *tmpl) string {
+	r := t.n.Find(W, "r")
+	if r == nil {
+		return ""
+	}
+	rPr := r.Child(W, "rPr")
+	if rPr == nil {
+		return ""
+	}
+	var b strings.Builder
+	for _, k := range rPr.Elements() {
+		if k.Name.Space == W && markupProps[k.Name.Local] {
+			continue
+		}
+		b.WriteString(t.bytes(k))
+	}
+	return b.String()
+}
+
+// run properties the content's markup expresses
+var markupProps = map[string]bool{"rStyle": true, "b": true, "bCs": true, "i": true, "iCs": true, "strike": true,
+	"dstrike": true, "vertAlign": true, "u": true, "rPrChange": true}
+
+func (w *writer) codeRuns(text string) string {
+	var b strings.Builder
+	for i, line := range strings.Split(strings.TrimSuffix(text, "\n"), "\n") {
+		if i > 0 {
+			b.WriteString("<w:r><w:br/></w:r>")
+		}
+		if line == "" {
+			continue
+		}
+		b.WriteString("<w:r>" + w.rPr(nil, false, false) + textXML(line, false) + "</w:r>")
+	}
+	return b.String()
+}
+
+// textXML is text as w:t (or w:delText) elements, tabs as w:tab.
+func textXML(s string, deleted bool) string {
+	tag := "w:t"
+	if deleted {
+		tag = "w:delText"
+	}
+	var b strings.Builder
+	for i, part := range strings.Split(s, "\t") {
+		if i > 0 {
+			b.WriteString("<w:tab/>")
+		}
+		if part != "" {
+			b.WriteString("<" + tag + ` xml:space="preserve">` + office.Esc(clean(part)) + "</" + tag + ">")
+		}
+	}
+	return b.String()
+}
+
+// clean drops characters XML cannot hold.
+func clean(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r < 0x20 && r != '\t' && r != '\n' && r != '\r' || r == 0xFFFE || r == 0xFFFF {
+			return -1
+		}
+		return r
+	}, s)
+}
+
+// table is a w:tbl; over a template its table properties, grid and the
+// rows that did not change are kept.
+func (w *writer) table(u unit, t *tmpl) string {
+	tb := u.b
+	cols := 0
+	for _, r := range tb.Rows {
+		cols = max(cols, len(r))
+	}
+	if t != nil && t.n.Is(W, "tbl") && len(t.rows) == len(tb.Rows) && len(t.n.Children(W, "tr")) == len(tb.Rows) {
+		repl := map[*office.Node]string{}
+		trs := t.n.Children(W, "tr")
+		for r, row := range tb.Rows {
+			if !sameRow(t.rows[r], row) {
+				repl[trs[r]] = w.row(tb, r, row, cols, trs[r], t, "", "")
+			}
+		}
+		return office.Splice(t.src, t.n, repl)
+	}
+	var b strings.Builder
+	b.WriteString("<w:tbl>")
+	var trs []*office.Node
+	if t != nil && t.n.Is(W, "tbl") {
+		b.WriteString(t.bytes(t.n.Child(W, "tblPr")) + t.bytes(t.n.Child(W, "tblGrid")))
+		trs = t.n.Children(W, "tr")
+	} else {
+		st := tb.Attr.Style()
+		if st == "" {
+			st = "Table"
+		}
+		w.useStyle(style.Table, st)
+		fmt.Fprintf(&b, `<w:tblPr><w:tblStyle w:val="%s"/><w:tblW w:w="0" w:type="auto"/>`+
+			`<w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="0" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/>`+
+			`</w:tblPr><w:tblGrid>`, office.Attr(st))
+		for range cols {
+			fmt.Fprintf(&b, `<w:gridCol w:w="%d"/>`, 9000/max(cols, 1))
+		}
+		b.WriteString("</w:tblGrid>")
+	}
+	bm := w.bookmark(u.id)
+	for r, row := range tb.Rows {
+		var tr *office.Node
+		if r < len(trs) {
+			tr = trs[r]
+			if r < len(t.rows) && sameRow(t.rows[r], row) {
+				b.WriteString(t.bytes(tr))
+				continue
+			}
+		}
+		lead := ""
+		if r == 0 {
+			lead = bm[0]
+		}
+		b.WriteString(w.row(tb, r, row, cols, tr, t, lead, bm[1]))
+	}
+	b.WriteString("</w:tbl>")
+	return b.String()
+}
+
+func sameRow(old []string, row [][]model.Inline) bool {
+	if len(old) != len(row) {
+		return false
+	}
+	for i, c := range row {
+		if djot.WriteInlines(c) != old[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func (w *writer) row(tb *model.Block, r int, row [][]model.Inline, cols int, tr *office.Node, t *tmpl, lead, end string) string {
+	var b strings.Builder
+	b.WriteString("<w:tr>")
+	var tcs []*office.Node
+	if tr != nil {
+		b.WriteString(t.bytes(tr.Child(W, "trPr")))
+		tcs = tr.Children(W, "tc")
+	} else if r == 0 && tb.Header {
+		b.WriteString("<w:trPr><w:tblHeader/></w:trPr>")
+	}
+	for c := range cols {
+		var cell []model.Inline
+		if c < len(row) {
+			cell = row[c]
+		}
+		b.WriteString("<w:tc>")
+		var p *office.Node
+		if c < len(tcs) {
+			b.WriteString(t.bytes(tcs[c].Child(W, "tcPr")))
+			p = tcs[c].Child(W, "p")
+		} else {
+			fmt.Fprintf(&b, `<w:tcPr><w:tcW w:w="%d" w:type="dxa"/></w:tcPr>`, 9000/max(cols, 1))
+		}
+		b.WriteString("<w:p>")
+		if p != nil {
+			b.WriteString(t.bytes(p.Child(W, "pPr")))
+		} else if c < len(tb.Align) && jcOut[tb.Align[c]] != "" {
+			b.WriteString(`<w:pPr><w:jc w:val="` + jcOut[tb.Align[c]] + `"/></w:pPr>`)
+		}
+		if c == 0 {
+			b.WriteString(lead)
+		}
+		b.WriteString(w.inlines(cell))
+		if c == 0 {
+			b.WriteString(end)
+		}
+		b.WriteString("</w:p></w:tc>")
+	}
+	b.WriteString("</w:tr>")
+	return b.String()
+}

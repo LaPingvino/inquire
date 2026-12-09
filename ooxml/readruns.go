@@ -1,0 +1,417 @@
+package ooxml
+
+import (
+	"fmt"
+	"math"
+	"strconv"
+	"strings"
+
+	"github.com/LaPingvino/inquire/internal/office"
+	"github.com/LaPingvino/inquire/model"
+)
+
+// pstate is one paragraph being read.
+type pstate struct {
+	r       *reader
+	runs    []office.Run
+	active  []office.Mark // bookmark spans and comment ranges open
+	bm      string        // the paragraph's own bookmark
+	bmID    string
+	opaque  []string
+	content bool // something that does not map holds content (a chart, a text box)
+	sawText bool
+
+	fldDepth  int
+	fldInstr  strings.Builder
+	fldResult bool
+	fldKnown  string // the field being read, when InQuire knows it
+
+	field      string // a named field's bookmark is open: its name
+	fieldID    string
+	fieldMarks []office.Mark
+	fieldText  strings.Builder
+}
+
+func (r *reader) inlinesOf(p *office.Node) *pstate {
+	ps := &pstate{r: r}
+	ps.walk(p, nil)
+	return ps
+}
+
+// inlines are the paragraph's inlines.
+func (ps *pstate) inlines() []model.Inline {
+	return office.Tidy(office.Inlines(ps.runs))
+}
+
+func (ps *pstate) leaf(in model.Inline, marks []office.Mark) {
+	if ps.field != "" {
+		if in.Kind == model.Text || in.Kind == model.CodeSpan {
+			ps.fieldText.WriteString(in.Text)
+		}
+		return
+	}
+	if ps.fldDepth > 0 && (!ps.fldResult || ps.fldKnown != "") {
+		return
+	}
+	all := append(append([]office.Mark{}, marks...), ps.active...)
+	ps.runs = append(ps.runs, office.Run{Marks: all, Leaf: in})
+	ps.sawText = true
+}
+
+func (ps *pstate) skip(what string) { ps.opaque = append(ps.opaque, what) }
+
+//nolint:gocyclo // one case an element
+func (ps *pstate) walk(n *office.Node, marks []office.Mark) {
+	for _, k := range n.Elements() {
+		if k.Name.Space != W {
+			ps.skip(k.Name.Local)
+			ps.content = true
+			continue
+		}
+		switch k.Name.Local {
+		case "pPr", "proofErr", "permStart", "permEnd", "rPr":
+		case "r":
+			ps.run(k, marks)
+		case "hyperlink":
+			ps.walk(k, append(marks, ps.r.linkMark(k)))
+		case "ins", "moveTo":
+			ps.walk(k, append(marks, changeMark(model.Insert, k)))
+		case "del", "moveFrom":
+			ps.walk(k, append(marks, changeMark(model.Delete, k)))
+		case "smartTag", "customXml":
+			ps.walk(k, marks)
+		case "sdt":
+			ps.skip("w:sdt")
+			ps.walk(k.Child(W, "sdtContent"), marks)
+		case "fldSimple":
+			if name := knownField(k.Get(W, "instr")); name != "" {
+				ps.leaf(model.Inline{Kind: model.Field, Text: name}, marks)
+			} else {
+				ps.skip("field:" + strings.TrimSpace(k.Get(W, "instr")))
+				ps.walk(k, marks)
+			}
+		case "bookmarkStart":
+			ps.bookmarkStart(k, marks)
+		case "bookmarkEnd":
+			ps.bookmarkEnd(k)
+		case "commentRangeStart":
+			ps.active = append(ps.active, office.Mark{Kind: model.Mark, Key: "c" + k.Get(W, "id")})
+		case "commentRangeEnd":
+			ps.end("c" + k.Get(W, "id"))
+		default:
+			ps.skip("w:" + k.Name.Local)
+		}
+	}
+}
+
+func (ps *pstate) end(key string) {
+	for i, m := range ps.active {
+		if m.Key == key {
+			ps.active = append(ps.active[:i], ps.active[i+1:]...)
+			return
+		}
+	}
+}
+
+func (r *reader) linkMark(k *office.Node) office.Mark {
+	m := office.Mark{Kind: model.Link}
+	if id := k.Get(R, "id"); id != "" {
+		m.URL, _ = r.rels.target(id)
+	}
+	if a := k.Get(W, "anchor"); a != "" {
+		m.URL += "#" + a
+	}
+	if t := k.Get(W, "tooltip"); t != "" {
+		m.Attr.Set("title", t)
+	}
+	m.Key = m.URL + "\x00" + k.Get(R, "id") + "\x00" + fmt.Sprint(k.Start)
+	return m
+}
+
+func changeMark(kind model.InlineKind, k *office.Node) office.Mark {
+	m := office.Mark{Kind: kind}
+	if a := k.Get(W, "author"); a != "" && a != "InQuire" {
+		m.Attr.Set("author", a)
+	}
+	if d := k.Get(W, "date"); d != "" {
+		m.Attr.Set("date", plainDate(d))
+	}
+	m.Key = fmt.Sprintf("%d|%s|%s", kind, k.Get(W, "author"), k.Get(W, "date"))
+	return m
+}
+
+// knownField is the InQuire field a field instruction is ("" if none).
+func knownField(instr string) string {
+	f := strings.Fields(instr)
+	if len(f) == 0 {
+		return ""
+	}
+	return map[string]string{"PAGE": "page", "NUMPAGES": "pages", "TITLE": "title", "AUTHOR": "author"}[strings.ToUpper(f[0])]
+}
+
+func (ps *pstate) bookmarkStart(k *office.Node, marks []office.Mark) {
+	name, id := k.Get(W, "name"), k.Get(W, "id")
+	switch {
+	case strings.HasPrefix(name, fieldPrefix):
+		rest := strings.TrimPrefix(name, fieldPrefix)
+		if _, f, ok := strings.Cut(rest, "_"); ok && f != "" {
+			ps.field, ps.fieldID, ps.fieldMarks = f, id, append(append([]office.Mark{}, marks...), ps.active...)
+			ps.fieldText.Reset()
+			return
+		}
+	case !ps.sawText && ps.bm == "" && validID(name):
+		ps.bm, ps.bmID = name, id
+		return
+	case validID(name):
+		ps.active = append(ps.active, office.Mark{Kind: model.Span, Key: "b" + id, Attr: model.Attr{ID: name}})
+		return
+	}
+	ps.skip("bookmark:" + name)
+}
+
+func (ps *pstate) bookmarkEnd(k *office.Node) {
+	id := k.Get(W, "id")
+	switch {
+	case ps.field != "" && id == ps.fieldID:
+		name := ps.field
+		ps.field = ""
+		ps.r.data[name] = ps.fieldText.String()
+		ps.leaf(model.Inline{Kind: model.Field, Text: name}, ps.fieldMarks)
+	case id == ps.bmID:
+	default:
+		ps.end("b" + id)
+	}
+}
+
+// runMarks are the marks a run's properties give; code reports a code
+// character style.
+func runMarks(rPr *office.Node) ([]office.Mark, bool) {
+	var ms []office.Mark
+	code := false
+	if s := office.StyleName(rPr.Child(W, "rStyle").Get(W, "val")); s != "" {
+		switch s {
+		case "CodeChar", "VerbatimChar", "SourceText":
+			code = true
+		case "Hyperlink", "FootnoteReference", "CommentReference", "DefaultParagraphFont":
+		default:
+			ms = append(ms, office.Mark{Kind: model.Span, Key: "s" + s, Attr: model.Attr{Classes: []string{s}}})
+		}
+	}
+	on := func(local string) bool { b := onOff(rPr.Child(W, local)); return b != nil && *b }
+	if on("b") {
+		ms = append(ms, office.Mark{Kind: model.Strong})
+	}
+	if on("i") {
+		ms = append(ms, office.Mark{Kind: model.Emph})
+	}
+	if on("strike") || on("dstrike") {
+		ms = append(ms, office.Mark{Kind: model.Strike})
+	}
+	switch rPr.Child(W, "vertAlign").Get(W, "val") {
+	case "superscript":
+		ms = append(ms, office.Mark{Kind: model.Sup})
+	case "subscript":
+		ms = append(ms, office.Mark{Kind: model.Sub})
+	}
+	return ms, code
+}
+
+//nolint:gocyclo // one case a run element
+func (ps *pstate) run(k *office.Node, marks []office.Mark) {
+	rm, code := runMarks(k.Child(W, "rPr"))
+	marks = append(append([]office.Mark{}, marks...), rm...)
+	text := func(s string) {
+		kind := model.Text
+		if code {
+			kind = model.CodeSpan
+		}
+		ps.leaf(model.Inline{Kind: kind, Text: s}, marks)
+	}
+	for _, c := range k.Elements() {
+		if c.Name.Space != W {
+			ps.skip(c.Name.Local)
+			ps.content = true
+			continue
+		}
+		switch c.Name.Local {
+		case "rPr", "footnoteRef", "separator", "continuationSeparator", "annotationRef", "lastRenderedPageBreak", "softHyphen":
+		case "t", "delText":
+			text(c.InnerText())
+		case "tab":
+			text("\t")
+		case "noBreakHyphen":
+			text("-")
+		case "br", "cr":
+			if t := c.Get(W, "type"); t == "page" || t == "column" {
+				ps.skip("w:br " + t)
+				continue
+			}
+			ps.leaf(model.Inline{Kind: model.HardBreak}, marks)
+		case "drawing":
+			ps.drawing(c, marks)
+		case "footnoteReference":
+			ps.leaf(model.Inline{Kind: model.NoteRef, Text: ps.r.noteLabel(c.Get(W, "id"))}, marks)
+		case "commentReference":
+			ps.comment(c.Get(W, "id"), marks)
+		case "fldChar":
+			ps.fldChar(c.Get(W, "fldCharType"), marks)
+		case "instrText":
+			if ps.fldDepth == 1 && !ps.fldResult {
+				ps.fldInstr.WriteString(c.InnerText())
+			}
+		default:
+			ps.skip("w:" + c.Name.Local)
+			if c.Name.Local == "pict" || c.Name.Local == "object" {
+				ps.content = true
+			}
+		}
+	}
+}
+
+func (ps *pstate) fldChar(typ string, marks []office.Mark) {
+	switch typ {
+	case "begin":
+		ps.fldDepth++
+		if ps.fldDepth == 1 {
+			ps.fldInstr.Reset()
+			ps.fldResult, ps.fldKnown = false, ""
+		}
+	case "separate":
+		if ps.fldDepth == 1 {
+			ps.separate(marks)
+		}
+	case "end":
+		if ps.fldDepth == 1 && !ps.fldResult {
+			ps.separate(marks)
+		}
+		ps.fldDepth = max(ps.fldDepth-1, 0)
+	}
+}
+
+// separate ends a field's instruction: a known field becomes a field
+// inline (its result skipped), another keeps its result as text.
+func (ps *pstate) separate(marks []office.Mark) {
+	instr := strings.TrimSpace(ps.fldInstr.String())
+	ps.fldKnown = knownField(instr)
+	if ps.fldKnown != "" {
+		ps.fldDepth = 0
+		ps.leaf(model.Inline{Kind: model.Field, Text: ps.fldKnown}, marks)
+		ps.fldDepth = 1
+	} else {
+		ps.skip("field:" + instr)
+	}
+	ps.fldResult = true
+}
+
+func (ps *pstate) comment(id string, marks []office.Mark) {
+	n := ps.r.comments[id]
+	in := model.Inline{Kind: model.Comment}
+	if n != nil {
+		var paras []string
+		for _, p := range n.Children(W, "p") {
+			paras = append(paras, p.InnerText())
+		}
+		in.Text = strings.Join(paras, "\n")
+		if a := n.Get(W, "author"); a != "" && a != "InQuire" {
+			in.Attr.Set("author", a)
+		}
+		if d := n.Get(W, "date"); d != "" {
+			in.Attr.Set("date", plainDate(d))
+		}
+		ps.r.noteComment(id, in)
+	}
+	var keep []office.Mark
+	for _, m := range marks {
+		if m.Kind != model.Mark {
+			keep = append(keep, m)
+		}
+	}
+	saved := ps.active
+	ps.active = nil
+	for _, m := range saved {
+		if m.Key != "c"+id {
+			ps.active = append(ps.active, m)
+		}
+	}
+	ps.leaf(in, keep)
+	ps.active = saved
+}
+
+// noteLabel is a footnote's label: its number in the order the notes are
+// first referred to.
+func (r *reader) noteLabel(id string) string {
+	if l, ok := r.noteLbl[id]; ok {
+		return l
+	}
+	l := strconv.Itoa(len(r.noteIDs) + 1)
+	r.noteLbl[id] = l
+	r.noteIDs = append(r.noteIDs, id)
+	return l
+}
+
+// noteComment records an original comment for passthrough.
+func (r *reader) noteComment(id string, in model.Inline) {
+	r.idx.Comments = append(r.idx.Comments, office.Note{ID: id, Hash: commentHash(&in)})
+}
+
+func commentHash(in *model.Inline) string {
+	return office.Key(in.Attr.Get("author"), in.Attr.Get("date"), in.Text)
+}
+
+// drawing reads a picture; anything else drawn is kept opaque.
+func (ps *pstate) drawing(d *office.Node, marks []office.Mark) {
+	blip := d.Find(A, "blip")
+	pic := d.Find(PIC, "pic")
+	if blip == nil || pic == nil || blip.Get(R, "embed") == "" {
+		ps.skip("w:drawing")
+		ps.content = true
+		return
+	}
+	target, _ := ps.r.rels.target(blip.Get(R, "embed"))
+	asset, ok := ps.r.asset(target)
+	if !ok {
+		ps.skip("w:drawing")
+		ps.content = true
+		return
+	}
+	in := model.Inline{Kind: model.Image, URL: asset}
+	if dp := d.Find(WP, "docPr"); dp != nil {
+		in.Text, in.Title = dp.Get("", "descr"), dp.Get("", "title")
+	}
+	if d.Find(WP, "anchor") != nil {
+		ps.skip("wp:anchor")
+	}
+	if ext := d.Find(WP, "extent"); ext != nil {
+		cx, _ := strconv.ParseInt(ext.Get("", "cx"), 10, 64)
+		nx, _ := naturalSize(ps.r.files[asset])
+		if cx > 0 && math.Abs(float64(cx-nx)) > float64(nx)/100 {
+			in.Attr.Set("width", strconv.FormatFloat(math.Round(float64(cx)/emuPerPt/72*2.54*100)/100, 'f', -1, 64)+"cm")
+		}
+	}
+	ps.leaf(in, marks)
+}
+
+// noteBlocks are a footnote's paragraphs as blocks.
+func (r *reader) noteBlocks(n *office.Node) []*model.Block {
+	var out []*model.Block
+	for _, p := range n.Children(W, "p") {
+		ps := r.inlinesOf(p)
+		ins := trimLead(ps.inlines())
+		if len(ins) == 0 {
+			continue
+		}
+		out = append(out, &model.Block{Kind: model.Para, Inlines: ins})
+	}
+	return out
+}
+
+// trimLead drops the space after a footnote's mark.
+func trimLead(ins []model.Inline) []model.Inline {
+	if len(ins) > 0 && ins[0].Kind == model.Text {
+		ins[0].Text = strings.TrimLeft(ins[0].Text, " \t")
+		if ins[0].Text == "" {
+			ins = ins[1:]
+		}
+	}
+	return ins
+}

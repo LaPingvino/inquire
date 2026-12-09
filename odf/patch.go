@@ -1,0 +1,236 @@
+package odf
+
+import (
+	"fmt"
+	"io"
+	"strings"
+
+	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/djot"
+	"github.com/LaPingvino/inquire/internal/office"
+	"github.com/LaPingvino/inquire/model"
+	"github.com/LaPingvino/inquire/style"
+)
+
+// patcher is an export over the imported package (docs/DESIGN.md §7).
+type patcher struct {
+	*writer
+	pkg     *office.Package
+	r       *reader
+	idx     *office.Index
+	els     []*office.Node
+	changed map[string][]byte
+	added   []office.Part
+}
+
+func patch(b *bundle.Bundle, src []byte, idx *office.Index, out io.Writer) error {
+	pkg, err := office.OpenPackage(src)
+	if err != nil {
+		return fmt.Errorf("odt passthrough: %w", err)
+	}
+	r := newReader(pkg, Options{Passthrough: true})
+	text, err := r.load()
+	if err != nil {
+		return err
+	}
+	els := majors(text)
+	if len(els) != idx.Elements {
+		return fresh(b, out) // not the package the index was made for
+	}
+	p := &patcher{writer: newWriter(b), pkg: pkg, r: r, idx: idx, els: els, changed: map[string][]byte{}}
+	styles, _ := pkg.Read("styles.xml")
+	p.prefix = office.FreshPrefix(r.content, styles)
+	p.fieldN = office.MaxNum(office.FieldNumRE, r.content)
+	for _, e := range idx.Blocks {
+		if e.Made {
+			p.quietIDs[e.ID] = true
+		}
+	}
+	for _, n := range pkg.Names() {
+		p.existing[n] = true
+	}
+	content := office.Reassemble(office.CutBody(r.content, els), idx, b.Doc.Blocks, unitsOf,
+		func(u unit) string { return key(u, b, p.notes) },
+		func(u unit, slot int) string {
+			if slot < 0 {
+				return p.unitXML(u, nil)
+			}
+			return p.unitXML(u, p.tmplFor(els[slot]))
+		})
+	content = p.withAutoStyles(content)
+	content = p.withChanges(content)
+	if content != string(r.content) {
+		p.changed["content.xml"] = []byte(content)
+	}
+	if st := p.patchStyles(); st != nil {
+		p.changed["styles.xml"] = st
+	}
+	if len(p.newMedia) > 0 {
+		p.added = append(p.added, p.newMedia...)
+		m, _ := pkg.Read("META-INF/manifest.xml")
+		var add strings.Builder
+		for _, part := range p.newMedia {
+			add.WriteString(manifestEntry(part.Name))
+		}
+		p.changed["META-INF/manifest.xml"] = []byte(insertString(string(m), "</manifest:manifest>", add.String()))
+	}
+	return pkg.Rewrite(out, p.changed, p.added)
+}
+
+// tmplFor is an original element as a template, with what the import
+// made of it.
+func (p *patcher) tmplFor(e *office.Node) *tmpl {
+	t := &tmpl{n: e, src: p.r.content}
+	switch {
+	case e.Is(Text, "p"), e.Is(Text, "h"):
+		it := p.r.paragraph(e)
+		t.kind, t.level, t.class = it.block.Kind, it.block.Level, it.block.Attr.Style()
+	case e.Is(Text, "list"):
+		t.kind = model.List
+		t.paras = listParas(e)
+	case e.Is(Table, "table"):
+		rows, _, _ := rowsOf(e)
+		t.kind, t.rows = model.Table, rows
+		for _, tr := range rows {
+			var cells []string
+			for _, tc := range tr.Elements() {
+				if ps, ok := p.r.cell(tc); ok {
+					cells = append(cells, djot.WriteInlines(ps.inlines()))
+				}
+			}
+			t.cells = append(t.cells, cells)
+		}
+	}
+	return t
+}
+
+// listParas are a list's paragraphs in document order.
+func listParas(l *office.Node) []*office.Node {
+	var out []*office.Node
+	for _, li := range l.Elements() {
+		for _, c := range li.Elements() {
+			switch {
+			case c.Is(Text, "p"), c.Is(Text, "h"):
+				out = append(out, c)
+			case c.Is(Text, "list"):
+				out = append(out, listParas(c)...)
+			}
+		}
+	}
+	return out
+}
+
+// insertString puts add before the closing tag "before" of the root
+// element ("" when it is not there).
+func insertString(s, before, add string) string {
+	if add == "" {
+		return s
+	}
+	i := strings.LastIndex(s, before)
+	if i < 0 {
+		return s
+	}
+	return s[:i] + add + s[i:]
+}
+
+// withAutoStyles adds the automatic styles new content uses.
+func (p *patcher) withAutoStyles(s string) string {
+	if len(p.autoXML) == 0 {
+		return s
+	}
+	add := strings.Join(p.autoXML, "")
+	if i := strings.Index(s, "</office:automatic-styles>"); i >= 0 {
+		return s[:i] + add + s[i:]
+	}
+	if i := strings.Index(s, "<office:automatic-styles/>"); i >= 0 {
+		return s[:i] + "<office:automatic-styles>" + add + "</office:automatic-styles>" + s[i+len("<office:automatic-styles/>"):]
+	}
+	if i := strings.Index(s, "<office:body"); i >= 0 {
+		return s[:i] + "<office:automatic-styles>" + add + "</office:automatic-styles>" + s[i:]
+	}
+	return s
+}
+
+// withChanges adds the tracked changes new content makes.
+func (p *patcher) withChanges(s string) string {
+	if len(p.changes) == 0 {
+		return s
+	}
+	add := strings.Join(p.changes, "")
+	if i := strings.Index(s, "</text:tracked-changes>"); i >= 0 {
+		return s[:i] + add + s[i:]
+	}
+	i := strings.Index(s, "<office:text")
+	if i < 0 {
+		return s
+	}
+	j := i + strings.IndexByte(s[i:], '>') + 1
+	return s[:j] + "<text:tracked-changes>" + add + "</text:tracked-changes>" + s[j:]
+}
+
+// patchStyles rewrites the styles styles.toml changed and adds those the
+// new content uses that the package lacks; nil when nothing changed.
+func (p *patcher) patchStyles() []byte {
+	orig, err := p.pkg.Read("styles.xml")
+	if err != nil {
+		return nil
+	}
+	t, err := office.Parse(orig)
+	if err != nil || t.Root() == nil {
+		return nil
+	}
+	s := string(orig)
+	defined := map[string]bool{}
+	for _, el := range t.Root().Path(Office, "styles").Children(Style, "style") {
+		fam := map[string]string{"paragraph": style.Paragraph, "text": style.Character, "table": style.Table}[el.Get(Style, "family")]
+		name := office.StyleName(el.Get(Style, "name"))
+		defined[fam+"/"+name] = true
+		h, ok := p.idx.Styles[fam+"/"+name]
+		cur := p.sheet.Get(fam, name)
+		if !ok || cur == nil || propsHash(cur) == h {
+			continue
+		}
+		x := styleXML(fam, name, cur, el.Get(Style, "display-name"))
+		s = strings.Replace(s, string(orig[el.Start:el.End]), x, 1)
+	}
+	var add strings.Builder
+	for _, k := range p.missingStyles(defined) {
+		fam, name, _ := strings.Cut(k, "/")
+		if pr := p.sheet.Get(fam, name); pr != nil {
+			add.WriteString(styleXML(fam, name, pr, displayNames[name]))
+		}
+	}
+	if p.used["paragraph/HorizontalLine"] && !defined["paragraph/HorizontalLine"] {
+		add.WriteString(extraStyles)
+	}
+	s = insertString(s, "</office:styles>", add.String())
+	if s == string(orig) {
+		return nil
+	}
+	return []byte(s)
+}
+
+func (p *patcher) missingStyles(defined map[string]bool) []string {
+	want := map[string]bool{}
+	for k := range p.used {
+		want[k] = true
+	}
+	for fam, names := range p.sheet.Own {
+		for n := range names {
+			want[fam+"/"+n] = true
+		}
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, k := range sortedKeys(want) {
+		fam, name, _ := strings.Cut(k, "/")
+		for _, n := range p.sheet.Chain(fam, name) {
+			kk := fam + "/" + n
+			if !defined[kk] && !seen[kk] && !plumbing[n] {
+				seen[kk] = true
+				out = append(out, kk)
+			}
+		}
+	}
+	return out
+}

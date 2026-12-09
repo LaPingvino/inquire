@@ -347,11 +347,13 @@ DOCX has one flow per section: extra frames export as text boxes
 ## 6. Data (`data.toml`)
 
 Plain TOML. `{{data.client}}` reads `client`; `{{data.team.lead}}`
-nested keys. Rendering to PDF substitutes the value; DOCX keeps a
-`w:fldSimple` (`DOCVARIABLE`-free: a plain field with the value as its
-result) and ODT a `text:user-field-get`, so the value can still be
-updated in the office suite. **[done for PDF; DOCX/ODT keep the value as
-text with the field name in a bookmark — designed: real fields]**
+nested keys. Rendering to PDF substitutes the value. DOCX and ODT write
+the value as text inside a hidden bookmark `_InQ<n>_<field>`, which the
+import reads back as the field; `{{page}}`/`{{pages}}` are real fields
+(`PAGE`/`NUMPAGES`, `text:page-number`/`text:page-count`). **[done]**
+Real data fields (a `w:fldSimple` with the value as its result, ODT
+`text:user-field-get`) so the value can be updated in the office suite
+**[designed]**.
 
 ## 7. Round-trip faithfulness (passthrough)
 
@@ -395,8 +397,11 @@ On export to the same format:
 
 Acceptance: import → export without edits gives identical parts; one
 `set #id` changes exactly one paragraph in `document.xml`. **[done for
-DOCX and ODT body blocks and styles; designed: inline passthrough of
-fields/bookmarks inside edited paragraphs, PPTX/ODP import]**
+DOCX and ODT: points 1–3 and 5 (the preview is the raw block's `text`
+attribute), byte-equal parts, pPr and first-run look kept on edit, table
+rows spliced; point 4 records the opaque pieces in the index only —
+designed: keeping them in an edited paragraph and the `check` warning;
+PPTX/ODP import]**
 
 ## 8. Output formats
 
