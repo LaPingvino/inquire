@@ -1,0 +1,1168 @@
+package html
+
+import (
+	"bytes"
+	"encoding/base64"
+	"fmt"
+	"io"
+	"mime"
+	"net/url"
+	"path"
+	"regexp"
+	"strconv"
+	"strings"
+
+	xhtml "golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
+
+	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/djot"
+	"github.com/LaPingvino/inquire/model"
+	"github.com/LaPingvino/inquire/style"
+)
+
+// ReadOptions change how HTML is read.
+type ReadOptions struct {
+	// Asset gives the bytes of a file a page refers to (a picture), by
+	// the page's name and the file's path resolved against it; nil keeps
+	// only data: URIs as pictures of the document.
+	Asset func(name string) ([]byte, bool)
+}
+
+// Read reads one HTML file into a document.
+func Read(r io.ReaderAt, size int64, opt ReadOptions) (*bundle.Bundle, error) {
+	im := NewImporter(opt)
+	if err := im.Add("", io.NewSectionReader(r, 0, size)); err != nil {
+		return nil, err
+	}
+	return im.Bundle()
+}
+
+// Importer reads one or more (X)HTML pages, in order, into one document:
+// an EPUB's spine. Links between the pages become links inside the
+// document; footnotes may sit on another page than their reference.
+type Importer struct {
+	// Meta is the document's metadata; Add fills what is still empty
+	// from each page's head.
+	Meta bundle.Meta
+
+	opt     ReadOptions
+	pages   []page
+	isPage  map[string]bool
+	css     strings.Builder
+	files   map[string][]byte
+	assetOf map[string]string // a picture's resolved src → its path in the bundle
+
+	cur        string            // the page being converted
+	notes      map[string]string // a note's key (page#id) → its label
+	noteRefs   map[string]bool   // keys of the references to notes
+	noteOrder  []string          // note keys by first reference
+	noteSeen   map[string]bool
+	ids        map[string]string // key → the id it has in the document
+	used       map[string]bool   // ids given out
+	firstID    map[string]string // a page → the key of its first block's id
+	blockClass map[string]bool
+	spanClass  map[string]bool
+	trimLead   bool // a note's leading back link was dropped: drop its "1." too
+}
+
+type page struct {
+	name string
+	root *xhtml.Node
+}
+
+// NewImporter is an importer.
+func NewImporter(opt ReadOptions) *Importer {
+	return &Importer{opt: opt, isPage: map[string]bool{}, files: map[string][]byte{}, assetOf: map[string]string{},
+		notes: map[string]string{}, noteRefs: map[string]bool{}, noteSeen: map[string]bool{}, ids: map[string]string{},
+		used: map[string]bool{}, firstID: map[string]string{}, blockClass: map[string]bool{}, spanClass: map[string]bool{}}
+}
+
+// Add reads a page; name is its path (in an EPUB, in the zip), against
+// which its links and pictures resolve.
+func (im *Importer) Add(name string, r io.Reader) error {
+	data, err := io.ReadAll(r)
+	if err != nil {
+		return err
+	}
+	root, err := xhtml.Parse(bytes.NewReader(fixSelfClosing(data)))
+	if err != nil {
+		return fmt.Errorf("%s: %w", name, err)
+	}
+	im.pages = append(im.pages, page{name, root})
+	im.isPage[name] = true
+	im.head(root)
+	return nil
+}
+
+// fixSelfClosing writes XHTML's <a id="x"/> and <title/> as start and
+// end tags: an HTML parser reads a self-closed non-void element as only
+// its start (and <title/> as the start of a title holding the rest).
+func fixSelfClosing(data []byte) []byte {
+	if !bytes.Contains(data, []byte("/>")) {
+		return data
+	}
+	return selfClosing.ReplaceAllFunc(data, func(m []byte) []byte {
+		sub := selfClosing.FindSubmatch(m)
+		name := string(sub[1])
+		if voidElements[strings.ToLower(name)] {
+			return m
+		}
+		return append(append(append([]byte("<"), name...), sub[2]...), []byte("></"+name+">")...)
+	})
+}
+
+var selfClosing = regexp.MustCompile(`<([A-Za-z][\w:.-]*)((?:\s+[^\s=/>]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))?)*)\s*/>`)
+
+var voidElements = map[string]bool{"area": true, "base": true, "br": true, "col": true, "embed": true, "hr": true,
+	"img": true, "input": true, "link": true, "meta": true, "source": true, "track": true, "wbr": true}
+
+func attr(n *xhtml.Node, key string) string {
+	for _, a := range n.Attr {
+		if a.Key == key {
+			return a.Val
+		}
+	}
+	return ""
+}
+
+func hasWord(s, w string) bool {
+	for _, x := range strings.Fields(s) {
+		if x == w {
+			return true
+		}
+	}
+	return false
+}
+
+func textOf(n *xhtml.Node) string {
+	var b strings.Builder
+	var walk func(*xhtml.Node)
+	walk = func(n *xhtml.Node) {
+		if n.Type == xhtml.TextNode {
+			b.WriteString(n.Data)
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	walk(n)
+	return b.String()
+}
+
+func find(n *xhtml.Node, a atom.Atom) *xhtml.Node {
+	if n.Type == xhtml.ElementNode && n.DataAtom == a {
+		return n
+	}
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if f := find(c, a); f != nil {
+			return f
+		}
+	}
+	return nil
+}
+
+// head takes a page's title, metadata, language and style sheet.
+func (im *Importer) head(root *xhtml.Node) {
+	if h := find(root, atom.Html); h != nil && im.Meta.Lang == "" {
+		im.Meta.Lang = attr(h, "lang")
+		if im.Meta.Lang == "" {
+			im.Meta.Lang = attr(h, "xml:lang")
+		}
+	}
+	head := find(root, atom.Head)
+	if head == nil {
+		return
+	}
+	for c := head.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type != xhtml.ElementNode {
+			continue
+		}
+		switch c.DataAtom {
+		case atom.Title:
+			if im.Meta.Title == "" {
+				im.Meta.Title = strings.Join(strings.Fields(textOf(c)), " ")
+			}
+		case atom.Meta:
+			v := attr(c, "content")
+			switch strings.ToLower(attr(c, "name")) {
+			case "author", "dc.creator", "dcterms.creator":
+				if im.Meta.Author == "" {
+					im.Meta.Author = v
+				} else if !strings.Contains(im.Meta.Author, v) {
+					im.Meta.Author += ", " + v
+				}
+			case "date", "dcterms.date", "dc.date":
+				if im.Meta.Date == "" {
+					im.Meta.Date = v
+				}
+			}
+		case atom.Style:
+			im.css.WriteString(textOf(c) + "\n")
+		}
+	}
+}
+
+// AddCSS adds a style sheet the pages link to (an EPUB's).
+func (im *Importer) AddCSS(css string) { im.css.WriteString(css + "\n") }
+
+// key is where an href points: page#id, or page alone ("" for outside
+// the pages read).
+func (im *Importer) key(href string) (string, bool) {
+	if href == "" {
+		return "", false
+	}
+	if u, err := url.Parse(href); err != nil || u.Scheme != "" || u.Host != "" {
+		return "", false
+	}
+	file, frag, _ := strings.Cut(href, "#")
+	if f, err := url.PathUnescape(file); err == nil {
+		file = f
+	}
+	p := im.cur
+	if file != "" {
+		p = path.Join(path.Dir(im.cur), file)
+		if im.cur == "" {
+			p = path.Clean(file)
+		}
+		if !im.isPage[p] {
+			return "", false
+		}
+	}
+	if frag == "" {
+		return p, true
+	}
+	return p + "#" + frag, true
+}
+
+// isNoteRef reports whether an anchor says it refers to a note.
+func isNoteRef(n *xhtml.Node) bool {
+	return hasWord(attr(n, "epub:type"), "noteref") || attr(n, "role") == "doc-noteref" ||
+		hasWord(attr(n, "class"), "footnote-ref") || hasWord(attr(n, "class"), "noteref")
+}
+
+// isNote reports whether an element says it is a note's text.
+func isNote(n *xhtml.Node) bool {
+	t := attr(n, "epub:type")
+	r := attr(n, "role")
+	return hasWord(t, "footnote") || hasWord(t, "endnote") || hasWord(t, "rearnote") || hasWord(t, "note") ||
+		r == "doc-footnote" || r == "doc-endnote"
+}
+
+// isNotes reports whether an element is a list of notes.
+func isNotes(n *xhtml.Node) bool {
+	t := attr(n, "epub:type")
+	c := attr(n, "class")
+	return hasWord(t, "footnotes") || hasWord(t, "endnotes") || hasWord(t, "rearnotes") ||
+		attr(n, "role") == "doc-endnotes" || hasWord(c, "footnotes") || hasWord(c, "endnotes")
+}
+
+func isBackLink(n *xhtml.Node) bool {
+	return hasWord(attr(n, "class"), "footnote-back") || attr(n, "role") == "doc-backlink" ||
+		hasWord(attr(n, "epub:type"), "backlink")
+}
+
+// findNotes finds the notes and the references to them on every page.
+func (im *Importer) findNotes() {
+	var walk func(n *xhtml.Node, inNotes bool)
+	walk = func(n *xhtml.Node, inNotes bool) {
+		if n.Type == xhtml.ElementNode {
+			id := attr(n, "id")
+			switch {
+			case n.DataAtom == atom.A && isNoteRef(n):
+				if k, ok := im.key(attr(n, "href")); ok && strings.Contains(k, "#") {
+					im.addNote(k)
+				}
+			case id != "" && (isNote(n) || inNotes && n.DataAtom == atom.Li):
+				im.addNote(im.cur + "#" + id)
+			}
+			if isNotes(n) {
+				inNotes = true
+			}
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c, inNotes)
+		}
+	}
+	for _, p := range im.pages {
+		im.cur = p.name
+		walk(p.root, false)
+	}
+	// every anchor pointing at a note refers to it
+	var refs func(n *xhtml.Node)
+	refs = func(n *xhtml.Node) {
+		if n.Type == xhtml.ElementNode && n.DataAtom == atom.A && attr(n, "id") != "" {
+			if k, ok := im.key(attr(n, "href")); ok && im.notes[k] != "" {
+				im.noteRefs[im.cur+"#"+attr(n, "id")] = true
+			}
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			refs(c)
+		}
+	}
+	for _, p := range im.pages {
+		im.cur = p.name
+		refs(p.root)
+	}
+}
+
+var notePrefix = regexp.MustCompile(`^(fn-|fn|footnote-|footnote|note-|note|n-|en-)`)
+
+func (im *Importer) addNote(k string) {
+	if im.notes[k] != "" {
+		return
+	}
+	_, id, _ := strings.Cut(k, "#")
+	label := notePrefix.ReplaceAllString(id, "")
+	label = strings.Trim(regexp.MustCompile(`[^\w-]+`).ReplaceAllString(label, "-"), "-")
+	if label == "" {
+		label = "n"
+	}
+	taken := map[string]bool{}
+	for _, l := range im.notes {
+		taken[l] = true
+	}
+	l := label
+	for i := 2; taken[l]; i++ {
+		l = label + "-" + strconv.Itoa(i)
+	}
+	im.notes[k] = l
+}
+
+// Bundle is the document the pages make.
+func (im *Importer) Bundle() (*bundle.Bundle, error) {
+	im.findNotes()
+	var blocks []*model.Block
+	for _, p := range im.pages {
+		im.cur = p.name
+		body := find(p.root, atom.Body)
+		if body == nil {
+			body = p.root
+		}
+		bs := im.blocks(body)
+		if len(bs) > 0 {
+			if id := blockID(bs[0]); id != "" {
+				im.firstID[p.name] = id
+			}
+		}
+		blocks = append(blocks, bs...)
+	}
+	blocks = append(blocks, im.noteBlocks()...)
+	im.resolveLinks(blocks)
+
+	b := bundle.New("document")
+	b.Meta = im.Meta
+	b.Meta.Kind = "document"
+	b.Files = im.files
+	b.Content = djot.Write(blocks)
+	b.Reparse()
+	stylesFromCSS(b.Styles, im.css.String(), im.blockClass, im.spanClass)
+	toml, err := b.Styles.Encode()
+	if err != nil {
+		return nil, err
+	}
+	if len(b.Styles.Own[style.Paragraph])+len(b.Styles.Own[style.Character]) > 0 {
+		b.StylesTOML = toml
+	}
+	return b, nil
+}
+
+// noteBlocks are the notes' texts, in the order they are referred to.
+func (im *Importer) noteBlocks() []*model.Block {
+	type at struct {
+		n    *xhtml.Node
+		page string
+	}
+	byKey := map[string]at{}
+	var walk func(n *xhtml.Node)
+	walk = func(n *xhtml.Node) {
+		if n.Type == xhtml.ElementNode && attr(n, "id") != "" {
+			if k := im.cur + "#" + attr(n, "id"); im.notes[k] != "" && byKey[k].n == nil {
+				byKey[k] = at{n, im.cur}
+			}
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	for _, p := range im.pages {
+		im.cur = p.name
+		walk(p.root)
+	}
+	var out []*model.Block
+	for i := 0; i < len(im.noteOrder); i++ { // notes may refer to notes: the order grows
+		k := im.noteOrder[i]
+		a := byKey[k]
+		if a.n == nil {
+			continue
+		}
+		im.cur = a.page
+		im.trimLead = false
+		fn := &model.Block{Kind: model.Footnote, Label: im.notes[k], Children: im.blocks(a.n)}
+		if im.trimLead && len(fn.Children) > 0 && fn.Children[0].Kind == model.Para {
+			p := fn.Children[0]
+			if len(p.Inlines) > 0 && p.Inlines[0].Kind == model.Text {
+				p.Inlines[0].Text = leadPunct.ReplaceAllString(p.Inlines[0].Text, "")
+				if p.Inlines[0].Text == "" {
+					p.Inlines = p.Inlines[1:]
+				}
+			}
+		}
+		out = append(out, fn)
+	}
+	return out
+}
+
+// leadPunct is what is left of "1. " when a note's number was a back link.
+var leadPunct = regexp.MustCompile(`^\s*[.):\]]\s*`)
+
+// resolveLinks points links at the ids the document gave their targets.
+func (im *Importer) resolveLinks(bs []*model.Block) {
+	model.WalkInlines(bs, func(in *model.Inline) {
+		if in.Kind != model.Link {
+			return
+		}
+		k, ok := strings.CutPrefix(in.URL, "\x00")
+		if !ok {
+			return
+		}
+		if id, ok := im.ids[k]; ok {
+			in.URL = "#" + id
+		} else if id, ok := im.firstID[k]; ok {
+			in.URL = "#" + id
+		} else if _, frag, ok := strings.Cut(k, "#"); ok {
+			in.URL = "#" + frag
+		} else {
+			in.URL = "#"
+		}
+	})
+}
+
+// blockID is the id a block has (its automatic one for a heading).
+func blockID(b *model.Block) string {
+	if b.Attr.ID != "" {
+		return b.Attr.ID
+	}
+	if b.Kind == model.Heading {
+		return model.Slug(model.PlainText(b.Inlines))
+	}
+	return ""
+}
+
+var idChars = regexp.MustCompile(`[^\w.-]+`)
+
+// giveID is the document id for an element's id, unique in the document.
+func (im *Importer) giveID(id string) string {
+	if id == "" {
+		return ""
+	}
+	k := im.cur + "#" + id
+	if v, ok := im.ids[k]; ok {
+		return v
+	}
+	base := strings.Trim(idChars.ReplaceAllString(id, "-"), "-")
+	if base == "" {
+		base = "id"
+	}
+	v := base
+	for i := 2; im.used[v]; i++ {
+		v = base + "-" + strconv.Itoa(i)
+	}
+	im.used[v] = true
+	im.ids[k] = v
+	return v
+}
+
+// internalClass are classes writers add for their own use.
+func internalClass(c string) bool {
+	switch c {
+	case "footnote-ref", "footnote-back", "footnotes", "footnote", "noteref", "sourceCode", "comment":
+		return true
+	}
+	return strings.HasPrefix(c, "language-")
+}
+
+// attrOf is an element's id, classes and data- properties.
+func (im *Importer) attrOf(n *xhtml.Node, span bool) model.Attr {
+	var a model.Attr
+	for _, x := range n.Attr {
+		switch {
+		case x.Key == "id":
+			a.ID = im.giveID(x.Val)
+		case x.Key == "class":
+			for _, c := range strings.Fields(x.Val) {
+				if internalClass(c) || !validClass(c) {
+					continue
+				}
+				a.Classes = append(a.Classes, c)
+				if span {
+					im.spanClass[c] = true
+				} else {
+					im.blockClass[c] = true
+				}
+			}
+		case strings.HasPrefix(x.Key, "data-") && validName(x.Key[5:]):
+			a.KV = append(a.KV, model.KV{Key: x.Key[5:], Value: x.Val})
+		}
+	}
+	return a
+}
+
+var classRE = regexp.MustCompile(`^[A-Za-z_][\w-]*$`)
+
+func validClass(c string) bool { return classRE.MatchString(c) }
+
+// skipped are elements that hold nothing for the text.
+var skipped = map[atom.Atom]bool{atom.Head: true, atom.Script: true, atom.Style: true, atom.Template: true,
+	atom.Noscript: true, atom.Nav: true, atom.Button: true, atom.Input: true, atom.Select: true, atom.Textarea: true,
+	atom.Iframe: true, atom.Object: true, atom.Video: true, atom.Audio: true, atom.Canvas: true, atom.Link: true,
+	atom.Meta: true, atom.Title: true}
+
+var blockAtoms = map[atom.Atom]bool{atom.P: true, atom.H1: true, atom.H2: true, atom.H3: true, atom.H4: true,
+	atom.H5: true, atom.H6: true, atom.Ul: true, atom.Ol: true, atom.Dl: true, atom.Dt: true, atom.Dd: true,
+	atom.Blockquote: true, atom.Pre: true, atom.Table: true, atom.Hr: true, atom.Div: true, atom.Section: true,
+	atom.Article: true, atom.Main: true, atom.Header: true, atom.Footer: true, atom.Aside: true, atom.Nav: true,
+	atom.Figure: true, atom.Figcaption: true, atom.Body: true, atom.Html: true, atom.Address: true,
+	atom.Center: true, atom.Li: true, atom.Details: true, atom.Summary: true, atom.Fieldset: true, atom.Form: true,
+	atom.Hgroup: true, atom.Caption: true, atom.Tr: true, atom.Td: true, atom.Th: true, atom.Tbody: true,
+	atom.Thead: true, atom.Tfoot: true, atom.Legend: true}
+
+func isBlock(n *xhtml.Node) bool { return n.Type == xhtml.ElementNode && blockAtoms[n.DataAtom] }
+
+// skip reports whether an element is left out where it stands: notes
+// (they become footnotes), lists of notes, pandoc's title block.
+func (im *Importer) skip(n *xhtml.Node) bool {
+	if n.Type == xhtml.CommentNode || n.Type == xhtml.DoctypeNode {
+		return true
+	}
+	if n.Type != xhtml.ElementNode {
+		return false
+	}
+	if skipped[n.DataAtom] || isNotes(n) || attr(n, "id") == "title-block-header" {
+		return true
+	}
+	if id := attr(n, "id"); id != "" && im.notes[im.cur+"#"+id] != "" {
+		return true
+	}
+	return false
+}
+
+// blocks are an element's children as blocks; inline runs between
+// blocks become paragraphs.
+func (im *Importer) blocks(n *xhtml.Node) []*model.Block {
+	var out []*model.Block
+	var run []*xhtml.Node
+	flush := func() {
+		if len(run) == 0 {
+			return
+		}
+		if ins := im.inlineRun(run); len(ins) > 0 {
+			out = append(out, &model.Block{Kind: model.Para, Inlines: ins})
+		}
+		run = nil
+	}
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if im.skip(c) {
+			continue
+		}
+		if isBlock(c) {
+			flush()
+			out = append(out, im.block(c)...)
+			continue
+		}
+		run = append(run, c)
+	}
+	flush()
+	return out
+}
+
+// withID gives an unwrapped container's id to the first block it holds
+// (or maps links to it there).
+func (im *Importer) withID(n *xhtml.Node, bs []*model.Block) []*model.Block {
+	id := attr(n, "id")
+	if id == "" || len(bs) == 0 {
+		return bs
+	}
+	k := im.cur + "#" + id
+	if _, ok := im.ids[k]; ok {
+		return bs
+	}
+	if bs[0].Attr.ID == "" && bs[0].Kind != model.Heading {
+		bs[0].Attr.ID = im.giveID(id)
+	} else if fid := blockID(bs[0]); fid != "" {
+		im.ids[k] = fid
+	}
+	return bs
+}
+
+//nolint:gocyclo,funlen // one case an element
+func (im *Importer) block(n *xhtml.Node) []*model.Block {
+	switch n.DataAtom {
+	case atom.P:
+		ins := im.inlineRun(children(n))
+		if len(ins) == 0 {
+			return nil
+		}
+		return []*model.Block{{Kind: model.Para, Attr: im.attrOf(n, false), Inlines: ins}}
+	case atom.H1, atom.H2, atom.H3, atom.H4, atom.H5, atom.H6:
+		ins := im.inlineRun(children(n))
+		if len(ins) == 0 {
+			return nil
+		}
+		h := &model.Block{Kind: model.Heading, Level: int(n.Data[1] - '0'), Inlines: ins}
+		id := attr(n, "id")
+		n2 := *n
+		n2.Attr = nil
+		for _, a := range n.Attr {
+			if a.Key != "id" {
+				n2.Attr = append(n2.Attr, a)
+			}
+		}
+		h.Attr = im.attrOf(&n2, false)
+		if id != "" {
+			slug := model.Slug(model.PlainText(ins))
+			if k := im.cur + "#" + id; id == slug && !im.used[slug] {
+				im.used[slug], im.ids[k] = true, slug // its automatic id
+			} else {
+				h.Attr.ID = im.giveID(id)
+			}
+		}
+		return []*model.Block{h}
+	case atom.Ul, atom.Ol:
+		l := &model.Block{Kind: model.List, Ordered: n.DataAtom == atom.Ol, Attr: im.attrOf(n, false), Marker: "-"}
+		if l.Ordered {
+			l.Marker, l.Start = ".", 1
+			if s, err := strconv.Atoi(attr(n, "start")); err == nil {
+				l.Start = s
+			}
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			if im.skip(c) {
+				continue
+			}
+			if c.Type == xhtml.ElementNode && c.DataAtom == atom.Li {
+				it := &model.Block{Kind: model.Item, Attr: im.attrOf(c, false), Children: im.blocks(c)}
+				if find(c, atom.P) != nil && len(it.Children) > 1 {
+					l.Loose = true
+				}
+				l.Children = append(l.Children, it)
+			} else if bs := im.block(c); len(bs) > 0 && len(l.Children) > 0 { // stray content: the last item's
+				last := l.Children[len(l.Children)-1]
+				last.Children = append(last.Children, bs...)
+			}
+		}
+		if len(l.Children) == 0 {
+			return nil
+		}
+		return []*model.Block{l}
+	case atom.Blockquote:
+		kids := im.blocks(n)
+		if len(kids) == 0 {
+			return nil
+		}
+		return []*model.Block{{Kind: model.Quote, Attr: im.attrOf(n, false), Children: kids}}
+	case atom.Pre:
+		return []*model.Block{im.pre(n)}
+	case atom.Table:
+		if t := im.table(n); t != nil {
+			return []*model.Block{t}
+		}
+		return nil
+	case atom.Hr:
+		return []*model.Block{{Kind: model.Break, Attr: im.attrOf(n, false)}}
+	case atom.Div:
+		a := im.attrOf(n, false)
+		kids := im.blocks(n)
+		if len(a.Classes) == 0 {
+			if a.ID != "" && len(kids) > 0 && kids[0].Attr.ID == "" && kids[0].Kind != model.Heading {
+				kids[0].Attr.ID, a.ID = a.ID, ""
+			}
+			if a.Empty() {
+				return kids
+			}
+		}
+		if len(kids) == 0 {
+			return nil
+		}
+		return []*model.Block{{Kind: model.Div, Attr: a, Children: kids}}
+	case atom.Figcaption, atom.Caption, atom.Dt, atom.Summary, atom.Legend:
+		ins := im.inlineRun(children(n))
+		if len(ins) == 0 {
+			return nil
+		}
+		b := &model.Block{Kind: model.Para, Attr: im.attrOf(n, false), Inlines: ins}
+		switch n.DataAtom {
+		case atom.Dt:
+			b.Inlines = []model.Inline{{Kind: model.Strong, Children: ins}}
+		case atom.Figcaption, atom.Caption:
+			if len(b.Attr.Classes) == 0 {
+				b.Attr.Classes = []string{"Caption"}
+			}
+		}
+		return []*model.Block{b}
+	case atom.Dd:
+		kids := im.blocks(n)
+		if len(kids) == 0 {
+			return nil
+		}
+		return []*model.Block{{Kind: model.Quote, Children: kids}}
+	}
+	return im.withID(n, im.blocks(n)) // section, article, body, figure, …: what they hold
+}
+
+func children(n *xhtml.Node) []*xhtml.Node {
+	var out []*xhtml.Node
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		out = append(out, c)
+	}
+	return out
+}
+
+func (im *Importer) pre(n *xhtml.Node) *model.Block {
+	b := &model.Block{Kind: model.Code, Attr: im.attrOf(n, false)}
+	langOf := func(cls string) string {
+		for _, c := range strings.Fields(cls) {
+			if l, ok := strings.CutPrefix(c, "language-"); ok {
+				return l
+			}
+			if l, ok := strings.CutPrefix(c, "lang-"); ok {
+				return l
+			}
+		}
+		return ""
+	}
+	b.Lang = langOf(attr(n, "class"))
+	defer func() { // the language is not a style
+		var cls []string
+		for _, c := range b.Attr.Classes {
+			if c != b.Lang {
+				cls = append(cls, c)
+			}
+		}
+		b.Attr.Classes = cls
+	}()
+	if code := find(n, atom.Code); code != nil && b.Lang == "" {
+		b.Lang = langOf(attr(code, "class"))
+		if b.Lang == "" && hasWord(attr(code, "class"), "sourceCode") {
+			for _, c := range strings.Fields(attr(code, "class")) {
+				if c != "sourceCode" {
+					b.Lang = c
+				}
+			}
+		}
+	}
+	b.Text = strings.TrimSuffix(strings.TrimPrefix(textOf(n), "\n"), "\n")
+	return b
+}
+
+//nolint:gocyclo // walks rows and cells
+func (im *Importer) table(n *xhtml.Node) *model.Block {
+	t := &model.Block{Kind: model.Table, Attr: im.attrOf(n, false)}
+	var rows []*xhtml.Node
+	var heads []bool
+	var walk func(n *xhtml.Node, head bool)
+	walk = func(n *xhtml.Node, head bool) {
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			if c.Type != xhtml.ElementNode {
+				continue
+			}
+			switch c.DataAtom {
+			case atom.Thead:
+				walk(c, true)
+			case atom.Tbody, atom.Tfoot:
+				walk(c, false)
+			case atom.Tr:
+				rows = append(rows, c)
+				heads = append(heads, head)
+			}
+		}
+	}
+	walk(n, false)
+	width := 0
+	for i, r := range rows {
+		var row [][]model.Inline
+		allTH := true
+		for c := r.FirstChild; c != nil; c = c.NextSibling {
+			if c.Type != xhtml.ElementNode || c.DataAtom != atom.Td && c.DataAtom != atom.Th {
+				continue
+			}
+			if c.DataAtom == atom.Td {
+				allTH = false
+			}
+			row = append(row, im.inlineRun(children(c)))
+			if i == 0 || len(t.Align) < len(row) {
+				al := attr(c, "align")
+				if m := regexp.MustCompile(`text-align:\s*(\w+)`).FindStringSubmatch(attr(c, "style")); m != nil {
+					al = m[1]
+				}
+				if al != "left" && al != "right" && al != "center" {
+					al = ""
+				}
+				if len(t.Align) < len(row) {
+					t.Align = append(t.Align, al)
+				}
+			}
+		}
+		if len(row) == 0 {
+			continue
+		}
+		if len(t.Rows) == 0 && (heads[i] || allTH) {
+			t.Header = true
+		}
+		width = max(width, len(row))
+		t.Rows = append(t.Rows, row)
+	}
+	if len(t.Rows) == 0 {
+		return nil
+	}
+	for i := range t.Rows {
+		for len(t.Rows[i]) < width {
+			t.Rows[i] = append(t.Rows[i], nil)
+		}
+	}
+	for len(t.Align) < width {
+		t.Align = append(t.Align, "")
+	}
+	return t
+}
+
+// inlineRun is nodes as inlines, with HTML's white space rules applied.
+func (im *Importer) inlineRun(ns []*xhtml.Node) []model.Inline {
+	var out []model.Inline
+	for _, n := range ns {
+		out = append(out, im.inline(n)...)
+	}
+	space := true
+	out = normSpace(out, &space)
+	return trimRight(out)
+}
+
+//nolint:gocyclo,funlen // one case an element
+func (im *Importer) inline(n *xhtml.Node) []model.Inline {
+	if im.skip(n) {
+		return nil
+	}
+	if n.Type == xhtml.TextNode {
+		return []model.Inline{model.T(n.Data)}
+	}
+	if n.Type != xhtml.ElementNode {
+		return nil
+	}
+	kids := func() []model.Inline {
+		var out []model.Inline
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			out = append(out, im.inline(c)...)
+		}
+		return out
+	}
+	wrap := func(k model.InlineKind) []model.Inline {
+		in := model.Inline{Kind: k, Children: kids()}
+		if id := attr(n, "id"); id != "" {
+			return []model.Inline{{Kind: model.Span, Attr: model.Attr{ID: im.giveID(id)}, Children: []model.Inline{in}}}
+		}
+		return []model.Inline{in}
+	}
+	switch n.DataAtom {
+	case atom.Em, atom.I, atom.Cite, atom.Dfn, atom.Var:
+		return wrap(model.Emph)
+	case atom.Strong, atom.B:
+		return wrap(model.Strong)
+	case atom.S, atom.Strike:
+		return wrap(model.Strike)
+	case atom.Sub:
+		return wrap(model.Sub)
+	case atom.Sup:
+		return wrap(model.Sup)
+	case atom.Mark:
+		return wrap(model.Mark)
+	case atom.Ins, atom.Del:
+		if attr(n, "datetime") == "" && attr(n, "data-author") == "" { // not a tracked change: struck text, or plain
+			if n.DataAtom == atom.Del {
+				return wrap(model.Strike)
+			}
+			return kids()
+		}
+		k := model.Insert
+		if n.DataAtom == atom.Del {
+			k = model.Delete
+		}
+		in := model.Inline{Kind: k, Children: kids()}
+		if v := attr(n, "data-author"); v != "" {
+			in.Attr.Set("author", v)
+		}
+		if v := attr(n, "datetime"); v != "" {
+			in.Attr.Set("date", v)
+		}
+		return []model.Inline{in}
+	case atom.Code, atom.Kbd, atom.Samp, atom.Tt:
+		return []model.Inline{{Kind: model.CodeSpan, Text: textOf(n)}}
+	case atom.Br:
+		return []model.Inline{{Kind: model.HardBreak}}
+	case atom.Img:
+		return []model.Inline{im.image(n, attr(n, "src"))}
+	case atom.Svg:
+		if img := find(n, atom.Image); img != nil {
+			src := attr(img, "xlink:href")
+			if src == "" {
+				src = attr(img, "href")
+			}
+			if src != "" {
+				return []model.Inline{im.image(img, src)}
+			}
+		}
+		return nil
+	case atom.A:
+		return im.anchor(n, kids)
+	case atom.Span:
+		a := im.attrOf(n, true)
+		if a.Empty() {
+			return kids()
+		}
+		return []model.Inline{{Kind: model.Span, Attr: a, Children: kids()}}
+	case atom.Q:
+		return append(append([]model.Inline{model.T("“")}, kids()...), model.T("”"))
+	}
+	if isBlock(n) { // a block inside inline content (a cell's paragraphs): set apart by spaces
+		return append(append([]model.Inline{model.T(" ")}, kids()...), model.T(" "))
+	}
+	return kids()
+}
+
+func (im *Importer) anchor(n *xhtml.Node, kids func() []model.Inline) []model.Inline {
+	href := attr(n, "href")
+	k, internal := im.key(href)
+	if internal && im.notes[k] != "" {
+		if !im.noteSeen[k] {
+			im.noteSeen[k] = true
+			im.noteOrder = append(im.noteOrder, k)
+		}
+		return []model.Inline{{Kind: model.NoteRef, Text: im.notes[k]}}
+	}
+	if isBackLink(n) || internal && im.noteRefs[k] {
+		im.trimLead = true
+		return nil
+	}
+	if href == "" {
+		if id := attr(n, "id"); id != "" {
+			return []model.Inline{{Kind: model.Span, Attr: model.Attr{ID: im.giveID(id)}, Children: kids()}}
+		}
+		return kids()
+	}
+	l := model.Inline{Kind: model.Link, URL: href, Title: attr(n, "title"), Children: kids()}
+	if internal {
+		l.URL = "\x00" + k
+	}
+	if id := attr(n, "id"); id != "" {
+		l.Attr.ID = im.giveID(id)
+	}
+	return []model.Inline{l}
+}
+
+// image is a picture: its file taken into assets/ when the page's
+// resolver (or a data: URI) has it.
+func (im *Importer) image(n *xhtml.Node, src string) model.Inline {
+	in := model.Inline{Kind: model.Image, Text: attr(n, "alt"), Title: attr(n, "title"), URL: src}
+	for _, x := range n.Attr {
+		if strings.HasPrefix(x.Key, "data-") && validName(x.Key[5:]) {
+			in.Attr.KV = append(in.Attr.KV, model.KV{Key: x.Key[5:], Value: x.Val})
+		}
+	}
+	if p, ok := im.asset(src); ok {
+		in.URL = p
+	}
+	return in
+}
+
+func (im *Importer) asset(src string) (string, bool) {
+	if strings.HasPrefix(src, "data:") {
+		if p, ok := im.assetOf[src]; ok {
+			return p, true
+		}
+		meta, payload, ok := strings.Cut(src[5:], ",")
+		if !ok {
+			return "", false
+		}
+		var data []byte
+		if strings.HasSuffix(meta, ";base64") {
+			d, err := base64.StdEncoding.DecodeString(strings.Join(strings.Fields(payload), ""))
+			if err != nil {
+				return "", false
+			}
+			data = d
+		} else {
+			d, err := url.PathUnescape(payload)
+			if err != nil {
+				return "", false
+			}
+			data = []byte(d)
+		}
+		mt, _, _ := strings.Cut(strings.TrimSuffix(meta, ";base64"), ";")
+		ext := ".bin"
+		if exts, _ := mime.ExtensionsByType(mt); len(exts) > 0 {
+			ext = exts[0]
+		}
+		switch mt {
+		case "image/jpeg":
+			ext = ".jpg"
+		case "image/png":
+			ext = ".png"
+		case "image/svg+xml":
+			ext = ".svg"
+		}
+		p := im.newAsset("image"+strconv.Itoa(len(im.files)+1)+ext, data)
+		im.assetOf[src] = p
+		return p, true
+	}
+	if im.opt.Asset == nil {
+		return "", false
+	}
+	if u, err := url.Parse(src); err != nil || u.Scheme != "" || u.Host != "" {
+		return "", false
+	}
+	file, _, _ := strings.Cut(src, "#")
+	file, _, _ = strings.Cut(file, "?")
+	if f, err := url.PathUnescape(file); err == nil {
+		file = f
+	}
+	full := path.Join(path.Dir(im.cur), file)
+	if im.cur == "" {
+		full = path.Clean(file)
+	}
+	if p, ok := im.assetOf[full]; ok {
+		return p, true
+	}
+	data, ok := im.opt.Asset(full)
+	if !ok {
+		return "", false
+	}
+	p := im.newAsset(path.Base(full), data)
+	im.assetOf[full] = p
+	return p, true
+}
+
+func (im *Importer) newAsset(name string, data []byte) string {
+	name = strings.Trim(idChars.ReplaceAllString(name, "-"), "-")
+	ext := path.Ext(name)
+	stem := strings.TrimSuffix(name, ext)
+	p := "assets/" + name
+	for i := 2; im.files[p] != nil; i++ {
+		if bytes.Equal(im.files[p], data) {
+			return p
+		}
+		p = "assets/" + stem + "-" + strconv.Itoa(i) + ext
+	}
+	im.files[p] = data
+	return p
+}
+
+var spaceRE = regexp.MustCompile(`[ \t\n\r\f]+`)
+
+// normSpace collapses white space as HTML shows it: runs become one
+// space, none after a space or a line break, and spaces at a
+// container's edges move out of it.
+func normSpace(ins []model.Inline, space *bool) []model.Inline {
+	var out []model.Inline
+	for _, in := range ins {
+		switch in.Kind {
+		case model.Text:
+			t := spaceRE.ReplaceAllString(strings.ReplaceAll(in.Text, " ", " "), " ")
+			if *space {
+				t = strings.TrimLeft(t, " ")
+			}
+			if t == "" {
+				continue
+			}
+			*space = strings.HasSuffix(t, " ")
+			if n := len(out); n > 0 && out[n-1].Kind == model.Text {
+				out[n-1].Text += t
+				continue
+			}
+			out = append(out, model.T(t))
+		case model.HardBreak:
+			out = trimRight(out)
+			out = append(out, in)
+			*space = true
+		case model.CodeSpan:
+			in.Text = spaceRE.ReplaceAllString(in.Text, " ")
+			out = append(out, in)
+			*space = false
+		case model.Image, model.NoteRef, model.Field, model.Comment, model.RawInline:
+			out = append(out, in)
+			*space = false
+		default:
+			in.Children = normSpace(in.Children, space)
+			lead, trail := hoist(&in)
+			anchor := in.Kind == model.Span && in.Attr.ID != "" || in.Kind == model.Link && in.URL != ""
+			if len(in.Children) == 0 && !anchor {
+				if lead || trail {
+					out = append(out, model.T(" "))
+				}
+				continue
+			}
+			if lead {
+				out = append(out, model.T(" "))
+			}
+			out = append(out, in)
+			if trail {
+				out = append(out, model.T(" "))
+			}
+		}
+	}
+	return out
+}
+
+// hoist strips a container's leading and trailing spaces.
+func hoist(in *model.Inline) (lead, trail bool) {
+	if len(in.Children) == 0 {
+		return false, false
+	}
+	first := &in.Children[0]
+	switch first.Kind {
+	case model.Text:
+		if strings.HasPrefix(first.Text, " ") {
+			first.Text = strings.TrimLeft(first.Text, " ")
+			lead = true
+		}
+	case model.Emph, model.Strong, model.Strike, model.Sub, model.Sup, model.Span, model.Link,
+		model.Insert, model.Delete, model.Mark:
+		lead, _ = hoist(first)
+	}
+	last := &in.Children[len(in.Children)-1]
+	switch last.Kind {
+	case model.Text:
+		if strings.HasSuffix(last.Text, " ") {
+			last.Text = strings.TrimRight(last.Text, " ")
+			trail = true
+		}
+	case model.Emph, model.Strong, model.Strike, model.Sub, model.Sup, model.Span, model.Link,
+		model.Insert, model.Delete, model.Mark:
+		_, trail = hoist(last)
+	}
+	var kept []model.Inline
+	for _, c := range in.Children {
+		if c.Kind != model.Text || c.Text != "" {
+			kept = append(kept, c)
+		}
+	}
+	in.Children = kept
+	return lead, trail
+}
+
+// trimRight drops trailing spaces and line breaks.
+func trimRight(ins []model.Inline) []model.Inline {
+	for len(ins) > 0 {
+		last := &ins[len(ins)-1]
+		switch last.Kind {
+		case model.Text:
+			last.Text = strings.TrimRight(last.Text, " ")
+			if last.Text != "" {
+				return ins
+			}
+		case model.HardBreak, model.SoftBreak:
+		default:
+			return ins
+		}
+		ins = ins[:len(ins)-1]
+	}
+	return ins
+}

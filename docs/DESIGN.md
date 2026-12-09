@@ -411,7 +411,7 @@ fields/bookmarks inside edited paragraphs, PPTX/ODP import]**
 | ODP | out **[done]**, in **[designed]** | `draw:page` per slide, `presentation:notes` |
 | Beamer `.tex` | in/out **[done]** (common subset) | §9.3 |
 | Markdown | in **[done]** | pandoc/Marp conventions; via Lexington's goldmark-based reader for documents |
-| HTML | out **[designed]** | |
+| HTML | in/out **[done]** | `html`: one polyglot XHTML5 file, styles as CSS classes from the resolved styles, footnotes as an end list with back links, pictures as data: URIs; read via `x/net/html` (CSS classes back to styles) |
 
 Why an own DOCX/ODT reader and writer rather than `prose`'s: prose's
 model deliberately drops styles, ids and anything it cannot show, which
@@ -678,7 +678,7 @@ maps in the CLI become this package.
 | Beamer .tex | done | done | — | |
 | **EPUB 3** | 1 | 1 | first | XHTML + nav + OPF; EPUB 2 read; covers, pictures, notes as EPUB footnotes (`epub:type`) |
 | **FB2** | 1 | 1 | first | FictionBook XML: sections, emphasis, notes, binary pictures |
-| **HTML** | 1 | 1 | first | one file, styles as CSS classes; reading via `x/net/html` |
+| **HTML** | done | done | first | one file, styles as CSS classes; reading via `x/net/html` |
 | **RTF** | 2 | 2 | then | the common control words: styles, emphasis, tables, pictures |
 | **LaTeX** | — | 2 | then | article/report classes; Beamer exists |
 | **Word .doc** | 2 | — | then | legacy binary (CFB + Word 97 piece table): text, paragraph/character styles' names, basic emphasis; no write |
