@@ -1,23 +1,18 @@
 package ooxml
 
 import (
-	"bytes"
 	"fmt"
-	"math"
 	"os"
 	"path"
 	"regexp"
 	"strconv"
 	"strings"
 
-	"github.com/BurntSushi/toml"
-
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/djot"
 	"github.com/LaPingvino/inquire/internal/office"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
-	"github.com/LaPingvino/inquire/units"
 )
 
 // Options are how a DOCX is read.
@@ -230,7 +225,10 @@ func (r *reader) finish(blocks []*model.Block, src []byte) (*bundle.Bundle, erro
 	b.Content = djot.Write(blocks)
 	b.Reparse()
 	r.readMeta(b)
-	r.setData(b)
+	for k, v := range r.data {
+		r.idx.Data[k] = v
+	}
+	office.SetData(b, r.data)
 	if len(r.page) > 0 {
 		r.sheet.Page = r.page
 	}
@@ -275,64 +273,6 @@ func (r *reader) readMeta(b *bundle.Bundle) {
 	}
 }
 
-// setData puts the field values read into data.toml (data.x) and meta
-// (title, author, date when core.xml had none).
-func (r *reader) setData(b *bundle.Bundle) {
-	data := map[string]any{}
-	for name, v := range r.data {
-		r.idx.Data[name] = v
-		switch name {
-		case "title", "author", "date":
-			m := map[string]*string{"title": &b.Meta.Title, "author": &b.Meta.Author, "date": &b.Meta.Date}[name]
-			if *m == "" {
-				*m = v
-			}
-			continue
-		}
-		key, ok := strings.CutPrefix(name, "data.")
-		if !ok {
-			continue
-		}
-		cur := data
-		parts := strings.Split(key, ".")
-		for _, p := range parts[:len(parts)-1] {
-			next, ok := cur[p].(map[string]any)
-			if !ok {
-				next = map[string]any{}
-				cur[p] = next
-			}
-			cur = next
-		}
-		cur[parts[len(parts)-1]] = v
-	}
-	b.Data = data
-	all := map[string]any{}
-	for k, v := range data {
-		all[k] = v
-	}
-	if m := metaMap(b.Meta); len(m) > 0 {
-		all["meta"] = m
-	}
-	if len(all) > 0 {
-		var buf bytes.Buffer
-		enc := toml.NewEncoder(&buf)
-		enc.Indent = ""
-		_ = enc.Encode(all)
-		b.DataTOML = buf.String()
-	}
-}
-
-// metaMap is the meta table's set keys.
-func metaMap(m bundle.Meta) map[string]any {
-	out := map[string]any{}
-	for k, v := range map[string]string{"title": m.Title, "author": m.Author, "date": m.Date, "lang": m.Lang, "paper": m.Paper} {
-		if v != "" {
-			out[k] = v
-		}
-	}
-	return out
-}
-
 // readPage reads the last section's page size and margins.
 func (r *reader) readPage(sect *office.Node) {
 	sz := sect.Child(W, "pgSz")
@@ -341,31 +281,10 @@ func (r *reader) readPage(sect *office.Node) {
 	}
 	pt := func(s string) float64 { f, _ := strconv.ParseFloat(s, 64); return f / 20 }
 	w, h := pt(sz.Get(W, "w")), pt(sz.Get(W, "h"))
-	r.page["paper"] = paperName(w, h)
+	r.page["paper"] = office.PaperName(w, h)
 	if m := sect.Child(W, "pgMar"); m != nil {
-		box := []string{ptStr(pt(m.Get(W, "top"))), ptStr(pt(m.Get(W, "right"))), ptStr(pt(m.Get(W, "bottom"))),
-			ptStr(pt(m.Get(W, "left")))}
-		if box[0] == box[1] && box[1] == box[2] && box[2] == box[3] {
-			box = box[:1]
-		}
-		r.page["margins"] = strings.Join(box, " ")
+		r.page["margins"] = office.Margins(pt(m.Get(W, "top")), pt(m.Get(W, "right")), pt(m.Get(W, "bottom")), pt(m.Get(W, "left")))
 	}
-}
-
-func ptStr(f float64) string { return strconv.FormatFloat(math.Round(f*100)/100, 'f', -1, 64) + "pt" }
-
-// paperName is a page size by name when it is a known paper, else W×H.
-func paperName(w, h float64) string {
-	for _, n := range []string{"a4", "letter", "a5"} {
-		pw, ph, _ := units.Paper(n)
-		if math.Abs(pw-w) < 2 && math.Abs(ph-h) < 2 {
-			return n
-		}
-		if math.Abs(pw-h) < 2 && math.Abs(ph-w) < 2 {
-			return n + " landscape"
-		}
-	}
-	return ptStr(w) + "×" + ptStr(h)
 }
 
 // asset is the bundle path of a media part, read in once.

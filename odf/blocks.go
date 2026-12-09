@@ -1,0 +1,482 @@
+package odf
+
+import (
+	"fmt"
+	"regexp"
+	"strings"
+
+	"github.com/LaPingvino/inquire/djot"
+	"github.com/LaPingvino/inquire/internal/office"
+	"github.com/LaPingvino/inquire/model"
+	"github.com/LaPingvino/inquire/style"
+)
+
+// tmpl is the original element a changed unit is written over: its
+// start tag (style, attributes) is kept, and for lists and tables those
+// of their paragraphs and rows.
+type tmpl struct {
+	n     *office.Node
+	src   []byte
+	kind  model.Kind
+	level int
+	class string
+	paras []*office.Node // a list's paragraphs, in order
+	rows  []*office.Node // a table's rows, in order
+	cells [][]string     // their cells' text as imported
+}
+
+func (t *tmpl) bytes(n *office.Node) string {
+	if n == nil {
+		return ""
+	}
+	return string(t.src[n.Start:n.End])
+}
+
+// startTag is an element's start tag (an empty element opened).
+func (t *tmpl) startTag(n *office.Node) string {
+	s := t.bytes(n)
+	i := strings.IndexByte(s, '>')
+	if i < 0 {
+		return s
+	}
+	if s[i-1] == '/' {
+		return s[:i-1] + ">"
+	}
+	return s[:i+1]
+}
+
+var styleNameRE = regexp.MustCompile(`text:style-name="[^"]*"`)
+var outlineRE = regexp.MustCompile(`text:outline-level="[^"]*"`)
+
+// restyle sets a start tag's style (and outline level).
+func restyle(tag, name string, level int) string {
+	attr := `text:style-name="` + office.Attr(name) + `"`
+	if styleNameRE.MatchString(tag) {
+		tag = styleNameRE.ReplaceAllLiteralString(tag, attr)
+	} else {
+		i := strings.IndexAny(tag, " >")
+		tag = tag[:i] + " " + attr + tag[i:]
+	}
+	if level > 0 {
+		lv := fmt.Sprintf(`text:outline-level="%d"`, level)
+		if outlineRE.MatchString(tag) {
+			tag = outlineRE.ReplaceAllLiteralString(tag, lv)
+		} else {
+			tag = strings.TrimSuffix(tag, ">") + " " + lv + ">"
+		}
+	}
+	return tag
+}
+
+// styleOf is the paragraph style a unit is written with.
+func styleOf(u unit) string {
+	if s := u.b.Attr.Style(); s != "" {
+		return s
+	}
+	switch {
+	case u.b.Kind == model.Heading:
+		return fmt.Sprintf("Heading%d", min(max(u.b.Level, 1), 6))
+	case u.b.Kind == model.Code:
+		return "Code"
+	case u.quote:
+		return "Quote"
+	}
+	return "Normal"
+}
+
+func (w *writer) unitXML(u unit, t *tmpl) string {
+	switch u.b.Kind {
+	case model.Table:
+		return w.table(u, t)
+	case model.List:
+		return w.list(u, t)
+	case model.Raw, model.Pause:
+		return ""
+	case model.Break:
+		w.useStyle(style.Paragraph, "HorizontalLine")
+		return `<text:p text:style-name="HorizontalLine"/>`
+	}
+	return w.para(u, t)
+}
+
+func (w *writer) para(u unit, t *tmpl) string {
+	tag, level := "text:p", 0
+	if u.b.Kind == model.Heading {
+		tag, level = "text:h", min(max(u.b.Level, 1), 6)
+	}
+	st := styleOf(u)
+	open := ""
+	if t != nil && (t.n.Is(Text, "p") || t.n.Is(Text, "h")) && "text:"+t.n.Name.Local == tag {
+		open = t.startTag(t.n)
+		if t.kind != u.b.Kind || t.class != u.b.Attr.Style() || t.level != u.b.Level {
+			w.useStyle(style.Paragraph, st)
+			open = restyle(open, st, level)
+		}
+	} else {
+		w.useStyle(style.Paragraph, st)
+		open = `<` + tag + ` text:style-name="` + office.Attr(st) + `"`
+		if level > 0 {
+			open += fmt.Sprintf(` text:outline-level="%d"`, level)
+		}
+		open += ">"
+	}
+	return open + w.content(u.b, u.id) + "</" + tag + ">"
+}
+
+// content is a paragraph's or heading's content, inside its bookmark.
+func (w *writer) content(b *model.Block, id string) string {
+	bm := w.bookmark(id)
+	if b.Kind == model.Code {
+		var s strings.Builder
+		for i, line := range strings.Split(strings.TrimSuffix(b.Text, "\n"), "\n") {
+			if i > 0 {
+				s.WriteString("<text:line-break/>")
+			}
+			s.WriteString(textXML(line, true))
+		}
+		return bm[0] + s.String() + bm[1]
+	}
+	return bm[0] + w.inlines(b.Inlines) + bm[1]
+}
+
+func (w *writer) bookmark(id string) [2]string {
+	if id == "" || w.quietIDs[id] {
+		return [2]string{}
+	}
+	n := office.Attr(id)
+	return [2]string{`<text:bookmark-start text:name="` + n + `"/>`, `<text:bookmark-end text:name="` + n + `"/>`}
+}
+
+// textXML is text with ODF's white space: runs of spaces as text:s
+// (all of them at a line's start, where ODF drops spaces), tabs as
+// text:tab.
+func textXML(s string, atStart bool) string {
+	var b strings.Builder
+	rs := []rune(s)
+	for i := 0; i < len(rs); {
+		switch rs[i] {
+		case ' ':
+			j := i
+			for j < len(rs) && rs[j] == ' ' {
+				j++
+			}
+			n := j - i
+			if atStart && i == 0 {
+				fmt.Fprintf(&b, `<text:s text:c="%d"/>`, n)
+			} else {
+				b.WriteString(" ")
+				if n > 1 {
+					fmt.Fprintf(&b, `<text:s text:c="%d"/>`, n-1)
+				}
+			}
+			i = j
+			continue
+		case '\t':
+			b.WriteString("<text:tab/>")
+		default:
+			b.WriteString(office.Esc(string(clean(rs[i]))))
+		}
+		i++
+	}
+	return b.String()
+}
+
+func clean(r rune) rune {
+	if r < 0x20 && r != '\t' && r != '\n' && r != '\r' || r == 0xFFFE || r == 0xFFFF {
+		return ' '
+	}
+	return r
+}
+
+// list is a text:list; over a template its start tag and its paragraphs'
+// are kept.
+func (w *writer) list(u unit, t *tmpl) string {
+	var paras []*office.Node
+	open := ""
+	if t != nil && t.n.Is(Text, "list") {
+		open, paras = t.startTag(t.n), t.paras
+	} else {
+		open = `<text:list text:style-name="` + w.listStyle(u.b) + `">`
+	}
+	i := 0
+	return open + w.items(u.b, &i, paras, t, u.id) + "</text:list>"
+}
+
+func (w *writer) items(l *model.Block, i *int, paras []*office.Node, t *tmpl, id string) string {
+	var s strings.Builder
+	for _, it := range l.Children {
+		s.WriteString("<text:list-item>")
+		for _, c := range it.Children {
+			switch c.Kind {
+			case model.List:
+				s.WriteString("<text:list>" + w.items(c, i, paras, t, "") + "</text:list>")
+			case model.Para, model.Heading:
+				s.WriteString(w.itemPara(l, c, i, paras, t, id))
+				id = ""
+			default:
+				s.WriteString(w.unitXML(unit{b: c}, nil))
+			}
+		}
+		s.WriteString("</text:list-item>")
+	}
+	return s.String()
+}
+
+func (w *writer) itemPara(l, c *model.Block, i *int, paras []*office.Node, t *tmpl, id string) string {
+	tag := "text:p"
+	if c.Kind == model.Heading {
+		tag = "text:h"
+	}
+	open := ""
+	if *i < len(paras) && "text:"+paras[*i].Name.Local == tag {
+		open = t.startTag(paras[*i])
+	} else {
+		st := c.Attr.Style()
+		if st == "" {
+			st = map[bool]string{true: "ListNumber", false: "ListBullet"}[l.Ordered]
+		}
+		w.useStyle(style.Paragraph, st)
+		open = `<` + tag + ` text:style-name="` + office.Attr(st) + `">`
+	}
+	*i++
+	if id == "" {
+		id = c.Attr.ID
+	}
+	return open + w.content(c, id) + "</" + tag + ">"
+}
+
+var bullets = []string{"•", "◦", "▪"}
+
+// listStyle is an automatic list style for a list: its levels bullets
+// or numbers as its nested lists are.
+func (w *writer) listStyle(l *model.Block) string {
+	var b strings.Builder
+	for d, lv := range levelsOf(l) {
+		indent := fmt.Sprintf(`<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">`+
+			`<style:list-level-label-alignment text:label-followed-by="listtab" text:list-tab-stop-position="%.2fcm" `+
+			`fo:text-indent="-0.635cm" fo:margin-left="%.2fcm"/></style:list-level-properties>`, 1.27*float64(d+1), 1.27*float64(d+1))
+		if lv.ordered {
+			suffix := "."
+			if lv.paren {
+				suffix = ")"
+			}
+			fmt.Fprintf(&b, `<text:list-level-style-number text:level="%d" style:num-suffix="%s" style:num-format="1" text:start-value="%d">%s`+
+				`</text:list-level-style-number>`, d+1, suffix, lv.start, indent)
+		} else {
+			fmt.Fprintf(&b, `<text:list-level-style-bullet text:level="%d" text:bullet-char="%s">%s</text:list-level-style-bullet>`,
+				d+1, bullets[d%len(bullets)], indent)
+		}
+	}
+	return w.autoStyle("list", "", b.String())
+}
+
+type listLevel struct {
+	ordered bool
+	start   int
+	paren   bool
+}
+
+func levelsOf(l *model.Block) [10]listLevel {
+	var lv [10]listLevel
+	seen := [10]bool{}
+	var walk func(b *model.Block, d int)
+	walk = func(b *model.Block, d int) {
+		if d > 9 {
+			return
+		}
+		if !seen[d] {
+			seen[d] = true
+			lv[d] = listLevel{b.Ordered, max(b.Start, 1), b.Marker == ")"}
+		}
+		for _, it := range b.Children {
+			for _, c := range it.Children {
+				if c.Kind == model.List {
+					walk(c, d+1)
+				}
+			}
+		}
+	}
+	walk(l, 0)
+	for d := range lv {
+		if !seen[d] {
+			lv[d] = listLevel{start: 1}
+		}
+	}
+	return lv
+}
+
+// table is a table:table; over a template its start tag, columns and the
+// rows that did not change are kept.
+func (w *writer) table(u unit, t *tmpl) string {
+	tb := u.b
+	cols := 0
+	for _, r := range tb.Rows {
+		cols = max(cols, len(r))
+	}
+	if t != nil && t.n.Is(Table, "table") && len(t.rows) == len(tb.Rows) && len(t.cells) == len(tb.Rows) {
+		return w.spliceTable(tb, cols, t)
+	}
+	var s strings.Builder
+	if t != nil && t.n.Is(Table, "table") {
+		s.WriteString(t.startTag(t.n) + columnsOf(t))
+	} else {
+		s.WriteString(w.tableStart(tb, cols))
+		t = nil
+	}
+	bm := w.bookmark(u.id)
+	for r, row := range tb.Rows {
+		if r == 0 && tb.Header {
+			s.WriteString("<table:table-header-rows>")
+		}
+		var orig *office.Node
+		if t != nil && r < len(t.rows) {
+			orig = t.rows[r]
+		}
+		if orig != nil && r < len(t.cells) && sameRow(t.cells[r], row) {
+			s.WriteString(t.bytes(orig))
+		} else {
+			lead := [2]string{}
+			if r == 0 {
+				lead = bm
+			}
+			s.WriteString(w.row(tb, r, row, cols, orig, t, lead))
+		}
+		if r == 0 && tb.Header {
+			s.WriteString("</table:table-header-rows>")
+		}
+	}
+	s.WriteString("</table:table>")
+	return s.String()
+}
+
+// columnsOf are a template table's column elements.
+func columnsOf(t *tmpl) string {
+	var s strings.Builder
+	for _, k := range t.n.Elements() {
+		if strings.HasPrefix(k.Name.Local, "table-column") {
+			s.WriteString(t.bytes(k))
+		}
+	}
+	return s.String()
+}
+
+// spliceTable is the original table with the rows that changed
+// rewritten in place.
+func (w *writer) spliceTable(tb *model.Block, cols int, t *tmpl) string {
+	repl := map[*office.Node]string{}
+	for r, row := range tb.Rows {
+		if !sameRow(t.cells[r], row) {
+			repl[t.rows[r]] = w.row(tb, r, row, cols, t.rows[r], t, [2]string{})
+		}
+	}
+	return office.Splice(t.src, t.n, repl)
+}
+
+func (w *writer) tableStart(tb *model.Block, cols int) string {
+	w.tableN++
+	st := tb.Attr.Style()
+	if st == "" {
+		st = "Table"
+	}
+	w.useStyle(style.Table, st)
+	return fmt.Sprintf(`<table:table table:name="%sTable%d" table:style-name="%s"><table:table-column table:number-columns-repeated="%d"/>`,
+		w.prefix, w.tableN, office.Attr(st), max(cols, 1))
+}
+
+func sameRow(old []string, row [][]model.Inline) bool {
+	if len(old) != len(row) {
+		return false
+	}
+	for i, c := range row {
+		if djot.WriteInlines(c) != old[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func (w *writer) row(tb *model.Block, r int, row [][]model.Inline, cols int, orig *office.Node, t *tmpl, bm [2]string) string {
+	var s strings.Builder
+	var cells []*office.Node
+	if orig != nil {
+		s.WriteString(t.startTag(orig))
+		cells = orig.Children(Table, "table-cell")
+	} else {
+		s.WriteString("<table:table-row>")
+	}
+	for c := range cols {
+		var cell []model.Inline
+		if c < len(row) {
+			cell = row[c]
+		}
+		var p *office.Node
+		if c < len(cells) {
+			s.WriteString(t.startTag(cells[c]))
+			p = cells[c].Child(Text, "p")
+		} else {
+			s.WriteString(`<table:table-cell table:style-name="` + w.cellStyle(tb) + `" office:value-type="string">`)
+		}
+		if p != nil {
+			s.WriteString(t.startTag(p))
+		} else {
+			s.WriteString(`<text:p text:style-name="` + w.cellPara(tb, r, c) + `">`)
+		}
+		if c == 0 {
+			s.WriteString(bm[0])
+		}
+		s.WriteString(w.inlines(cell))
+		if c == 0 {
+			s.WriteString(bm[1])
+		}
+		s.WriteString("</text:p></table:table-cell>")
+	}
+	s.WriteString("</table:table-row>")
+	return s.String()
+}
+
+// cellStyle is the automatic cell style with the table style's border.
+func (w *writer) cellStyle(tb *model.Block) string {
+	st := tb.Attr.Style()
+	if st == "" {
+		st = "Table"
+	}
+	border := "none"
+	if p := w.sheet.Resolve(style.Table, st); p.Border != nil {
+		border = borderSpec(*p.Border)
+	}
+	return w.autoStyle("table-cell", "", `<style:table-cell-properties fo:border="`+border+`" fo:padding="0.1cm"/>`)
+}
+
+// borderSpec is "0.5pt #888888" as an ODF border.
+func borderSpec(s string) string {
+	width, color := "0.5pt", "#000000"
+	for _, f := range strings.Fields(s) {
+		if strings.HasPrefix(f, "#") {
+			color = f
+		} else if l := readLen(f); l != nil {
+			width = ptLen(l)
+		}
+	}
+	return width + " solid " + color
+}
+
+// cellPara is a cell paragraph's style: its column's alignment, bold in a
+// header row when the table style says so.
+func (w *writer) cellPara(tb *model.Block, r, c int) string {
+	inner := ""
+	if c < len(tb.Align) && alignOut[tb.Align[c]] != "" {
+		inner = `<style:paragraph-properties fo:text-align="` + alignOut[tb.Align[c]] + `"/>`
+	}
+	st := tb.Attr.Style()
+	if st == "" {
+		st = "Table"
+	}
+	if p := w.sheet.Resolve(style.Table, st); r == 0 && tb.Header && p.HeaderBold != nil && *p.HeaderBold {
+		inner += `<style:text-properties fo:font-weight="bold"/>`
+	}
+	w.useStyle(style.Paragraph, "Normal")
+	if inner == "" {
+		return "Normal"
+	}
+	return w.autoStyle("paragraph", ` style:parent-style-name="Normal"`, inner)
+}

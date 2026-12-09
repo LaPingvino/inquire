@@ -18,6 +18,8 @@ type Piece struct {
 	Pair int
 	// Comment is the comment a paired range is for (on its Begin and End).
 	Comment *model.Inline
+	// Inline is the container a Begin or End belongs to.
+	Inline *model.Inline
 }
 
 // Flatten lays inlines flat: leaves with their marks, and each
@@ -49,10 +51,10 @@ func (f *flattener) walk(ins []model.Inline, marks []Mark) {
 				f.pairs++
 				pair, pending, com = f.pairs, f.pairs, &ins[i+1]
 			}
-			f.out = append(f.out, Piece{Begin: &m, Marks: marks, Pair: pair, Comment: com})
+			f.out = append(f.out, Piece{Begin: &m, Marks: marks, Pair: pair, Comment: com, Inline: in})
 			inner := append(append([]Mark{}, marks...), m)
 			f.walk(in.Children, inner)
-			f.out = append(f.out, Piece{End: &m, Marks: marks, Pair: pair, Comment: com})
+			f.out = append(f.out, Piece{End: &m, Marks: marks, Pair: pair, Comment: com, Inline: in})
 			continue
 		}
 		p := Piece{Leaf: in, Marks: marks}

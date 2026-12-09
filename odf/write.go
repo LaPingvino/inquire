@@ -1,0 +1,216 @@
+package odf
+
+import (
+	"archive/zip"
+	"fmt"
+	"io"
+	"strings"
+
+	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/djot"
+	"github.com/LaPingvino/inquire/internal/office"
+	"github.com/LaPingvino/inquire/model"
+	"github.com/LaPingvino/inquire/style"
+	"github.com/LaPingvino/inquire/units"
+)
+
+// Source is where an imported ODT is kept in a bundle.
+const Source = office.SourcePrefix + "odt"
+
+// writer is the state of one export.
+type writer struct {
+	b     *bundle.Bundle
+	sheet *style.Sheet
+	notes map[string]*model.Block // footnotes by label
+
+	prefix   string            // automatic style names start with it
+	auto     map[string]string // automatic style by its definition
+	autoXML  []string
+	changes  []string // text:changed-region elements
+	nextID   int
+	noteN    int
+	tableN   int
+	picN     int
+	fieldN   int
+	media    map[string]string // asset → Pictures/…
+	newMedia []office.Part
+	used     map[string]bool // styles used, "family/name"
+	quietIDs map[string]bool
+	existing map[string]bool
+}
+
+func newWriter(b *bundle.Bundle) *writer {
+	sheet := b.Styles
+	if sheet == nil {
+		sheet = style.Default()
+	}
+	w := &writer{b: b, sheet: sheet, notes: map[string]*model.Block{}, auto: map[string]string{}, nextID: 1,
+		media: map[string]string{}, used: map[string]bool{}, quietIDs: map[string]bool{}, existing: map[string]bool{}}
+	for _, bl := range b.Doc.Blocks {
+		if bl.Kind == model.Footnote {
+			w.notes[bl.Label] = bl
+		}
+	}
+	return w
+}
+
+// Export writes a bundle as ODT: the imported package patched when the
+// bundle came from one (docs/DESIGN.md §7), else a fresh package.
+func Export(b *bundle.Bundle, out io.Writer) error {
+	if src, ok := b.Files[Source]; ok {
+		if idxData, ok := b.Files[office.IndexFile]; ok {
+			if idx, err := office.ReadIndex(idxData); err == nil && idx.Format == "odt" {
+				return patch(b, src, idx, out)
+			}
+		}
+	}
+	return fresh(b, out)
+}
+
+func (w *writer) useStyle(fam, name string) {
+	if name != "" {
+		w.used[fam+"/"+name] = true
+	}
+}
+
+// autoStyle is the name of an automatic style with this definition
+// (family and inner XML), made once.
+func (w *writer) autoStyle(family, attrs, inner string) string {
+	k := family + "|" + attrs + "|" + inner
+	if n, ok := w.auto[k]; ok {
+		return n
+	}
+	letter := map[string]string{"text": "T", "paragraph": "P", "table-cell": "TC", "list": "L"}[family]
+	n := fmt.Sprintf("%s%s%d", w.prefix, letter, len(w.autoXML)+1)
+	w.auto[k] = n
+	if family == "list" {
+		w.autoXML = append(w.autoXML, `<text:list-style style:name="`+n+`">`+inner+`</text:list-style>`)
+	} else {
+		w.autoXML = append(w.autoXML, `<style:style style:name="`+n+`" style:family="`+family+`"`+attrs+`>`+inner+`</style:style>`)
+	}
+	return n
+}
+
+func (w *writer) body() string {
+	var s strings.Builder
+	for _, top := range w.b.Doc.Blocks {
+		if top.Kind == model.Footnote {
+			continue
+		}
+		for _, u := range unitsOf(top) {
+			s.WriteString(w.unitXML(u, nil))
+		}
+	}
+	return s.String()
+}
+
+func fresh(b *bundle.Bundle, out io.Writer) error {
+	w := newWriter(b)
+	body := w.body()
+	var c strings.Builder
+	c.WriteString(xmlHeader + `<office:document-content ` + rootNS + `><office:automatic-styles>`)
+	c.WriteString(strings.Join(w.autoXML, ""))
+	c.WriteString(`</office:automatic-styles><office:body><office:text>`)
+	if len(w.changes) > 0 {
+		c.WriteString("<text:tracked-changes>" + strings.Join(w.changes, "") + "</text:tracked-changes>")
+	}
+	c.WriteString(body + `</office:text></office:body></office:document-content>`)
+	parts := []office.Part{
+		{Name: "content.xml", Data: []byte(c.String())},
+		{Name: "styles.xml", Data: stylesXML(w.sheet, w.pageLayout())},
+		{Name: "meta.xml", Data: metaXML(b.Meta.Title, b.Meta.Author, b.Meta.Date)},
+	}
+	parts = append(parts, w.newMedia...)
+	var names []string
+	for _, p := range parts {
+		names = append(names, p.Name)
+	}
+	parts = append(parts, office.Part{Name: "META-INF/manifest.xml", Data: manifestXML(names)})
+	z := zip.NewWriter(out)
+	if err := office.AddPart(z, "mimetype", []byte(mimeODT), true); err != nil {
+		return err
+	}
+	for _, p := range parts {
+		if err := office.AddPart(z, p.Name, p.Data, false); err != nil {
+			return err
+		}
+	}
+	return z.Close()
+}
+
+// pageLayout is the page: size and margins from styles.toml's [page] or
+// the document's paper.
+func (w *writer) pageLayout() string {
+	paper, _ := w.sheet.Page["paper"].(string)
+	if paper == "" {
+		paper = w.b.Meta.Paper
+	}
+	pw, ph, err := units.Paper(paper)
+	if err != nil {
+		pw, ph, _ = units.Paper("a4")
+	}
+	m := units.Box{72, 72, 72, 72}
+	if v, ok := w.sheet.Page["margins"]; ok {
+		if bx, err := units.ParseBox(v); err == nil {
+			m = bx
+		}
+	}
+	l := func(f float64) string { x := units.Length(f); return ptLen(&x) }
+	return fmt.Sprintf(`<style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="%s" fo:page-height="%s" `+
+		`fo:margin-top="%s" fo:margin-right="%s" fo:margin-bottom="%s" fo:margin-left="%s"/></style:page-layout>`,
+		l(pw), l(ph), l(m[0]), l(m[1]), l(m[2]), l(m[3]))
+}
+
+// unit is what one body element holds: a paragraph, heading, code
+// block, break, table, list or raw block; a quote is one unit a
+// paragraph.
+type unit struct {
+	b     *model.Block
+	top   *model.Block
+	quote bool
+	id    string
+}
+
+func unitsOf(top *model.Block) []unit {
+	var out []unit
+	var walk func(b *model.Block, quote bool)
+	walk = func(b *model.Block, quote bool) {
+		switch b.Kind {
+		case model.Quote, model.Div:
+			for _, c := range b.Children {
+				walk(c, quote || b.Kind == model.Quote)
+			}
+		case model.Footnote, model.Pause:
+		default:
+			out = append(out, unit{b: b, top: top, quote: quote, id: b.Attr.ID})
+		}
+	}
+	walk(top, false)
+	if len(out) > 0 && (out[0].id == "" || out[0].b == top) {
+		out[0].id = top.ID()
+	}
+	return out
+}
+
+// key is the hash a unit's text is known by: its canonical text, its
+// footnotes' (they stand inside the paragraph in ODF) and the values its
+// fields show.
+func key(u unit, b *bundle.Bundle, notes map[string]*model.Block) string {
+	text := djot.WriteBlock(u.b)
+	if u.b.Kind == model.Raw {
+		text = u.b.Attr.ID
+	}
+	var extra []string
+	model.WalkInlines([]*model.Block{u.b}, func(in *model.Inline) {
+		switch in.Kind {
+		case model.Field:
+			v, _ := b.Field(in.Text)
+			extra = append(extra, in.Text+"="+v)
+		case model.NoteRef:
+			if n := notes[in.Text]; n != nil {
+				extra = append(extra, djot.WriteBlock(n))
+			}
+		}
+	})
+	return office.Key(fmt.Sprintf("%s|%v", u.b.Kind, u.quote), text, strings.Join(extra, "\x01"))
+}

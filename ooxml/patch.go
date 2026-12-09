@@ -144,65 +144,14 @@ func (p *patcher) reuseComment(in *model.Inline) (int, bool) {
 // their original bytes, changed ones over their original elements, new
 // ones fresh.
 func (p *patcher) body() string {
-	var s strings.Builder
-	s.WriteString(p.cut.Prefix)
-	byID := p.idx.ByID()
-	done := map[string]bool{}
-	glued := map[int]bool{}
-	for _, top := range p.b.Doc.Blocks {
-		if top.Kind == model.Footnote {
-			continue
-		}
-		e := byID[top.ID()]
-		if e == nil || done[top.ID()] || e.Kind == "raw" && top.Kind != model.Raw {
-			if top.Kind != model.Raw {
-				for _, u := range unitsOf(top) {
-					s.WriteString(p.unitXML(u, nil))
-				}
+	return office.Reassemble(p.cut, p.idx, p.b.Doc.Blocks, unitsOf,
+		func(u unit) string { return key(u, p.b) },
+		func(u unit, slot int) string {
+			if slot < 0 {
+				return p.unitXML(u, nil)
 			}
-			continue
-		}
-		done[top.ID()] = true
-		if top.Kind == model.Raw {
-			for _, slot := range e.Slots {
-				s.WriteString(p.cut.Slot(slot))
-			}
-			continue
-		}
-		p.block(&s, top, e, glued)
-	}
-	s.WriteString(p.cut.Suffix)
-	return s.String()
-}
-
-// block writes a known block: its units matched to the original ones by
-// their hashes.
-func (p *patcher) block(s *strings.Builder, top *model.Block, e *office.Entry, glued map[int]bool) {
-	us := unitsOf(top)
-	keys := make([]string, len(us))
-	for i, u := range us {
-		keys[i] = key(u, p.b)
-	}
-	m := office.Match(e.Hashes, keys)
-	tm := office.Templates(m, len(e.Hashes))
-	for j, u := range us {
-		if m[j] >= 0 {
-			slot := e.Slots[m[j]]
-			glued[slot] = true
-			s.WriteString(p.cut.Slot(slot))
-			continue
-		}
-		var t *tmpl
-		if tm[j] >= 0 && tm[j] < len(e.Slots) {
-			slot := e.Slots[tm[j]]
-			if !glued[slot] {
-				glued[slot] = true
-				s.WriteString(p.cut.Glue[slot])
-			}
-			t = p.tmplFor(p.els[slot])
-		}
-		s.WriteString(p.unitXML(u, t))
-	}
+			return p.unitXML(u, p.tmplFor(p.els[slot]))
+		})
 }
 
 // tmplFor is an original element as a template, with what the import

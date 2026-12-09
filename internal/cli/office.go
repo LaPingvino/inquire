@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/odf"
 	"github.com/LaPingvino/inquire/ooxml"
 )
 
@@ -13,6 +14,8 @@ import (
 func init() {
 	converters[".docx"] = writeWith(ooxml.Export)
 	importers[".docx"] = ooxml.Import
+	converters[".odt"] = writeWith(odf.Export)
+	importers[".odt"] = odf.Import
 }
 
 // writeWith writes a file with an exporter, only once it succeeded.

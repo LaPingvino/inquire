@@ -196,7 +196,7 @@ var markupProps = map[string]bool{"rStyle": true, "b": true, "bCs": true, "i": t
 
 func (w *writer) codeRuns(text string) string {
 	var b strings.Builder
-	for i, line := range strings.Split(text, "\n") {
+	for i, line := range strings.Split(strings.TrimSuffix(text, "\n"), "\n") {
 		if i > 0 {
 			b.WriteString("<w:r><w:br/></w:r>")
 		}
@@ -243,6 +243,16 @@ func (w *writer) table(u unit, t *tmpl) string {
 	cols := 0
 	for _, r := range tb.Rows {
 		cols = max(cols, len(r))
+	}
+	if t != nil && t.n.Is(W, "tbl") && len(t.rows) == len(tb.Rows) && len(t.n.Children(W, "tr")) == len(tb.Rows) {
+		repl := map[*office.Node]string{}
+		trs := t.n.Children(W, "tr")
+		for r, row := range tb.Rows {
+			if !sameRow(t.rows[r], row) {
+				repl[trs[r]] = w.row(tb, r, row, cols, trs[r], t, "", "")
+			}
+		}
+		return office.Splice(t.src, t.n, repl)
 	}
 	var b strings.Builder
 	b.WriteString("<w:tbl>")

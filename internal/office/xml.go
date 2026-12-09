@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"encoding/xml"
 	"io"
+	"sort"
 	"strings"
 )
 
@@ -122,6 +123,9 @@ func (n *Node) Find(space, local string) *Node {
 
 // InnerText is the text under n.
 func (n *Node) InnerText() string {
+	if n == nil {
+		return ""
+	}
 	var b strings.Builder
 	var walk func(*Node)
 	walk = func(n *Node) {
@@ -209,4 +213,23 @@ func WellFormed(data []byte) error {
 			return err
 		}
 	}
+}
+
+// Splice is n's bytes with some of the elements under it replaced
+// (ranges must not overlap).
+func Splice(src []byte, n *Node, repl map[*Node]string) string {
+	var parts []*Node
+	for k := range repl {
+		parts = append(parts, k)
+	}
+	sort.Slice(parts, func(i, j int) bool { return parts[i].Start < parts[j].Start })
+	var b strings.Builder
+	at := n.Start
+	for _, k := range parts {
+		b.Write(src[at:k.Start])
+		b.WriteString(repl[k])
+		at = k.End
+	}
+	b.Write(src[at:n.End])
+	return b.String()
 }

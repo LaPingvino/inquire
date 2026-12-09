@@ -12,7 +12,7 @@ import (
 // A client's file through a bundle folder and back: unedited it is the
 // same file; one set changes only the body part.
 func TestConvertOffice(t *testing.T) {
-	for _, ext := range []string{".docx"} {
+	for _, ext := range []string{".docx", ".odt"} {
 		src := filepath.Join("..", "office", "testdata", "client"+ext)
 		orig, err := os.ReadFile(src)
 		if err != nil {

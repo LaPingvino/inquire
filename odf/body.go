@@ -1,0 +1,442 @@
+package odf
+
+import (
+	"fmt"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/LaPingvino/inquire/internal/office"
+	"github.com/LaPingvino/inquire/model"
+)
+
+// item is one body element as read.
+type item struct {
+	kind   string // p, h, quote, code, list, table, break, raw
+	block  *model.Block
+	bm     string
+	opaque []string
+	slot   int
+	paras  int // a list's paragraphs read so far
+}
+
+// office:text children that are not blocks: declarations at its start,
+// soft page breaks between paragraphs
+var minor = map[string]bool{"sequence-decls": true, "tracked-changes": true, "user-field-decls": true,
+	"variable-decls": true, "dde-connection-decls": true, "alphabetical-index-auto-mark-file": true, "forms": true,
+	"calculation-settings": true, "content-validations": true, "label-ranges": true, "soft-page-break": true}
+
+// majors are office:text's block elements.
+func majors(text *office.Node) []*office.Node {
+	var out []*office.Node
+	for _, e := range text.Elements() {
+		if minor[e.Name.Local] {
+			continue
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
+func (r *reader) body(text *office.Node) []*model.Block {
+	r.collectBookmarks(text)
+	els := majors(text)
+	r.idx.Elements = len(els)
+	items := make([]item, len(els))
+	for i, e := range els {
+		items[i] = r.element(e)
+		items[i].slot = i
+	}
+	return r.group(items)
+}
+
+func (r *reader) collectBookmarks(n *office.Node) {
+	if n.Is(Text, "bookmark") || n.Is(Text, "bookmark-start") {
+		r.used[n.Get(Text, "name")] = true
+	}
+	for _, k := range n.Kids {
+		r.collectBookmarks(k)
+	}
+}
+
+func (r *reader) element(e *office.Node) item {
+	switch {
+	case e.Is(Text, "p"), e.Is(Text, "h"):
+		return r.paragraph(e)
+	case e.Is(Text, "list"):
+		if it, ok := r.list(e); ok {
+			return it
+		}
+	case e.Is(Table, "table"):
+		if it, ok := r.table(e); ok {
+			return it
+		}
+	}
+	return rawItem(e)
+}
+
+var prefixes = map[string]string{Text: "text:", Table: "table:", Draw: "draw:", Office: "office:"}
+
+func rawItem(e *office.Node) item {
+	b := &model.Block{Kind: model.Raw, Lang: "raw", Text: preview(e.InnerText())}
+	b.Attr.Set("kind", prefixes[e.Name.Space]+e.Name.Local)
+	return item{kind: "raw", block: b}
+}
+
+func preview(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if utf8.RuneCountInString(s) > 60 {
+		s = string([]rune(s)[:60]) + "…"
+	}
+	return s
+}
+
+// paraStyle is the named style a paragraph's style is (an automatic
+// style stands for its parent).
+func (r *reader) paraStyle(name string) string {
+	if a := r.autos["paragraph/"+name]; a != nil {
+		return a.Get(Style, "parent-style-name")
+	}
+	return name
+}
+
+var (
+	codeStyles  = map[string]bool{"Code": true, "Preformatted_20_Text": true, "Source_20_Code": true}
+	quoteStyles = map[string]bool{"Quote": true, "Quotations": true}
+	plainStyles = map[string]bool{"Normal": true, "Standard": true, "Text_20_body": true, "First_20_paragraph": true,
+		"Body_20_Text": true, "Default_20_Paragraph_20_Style": true, "": true}
+	breakStyles = map[string]bool{"HorizontalLine": true, "Horizontal_20_Line": true}
+)
+
+// class is the style class a paragraph gets: none for the style its kind
+// is written with anyway.
+func class(sid, kind string, level int) string {
+	switch {
+	case plainStyles[sid] && kind != "h":
+		return ""
+	case kind == "h" && (sid == fmt.Sprintf("Heading%d", level) || sid == fmt.Sprintf("Heading_20_%d", level) || sid == ""):
+		return ""
+	case kind == "code" && codeStyles[sid], kind == "quote" && quoteStyles[sid], kind == "li" && strings.HasPrefix(sid, "List"):
+		return ""
+	}
+	return sid
+}
+
+func classes(c string) []string {
+	if c == "" {
+		return nil
+	}
+	return []string{c}
+}
+
+func (r *reader) paragraph(e *office.Node) item {
+	sid := r.paraStyle(e.Get(Text, "style-name"))
+	ps := r.inlinesOf(e)
+	if codeStyles[sid] && e.Is(Text, "p") {
+		b := &model.Block{Kind: model.Code, Text: codeText(e)}
+		b.Attr.Classes = classes(class(sid, "code", 0))
+		return item{kind: "code", block: b, bm: ps.bm, opaque: ps.opaque}
+	}
+	ins := ps.inlines()
+	if len(ins) == 0 {
+		if breakStyles[sid] && !ps.content {
+			return item{kind: "break", block: &model.Block{Kind: model.Break}}
+		}
+		return rawItem(e)
+	}
+	it := item{kind: "p", block: &model.Block{Kind: model.Para, Inlines: ins}, bm: ps.bm, opaque: ps.opaque}
+	switch {
+	case e.Is(Text, "h"):
+		lvl := atoi(e.Get(Text, "outline-level"))
+		if lvl < 1 {
+			lvl = 1
+		}
+		it.kind, it.block.Kind, it.block.Level = "h", model.Heading, min(lvl, 6)
+	case quoteStyles[sid]:
+		it.kind = "quote"
+	}
+	it.block.Attr.Classes = classes(class(sid, it.kind, it.block.Level))
+	return it
+}
+
+func atoi(s string) int {
+	n := 0
+	for _, c := range s {
+		if c < '0' || c > '9' {
+			return n
+		}
+		n = n*10 + int(c-'0')
+	}
+	return n
+}
+
+// codeText is a code paragraph's text: line breaks as newlines.
+func codeText(e *office.Node) string {
+	var b strings.Builder
+	var walk func(n *office.Node)
+	walk = func(n *office.Node) {
+		for _, k := range n.Kids {
+			switch {
+			case k.IsText():
+				b.WriteString(k.Text)
+			case k.Is(Text, "s"):
+				b.WriteString(strings.Repeat(" ", max(atoi(k.Get(Text, "c")), 1)))
+			case k.Is(Text, "tab"):
+				b.WriteString("\t")
+			case k.Is(Text, "line-break"):
+				b.WriteString("\n")
+			case k.Is(Text, "note"), k.Is(Office, "annotation"), k.Is(Text, "change"):
+			default:
+				walk(k)
+			}
+		}
+	}
+	walk(e)
+	return b.String()
+}
+
+// listLevel is what a list style says of a level.
+func (r *reader) listLevel(styleName string, depth int) (ordered bool, start int, paren bool) {
+	ls := r.lists[styleName]
+	if ls == nil {
+		return false, 1, false
+	}
+	for _, l := range ls.Elements() {
+		if atoi(l.Get(Text, "level")) != depth+1 {
+			continue
+		}
+		if l.Is(Text, "list-level-style-number") {
+			start = max(atoi(l.Get(Text, "start-value")), 1)
+			return l.Get(Style, "num-format") != "", start, l.Get(Style, "num-suffix") == ")"
+		}
+		return false, 1, false
+	}
+	return false, 1, false
+}
+
+// list reads a text:list that maps: items of paragraphs and lists.
+func (r *reader) list(e *office.Node) (item, bool) {
+	it := item{kind: "list"}
+	l, ok := r.listOf(e, e.Get(Text, "style-name"), 0, &it)
+	if !ok {
+		return item{}, false
+	}
+	it.block = l
+	return it, true
+}
+
+func (r *reader) listOf(e *office.Node, styleName string, depth int, it *item) (*model.Block, bool) {
+	if s := e.Get(Text, "style-name"); s != "" {
+		styleName = s
+	}
+	ordered, start, paren := r.listLevel(styleName, depth)
+	l := &model.Block{Kind: model.List, Ordered: ordered, Marker: "-"}
+	if ordered {
+		l.Start, l.Marker = start, "."
+		if paren {
+			l.Marker = ")"
+		}
+	}
+	for _, li := range e.Elements() {
+		if !li.Is(Text, "list-item") && !li.Is(Text, "list-header") {
+			if li.Is(Text, "soft-page-break") {
+				continue
+			}
+			return nil, false
+		}
+		if v := li.Get(Text, "start-value"); v != "" && len(l.Children) == 0 && ordered {
+			l.Start = max(atoi(v), 1)
+		}
+		bi := &model.Block{Kind: model.Item}
+		for _, c := range li.Elements() {
+			switch {
+			case c.Is(Text, "p"), c.Is(Text, "h"):
+				p := r.paragraph(c)
+				if p.kind == "raw" || p.kind == "break" {
+					return nil, false
+				}
+				if it.paras == 0 {
+					it.bm = p.bm
+				} else if validID(p.bm) {
+					p.block.Attr.ID = p.bm
+				}
+				it.paras++
+				it.opaque = append(it.opaque, p.opaque...)
+				p.block.Attr.Classes = classes(class(r.paraStyle(c.Get(Text, "style-name")), "li", 0))
+				bi.Children = append(bi.Children, p.block)
+			case c.Is(Text, "list"):
+				nl, ok := r.listOf(c, styleName, depth+1, it)
+				if !ok {
+					return nil, false
+				}
+				bi.Children = append(bi.Children, nl)
+			case c.Is(Text, "soft-page-break"):
+			default:
+				return nil, false
+			}
+		}
+		l.Children = append(l.Children, bi)
+	}
+	return l, len(l.Children) > 0
+}
+
+// rowsOf are a table's rows in order, header rows first; ok false when
+// the table holds anything else than columns and rows.
+func rowsOf(e *office.Node) (rows []*office.Node, header bool, ok bool) {
+	for _, k := range e.Elements() {
+		switch {
+		case strings.HasPrefix(k.Name.Local, "table-column"), k.Is(Text, "soft-page-break"):
+		case k.Is(Table, "table-header-rows"):
+			header = true
+			rows = append(rows, k.Children(Table, "table-row")...)
+		case k.Is(Table, "table-rows"):
+			rows = append(rows, k.Children(Table, "table-row")...)
+		case k.Is(Table, "table-row"):
+			rows = append(rows, k)
+		default:
+			return nil, false, false
+		}
+	}
+	return rows, header, len(rows) > 0
+}
+
+// table reads a table that maps: one paragraph a cell, nothing spanned.
+func (r *reader) table(e *office.Node) (item, bool) {
+	rows, header, ok := rowsOf(e)
+	if !ok {
+		return item{}, false
+	}
+	tb := &model.Block{Kind: model.Table, Header: true}
+	if s := e.Get(Table, "style-name"); s != "" && s != "Table" && r.named["table/"+s] != nil {
+		tb.Attr.Classes = []string{s}
+	}
+	it := item{kind: "table", block: tb}
+	if !header {
+		it.opaque = append(it.opaque, "table without header row")
+	}
+	for _, tr := range rows {
+		var row [][]model.Inline
+		for _, tc := range tr.Elements() {
+			ps, ok := r.cell(tc)
+			if !ok {
+				return item{}, false
+			}
+			if it.bm == "" && len(tb.Rows) == 0 && len(row) == 0 {
+				it.bm = ps.bm
+			}
+			it.opaque = append(it.opaque, ps.opaque...)
+			row = append(row, ps.inlines())
+			r.cellAlign(tb, len(row)-1, tc)
+		}
+		tb.Rows = append(tb.Rows, row)
+	}
+	return it, true
+}
+
+func (r *reader) cell(tc *office.Node) (*pstate, bool) {
+	if !tc.Is(Table, "table-cell") || atoi(tc.Get(Table, "number-columns-spanned")) > 1 ||
+		atoi(tc.Get(Table, "number-rows-spanned")) > 1 || tc.Has(Table, "number-columns-repeated") {
+		return nil, false
+	}
+	els := tc.Elements()
+	if len(els) != 1 || !els[0].Is(Text, "p") {
+		return nil, false
+	}
+	ps := r.inlinesOf(els[0])
+	return ps, !ps.content
+}
+
+func (r *reader) cellAlign(tb *model.Block, c int, tc *office.Node) {
+	for len(tb.Align) <= c {
+		tb.Align = append(tb.Align, "")
+	}
+	if tb.Align[c] != "" {
+		return
+	}
+	p := tc.Child(Text, "p")
+	for _, fam := range []string{"paragraph/"} {
+		s := r.autos[fam+p.Get(Text, "style-name")]
+		if s == nil {
+			continue
+		}
+		if a := alignIn[s.Child(Style, "paragraph-properties").Get(FO, "text-align")]; a != "" && a != "justify" {
+			tb.Align[c] = a
+		}
+	}
+}
+
+// group makes top-level blocks of the items: neighbouring quoted
+// paragraphs one quote.
+func (r *reader) group(items []item) []*model.Block {
+	var out []*model.Block
+	for i := 0; i < len(items); {
+		j := i + 1
+		if items[i].kind == "quote" {
+			for j < len(items) && items[j].kind == "quote" {
+				j++
+			}
+		}
+		if items[i].kind == "raw" && !r.opt.Passthrough {
+			i = j
+			continue
+		}
+		out = append(out, r.top(items[i:j]))
+		i = j
+	}
+	return out
+}
+
+func (r *reader) top(items []item) *model.Block {
+	e := entry{}
+	for _, it := range items {
+		e.slots = append(e.slots, it.slot)
+		e.opaque = append(e.opaque, it.opaque...)
+	}
+	b := items[0].block
+	if items[0].kind == "quote" {
+		b = &model.Block{Kind: model.Quote}
+		for k, it := range items {
+			if k > 0 && validID(it.bm) {
+				it.block.Attr.ID = it.bm
+			}
+			b.Children = append(b.Children, it.block)
+		}
+	}
+	e.made = r.setID(b, items[0].bm, items[0].slot)
+	r.entries = append(r.entries, e)
+	return b
+}
+
+// setID gives a block its id: its bookmark's name, else (passthrough) one
+// made from its place in the body; made reports the latter.
+func (r *reader) setID(b *model.Block, bm string, slot int) bool {
+	if validID(bm) {
+		if b.Kind == model.Heading && !r.opt.Passthrough && bm == model.Slug(model.PlainText(b.Inlines)) {
+			return false
+		}
+		b.Attr.ID = bm
+		return false
+	}
+	if !r.opt.Passthrough {
+		return false
+	}
+	id := fmt.Sprintf("p%d", slot+1)
+	for r.used[id] {
+		id += "x"
+	}
+	r.used[id] = true
+	b.Attr.ID = id
+	return true
+}
+
+func validID(s string) bool {
+	if s == "" || s[0] == '_' {
+		return false
+	}
+	for _, c := range []byte(s) {
+		ok := c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_' || c == '.'
+		if !ok {
+			return false
+		}
+	}
+	return true
+}

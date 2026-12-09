@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/LaPingvino/inquire/model"
 )
 
 // The bundle files passthrough keeps (docs/DESIGN.md §7).
@@ -195,4 +197,66 @@ func Templates(match []int, nOld int) []int {
 		j = k
 	}
 	return out
+}
+
+// Reassemble writes a body part again from the content's top-level
+// blocks (footnotes left out): a block the index knows is matched unit
+// by unit to the elements it came from, by hash; matched units are their
+// original bytes (with what stood before them), the others are generated
+// over the element they most likely replace (gen's slot, -1 for none),
+// and unknown blocks are generated fresh. Raw blocks are their elements.
+func Reassemble[U any](cut Body, idx *Index, tops []*model.Block, units func(*model.Block) []U, key func(U) string,
+	gen func(u U, slot int) string) string {
+	var s strings.Builder
+	s.WriteString(cut.Prefix)
+	byID := idx.ByID()
+	done := map[string]bool{}
+	glued := map[int]bool{}
+	for _, top := range tops {
+		if top.Kind == model.Footnote {
+			continue
+		}
+		e := byID[top.ID()]
+		if e == nil || done[top.ID()] || e.Kind == "raw" && top.Kind != model.Raw {
+			if top.Kind != model.Raw {
+				for _, u := range units(top) {
+					s.WriteString(gen(u, -1))
+				}
+			}
+			continue
+		}
+		done[top.ID()] = true
+		if top.Kind == model.Raw {
+			for _, slot := range e.Slots {
+				s.WriteString(cut.Slot(slot))
+			}
+			continue
+		}
+		us := units(top)
+		keys := make([]string, len(us))
+		for i, u := range us {
+			keys[i] = key(u)
+		}
+		m := Match(e.Hashes, keys)
+		tm := Templates(m, len(e.Hashes))
+		for j, u := range us {
+			if m[j] >= 0 {
+				slot := e.Slots[m[j]]
+				glued[slot] = true
+				s.WriteString(cut.Slot(slot))
+				continue
+			}
+			slot := -1
+			if tm[j] >= 0 && tm[j] < len(e.Slots) {
+				slot = e.Slots[tm[j]]
+				if !glued[slot] {
+					glued[slot] = true
+					s.WriteString(cut.Glue[slot])
+				}
+			}
+			s.WriteString(gen(u, slot))
+		}
+	}
+	s.WriteString(cut.Suffix)
+	return s.String()
 }
