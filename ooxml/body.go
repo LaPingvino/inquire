@@ -5,12 +5,14 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/LaPingvino/inquire/djot"
 	"github.com/LaPingvino/inquire/internal/office"
 	"github.com/LaPingvino/inquire/model"
 )
 
 // item is one body element as read.
 type item struct {
+	el *office.Node // the body element
 	kind    string // p, h, li, quote, code, table, break, raw
 	block   *model.Block
 	level   int // a list item's depth
@@ -64,7 +66,7 @@ func (r *reader) body(body *office.Node) []*model.Block {
 	glueBM := r.glueBookmarks(body)
 	for i, e := range els {
 		items[i] = r.element(e)
-		items[i].slot = i
+		items[i].slot, items[i].el = i, e
 		if items[i].bm == "" {
 			items[i].bm = glueBM[e]
 		}
@@ -141,7 +143,7 @@ func preview(s string) string {
 // paraStyle is a paragraph's style id (the default one when it names
 // none).
 func (r *reader) paraStyle(pPr *office.Node) string {
-	if s := pPr.Child(W, "pStyle").Get(W, "val"); s != "" {
+	if s := office.StyleName(pPr.Child(W, "pStyle").Get(W, "val")); s != "" {
 		return s
 	}
 	return r.defPara
@@ -286,7 +288,7 @@ func codeText(e *office.Node) string {
 // table reads a table that maps: one paragraph a cell, no merged cells.
 func (r *reader) table(e *office.Node) (item, bool) {
 	tb := &model.Block{Kind: model.Table}
-	if s := e.Path(W, "tblPr", "tblStyle").Get(W, "val"); s != "" && s != "Table" && s != "TableGrid" {
+	if s := office.StyleName(e.Path(W, "tblPr", "tblStyle").Get(W, "val")); s != "" && s != "Table" && s != "TableGrid" {
 		tb.Attr.Classes = []string{s}
 	}
 	var opaque []string
@@ -383,7 +385,7 @@ func (r *reader) group(items []item) []*model.Block {
 			i = j
 			continue
 		}
-		out = append(out, r.top(items[i:j]))
+		out = append(out, r.tops(items[i:j])...)
 		i = j
 	}
 	return out
@@ -491,4 +493,37 @@ func listOf(items []item) *model.Block {
 		l.Children = append(l.Children, &model.Block{Kind: model.Item, Children: []*model.Block{it.block}})
 	}
 	return root
+}
+
+// tops is a group's top-level block, or, in passthrough, when its djot
+// would not read back as that block, its elements as raw blocks.
+func (r *reader) tops(items []item) []*model.Block {
+	b := r.top(items)
+	if !r.opt.Passthrough || b.Kind == model.Raw || readsBack(b, len(items)) {
+		return []*model.Block{b}
+	}
+	if r.entries[len(r.entries)-1].made {
+		delete(r.used, b.Attr.ID) // the raw block takes it again
+	}
+	r.entries = r.entries[:len(r.entries)-1]
+	var out []*model.Block
+	for _, it := range items {
+		raw := rawItem(it.el)
+		raw.slot, raw.el, raw.bm = it.slot, it.el, it.bm
+		out = append(out, r.top([]item{raw}))
+	}
+	return out
+}
+
+// readsBack reports whether a block's djot reads back as one block with
+// as many units.
+func readsBack(b *model.Block, slots int) bool {
+	doc := djot.Parse(djot.WriteBlock(b))
+	var tops []*model.Block
+	for _, x := range doc.Blocks {
+		if x.Kind != model.Footnote {
+			tops = append(tops, x)
+		}
+	}
+	return len(tops) == 1 && tops[0].Kind == b.Kind && len(unitsOf(tops[0])) == slots
 }

@@ -172,7 +172,7 @@ func (r *reader) spanMarks(name string) []office.Mark {
 	case namedMarks[named] != 0:
 		ms = append(ms, office.Mark{Kind: namedMarks[named]})
 	default:
-		ms = append(ms, office.Mark{Kind: model.Span, Key: "s" + named, Attr: model.Attr{Classes: []string{named}}})
+		ms = append(ms, office.Mark{Kind: model.Span, Key: "s" + named, Attr: model.Attr{Classes: []string{office.StyleName(named)}}})
 	}
 	return ms
 }

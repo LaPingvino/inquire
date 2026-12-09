@@ -135,14 +135,14 @@ func (r *reader) styles(root *office.Node) {
 	for _, k := range sortedKeys(r.named) {
 		s := r.named[k]
 		fam := map[string]string{"paragraph": style.Paragraph, "text": style.Character}[s.Get(Style, "family")]
-		name := s.Get(Style, "name")
+		name := office.StyleName(s.Get(Style, "name"))
 		if fam == "" || plumbing[name] {
 			continue
 		}
 		var p style.Props
 		readProps(s, &p)
-		p.BasedOn = s.Get(Style, "parent-style-name")
-		p.Next = s.Get(Style, "next-style-name")
+		p.BasedOn = office.StyleName(s.Get(Style, "parent-style-name"))
+		p.Next = office.StyleName(s.Get(Style, "next-style-name"))
 		if p.Next == name {
 			p.Next = ""
 		}

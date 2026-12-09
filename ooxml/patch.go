@@ -99,6 +99,7 @@ func (p *patcher) setup() {
 	w.nextID = maxMatch(wIDRE, p.r.docData, notes, comments) + 1
 	w.nextNote = maxMatch(wIDRE, notes) + 1
 	w.docPr = maxMatch(docPrIDRE, p.r.docData, notes) + 1
+	w.fieldN = office.MaxNum(office.FieldNumRE, p.r.docData, notes, comments)
 	w.quietIDs = map[string]bool{}
 	for _, e := range p.idx.Blocks {
 		if e.Made {
@@ -291,7 +292,7 @@ func (p *patcher) patchStyles() []byte {
 	defined := map[string]bool{}
 	for _, el := range t.Root().Children(W, "style") {
 		fam := map[string]string{"paragraph": style.Paragraph, "character": style.Character, "table": style.Table}[el.Get(W, "type")]
-		id := el.Get(W, "styleId")
+		id := office.StyleName(el.Get(W, "styleId"))
 		defined[fam+"/"+id] = true
 		h, ok := p.idx.Styles[fam+"/"+id]
 		cur := p.sheet.Get(fam, id)

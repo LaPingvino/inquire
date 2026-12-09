@@ -38,7 +38,9 @@ func patch(b *bundle.Bundle, src []byte, idx *office.Index, out io.Writer) error
 		return fresh(b, out) // not the package the index was made for
 	}
 	p := &patcher{writer: newWriter(b), pkg: pkg, r: r, idx: idx, els: els, changed: map[string][]byte{}}
-	p.prefix = "InQ_"
+	styles, _ := pkg.Read("styles.xml")
+	p.prefix = office.FreshPrefix(r.content, styles)
+	p.fieldN = office.MaxNum(office.FieldNumRE, r.content)
 	for _, e := range idx.Blocks {
 		if e.Made {
 			p.quietIDs[e.ID] = true
@@ -181,7 +183,7 @@ func (p *patcher) patchStyles() []byte {
 	defined := map[string]bool{}
 	for _, el := range t.Root().Path(Office, "styles").Children(Style, "style") {
 		fam := map[string]string{"paragraph": style.Paragraph, "text": style.Character, "table": style.Table}[el.Get(Style, "family")]
-		name := el.Get(Style, "name")
+		name := office.StyleName(el.Get(Style, "name"))
 		defined[fam+"/"+name] = true
 		h, ok := p.idx.Styles[fam+"/"+name]
 		cur := p.sheet.Get(fam, name)

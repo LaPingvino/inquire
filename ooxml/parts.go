@@ -72,9 +72,21 @@ func (r *rels) id(typ, target string, external bool) string {
 		}
 	}
 	r.n++
+	for r.has(fmt.Sprintf("%s%d", r.prefix, r.n)) { // made by an earlier export
+		r.n++
+	}
 	x := rel{fmt.Sprintf("%s%d", r.prefix, r.n), typ, target, external}
 	r.added = append(r.added, x)
 	return x.ID
+}
+
+func (r *rels) has(id string) bool {
+	for _, x := range append(r.items, r.added...) {
+		if x.ID == id {
+			return true
+		}
+	}
+	return false
 }
 
 // target is the target of a relationship id ("" if none).

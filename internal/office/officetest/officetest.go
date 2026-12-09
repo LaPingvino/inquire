@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -169,4 +170,18 @@ func Diff(a, b []string) (removed, added []string) {
 		}
 	}
 	return removed, added
+}
+
+// Unique fails when a value pattern's first group captures the same
+// value twice in data (names and ids that must not repeat).
+func Unique(t testing.TB, what string, data []byte, pattern string) {
+	t.Helper()
+	seen := map[string]bool{}
+	for _, m := range regexp.MustCompile(pattern).FindAllSubmatch(data, -1) {
+		v := string(m[1])
+		if seen[v] {
+			t.Errorf("%s: %q twice", what, v)
+		}
+		seen[v] = true
+	}
 }

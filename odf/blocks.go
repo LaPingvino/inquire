@@ -120,6 +120,10 @@ func (w *writer) para(u unit, t *tmpl) string {
 		}
 		open += ">"
 	}
+	if u.code != nil {
+		bm := w.bookmark(u.id)
+		return open + bm[0] + textXML(*u.code, true) + bm[1] + "</" + tag + ">"
+	}
 	return open + w.content(u.b, u.id) + "</" + tag + ">"
 }
 

@@ -188,7 +188,7 @@ func (ps *pstate) bookmarkEnd(k *office.Node) {
 func runMarks(rPr *office.Node) ([]office.Mark, bool) {
 	var ms []office.Mark
 	code := false
-	if s := rPr.Child(W, "rStyle").Get(W, "val"); s != "" {
+	if s := office.StyleName(rPr.Child(W, "rStyle").Get(W, "val")); s != "" {
 		switch s {
 		case "CodeChar", "VerbatimChar", "SourceText":
 			code = true

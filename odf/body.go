@@ -5,12 +5,14 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/LaPingvino/inquire/djot"
 	"github.com/LaPingvino/inquire/internal/office"
 	"github.com/LaPingvino/inquire/model"
 )
 
 // item is one body element as read.
 type item struct {
+	el *office.Node // the body element
 	kind   string // p, h, quote, code, list, table, break, raw
 	block  *model.Block
 	bm     string
@@ -44,7 +46,7 @@ func (r *reader) body(text *office.Node) []*model.Block {
 	items := make([]item, len(els))
 	for i, e := range els {
 		items[i] = r.element(e)
-		items[i].slot = i
+		items[i].slot, items[i].el = i, e
 	}
 	return r.group(items)
 }
@@ -118,7 +120,7 @@ func class(sid, kind string, level int) string {
 	case kind == "code" && codeStyles[sid], kind == "quote" && quoteStyles[sid], kind == "li" && strings.HasPrefix(sid, "List"):
 		return ""
 	}
-	return sid
+	return office.StyleName(sid)
 }
 
 func classes(c string) []string {
@@ -169,7 +171,10 @@ func atoi(s string) int {
 	return n
 }
 
-// codeText is a code paragraph's text: line breaks as newlines.
+// codeText is a code paragraph's text: line breaks as newlines. White
+// space in the XML collapses and is dropped at the ends, as ODF has it;
+// text:s, text:tab and text:line-break stand (kept apart as private-use
+// characters until then).
 func codeText(e *office.Node) string {
 	var b strings.Builder
 	var walk func(n *office.Node)
@@ -177,13 +182,13 @@ func codeText(e *office.Node) string {
 		for _, k := range n.Kids {
 			switch {
 			case k.IsText():
-				b.WriteString(k.Text)
+				b.WriteString(spaceRE.ReplaceAllString(k.Text, " "))
 			case k.Is(Text, "s"):
-				b.WriteString(strings.Repeat(" ", max(atoi(k.Get(Text, "c")), 1)))
+				b.WriteString(strings.Repeat("\uE000", max(atoi(k.Get(Text, "c")), 1)))
 			case k.Is(Text, "tab"):
-				b.WriteString("\t")
+				b.WriteString("\uE001")
 			case k.Is(Text, "line-break"):
-				b.WriteString("\n")
+				b.WriteString("\uE002")
 			case k.Is(Text, "note"), k.Is(Office, "annotation"), k.Is(Text, "change"):
 			default:
 				walk(k)
@@ -191,7 +196,8 @@ func codeText(e *office.Node) string {
 		}
 	}
 	walk(e)
-	return b.String()
+	s := spaceRE.ReplaceAllString(strings.Trim(b.String(), " "), " ")
+	return strings.NewReplacer("\uE000", " ", "\uE001", "\t", "\uE002", "\n").Replace(s)
 }
 
 // listLevel is what a list style says of a level.
@@ -307,7 +313,7 @@ func (r *reader) table(e *office.Node) (item, bool) {
 	}
 	tb := &model.Block{Kind: model.Table, Header: true}
 	if s := e.Get(Table, "style-name"); s != "" && s != "Table" && r.named["table/"+s] != nil {
-		tb.Attr.Classes = []string{s}
+		tb.Attr.Classes = []string{office.StyleName(s)}
 	}
 	it := item{kind: "table", block: tb}
 	if !header {
@@ -370,8 +376,8 @@ func (r *reader) group(items []item) []*model.Block {
 	var out []*model.Block
 	for i := 0; i < len(items); {
 		j := i + 1
-		if items[i].kind == "quote" {
-			for j < len(items) && items[j].kind == "quote" {
+		if k := items[i].kind; k == "quote" || k == "code" {
+			for j < len(items) && items[j].kind == k {
 				j++
 			}
 		}
@@ -379,7 +385,7 @@ func (r *reader) group(items []item) []*model.Block {
 			i = j
 			continue
 		}
-		out = append(out, r.top(items[i:j]))
+		out = append(out, r.tops(items[i:j])...)
 		i = j
 	}
 	return out
@@ -392,6 +398,13 @@ func (r *reader) top(items []item) *model.Block {
 		e.opaque = append(e.opaque, it.opaque...)
 	}
 	b := items[0].block
+	if items[0].kind == "code" && len(items) > 1 { // a paragraph a line
+		var lines []string
+		for _, it := range items {
+			lines = append(lines, it.block.Text)
+		}
+		b.Text = strings.Join(lines, "\n")
+	}
 	if items[0].kind == "quote" {
 		b = &model.Block{Kind: model.Quote}
 		for k, it := range items {
@@ -439,4 +452,37 @@ func validID(s string) bool {
 		}
 	}
 	return true
+}
+
+// tops is a group's top-level block, or, in passthrough, when its djot
+// would not read back as that block, its elements as raw blocks.
+func (r *reader) tops(items []item) []*model.Block {
+	b := r.top(items)
+	if !r.opt.Passthrough || b.Kind == model.Raw || readsBack(b, len(items)) {
+		return []*model.Block{b}
+	}
+	if r.entries[len(r.entries)-1].made {
+		delete(r.used, b.Attr.ID) // the raw block takes it again
+	}
+	r.entries = r.entries[:len(r.entries)-1]
+	var out []*model.Block
+	for _, it := range items {
+		raw := rawItem(it.el)
+		raw.slot, raw.el, raw.bm = it.slot, it.el, it.bm
+		out = append(out, r.top([]item{raw}))
+	}
+	return out
+}
+
+// readsBack reports whether a block's djot reads back as one block with
+// as many units.
+func readsBack(b *model.Block, slots int) bool {
+	doc := djot.Parse(djot.WriteBlock(b))
+	var tops []*model.Block
+	for _, x := range doc.Blocks {
+		if x.Kind != model.Footnote {
+			tops = append(tops, x)
+		}
+	}
+	return len(tops) == 1 && tops[0].Kind == b.Kind && len(unitsOf(tops[0])) == slots
 }

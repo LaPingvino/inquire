@@ -169,6 +169,7 @@ type unit struct {
 	top   *model.Block
 	quote bool
 	id    string
+	code  *string // a code block's line: ODT has a paragraph a line
 }
 
 func unitsOf(top *model.Block) []unit {
@@ -181,6 +182,14 @@ func unitsOf(top *model.Block) []unit {
 				walk(c, quote || b.Kind == model.Quote)
 			}
 		case model.Footnote, model.Pause:
+		case model.Code:
+			for i, l := range codeLines(b.Text) {
+				u := unit{b: b, top: top, quote: quote, code: &l}
+				if i == 0 {
+					u.id = b.Attr.ID
+				}
+				out = append(out, u)
+			}
 		default:
 			out = append(out, unit{b: b, top: top, quote: quote, id: b.Attr.ID})
 		}
@@ -197,6 +206,9 @@ func unitsOf(top *model.Block) []unit {
 // fields show.
 func key(u unit, b *bundle.Bundle, notes map[string]*model.Block) string {
 	text := djot.WriteBlock(u.b)
+	if u.code != nil {
+		text = u.b.Attr.Style() + "\n" + *u.code
+	}
 	if u.b.Kind == model.Raw {
 		text = u.b.Attr.ID
 	}
@@ -213,4 +225,9 @@ func key(u unit, b *bundle.Bundle, notes map[string]*model.Block) string {
 		}
 	})
 	return office.Key(fmt.Sprintf("%s|%v", u.b.Kind, u.quote), text, strings.Join(extra, "\x01"))
+}
+
+// codeLines are a code block's lines.
+func codeLines(text string) []string {
+	return strings.Split(strings.TrimSuffix(text, "\n"), "\n")
 }

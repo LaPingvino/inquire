@@ -143,8 +143,9 @@ func (r *reader) readStyles(data []byte) {
 		readProps(dd.Path(W, "pPrDefault", "pPr"), dd.Path(W, "rPrDefault", "rPr"), &defaults)
 	}
 	for _, s := range t.Root().Children(W, "style") {
-		si := &styleInfo{typ: s.Get(W, "type"), id: s.Get(W, "styleId"), name: s.Child(W, "name").Get(W, "val"),
-			basedOn: s.Child(W, "basedOn").Get(W, "val"), n: s, isDefault: s.Get(W, "default") == "1" || s.Get(W, "default") == "true"}
+		si := &styleInfo{typ: s.Get(W, "type"), id: office.StyleName(s.Get(W, "styleId")), name: s.Child(W, "name").Get(W, "val"),
+			basedOn: office.StyleName(s.Child(W, "basedOn").Get(W, "val")), n: s,
+			isDefault: s.Get(W, "default") == "1" || s.Get(W, "default") == "true"}
 		r.styles[si.id] = si
 		if si.typ == "paragraph" && si.isDefault {
 			r.defPara = si.id
@@ -170,6 +171,7 @@ func (r *reader) readStyles(data []byte) {
 
 // styleRef is a style id as styles.toml names it ("" for plumbing).
 func (r *reader) styleRef(id string) string {
+	id = office.StyleName(id)
 	if plumbing[id] {
 		return ""
 	}

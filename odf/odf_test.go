@@ -3,6 +3,9 @@ package odf
 import (
 	"archive/zip"
 	"bytes"
+	"fmt"
+	"regexp"
+	"strconv"
 	"os"
 	"strings"
 	"testing"
@@ -96,7 +99,11 @@ func fixtures(t *testing.T) map[string][]byte {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return map[string][]byte{"own": export(t, officetest.Rich(t)), "pandoc": pandoc, "messy": messy(t)}
+	edge, err := os.ReadFile("../internal/office/testdata/edge.odt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return map[string][]byte{"own": export(t, officetest.Rich(t)), "pandoc": pandoc, "messy": messy(t), "edge": edge}
 }
 
 func TestUnchangedIsIdentical(t *testing.T) {
@@ -131,7 +138,7 @@ func edited(t *testing.T, src []byte, change func(b *bundle.Bundle)) (removed, a
 }
 
 func TestOneEditOneParagraph(t *testing.T) {
-	cases := map[string]string{"own": "#summary-text", "pandoc": "#p4", "messy": "#start"}
+	cases := map[string]string{"own": "#summary-text", "pandoc": "#p4", "messy": "#start", "edge": "#p2"}
 	for name, src := range fixtures(t) {
 		t.Run(name, func(t *testing.T) {
 			removed, added, out := edited(t, src, func(b *bundle.Bundle) {
@@ -261,5 +268,79 @@ func TestFromDocx(t *testing.T) {
 		if !strings.Contains(back.Content, want) {
 			t.Errorf("docx → odt → content lacks %q:\n%s", want, back.Content)
 		}
+	}
+}
+
+// Exporting a patched package again (the client sends it back, more is
+// added) makes no name or id twice.
+func TestSecondGeneration(t *testing.T) {
+	src := client(t)
+	add := func(b *bundle.Bundle, at string, n int) {
+		b.Files["assets/new"+strconv.Itoa(n)+".png"] = officetest.PNG(20, 10)
+		if err := edit.Insert(b, at, fmt.Sprintf("{#more%d}\nMore[^m%d]{>>Note %d<<}{author=Muse} {++added++}{author=Muse} "+
+			"![pic](assets/new%d.png)\n\n- list %d\n- of two\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n[^m%d]: Note %d.", n, n, n, n, n, n, n), true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for n := range 2 {
+		b, err := Read(src, Options{Passthrough: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		add(b, "#p4", n)
+		src = export(t, b)
+	}
+	_, parts := officetest.Parts(t, src)
+	content := parts["content.xml"]
+	officetest.Unique(t, "style", content, `<style:style style:name="([^"]+)"`)
+	officetest.Unique(t, "list style", content, `<text:list-style style:name="([^"]+)"`)
+	officetest.Unique(t, "change", content, `<text:changed-region[^>]* text:id="([^"]+)"`)
+	officetest.Unique(t, "note", content, `<text:note [^>]*text:id="([^"]+)"`)
+	officetest.Unique(t, "table", content, `<table:table [^>]*table:name="([^"]+)"`)
+	officetest.Unique(t, "bookmark", content, `<text:bookmark(?:-start)? text:name="([^"]+)"`)
+	officetest.Unique(t, "frame", content, `<draw:frame [^>]*draw:name="([^"]+)"`)
+	// every paragraph and text style used is defined
+	defined := map[string]bool{}
+	for _, part := range []string{"content.xml", "styles.xml"} {
+		for _, m := range regexp.MustCompile(`<(?:style:style|text:list-style)[^>]* style:name="([^"]+)"`).FindAllSubmatch(parts[part], -1) {
+			defined[string(m[1])] = true
+		}
+	}
+	for _, m := range regexp.MustCompile(`text:style-name="([^"]+)"`).FindAllSubmatch(content, -1) {
+		if !defined[string(m[1])] {
+			t.Errorf("style %s used, not defined", m[1])
+		}
+	}
+	back, err := Read(src, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"{#more0}", "{#more1}", "Note 0.", "Note 1.", "![pic](assets/new1.png)", "{>>Note 1<<}{author=Muse}"} {
+		if !strings.Contains(back.Content, want) {
+			t.Errorf("lacks %q:\n%s", want, back.Content)
+		}
+	}
+}
+
+// Pandoc's harder output (edge.md: code, lists in quotes, definition
+// lists, a picture, tables with and without header, cells of two
+// paragraphs) reads; what does not map is raw.
+func TestEdgeImport(t *testing.T) {
+	data, err := os.ReadFile("../internal/office/testdata/edge.odt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := Read(data, Options{Passthrough: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"```\nline one\nline two\nline three\n```", "- list in quote", "Definition here", "](assets/",
+		"kind=table:table text=\"cell one"} {
+		if !strings.Contains(b.Content, want) {
+			t.Errorf("lacks %q:\n%s", want, b.Content)
+		}
+	}
+	if _, err := Read(data, Options{}); err != nil {
+		t.Fatal(err)
 	}
 }

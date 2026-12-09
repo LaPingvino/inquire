@@ -1,12 +1,16 @@
 package ooxml
 
 import (
+	"bytes"
+	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/edit"
+	"github.com/LaPingvino/inquire/internal/office"
 	"github.com/LaPingvino/inquire/internal/office/officetest"
 	"github.com/LaPingvino/inquire/style"
 	"github.com/LaPingvino/inquire/units"
@@ -109,4 +113,64 @@ func TestOtherFormatFresh(t *testing.T) {
 			t.Errorf("lacks %q:\n%s", want, md)
 		}
 	}
+}
+
+// Exporting a patched package again (the client sends it back, more is
+// added) makes no id twice.
+func TestSecondGeneration(t *testing.T) {
+	src := client(t)
+	for n := range 2 {
+		b, err := Read(src, Options{Passthrough: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.Files["assets/new"+strconv.Itoa(n)+".png"] = officetest.PNG(20, 10)
+		if err := edit.Insert(b, "#p4", fmt.Sprintf("{#more%d}\nMore[^m%d]{>>Note %d<<}{author=Muse} {++added++}{author=Muse} "+
+			"![pic](assets/new%d.png) {{data.client}}\n\n- list %d\n- of two\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n[^m%d]: Note %d.",
+			n, n, n, n, n, n, n), true); err != nil {
+			t.Fatal(err)
+		}
+		src = export(t, b)
+	}
+	_, parts := officetest.Parts(t, src)
+	doc := parts["word/document.xml"]
+	officetest.Unique(t, "rel", parts["word/_rels/document.xml.rels"], `Id="([^"]+)"`)
+	officetest.Unique(t, "change", doc, `<w:(?:ins|del) w:id="([^"]+)"`)
+	officetest.Unique(t, "bookmark id", doc, `<w:bookmarkStart w:id="([^"]+)"`)
+	officetest.Unique(t, "bookmark", doc, `<w:bookmarkStart w:id="[^"]+" w:name="([^"]+)"`)
+	officetest.Unique(t, "comment", parts["word/comments.xml"], `<w:comment w:id="([^"]+)"`)
+	officetest.Unique(t, "note", parts["word/footnotes.xml"], `<w:footnote (?:w:type="[^"]+" )?w:id="([^"]+)"`)
+	officetest.Unique(t, "picture", doc, `<wp:docPr id="([^"]+)"`)
+	officetest.Unique(t, "num", parts["word/numbering.xml"], `<w:num w:numId="([^"]+)"`)
+	officetest.Unique(t, "abstract", parts["word/numbering.xml"], `<w:abstractNum w:abstractNumId="([^"]+)"`)
+	back, err := Read(src, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"{#more0}", "{#more1}", "Note 0.", "Note 1.", "![pic](assets/", "{>>Note 1<<}{author=Muse}"} {
+		if !strings.Contains(back.Content, want) {
+			t.Errorf("lacks %q:\n%s", want, back.Content)
+		}
+	}
+}
+
+// A paragraph whose djot would not read back (only spaces) is raw, and
+// the package still exports unchanged.
+func TestBlankParagraph(t *testing.T) {
+	names, parts := officetest.Parts(t, client(t))
+	parts["word/document.xml"] = bytes.Replace(parts["word/document.xml"], []byte("<w:body>"),
+		[]byte(`<w:body><w:p><w:r><w:t xml:space="preserve">   </w:t></w:r></w:p>`), 1)
+	var ps []office.Part
+	for _, n := range names {
+		ps = append(ps, office.Part{Name: n, Data: parts[n]})
+	}
+	src := officetest.Zip(t, false, ps...)
+	b, err := Read(src, Options{Passthrough: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(b.Content, "{=raw #p1 kind=w:p}") {
+		t.Errorf("content:\n%s", b.Content)
+	}
+	identical(t, src)
 }

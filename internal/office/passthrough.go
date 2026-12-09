@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -130,6 +132,39 @@ func (b Body) Slot(i int) string { return b.Glue[i] + b.Elems[i] }
 // Match pairs new keys with old ones (longest common subsequence): for
 // each new key the old index it matches, or -1.
 func Match(old, cur []string) []int {
+	out := make([]int, len(cur))
+	for j := range out {
+		out[j] = -1
+	}
+	// the same at both ends (an edit is mostly in one place) …
+	pre := 0
+	for pre < len(old) && pre < len(cur) && old[pre] == cur[pre] {
+		out[pre] = pre
+		pre++
+	}
+	suf := 0
+	for suf < len(old)-pre && suf < len(cur)-pre && old[len(old)-1-suf] == cur[len(cur)-1-suf] {
+		out[len(cur)-1-suf] = len(old) - 1 - suf
+		suf++
+	}
+	// … and the longest common subsequence in between, or, when that
+	// would take too much memory, an in-order greedy match
+	o, c := old[pre:len(old)-suf], cur[pre:len(cur)-suf]
+	var mid []int
+	if len(o)*len(c) <= 1<<22 {
+		mid = lcs(o, c)
+	} else {
+		mid = greedy(o, c)
+	}
+	for j, i := range mid {
+		if i >= 0 {
+			out[pre+j] = pre + i
+		}
+	}
+	return out
+}
+
+func lcs(old, cur []string) []int {
 	n, m := len(old), len(cur)
 	l := make([][]int, n+1)
 	for i := range l {
@@ -158,6 +193,30 @@ func Match(old, cur []string) []int {
 			i++
 		default:
 			j++
+		}
+	}
+	return out
+}
+
+// greedy matches each unit to the first equal old one after the last
+// match.
+func greedy(old, cur []string) []int {
+	at := map[string][]int{}
+	for i, k := range old {
+		at[k] = append(at[k], i)
+	}
+	out := make([]int, len(cur))
+	last := -1
+	for j, k := range cur {
+		out[j] = -1
+		q := at[k]
+		for len(q) > 0 && q[0] <= last {
+			q = q[1:]
+		}
+		at[k] = q
+		if len(q) > 0 {
+			out[j], last = q[0], q[0]
+			at[k] = q[1:]
 		}
 	}
 	return out
@@ -259,4 +318,54 @@ func Reassemble[U any](cut Body, idx *Index, tops []*model.Block, units func(*mo
 	}
 	s.WriteString(cut.Suffix)
 	return s.String()
+}
+
+// FieldNumRE finds the numbers of the bookmarks an export put around
+// field values (_InQ<n>_name), so a later export counts on from them.
+var FieldNumRE = regexp.MustCompile(`"_InQ(\d+)_`)
+
+// FreshPrefix is the first of InQ_, InQ2_, InQ3_, … that no name in the
+// parts starts with: names a patching export makes from it cannot meet
+// those an earlier one made.
+func FreshPrefix(parts ...[]byte) string {
+	for g := 1; ; g++ {
+		p := "InQ_"
+		if g > 1 {
+			p = "InQ" + strconv.Itoa(g) + "_"
+		}
+		used := false
+		for _, d := range parts {
+			used = used || bytes.Contains(d, []byte(`"`+p)) || bytes.Contains(d, []byte(`#`+p))
+		}
+		if !used {
+			return p
+		}
+	}
+}
+
+// MaxNum is the largest number re's first group finds in the parts (0
+// if none).
+func MaxNum(re *regexp.Regexp, parts ...[]byte) int {
+	n := 0
+	for _, d := range parts {
+		for _, m := range re.FindAllSubmatch(d, -1) {
+			if v, err := strconv.Atoi(string(m[1])); err == nil && v > n {
+				n = v
+			}
+		}
+	}
+	return n
+}
+
+// StyleName is a style's name as InQuire uses it: a djot class, so bytes
+// a class cannot hold (spaces, …) become "_".
+func StyleName(id string) string {
+	b := []byte(id)
+	for i, c := range b {
+		ok := c == '-' || c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= 0x80
+		if !ok {
+			b[i] = '_'
+		}
+	}
+	return string(b)
 }

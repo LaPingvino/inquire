@@ -129,7 +129,11 @@ func fixtures(t *testing.T) map[string][]byte {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return map[string][]byte{"own": export(t, officetest.Rich(t)), "pandoc": pandoc, "messy": messy(t)}
+	edge, err := os.ReadFile("../internal/office/testdata/edge.docx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return map[string][]byte{"own": export(t, officetest.Rich(t)), "pandoc": pandoc, "messy": messy(t), "edge": edge}
 }
 
 func TestUnchangedIsIdentical(t *testing.T) {
@@ -164,7 +168,7 @@ func set(t *testing.T, addr, text string) func(b *bundle.Bundle) {
 }
 
 func TestOneEditOneParagraph(t *testing.T) {
-	cases := map[string]string{"own": "#summary-text", "pandoc": "#p4", "messy": "#start"}
+	cases := map[string]string{"own": "#summary-text", "pandoc": "#p4", "messy": "#start", "edge": "#p2"}
 	for name, src := range fixtures(t) {
 		t.Run(name, func(t *testing.T) {
 			removed, added, out := edited(t, src, set(t, cases[name], "A new *sentence* here."))
@@ -186,5 +190,28 @@ func TestOneEditOneParagraph(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Pandoc's harder output (edge.md: code, lists in quotes, definition
+// lists, a picture, tables with and without header, cells of two
+// paragraphs) reads; what does not map is raw.
+func TestEdgeImport(t *testing.T) {
+	data, err := os.ReadFile("../internal/office/testdata/edge.docx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := Read(data, Options{Passthrough: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"```\nline one\nline two\nline three\n```", "- list in quote", "Definition here", "](assets/",
+		"kind=w:tbl text=\"cell one"} {
+		if !strings.Contains(b.Content, want) {
+			t.Errorf("lacks %q:\n%s", want, b.Content)
+		}
+	}
+	if _, err := Read(data, Options{}); err != nil {
+		t.Fatal(err)
 	}
 }
