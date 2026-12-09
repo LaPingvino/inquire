@@ -1,0 +1,62 @@
+\documentclass[aspectratio=169]{beamer}
+\usetheme{Madrid}
+\usepackage{listings}
+\title[Short]{Pilot \emph{plan}}
+\subtitle{Six weeks}
+\author{Ana Souza}
+\date{December 2026}
+
+\begin{document}
+
+\frame{\titlepage}
+
+\section{Why}
+
+\begin{frame}[fragile]{Why a pilot}
+\begin{itemize}[<+->]
+  \item Six \textbf{weeks}, 50\% of the cost
+  \item Two \emph{teams} \alert{only}
+  \begin{itemize}
+    \item nested
+  \end{itemize}
+\end{itemize}
+\pause
+See \href{https://example.org/a_b}{the site} and \url{https://x.org}.\footnote{A note.}
+\note{Stress that the review is built in.}
+\end{frame}
+
+\begin{frame}
+\frametitle{Columns}
+\begin{columns}
+\column{0.5\textwidth}
+Left $x^2$ text
+\column{0.5\textwidth}
+\includegraphics[width=0.8\textwidth]{cost.png}
+\end{columns}
+\end{frame}
+
+\appendix
+
+\begin{frame}{Code and more}
+\begin{block}{Remember}
+A block.
+\end{block}
+\begin{lstlisting}[language=Go]
+fmt.Println("hi")
+\end{lstlisting}
+\begin{tikzpicture}
+\draw (0,0) -- (1,1);
+\end{tikzpicture}
+\vspace{1em}
+\begin{tabular}{lr}
+a & b \\
+\hline
+1 & 2 \\
+\end{tabular}
+\end{frame}
+
+\begin{frame}
+Untitled frame with \LaTeX{} and ~ \today.
+\end{frame}
+
+\end{document}
