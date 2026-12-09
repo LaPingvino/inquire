@@ -231,3 +231,26 @@ func Pandoc() string {
 	}
 	return p
 }
+
+// IsDot says whether data is Dot's picture, pixel for pixel: a PNG made by
+// another program, or another Go, may be compressed differently.
+func IsDot(data []byte) bool {
+	got, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		return false
+	}
+	want, _ := png.Decode(bytes.NewReader(Dot()))
+	if got.Bounds() != want.Bounds() {
+		return false
+	}
+	for y := got.Bounds().Min.Y; y < got.Bounds().Max.Y; y++ {
+		for x := got.Bounds().Min.X; x < got.Bounds().Max.X; x++ {
+			r1, g1, b1, a1 := got.At(x, y).RGBA()
+			r2, g2, b2, a2 := want.At(x, y).RGBA()
+			if r1 != r2 || g1 != g2 || b1 != b2 || a1 != a2 {
+				return false
+			}
+		}
+	}
+	return true
+}

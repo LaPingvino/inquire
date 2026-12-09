@@ -82,7 +82,7 @@ func TestRoundTrip(t *testing.T) {
 	if b.Meta.Title != "Sample book" || b.Meta.Author != "Ana Autora" || b.Meta.Lang != "en" || b.Meta.Date != "2026-12-09" {
 		t.Errorf("meta: %+v", b.Meta)
 	}
-	if !bytes.Equal(b.Files["assets/image1.png"], ebooktest.Dot()) {
+	if !ebooktest.IsDot(b.Files["assets/image1.png"]) {
 		t.Errorf("picture: %v", keys(b.Files))
 	}
 	lead := b.Styles.Resolve(style.Paragraph, "Lead")

@@ -146,7 +146,7 @@ func TestRoundTrip(t *testing.T) {
 	if b.Meta.Title != "Sample book" || b.Meta.Author != "Ana Autora" || b.Meta.Lang != "en" || b.Meta.Date != "2026-12-09" {
 		t.Errorf("meta: %+v", b.Meta)
 	}
-	if !bytes.Equal(b.Files["assets/dot.png"], ebooktest.Dot()) {
+	if !ebooktest.IsDot(b.Files["assets/dot.png"]) {
 		t.Errorf("picture missing: %s", b.Content)
 	}
 	if !strings.Contains(b.StylesTOML, "[paragraph.Lead]") || !strings.Contains(b.StylesTOML, "[character.Term]") {
@@ -202,7 +202,7 @@ func TestReadPandoc(t *testing.T) {
 		if strings.Contains(b.Content, "Pandoc Writer") || strings.Count(b.Content, "A dot") != 1 {
 			t.Errorf("%s: title page or caption repeated:\n%s", name, b.Content)
 		}
-		if !bytes.Equal(b.Files["assets/file0.png"], ebooktest.Dot()) {
+		if !ebooktest.IsDot(b.Files["assets/file0.png"]) {
 			t.Errorf("%s: picture", name)
 		}
 	}

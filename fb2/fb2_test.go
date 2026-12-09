@@ -115,7 +115,7 @@ func TestRoundTrip(t *testing.T) {
 	if b.Meta.Title != "Sample book" || b.Meta.Author != "Ana Autora" || b.Meta.Lang != "en" || b.Meta.Date != "2026-12-09" {
 		t.Errorf("meta: %+v", b.Meta)
 	}
-	if !bytes.Equal(b.Files["assets/dot.png"], ebooktest.Dot()) {
+	if !ebooktest.IsDot(b.Files["assets/dot.png"]) {
 		t.Errorf("picture missing")
 	}
 	if !strings.Contains(b.StylesTOML, "[paragraph.Lead]") || !strings.Contains(b.StylesTOML, "[character.Term]") {
