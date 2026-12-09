@@ -7,7 +7,7 @@ import (
 	"slices"
 )
 
-// Drawer is what Lexington's PDF writers draw with: a Doc, or a
+// Drawer is what the PDF writers (prose, Lexington's screenplay) draw with: a Doc, or a
 // Recorder, which draws on a Doc and keeps what it drew (a Drawing), so
 // that a program can show the pages without reading the PDF.
 type Drawer interface {

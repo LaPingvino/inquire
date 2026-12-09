@@ -17,11 +17,11 @@ import (
 	"github.com/LaPingvino/inquire/pdfw"
 )
 
-// Doc is a PDF laid out as Lexington's writers lay out their pages: a
-// page cursor, margins, cells and their text (Cell, MultiCell, Write),
-// page breaks when the text reaches the bottom margin, in a unit of the
-// writer's choice. It is the layout gofpdf gave them, on Lexington's own
-// PDF writer (pdfw), measured and placed as gofpdf did, so that a page
+// Doc is a PDF laid out as the writers (prose, Lexington's screenplay)
+// lay out their pages: a page cursor, margins, cells and their text
+// (Cell, MultiCell, Write), page breaks when the text reaches the bottom
+// margin, in a unit of the writer's choice. It is the layout gofpdf gave
+// them, on the engine's own PDF writer (pdfw), measured and placed as gofpdf did, so that a page
 // comes out as it always did; it records what it draws when asked
 // (NewRecorder), so that a program can show the pages without reading
 // the PDF.
@@ -131,9 +131,10 @@ var pagePoints = map[string][2]float64{
 // unitPoints are the units by name.
 var unitPoints = map[string]float64{"pt": 1, "point": 1, "mm": 72 / 25.4, "cm": 72 / 2.54, "in": 72, "inch": 72}
 
-// NewDoc is a document as Lexington's writers start one: in orientation
+// NewDoc is a document as the writers start one: in orientation
 // "P" or "L", on paper size ("Letter", "A4", …), lengths in unit ("pt",
-// "mm", "cm", "in"), Lexington its Creator.
+// "mm", "cm", "in"), InQuire its Producer and Creator (SetCreator sets
+// a writer's own).
 func NewDoc(orientation, unit, size string) *Doc {
 	d := &Doc{pdf: pdfw.New(), k: 1, fonts: map[string]*cellFont{}, alpha: 1, blend: "Normal",
 		contentStates: map[*pdfw.Page]*contentState{}, images: map[string]*pdfw.Image{}, created: time.Now()}

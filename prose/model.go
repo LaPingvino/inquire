@@ -26,9 +26,9 @@ import (
 )
 
 // Generator is the program a DOCX and an ODT name as their maker
-// (dc:creator, meta:generator): Lexington, or the program using this
-// package (Accolade sets its own).
-var Generator = "Lexington"
+// (dc:creator, meta:generator): InQuire, or the program using this
+// package (Lexington and Accolade set their own).
+var Generator = "InQuire"
 
 // Kind is a block's kind.
 type Kind int
