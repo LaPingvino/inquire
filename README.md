@@ -129,12 +129,67 @@ frames = [
 ]
 ```
 
+## Slides
+
+A presentation is the same format with `kind = "slides"`: headings at the
+slide level start slides (pandoc's rule), `---` breaks, `::: notes` for
+speaker notes, `{.incremental}` lists and `. . .` pauses, `::: columns`,
+`{master=Title}` to pick a master from `layout.toml` (16:9 Title,
+Section and Content masters by default).
+
+```sh
+inquire new --slides talk.dj
+inquire render talk.dj --png 2          # slide 2 as a picture
+inquire convert talk.dj talk.pptx       # also .odp, .tex (Beamer), .pdf
+inquire convert slides.md talk.dj       # Markdown slides in (pandoc/Marp)
+inquire convert talk.tex talk.dj        # Beamer in (the common subset)
+```
+
+Documents and slides convert into each other, keeping ids, so an edit on
+one side can be carried to the other:
+
+```sh
+inquire convert --to slides report.dj deck.dj --dryrun   # which block goes to which slide
+inquire convert --to slides report.dj deck.dj
+inquire convert --to doc deck.dj report-again.dj
+inquire diff report.dj report-again.dj                    # nothing, if nothing was edited
+```
+
+## Other formats
+
+`inquire convert IN OUT` picks the formats by extension:
+
+| Format | In | Out |
+|---|---|---|
+| `.dj`, bundle folder, `.inq` | yes | yes |
+| `.docx`, `.odt` | yes, keeping what does not map (passthrough) | yes |
+| `.pptx`, `.odp` | — | yes |
+| `.tex` (Beamer) | yes | yes |
+| `.md` | yes | — |
+| `.epub`, `.fb2`, `.html` | yes | yes |
+| `.pdf`, `.png` (render) | — | yes |
+
+A DOCX or ODT imported and exported again without edits comes back with
+every part byte for byte the same; an edited paragraph changes that
+paragraph only, keeping its formatting, and the rest of the client's
+file (headers, numbering, content controls, its styles.xml) stays.
+
+```sh
+inquire convert client.docx work/
+echo 'The revised sentence.' | inquire set work/ p12
+inquire convert work/ client-edited.docx
+```
+
 ## Status
 
-Built: the format (content, styles, layout, data; three bundle shapes),
-outline/get/set/insert/delete/id/styles/check/diff with `--json` and
-`--dryrun`, PDF and PNG rendering with styles and master frames. See
-DESIGN.md's **[done]**/**[designed]** markers for the rest.
+A first version: the format, the commands, PDF/PNG, DOCX/ODT both ways
+with passthrough, slides (PPTX/ODP/Beamer/PDF out, Markdown/Beamer in),
+documents↔slides, EPUB/FB2/HTML both ways. DESIGN.md's
+**[done]**/**[designed]** markers say what is built and what is not yet
+(PPTX/ODP import, RTF, `.doc`, AZW3/MOBI, the format registry as a Go
+API, real updatable data fields). PPTX/ODP output is checked
+structurally and by its own tests; no office suite was available to
+open it.
 
 ## Licence
 
