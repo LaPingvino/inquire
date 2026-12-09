@@ -70,6 +70,11 @@ func TestPDFDevanagari(t *testing.T) {
 	if _, lookErr := exec.LookPath("pdftotext"); lookErr != nil {
 		t.Skip("no pdftotext to read the PDF back with (Lexington's import reads it too: its pdfin tests)")
 	}
+	// Shaped clusters read back through their ActualText, which Poppler's
+	// pdftotext honours and Xpdf's (the one Git for Windows brings) does not.
+	if v, _ := exec.Command("pdftotext", "-v").CombinedOutput(); !strings.Contains(string(v), "Poppler") {
+		t.Skip("pdftotext is not Poppler's: it does not read ActualText")
+	}
 	out, err := exec.Command("pdftotext", "-enc", "UTF-8", file, "-").Output()
 	if err != nil {
 		t.Fatal(err)
