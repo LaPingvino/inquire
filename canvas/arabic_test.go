@@ -77,7 +77,7 @@ func TestArabicShapedAsHarfBuzz(t *testing.T) {
 				out := sh.Shape(shaping.Input{Text: rs[i:j], RunEnd: j - i, Direction: di.DirectionRTL, Face: face,
 					Size: fixed.I(12), Script: language.Arabic, Language: arabicLanguage})
 				for k := len(out.Glyphs) - 1; k >= 0; k-- {
-					if g := out.Glyphs[k]; !(rs[i+g.ClusterIndex] == 0x200C || rs[i+g.ClusterIndex] == 0x200D) {
+					if g := out.Glyphs[k]; rs[i+g.TextIndex()] != 0x200C && rs[i+g.TextIndex()] != 0x200D {
 						want = append(want, g.GlyphID)
 					}
 				}
@@ -109,7 +109,7 @@ func equalGIDs(a, b []gofont.GID) bool {
 func TestArabicForms(t *testing.T) {
 	s := ShaperOf(font.GetFont(font.CourierPrimeName, ""))
 	for in, want := range map[string]string{
-		"قهوة":     "\uFED7\uFEEC\uFEEE\u0629", // initial, medial, final waw, teh marbuta alone (waw does not join on)
+		"قهوة":     "\uFED7\uFEEC\uFEEE\u0629", // initial, medial, final waw, ta marbuta alone (waw does not join on)
 		"لا":       "\uFEFB",                   // lam-alef
 		"لَا":      "\uFEFB\u064E",             // with a vowel on the lam (Courier Badi 1.109)
 		"لـا":      "\uFEDF\u0640\uFE8E",       // a tatweel between: joined to it, no ligature

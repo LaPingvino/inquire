@@ -63,10 +63,6 @@ func HasDevanagari(text string) bool {
 // direction mark or control.
 func zeroCell(r rune) bool { return lekhan.RuneWidth(r) == 0 }
 
-// joinsBefore tells whether a line cannot break between a and b (they
-// are of one cluster): lekhan.Joins.
-func joinsBefore(a, b rune) bool { return lekhan.Joins(a, b) }
-
 // CellWidth is text's width in the current font as its cells count it:
 // gofpdf's, without what takes no cell (a joiner has a blank cell's
 // advance in Courier Badi), its Devanagari by the Lekhan width (a cluster

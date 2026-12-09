@@ -9,13 +9,6 @@ import (
 )
 
 // needSystemCJK skips a test when no font on the computer has Japanese.
-func needSystemCJK(t *testing.T) {
-	t.Helper()
-	if len(systemGlyphs([]rune("パ症"), false, "")) < 2 {
-		t.Skip("no font on this computer has Japanese")
-	}
-}
-
 // A character Courier Badi lacks takes the cells the Lekhan width gives
 // it (CJK two), found on the computer or not: the title is centred by them.
 // With a font on the computer that has them, they print: the Drawing's

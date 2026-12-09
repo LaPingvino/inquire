@@ -123,8 +123,10 @@ func TestImages(t *testing.T) {
 			if _, err := exec.LookPath("pdftoppm"); err != nil {
 				return
 			}
-			if dir := os.Getenv("LEXINGTON_FIDELITY"); dir != "" {
-				os.WriteFile(filepath.Join(dir, "image-"+format+".pdf"), recorded, 0o644)
+			if dir := os.Getenv("INQUIRE_FIDELITY"); dir != "" {
+				if err := os.WriteFile(filepath.Join(dir, "image-"+format+".pdf"), recorded, 0o644); err != nil {
+					t.Log(err)
+				}
 			}
 			shots := fidelity.Pdftoppm(t, recorded)
 			painted := canvas.NewRasterizer(&d).Page(0, fidelity.DPI/72.0)

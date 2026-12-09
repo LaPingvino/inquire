@@ -213,6 +213,7 @@ func (r *Rasterizer) lacks(key string, c rune) bool {
 	return err == nil && len(segs) == 0
 }
 
+//nolint:gocyclo // one case a kind of font and glyph
 func (r *Rasterizer) text(img *image.RGBA, t Text, scale float64) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

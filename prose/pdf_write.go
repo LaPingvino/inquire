@@ -1637,11 +1637,10 @@ func (p *pdfWriter) blocks(bs []*Block, indent float64, quoted bool) {
 
 //nolint:gocyclo,funlen // one case a kind of block
 func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
-	left := p.left + indent
 	body := style{size: textSize, italic: quoted}
 	look := b.Look
 	p.breakBefore(look)
-	left = p.left + indent // (a break moved it)
+	left := p.left + indent // (after the break: it may move it)
 	defer func(was float64) { p.origin = was }(p.origin)
 	p.origin = p.left
 	defer p.gapAfter(look)

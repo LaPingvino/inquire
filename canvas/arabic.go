@@ -92,7 +92,7 @@ var shapeTargets = [][2]rune{{0x20, 0x7E}, {0xA0, 0xFF}, {0x0600, 0x06FF}, {0x07
 // own: the letters on each side join to it), or a joiner.
 func arabicRune(r rune) bool {
 	return unicode.Is(unicode.Arabic, r) && r != 0x060C && r != 0x061B && r != 0x061F &&
-		!(r >= 0x0660 && r <= 0x0669) && !(r >= 0x06F0 && r <= 0x06F9) || r == 0x0640 || r == 0x200C || r == 0x200D
+		(r < 0x0660 || r > 0x0669) && (r < 0x06F0 || r > 0x06F9) || r == 0x0640 || r == 0x200C || r == 0x200D
 }
 
 // arabicRunEnd is where the Arabic run starting at rs[i] ends. The vowel
@@ -179,11 +179,11 @@ func (s *Shaper) shapeRun(run []rune) ([]rune, []MarkPlace, int) {
 	for k := len(out.Glyphs) - 1; k >= 0; k-- {
 		g := out.Glyphs[k]
 		gl := glyph{g.GlyphID, pens[k] + g.XOffset, g.YOffset}
-		if n := len(cs); n > 0 && cs[n-1].start == g.ClusterIndex {
+		if n := len(cs); n > 0 && cs[n-1].start == g.TextIndex() {
 			cs[n-1].glyphs = append(cs[n-1].glyphs, gl)
 			continue
 		}
-		cs = append(cs, cluster{start: g.ClusterIndex, glyphs: []glyph{gl}})
+		cs = append(cs, cluster{start: g.TextIndex(), glyphs: []glyph{gl}})
 	}
 	var b []rune
 	var marks []MarkPlace

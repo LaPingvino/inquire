@@ -67,7 +67,7 @@ var (
 func hasGlyph(data []byte) func(rune) bool {
 	sum := fontSum(data)
 	if f, ok := glyphTests.Load(sum); ok {
-		return f.(func(rune) bool)
+		return f.(func(rune) bool) //nolint:errcheck // glyphTests holds glyph tests only
 	}
 	var mu sync.Mutex
 	test := GlyphTest(data)
@@ -80,7 +80,7 @@ func hasGlyph(data []byte) func(rune) bool {
 		return test(r)
 	}
 	g, _ := glyphTests.LoadOrStore(sum, f)
-	return g.(func(rune) bool)
+	return g.(func(rune) bool) //nolint:errcheck // glyphTests holds glyph tests only
 }
 
 // fontSums are font files' SHA-256 sums by their bytes' address (with
@@ -174,9 +174,12 @@ type sysGlyph = sysfont.Glyph
 // mergeGlyphs is base (a TrueType file: glyf outlines) with a glyph for
 // each of runes added at its end, mapped in its cmap: found's outline,
 // converted to quadratic curves, or none. nil if base cannot be read.
+//
+//nolint:gocyclo,funlen // one pass over the font's tables, each in turn
 func mergeGlyphs(base []byte, runes []rune, found map[rune]sysGlyph) []byte {
 	tables := readTables(base)
-	head, maxp, hhea, hmtx, loca, glyf, cmap := tables["head"], tables["maxp"], tables["hhea"], tables["hmtx"], tables["loca"], tables["glyf"], tables["cmap"]
+	head, maxp, hhea, hmtx := tables["head"], tables["maxp"], tables["hhea"], tables["hmtx"]
+	loca, glyf, cmap := tables["loca"], tables["glyf"], tables["cmap"]
 	if len(head) < 54 || len(maxp) < 6 || len(hhea) < 36 || glyf == nil || loca == nil || cmap == nil {
 		return nil
 	}
@@ -239,7 +242,8 @@ func mergeGlyphs(base []byte, runes []rune, found map[rune]sysGlyph) []byte {
 	}
 	newGlyf := slices.Clone(glyf[:offsets[n]])
 	maxPoints, maxContours := be.Uint16(maxp[6:]), be.Uint16(maxp[8:])
-	xMin, yMin, xMax, yMax := int16(be.Uint16(head[36:])), int16(be.Uint16(head[38:])), int16(be.Uint16(head[40:])), int16(be.Uint16(head[42:]))
+	xMin, yMin := int16(be.Uint16(head[36:])), int16(be.Uint16(head[38:]))
+	xMax, yMax := int16(be.Uint16(head[40:])), int16(be.Uint16(head[42:]))
 	advMax := be.Uint16(hhea[10:])
 	for _, r := range runes {
 		cells := max(1, lekhan.RuneWidth(r))
@@ -320,6 +324,8 @@ type glyphBox struct {
 // units an em, adv wide: f's size kept, narrowed to fit adv if wider,
 // centred (a mark, adv 0: as its font places it on the letter before);
 // its cubic curves made quadratic. nil if it has no outline.
+//
+//nolint:gocyclo,funlen // one case a kind of contour point
 func outline(f *sfnt.Font, g sfnt.GlyphIndex, upem, adv float64) ([]byte, glyphBox) {
 	var buf sfnt.Buffer
 	src := float64(f.UnitsPerEm())

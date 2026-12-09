@@ -48,15 +48,15 @@ func glyphCoded(data []byte) *coded {
 	}
 	key := addr{unsafe.SliceData(data), len(data)}
 	if c, ok := codedByAddr.Load(key); ok {
-		return c.(*coded)
+		return c.(*coded) //nolint:errcheck // codedByAddr holds *coded only
 	}
 	sum := sha256.Sum256(data)
 	if c, ok := codedByHash.Load(sum); ok {
-		return c.(*coded) // (a file read again: its address is not kept, nor the bytes with it)
+		return c.(*coded) //nolint:errcheck // codedByHash holds *coded only (a file read again: its address is not kept)
 	}
 	c := makeCoded(data)
 	if prev, loaded := codedByHash.LoadOrStore(sum, c); loaded {
-		c = prev.(*coded)
+		c = prev.(*coded) //nolint:errcheck // codedByHash holds *coded only
 	}
 	codedByAddr.Store(key, c)
 	// the coded file is its own identity too (a Recorder's drawing keeps
@@ -65,6 +65,7 @@ func glyphCoded(data []byte) *coded {
 	return c
 }
 
+//nolint:gocyclo // one walk over the font's glyphs and cmap
 func makeCoded(data []byte) *coded {
 	c := &coded{data: data, code: map[gofont.GID]rune{}, ign: map[gofont.GID]bool{}}
 	face, err := gofont.ParseTTF(bytes.NewReader(data))

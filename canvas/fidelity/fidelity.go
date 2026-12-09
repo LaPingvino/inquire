@@ -114,6 +114,7 @@ func covered(a, b [][]bool) (float64, int) {
 }
 
 // Compare compares a page painted (got) with the PDF's (want).
+//nolint:gocyclo // the ink, then the colour, in one place
 func Compare(got, want image.Image) Match {
 	gb, wb := got.Bounds(), want.Bounds()
 	if d := gb.Dx() - wb.Dx(); d < -1 || d > 1 || gb.Dy()-wb.Dy() < -1 || gb.Dy()-wb.Dy() > 1 {

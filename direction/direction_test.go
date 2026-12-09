@@ -12,8 +12,8 @@ func TestOwn(t *testing.T) {
 		{"Hello", false, true},
 		{"2. שלום", true, true},
 		{"(INT) בית", false, true}, // the first strong letter decides
-		{"‏INT. HOUSE", true, true},
-		{"‎שלום", false, true},
+		{"\u200fINT. HOUSE", true, true},
+		{"\u200eשלום", false, true},
 		{"…", false, false},
 		{"2.", false, false},
 		{"", false, false},
