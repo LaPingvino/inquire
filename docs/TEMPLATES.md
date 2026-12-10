@@ -294,10 +294,14 @@ term and whose translation has none of its target terms, or fewer times;
 an `.xlf` has both sides, a translated document is checked against
 `--source` by place.
 
-PDF reading moves here from Lexington, which has the general parts already:
-its PDF parser (filters including LZW, TeX encodings, encrypted files),
-column and reading-order rebuilding, garbled-text detection and OCR for
-scans. The screenplay classification stays in Lexington.
+PDF reading moves here from Lexington **[done]**: its PDF parser
+(`pdfparse`: filters including LZW, TeX encodings, encrypted files) and
+the general reading (`pdfread`: column and reading-order rebuilding,
+garbled-text detection and OCR for scans) are InQuire's, and Lexington
+builds its screenplay classification on them. What this step consumes is
+`pdfread.ReadLayout`: per page its lines in reading order, each with its
+box, its runs and spans (font, size, bold, italic, colour, raised or
+lowered) and, in a tagged PDF, its structure element (H1, P, LI, TD, …).
 
 ## The other way: restyling **[designed]**
 

@@ -243,6 +243,11 @@ func (p *pdfWriter) place(ps []Placed) {
 	saved := [6]float64{p.left, p.right, p.top, p.bottom, p.y, 0}
 	atTop, fixed, fresh := p.atTop, p.fixed, p.pageFresh
 	p.fixed = true
+	// a page's furniture (a master's background, its fixed text, the
+	// page numbers): artifacts, not the document's text
+	was := p.tag.SetStruct(nil)
+	art := p.tag.Artifacts(true)
+	defer func() { p.tag.Artifacts(art); p.tag.SetStruct(was) }()
 	for _, pl := range ps {
 		if pl.Fill != nil {
 			p.d.SetFillColor(pl.Fill[0], pl.Fill[1], pl.Fill[2])

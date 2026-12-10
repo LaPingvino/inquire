@@ -20,6 +20,7 @@ import (
 	"github.com/LaPingvino/inquire/odf"
 	"github.com/LaPingvino/inquire/odp"
 	"github.com/LaPingvino/inquire/ooxml"
+	"github.com/LaPingvino/inquire/pdfread"
 	"github.com/LaPingvino/inquire/plaintext"
 	"github.com/LaPingvino/inquire/pptx"
 	"github.com/LaPingvino/inquire/render"
@@ -46,7 +47,7 @@ func init() {
 	Register(Format{Name: "beamer", Title: "Beamer slides (LaTeX)", Read: readBeamer, Write: viewed(biblio.KeepLaTeX, false, writeBeamer)})
 	Register(Format{Name: "rtf", Title: "Rich Text Format", Extensions: []string{".rtf"}, MIME: "application/rtf", Read: readRTF, Write: titled(viewed(biblio.Resolve, true, writeRTF)), Lossy: lossyRTF})
 	Register(Format{Name: "doc", Title: "Word 97–2003", Extensions: []string{".doc"}, MIME: "application/msword", Read: readDoc, Write: titled(viewed(biblio.Resolve, true, writeDoc)), Lossy: lossyDoc})
-	Register(Format{Name: "pdf", Title: "PDF", Extensions: []string{".pdf"}, MIME: "application/pdf", Write: writePDF})
+	Register(Format{Name: "pdf", Title: "PDF (reads tagged PDFs by their structure, others by how they look)", Extensions: []string{".pdf"}, MIME: "application/pdf", Read: readPDF, Write: writePDF, Lossy: lossyPDF})
 	Register(Format{Name: "xliff", Title: "XLIFF 2.1 (for translation)", Extensions: []string{".xlf", ".xliff"}, MIME: "application/xliff+xml", Read: readXLIFF, Write: writeXLIFF, Lossy: lossyXLIFF})
 	Register(Format{Name: "text", Title: "Plain text", Extensions: []string{".txt"}, MIME: "text/plain", Write: viewed(biblio.Resolve, false, writeText)})
 }
@@ -279,6 +280,13 @@ func readDoc(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
 		return readDOCX(r, size, opt)
 	}
 	return b, err
+}
+
+// lossyPDF: what a PDF read back does not give.
+var lossyPDF = []string{"styles (a document's look is read as structure only)", "an untagged PDF's structure (guessed)"}
+
+func readPDF(r io.ReaderAt, size int64, _ Options) (*bundle.Bundle, error) {
+	return pdfread.ReadBundle(r, size, pdfread.Options{})
 }
 
 func writePDF(b *bundle.Bundle, w io.Writer, opt Options) error {

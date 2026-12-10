@@ -649,7 +649,11 @@ func (r *renderer) lowered(b *model.Block, def string) []*typeset.Block {
 			}
 			out = append(out, pbs...)
 		}
-		return out
+		if len(out) == 0 {
+			return nil
+		}
+		// its paragraphs in the quotation's style, read as one quotation
+		return []*typeset.Block{{Kind: typeset.Group, Tag: "BlockQuote", Children: out}}
 	case model.Div:
 		if b.Attr.Style() == "notes" {
 			return nil // speaker notes are not printed
