@@ -60,7 +60,6 @@ stresses = ["rtl-arabic", "rtl-hebrew", "cjk", "devanagari", "emoji", "combining
 sha256 = "80caeb743f0cecb589a06f68dcb2fe9cbbf4257e7f5010a1004aca1d1c97756e"
 size = 2863
 notes = "synthetic: every feature of its kind, for golden tests"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))), so UTF-8 comes back as mojibake; Beamer round trip loses heading text: the writer takes the first heading for the deck title and drops it (verified); other losses not localised yet"
 
 [[file]]
 name = "dj/stress-layout.dj"
@@ -465,7 +464,6 @@ stresses = ["cjk", "math", "columns", "blocks", "incremental", "slide-tables"]
 sha256 = "d769cc4bd59954d032efb959351cde47ef77213f2f4ce69bde9561e80ec5764b"
 size = 12609
 notes = "17 frames, Chinese via ctex, equation/align, exampleblocks, \\pause; NOT self-contained: needs RenminUniv.sty, pic/*.pdf|eps, ref.bib"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 known.docx = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
 known.odt = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
 
@@ -494,7 +492,6 @@ stresses = ["rtl-arabic"]
 sha256 = "b81146f8e9f54c687961a4edb6b533889561b04f9ba5c56e0cc0cd52a3fe1c5a"
 size = 1727
 notes = "Arabic (vowelled) via polyglossia + bidi, \\LR{} embedded Latin; starts with a UTF-8 BOM; self-contained, needs the Amiri font"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 known.markdown = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 
 [[file]]
@@ -652,7 +649,6 @@ stresses = ["cover", "nav", "toc", "rtl-arabic", "images-jpeg", "epub3", "prose"
 sha256 = "5d10bf6a73f461b7b23294b6e34b72f2a1184c9543a424b4a0f737ed33967e96"
 size = 110694
 notes = "Arabic text, no embedded fonts; NCX alongside nav; licence: https://github.com/IDPF/epub3-samples/blob/main/README.md#licensing (CC-BY-SA 3.0 unless the sample table says otherwise; table checked http://idpf.github.io/epub3-samples/30/samples.html)"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 
 [[file]]
 name = "epub/idpf-wasteland.epub"
@@ -690,7 +686,6 @@ stresses = ["cover", "nav", "toc", "rtl-hebrew", "images-jpeg", "images-png", "e
 sha256 = "10c397036d2eb54db172d05c9e3cda4382d04e8e9ce3ddd8741ba7058c3dcd4a"
 size = 1358190
 notes = "Hebrew, BIDI, page-progression-direction rtl; OPF dc:rights says CC-BY-SA 2.5; licence: https://github.com/IDPF/epub3-samples/blob/main/README.md#licensing (CC-BY-SA 3.0 unless the sample table says otherwise; table checked http://idpf.github.io/epub3-samples/30/samples.html)"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 
 [[file]]
 name = "epub/idpf-kusamakura-preview.epub"
@@ -703,7 +698,6 @@ stresses = ["nav", "toc", "cjk", "cjk-vertical", "images-jpeg", "images-png", "e
 sha256 = "805582bc9680a92deef0bcfef218f5ed91b93c9a686db68c8b7431d97fc37a3b"
 size = 9995446
 notes = "Natsume Soseki Kusamakura preview: vertical-rl (css/vertical.css), ruby, emphasis dots, media overlays (mp3+smil), non-ASCII file names, page-progression rtl, embedded font; licence: https://github.com/IDPF/epub3-samples/blob/main/README.md#licensing (CC-BY-SA 3.0 unless the sample table says otherwise; table checked http://idpf.github.io/epub3-samples/30/samples.html)"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 
 [[file]]
 name = "epub/idpf-mahabharata.epub"
@@ -716,7 +710,6 @@ stresses = ["cover", "nav", "devanagari", "images-jpeg", "epub3", "large"]
 sha256 = "fd1b19a1258857fe31081e2a22b3013e84663501c731d88a27bc06cf476a8a06"
 size = 11118097
 notes = "Sanskrit in Devanagari, no embedded fonts (tests native shaping); licence: https://github.com/IDPF/epub3-samples/blob/main/README.md#licensing (CC-BY-SA 3.0 unless the sample table says otherwise; table checked http://idpf.github.io/epub3-samples/30/samples.html)"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 
 [[file]]
 name = "epub/idpf-moby-dick.epub"
@@ -730,7 +723,6 @@ sha256 = "81bc079841a38e91a02a7776d04786a2fc311cfd300064e9fc533ce7c54cf7b4"
 size = 1628868
 notes = "one spine item per chapter, embedded OpenType fonts, epub:type semantics; licence: https://github.com/IDPF/epub3-samples/blob/main/README.md#licensing (CC-BY-SA 3.0 unless the sample table says otherwise; table checked http://idpf.github.io/epub3-samples/30/samples.html)"
 known.check = "EPUB reader turns links to another spine document without a fragment into '#'"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 
 [[file]]
 name = "epub/idpf-epub30-spec.epub"
@@ -758,7 +750,6 @@ stresses = ["nav", "math", "tables", "epub3", "large"]
 sha256 = "87e523d8e16c2d1f4b211b47c0495841687a3573c828d3ef36b1f77f91b2abd4"
 size = 1075489
 notes = "A First Course in Linear Algebra (Beezer): heavy MathML; sample table and OPF say GNU FDL 1.2 (not CC-BY-SA); licence: https://github.com/IDPF/epub3-samples/blob/main/README.md#licensing (CC-BY-SA 3.0 unless the sample table says otherwise; table checked http://idpf.github.io/epub3-samples/30/samples.html)"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 
 [[file]]
 name = "epub/idpf-svg-in-spine.epub"
@@ -796,7 +787,6 @@ stresses = ["cover", "toc", "images-png", "epub2", "large", "prose"]
 sha256 = "e5a610f4b242b3aad0f097915c6917d7fb7b24ce265d61fbdd77a0c9a85c97fd"
 size = 3142284
 notes = "real-world EPUB 2.0 (Feedbooks 2013 edition, NCX only): Chateaubriand, Memoires d outre-tombe (French, 1850); text PD; repo licence BSD-3-Clause https://github.com/readium/go-toolkit/blob/develop/LICENSE"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 
 [[file]]
 name = "epub/tika-testepub.epub"
@@ -843,7 +833,6 @@ stresses = ["cyrillic", "poetry", "notes", "footnotes", "tables", "images-jpeg",
 sha256 = "1ed0c974a70f5730840d61ff093eb6ad827733843482bbd9dc2dd61827c29e61"
 size = 99929
 notes = "Dmitry Gribov FictionBook 2.0 demo file (War and Peace excerpts, Tolstoy 1869, PD): 2 bodies (notes), 2 jpeg binaries, poem, epigraph, table, embedded stylesheet; Apache Tika test.fb2 is a shorter variant; repo LICENSE (0BSD, https://github.com/vivliostyle/vivliostyle_doc/blob/gh-pages/LICENSE) covers the Vivliostyle software and does not mention third-party samples, so fetch-only to be safe"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 
 [[file]]
 name = "fb2/fictionbook-frost.fb2"
@@ -894,7 +883,6 @@ sha256 = "d74149e2ea56515be942ed5e97c04574ca21a212127f466c3e191710308080e5"
 size = 16398
 notes = "pandoc writer golden output: 2 bodies (notes), 36 <code>, 35 links, lists flattened to paragraphs (FB2 has no list element); licence https://github.com/jgm/pandoc/blob/main/COPYRIGHT"
 known.check = "the file names pictures image1/image2 but has no <binary> for them (pandoc's test output)"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 
 [[file]]
 name = "fb2/pandoc-tables.fb2"
@@ -907,7 +895,6 @@ stresses = ["tables"]
 sha256 = "ad3059ec41154700347650b695706de1330dc438d02dc785840fa15ee50283be"
 size = 3949
 notes = "pandoc FB2 table output (alignment, captions); licence https://github.com/jgm/pandoc/blob/main/COPYRIGHT"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 
 [[file]]
 name = "fb2/fbreader-minihelp-zh.fb2"
@@ -920,7 +907,6 @@ stresses = ["cjk"]
 sha256 = "b62c411397f62af664ce2aee09e37fa8215fc40112e77b3031c5ac51eae1bafe"
 size = 2217
 notes = "FBReader help in Simplified Chinese; no LICENSE file in repo, GPL-2.0-or-later per source headers e.g. fbreader/app/src/main/java/com/paragon/dictionary/fbreader/OpenDictionaryActivity.java at the same commit"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 
 [[file]]
 name = "fb2/fbreader-minihelp-uk.fb2"
@@ -933,7 +919,6 @@ stresses = ["cyrillic"]
 sha256 = "1f7836f6b5f1e52429abc49609a145bd43d4c7cef3849494e55d0cf10e5ebd30"
 size = 2854
 notes = "FBReader help in Ukrainian; no LICENSE file in repo, GPL-2.0-or-later per source headers e.g. fbreader/app/src/main/java/com/paragon/dictionary/fbreader/OpenDictionaryActivity.java at the same commit"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 
 [[file]]
 name = "html/wp-en-euler-identity.html"
@@ -947,7 +932,6 @@ sha256 = "d6922c4a8615b3d0cae302cb4b3a30c97477af383043e33f10f357be68ee7eb2"
 size = 132379
 notes = "MathML + SVG fallback images; Wikipedia REST /api/rest_v1/page/html/<title>/<revid>: identical sha256 on two fetches 2026-12-10, but old revisions are re-rendered with current templates/Parsoid so bytes may drift later; images are remote URLs; licence https://creativecommons.org/licenses/by-sa/4.0/"
 known.check = "pictures are protocol-relative URLs (//upload.wikimedia.org/…): check (and the readers) take them for missing local files"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 known.markdown = "Markdown writer writes a superscript link as ^[...](...)^, which reads back as pandoc's inline-note syntax ^[...]: the link is lost"
 
 [[file]]
@@ -962,7 +946,6 @@ sha256 = "e16f5fc41b4e2d44ae0ce4b9d5018a982506469c4f2f9f0cdb5d6680b557b396"
 size = 1972219
 notes = "huge colour-coded tables; Wikipedia REST /api/rest_v1/page/html/<title>/<revid>: identical sha256 on two fetches 2026-12-10, but old revisions are re-rendered with current templates/Parsoid so bytes may drift later; images are remote URLs; licence https://creativecommons.org/licenses/by-sa/4.0/"
 known.check = "pictures are protocol-relative URLs (//upload.wikimedia.org/…): check (and the readers) take them for missing local files"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 known.markdown = "Markdown writer writes a superscript link as ^[...](...)^, which reads back as pandoc's inline-note syntax ^[...]: the link is lost"
 known.rtf = "a span whose text starts with a superscript is written [^x^]{.Style}, which djot reads back as a footnote reference (djot writer ambiguity, seen through RTF)"
 
@@ -978,7 +961,6 @@ sha256 = "add02b3d37914e9b17a6d605624f70f0e64332c6af24303f60b791bb68d6bcb9"
 size = 844287
 notes = "Wikipedia REST /api/rest_v1/page/html/<title>/<revid>: identical sha256 on two fetches 2026-12-10, but old revisions are re-rendered with current templates/Parsoid so bytes may drift later; images are remote URLs; licence https://creativecommons.org/licenses/by-sa/4.0/"
 known.check = "pictures are protocol-relative URLs (//upload.wikimedia.org/…): check (and the readers) take them for missing local files"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 known.markdown = "Markdown writer writes a superscript link as ^[...](...)^, which reads back as pandoc's inline-note syntax ^[...]: the link is lost"
 known.rtf = "a span whose text starts with a superscript is written [^x^]{.Style}, which djot reads back as a footnote reference (djot writer ambiguity, seen through RTF)"
 
@@ -994,7 +976,6 @@ sha256 = "13aed0581f19857bd1dbfde756db74c3bc39c7329c3cefaf15c25ff6a909a540"
 size = 1079309
 notes = "Wikipedia REST /api/rest_v1/page/html/<title>/<revid>: identical sha256 on two fetches 2026-12-10, but old revisions are re-rendered with current templates/Parsoid so bytes may drift later; images are remote URLs; licence https://creativecommons.org/licenses/by-sa/4.0/"
 known.check = "pictures are protocol-relative URLs (//upload.wikimedia.org/…): check (and the readers) take them for missing local files"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 known.markdown = "Markdown writer writes a superscript link as ^[...](...)^, which reads back as pandoc's inline-note syntax ^[...]: the link is lost"
 known.rtf = "a span whose text starts with a superscript is written [^x^]{.Style}, which djot reads back as a footnote reference (djot writer ambiguity, seen through RTF)"
 
@@ -1010,7 +991,6 @@ sha256 = "8c927221adb0edf1cd661c3757a0fd101d674be8e013adfffb3c0255dcec26ca"
 size = 302953
 notes = "Wikipedia REST /api/rest_v1/page/html/<title>/<revid>: identical sha256 on two fetches 2026-12-10, but old revisions are re-rendered with current templates/Parsoid so bytes may drift later; images are remote URLs; licence https://creativecommons.org/licenses/by-sa/4.0/"
 known.check = "pictures are protocol-relative URLs (//upload.wikimedia.org/…): check (and the readers) take them for missing local files"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 
 [[file]]
 name = "html/wp-zh-chinese-characters.html"
@@ -1024,7 +1004,6 @@ sha256 = "0a90538a75d3f284c1ac0621f84d675197612eb2a4665f0ba210bf6af1b3d6a2"
 size = 802440
 notes = "zh variant conversion not applied (raw mixed-script source); Wikipedia REST /api/rest_v1/page/html/<title>/<revid>: identical sha256 on two fetches 2026-12-10, but old revisions are re-rendered with current templates/Parsoid so bytes may drift later; images are remote URLs; licence https://creativecommons.org/licenses/by-sa/4.0/"
 known.check = "pictures are protocol-relative URLs (//upload.wikimedia.org/…): check (and the readers) take them for missing local files"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 
 [[file]]
 name = "html/wp-ja-haiku.html"
@@ -1038,7 +1017,6 @@ sha256 = "6d966a21833a3c987a0433af0216f054a43b9a13ea686064ac22fcfbe63e12ae"
 size = 264929
 notes = "Wikipedia REST /api/rest_v1/page/html/<title>/<revid>: identical sha256 on two fetches 2026-12-10, but old revisions are re-rendered with current templates/Parsoid so bytes may drift later; images are remote URLs; licence https://creativecommons.org/licenses/by-sa/4.0/"
 known.check = "pictures are protocol-relative URLs (//upload.wikimedia.org/…): check (and the readers) take them for missing local files"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 
 [[file]]
 name = "html/wp-hi-hindi.html"
@@ -1052,7 +1030,6 @@ sha256 = "333ef3cbe73b2e42da07f67158d4f5a4ba2eddc52222c5850876215a8e8687c8"
 size = 593311
 notes = "Wikipedia REST /api/rest_v1/page/html/<title>/<revid>: identical sha256 on two fetches 2026-12-10, but old revisions are re-rendered with current templates/Parsoid so bytes may drift later; images are remote URLs; licence https://creativecommons.org/licenses/by-sa/4.0/"
 known.check = "pictures are protocol-relative URLs (//upload.wikimedia.org/…): check (and the readers) take them for missing local files"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 
 [[file]]
 name = "html/w3c-ilreq.html"
@@ -1065,7 +1042,6 @@ sha256 = "eb5ba20674118a3ae47530b5bb7b96063ea124e9dcd2bf5ae6f1fac71cdc43ea"
 size = 91379
 notes = "relative images not included; licence W3C Software and Document Notice and License 2015 https://www.w3.org/Consortium/Legal/2015/copyright-software-and-document"
 known.check = "the page names pictures beside it (images/…) that are not part of the corpus"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 known.docx = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
 known.fb2 = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
 known.odt = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
@@ -1158,7 +1134,6 @@ stresses = ["poetry", "endnotes", "hyperlinks", "styles"]
 sha256 = "d70d8bb4c9e7bd9a6d334c3b18a103f6b4a21c2130d3d394c4dcc6677ced7282"
 size = 161776
 notes = "43 z3998:poem sections, 53 noterefs to endnotes.xhtml; Standard Ebooks source XHTML (EPUB content document; external CSS not included), saved as .html (cross-links between poetry and endnotes still point at the original .xhtml names); Standard Ebooks .epub downloads not used because standardebooks.org robots.txt disallows /ebooks/*/downloads/* for claude-user; licence https://github.com/standardebooks/t-s-eliot_poetry/blob/master/LICENSE.md"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 
 [[file]]
 name = "html/se-eliot-endnotes.html"
@@ -1170,14 +1145,7 @@ stresses = ["endnotes", "hyperlinks"]
 sha256 = "d409d3105c3bea92dc421deffce1f0753a403d5489d9570f049be0799b33f386"
 size = 22253
 notes = "endnote list with backlinks into poetry.xhtml; Standard Ebooks source XHTML (EPUB content document; external CSS not included), saved as .html (cross-links between poetry and endnotes still point at the original .xhtml names); Standard Ebooks .epub downloads not used because standardebooks.org robots.txt disallows /ebooks/*/downloads/* for claude-user; licence https://github.com/standardebooks/t-s-eliot_poetry/blob/master/LICENSE.md"
-known.beamer = "the page is an endnotes list whose references are in another file: the HTML reader makes uncited footnotes, which every writer drops"
-known.docx = "the page is an endnotes list whose references are in another file: the HTML reader makes uncited footnotes, which every writer drops"
-known.epub = "the page is an endnotes list whose references are in another file: the HTML reader makes uncited footnotes, which every writer drops"
-known.fb2 = "the page is an endnotes list whose references are in another file: the HTML reader makes uncited footnotes, which every writer drops"
-known.html = "the page is an endnotes list whose references are in another file: the HTML reader makes uncited footnotes, which every writer drops"
-known.markdown = "the page is an endnotes list whose references are in another file: the HTML reader makes uncited footnotes, which every writer drops"
 known.odt = "the page is an endnotes list whose references are in another file: the HTML reader makes uncited footnotes, which every writer drops"
-known.rtf = "the page is an endnotes list whose references are in another file: the HTML reader makes uncited footnotes, which every writer drops"
 
 [[file]]
 name = "md/jsalgo-readme-ar.md"
@@ -1370,7 +1338,6 @@ stresses = ["rtl-arabic", "hyperlinks", "bookmarks", "prose"]
 sha256 = "d159b6ac6734f14a9ecf8e97ca5029bdcddbfae2d33ba0128aa774924e0b190d"
 size = 6838
 notes = "Arabic paragraph with w:rtl runs and many links; text is from Arabic Wikipedia 'Spain' article (CC-BY-SA), hence fetch-only; Apache-2.0 file in POI whose body text is from Wikipedia (CC-BY-SA-3.0)"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 
 [[file]]
 name = "docx/poi-various-pictures.docx"
@@ -1405,7 +1372,6 @@ stresses = ["fields", "bookmarks", "hyperlinks"]
 sha256 = "9bebf723b3c9f8ee4c7bbaf2670c287d7419f4393eacca96e793e7a45a4bd6cf"
 size = 1261
 notes = "minimal package (document.xml only); REF/PAGEREF/SEQ/HYPERLINK \\l complex fields, fldSimple, nested and unclosed field variants"
-known.check = "DOCX reader drops bookmarks (w:bookmarkStart): REF/hyperlink anchors #_Ref… dangle"
 known.beamer = "Beamer round trip loses heading text: the writer takes the first heading for the deck title and drops it (verified); other losses not localised yet"
 
 [[file]]
@@ -1451,7 +1417,6 @@ stresses = ["styles", "numbering", "footnotes", "headers-footers", "tables", "fi
 sha256 = "f7761e3893d795ed09f12f89a16d3265c3919da549adf00127b0f7094bccd0ee"
 size = 14470
 notes = "text box, character formatting mix, 2-column section"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 
 [[file]]
 name = "docx/tika-phonetic-ruby.docx"
@@ -1463,7 +1428,6 @@ stresses = ["cjk"]
 sha256 = "abda850b3685027eef32a4c583b2b5f7f20f243026d8c453cdb3315348ed6ff0"
 size = 12523
 notes = "Japanese ruby/furigana (w:ruby) over Tokyo"
-known.check = "DOCX reader drops ruby (w:ruby) runs: base text 東京 and reading とうきょう are lost, the document comes out empty"
 
 [[file]]
 name = "docx/docx4j-getting-started.docx"
@@ -1504,7 +1468,6 @@ stresses = ["styles", "numbering", "tables", "merged-cells", "tracked-changes", 
 sha256 = "b54ddf707f00656da0f6816ac62f40efd18554a601f818bf0cb395f8a5d82249"
 size = 143069
 notes = "ISO/IEC 29500 Strict namespaces (purl.oclc.org/ooxml) (not Transitional); also a GIF"
-known.read = "ISO Strict OOXML (purl.oclc.org namespaces): the DOCX reader knows the transitional namespaces only"
 
 [[file]]
 name = "docx/python-docx-merged-cells.docx"
@@ -1554,7 +1517,6 @@ stresses = ["rtl-arabic", "prose", "footnotes", "tables"]
 sha256 = "f3228a625a4f4bef6d26c6ced321ad53c7cb554effd0d38915c5f38ffda4a090"
 size = 75971
 notes = "bug attachment tdf104649; ~18.7k words of Persian/Arabic religious prose, 28 footnotes"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 
 [[file]]
 name = "docx/lo-unbalanced-columns.docx"
@@ -1671,7 +1633,6 @@ stresses = ["styles", "numbering", "footnotes", "headers-footers", "tables", "fi
 sha256 = "87a69bd33b7d6134f802b54d95ae0cadb7a9f4bda0d8bab96daa9abde42be180"
 size = 17408
 notes = "per Tika WordParserTest: header/footer, footnote, text box, citation field, caption, two tables, hyperlink, list"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 
 [[file]]
 name = "doc/lo-chinese-table-btlr.doc"
@@ -1684,7 +1645,6 @@ stresses = ["cjk", "tables"]
 sha256 = "0fe4681626a1b8050b1a8aea5841505e9190740a2cb2d8a9fd8b310af22cf493"
 size = 38912
 notes = "Traditional Chinese (UTF-16 text and style names, e.g. 第一條) in a table with bottom-to-top vertical cell text"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 
 [[file]]
 name = "doc/lo-changes-in-footnote.doc"
@@ -1733,7 +1693,6 @@ stresses = ["styles", "footnotes", "fields", "hyperlinks", "columns", "sections"
 sha256 = "cf00c56fe7099d14b820a0d751324e415f2c09af580f2c96f08614a2aec42c1e"
 size = 65517
 notes = "Word-saved RTF of the Tika various-features document"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 
 [[file]]
 name = "rtf/tika-japanese.rtf"
@@ -1745,7 +1704,6 @@ stresses = ["cjk", "numbering", "tables", "headers-footers"]
 sha256 = "99dc05c1bcbddf00e3421b04fabd6014c62194ea4fe82b67b25045667a90669b"
 size = 24956
 notes = "Japanese text via \\'xx DBCS escapes"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 
 [[file]]
 name = "rtf/tika-list-msword.rtf"
@@ -1768,7 +1726,6 @@ stresses = ["hyperlinks", "fields", "styles"]
 sha256 = "2596ff8161679b8d36032ff12684bd053ab73f87f522e1e9dff9ca4f0ec02882"
 size = 1793
 notes = "HYPERLINK fields with character styles"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 
 [[file]]
 name = "rtf/tika-regular-images.rtf"
@@ -1878,7 +1835,6 @@ stresses = ["prose", "footnotes", "hyperlinks", "numbering", "nested-lists", "fi
 sha256 = "0deb1c73c5dd7ce64cf44b1947d9bef2cc52be0ccb24a32e621efc2ab426053c"
 size = 76166
 notes = "pandoc test-suite document rendered by pandoc's RTF writer"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 
 [[file]]
 name = "odt/tika-ooo3-features.odt"
@@ -1961,7 +1917,6 @@ stresses = ["rtl-hebrew", "prose", "footnotes", "toc", "columns", "bookmarks", "
 sha256 = "85e4db4f0c22b0a463bbd2639365150565153079c0579f93784a6324e0261f5b"
 size = 144880
 notes = "bug attachment tdf113284; Hebrew book (~28.7k words) on unvocalized Hebrew spelling"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 
 [[file]]
 name = "odt/lo-japanese-tables.odt"
@@ -1974,7 +1929,6 @@ stresses = ["cjk", "tables", "merged-cells", "numbering"]
 sha256 = "c67cf75d6da23fd62b2aa8b49278c3ea5a77a0f3e3c24553b7afffc2ca326a00"
 size = 23033
 notes = "bug attachment tdf115079; Japanese config-spec tables with 90 covered cells"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 
 [[file]]
 name = "odt/lo-emoji.odt"
@@ -1987,7 +1941,6 @@ stresses = ["emoji"]
 sha256 = "a7a6579c111e2179009ab3adc982843781fa668336d928f84b5f98dd97e51aef"
 size = 14229
 notes = "bug attachment tdf167455; emoji-labelled admonitions (lightbulb, traffic light, siren, firecracker, construction)"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 
 [[file]]
 name = "odt/lo-svg-image.odt"
