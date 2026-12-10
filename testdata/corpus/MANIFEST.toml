@@ -1352,6 +1352,7 @@ stresses = ["prose", "styles", "toc", "numbering", "nested-lists", "footnotes", 
 sha256 = "03cf4116acd78975c10cc36f4cd7f9a498b35b401dc0282cfdf90505bcdd3f57"
 size = 185021
 notes = "docx4j's own manual (~23k words, project-authored); 1000+ bookmarks, 170 hyperlinks"
+known.tree = "a tab at the start of a line of text: Djot strips white space there and has no escape for a tab, so the Djot reads it back without (the .inqs keeps it)"
 
 [[file]]
 name = "docx/docx4j-review-for-word.docx"
@@ -1637,6 +1638,7 @@ stresses = ["hyperlinks", "fields", "styles"]
 sha256 = "2596ff8161679b8d36032ff12684bd053ab73f87f522e1e9dff9ca4f0ec02882"
 size = 1793
 notes = "HYPERLINK fields with character styles"
+known.tree = "a tab at the start of a line of text: Djot strips white space there and has no escape for a tab, so the Djot reads it back without (the .inqs keeps it)"
 
 [[file]]
 name = "rtf/tika-regular-images.rtf"
