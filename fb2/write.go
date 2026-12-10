@@ -50,7 +50,16 @@ type writer struct {
 	order []string
 	bins  map[string]string // an asset → its binary's id
 	inA   bool              // writing a link's text
+	// speaker are the speaker notes, in order: each is a section of the
+	// speaker-notes body, its place in the text an empty paragraph
+	// with the section's id and "-at"
+	speaker []*model.Block
 }
+
+// SpeakerNotes is the name of the body holding a deck's speaker notes.
+const SpeakerNotes = "speaker-notes"
+
+func speakerID(n int) string { return fmt.Sprintf("%s-%d", SpeakerNotes, n) }
 
 // section is a heading and what it holds.
 type section struct {
@@ -76,6 +85,7 @@ func Write(b *bundle.Bundle, w io.Writer, opt Options) error {
 		wr.section(sec)
 	}
 	body.WriteString(wr.s.String())
+	speaker := wr.speakerBody()
 	notes := wr.notesBody()
 
 	var s strings.Builder
@@ -90,6 +100,7 @@ func Write(b *bundle.Bundle, w io.Writer, opt Options) error {
 	s.WriteString(body.String())
 	s.WriteString("</body>\n")
 	s.WriteString(notes)
+	s.WriteString(speaker)
 	for _, name := range sortedKeys(wr.bins) {
 		fmt.Fprintf(&s, "<binary id=\"%s\" content-type=\"%s\">%s</binary>\n", wr.bins[name], html.MediaType(name),
 			base64.StdEncoding.EncodeToString(b.Files[name]))
@@ -330,9 +341,12 @@ func (wr *writer) block(b *model.Block, inCite bool) {
 		wr.blocks(b.Children, true)
 		s.WriteString("</cite>\n")
 	case model.Div:
-		if b.Attr.Style() != "notes" {
-			wr.blocks(b.Children, inCite)
+		if b.Attr.Style() == "notes" {
+			wr.speaker = append(wr.speaker, b)
+			fmt.Fprintf(&wr.s, "<p id=\"%s-at\"></p>\n", speakerID(len(wr.speaker)))
+			return
 		}
+		wr.blocks(b.Children, inCite)
 	case model.Code:
 		if strings.HasPrefix(b.Lang, "=") {
 			return
@@ -527,6 +541,28 @@ func (wr *writer) noteRef(label string) {
 		wr.order = append(wr.order, label)
 	}
 	fmt.Fprintf(&wr.s, `<a l:href="#%s" type="note">[%d]</a>`, html.NoteID(label), n)
+}
+
+// speakerBody is the speaker notes as a body of their own, a section
+// each (written before the notes: they may refer to notes).
+func (wr *writer) speakerBody() string {
+	if len(wr.speaker) == 0 {
+		return ""
+	}
+	var out strings.Builder
+	out.WriteString("<body name=\"" + SpeakerNotes + "\">\n")
+	for i, bl := range wr.speaker {
+		wr.s.Reset()
+		fmt.Fprintf(&wr.s, "<section id=\"%s\">\n", speakerID(i+1))
+		if len(bl.Children) == 0 {
+			wr.s.WriteString("<empty-line/>\n")
+		}
+		wr.blocks(bl.Children, false)
+		wr.s.WriteString("</section>\n")
+		out.WriteString(wr.s.String())
+	}
+	out.WriteString("</body>\n")
+	return out.String()
 }
 
 // notesBody is the notes, in the order they are first referred to.

@@ -429,9 +429,6 @@ func (im *Importer) Bundle() (*bundle.Bundle, error) {
 			// what follows it
 			for _, name := range empty {
 				im.top[name] = bs[0]
-				if name == p.name {
-					continue
-				}
 				im.first[name] = bs[0]
 				if id := blockID(bs[0]); id != "" {
 					im.firstID[name] = id
@@ -910,6 +907,14 @@ func (im *Importer) block(n *xhtml.Node) []*model.Block {
 			return nil
 		}
 		return []*model.Block{{Kind: model.Div, Attr: a, Children: kids}}
+	case atom.Aside:
+		if hasWord(attr(n, "class"), "notes") || hasWord(attr(n, "epub:type"), "notes") { // speaker notes
+			kids := im.blocks(n)
+			if len(kids) == 0 {
+				return nil
+			}
+			return []*model.Block{{Kind: model.Div, Attr: model.Attr{Classes: []string{"notes"}}, Children: kids}}
+		}
 	case atom.Figcaption, atom.Caption, atom.Dt, atom.Summary, atom.Legend:
 		ins := im.inlineRun(children(n))
 		if len(ins) == 0 {

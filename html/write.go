@@ -234,7 +234,16 @@ func (f *Fragment) block(s *strings.Builder, b *model.Block) {
 		s.WriteString("</blockquote>\n")
 	case model.Div:
 		if b.Attr.Style() == "notes" {
-			return // speaker notes, as in print
+			// speaker notes: hidden by the style sheet, shown in
+			// print-notes mode (CSS)
+			typ := ` role="note"`
+			if f.EPUB {
+				typ = ` epub:type="notes"`
+			}
+			s.WriteString("<aside" + attrs(b.Attr, "") + typ + ">\n")
+			f.Blocks(s, b.Children)
+			s.WriteString("</aside>\n")
+			return
 		}
 		s.WriteString("<div" + attrs(b.Attr, "") + ">\n")
 		f.Blocks(s, b.Children)

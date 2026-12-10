@@ -86,6 +86,10 @@ func CSS(sheet *style.Sheet) string {
 	}
 	rule(&b, ".footnote-ref", []string{"text-decoration: none"})
 	rule(&b, "img", []string{"max-width: 100%"})
+	// speaker notes: hidden, unless the page (html or body) has the class
+	// print-notes
+	rule(&b, "body aside.notes", []string{"display: none"})
+	rule(&b, ".print-notes aside.notes", []string{"display: block", "border-left: 2px solid #888", "padding-left: 0.5em"})
 	return b.String()
 }
 

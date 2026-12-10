@@ -123,6 +123,9 @@ type reader struct {
 	blockClass map[string]bool
 	spanClass  map[string]bool
 	meta       bundle.Meta
+	speaker    map[string]*node // a speaker-notes section's id → it
+	speakerIDs []string         // their ids in order
+	placed     map[string]bool  // the speaker notes read where they stood
 }
 
 // Read reads an FB2 book.
@@ -140,9 +143,15 @@ func Read(r io.ReaderAt, size int64) (*bundle.Bundle, error) {
 		css.WriteString(st.textOf() + "\n")
 	}
 	var mains []*node
+	rd.speaker, rd.placed = map[string]*node{}, map[string]bool{}
 	for _, body := range fb.all("body") {
 		if name := body.get("name"); name == "notes" || name == "comments" || name == "footnotes" {
 			rd.collectNotes(body)
+		} else if name == SpeakerNotes {
+			for _, sec := range body.all("section") {
+				rd.speaker[sec.get("id")] = sec
+				rd.speakerIDs = append(rd.speakerIDs, sec.get("id"))
+			}
 		} else {
 			mains = append(mains, body)
 		}
@@ -150,6 +159,11 @@ func Read(r io.ReaderAt, size int64) (*bundle.Bundle, error) {
 	var blocks []*model.Block
 	for _, body := range mains {
 		blocks = append(blocks, rd.body(body)...)
+	}
+	for _, id := range rd.speakerIDs { // speaker notes whose place is not marked: at the end
+		if !rd.placed[id] {
+			blocks = append(blocks, rd.speakerNotes(rd.speaker[id], 1))
+		}
 	}
 	for i := 0; i < len(rd.noteOrder); i++ { // notes may refer to notes: the order grows
 		id := rd.noteOrder[i]
@@ -267,6 +281,11 @@ func (rd *reader) collectNotes(body *node) {
 	}
 }
 
+// speakerNotes is a speaker-notes section as a notes div.
+func (rd *reader) speakerNotes(sec *node, depth int) *model.Block {
+	return &model.Block{Kind: model.Div, Attr: model.Attr{Classes: []string{"notes"}}, Children: rd.content(sec.kids, depth)}
+}
+
 // body is a body's sections as blocks.
 func (rd *reader) body(body *node) []*model.Block {
 	var out []*model.Block
@@ -328,6 +347,11 @@ func (rd *reader) content(ns []*node, depth int) []*model.Block {
 		case "section":
 			out = append(out, rd.section(k, depth)...)
 		case "p":
+			if sec := rd.speaker[strings.TrimSuffix(k.get("id"), "-at")]; sec != nil && strings.HasSuffix(k.get("id"), "-at") {
+				rd.placed[sec.get("id")] = true
+				out = append(out, rd.speakerNotes(sec, depth))
+				continue
+			}
 			if ins := html.CollapseSpace(rd.inlines(k.kids)); len(ins) > 0 || onlyCode(k) {
 				out = append(out, &model.Block{Kind: model.Para, Attr: rd.pAttr(k), Inlines: ins})
 			}
