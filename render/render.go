@@ -61,6 +61,70 @@ type Result struct {
 	Words int
 	// BodyLine is the height of a line of body text, in points
 	BodyLine float64
+	// Boxes are where each block and frame with an id was drawn, in the
+	// order drawn (a document's; a presentation has none yet)
+	Boxes []Box
+}
+
+// Box is where a block, frame or table cell is on a page: its id (a
+// cell's "table/rRcC", from 1), the page (from 1, a title page not
+// counted, as Pages), and its top left corner and size in points, from
+// the page's top left, y going down. A block's lines on one page in one
+// column (or frame) make one box: it is as wide as that column or frame
+// (not its text), from its first line's top to its last line's foot. A
+// block going on to another column or page has a box there too; a frame
+// on every page (a running head) one a page.
+type Box struct {
+	ID   string  `json:"id"`
+	Page int     `json:"page"`
+	X    float64 `json:"x"`
+	Y    float64 `json:"y"`
+	W    float64 `json:"w"`
+	H    float64 `json:"h"`
+}
+
+// BoxesOf are the boxes of an id, in the order drawn.
+func (res *Result) BoxesOf(id string) []Box {
+	var out []Box
+	for _, b := range res.Boxes {
+		if b.ID == id {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+// boxes gathers what Placed tells into Boxes: a line under the last box
+// of its id on the same page, overlapping it across, joins it.
+type boxes struct {
+	list []Box
+	last map[string]int
+}
+
+func (bs *boxes) placed(id string, n int, x, y, w, h float64) {
+	if bs.last == nil {
+		bs.last = map[string]int{}
+	}
+	if i, ok := bs.last[id]; ok {
+		b := &bs.list[i]
+		const gap = 24 // between a block's lines and paragraphs: a paragraph's space, a picture's
+		if b.Page == n && x < b.X+b.W && b.X < x+w && y >= b.Y-0.01 && y <= b.Y+b.H+gap {
+			right, foot := max(b.X+b.W, x+w), max(b.Y+b.H, y+h)
+			b.X = min(b.X, x)
+			b.W, b.H = right-b.X, foot-b.Y
+			return
+		}
+	}
+	bs.last[id] = len(bs.list)
+	bs.list = append(bs.list, Box{ID: id, Page: n, X: x, Y: y, W: w, H: h})
+}
+
+func (bs *boxes) rounded() []Box {
+	for i := range bs.list {
+		b := &bs.list[i]
+		b.X, b.Y, b.W, b.H = round1(b.X), round1(b.Y), round1(b.W), round1(b.H)
+	}
+	return bs.list
 }
 
 // Page is what a page of a document holds: the top-level block that
@@ -109,6 +173,8 @@ func PDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
 		}
 	}
 	doc.Layout.Cut = func(n int) { res.Cut = append(res.Cut, n) }
+	var placed boxes
+	doc.Layout.Placed = placed.placed
 	fonts := notosans.Fonts()
 	if o.Fonts != nil {
 		fonts = *o.Fonts
@@ -121,6 +187,7 @@ func PDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
 		return nil, err
 	}
 	res.Drawing = d
+	res.Boxes = placed.rounded()
 	pages := len(d.Pages) // the text's: a title page is none of them
 	if len(doc.TitlePage) > 0 {
 		pages--
@@ -524,6 +591,11 @@ func (r *renderer) blocks(bs []*model.Block, def string) []*typeset.Block {
 // (a tagged PDF's /Lang).
 func (r *renderer) block(b *model.Block, def string) []*typeset.Block {
 	pbs := r.lowered(b, def)
+	if id := b.ID(); id != "" { // its boxes are told under its id (Result.Boxes)
+		for _, pb := range pbs {
+			pb.Boxes = append([]string{id}, pb.Boxes...)
+		}
+	}
 	if lang := b.Attr.Get("lang"); lang != "" {
 		for _, pb := range pbs {
 			if pb.Lang == "" {
@@ -577,7 +649,11 @@ func (r *renderer) lowered(b *model.Block, def string) []*typeset.Block {
 			}
 			out = append(out, pbs...)
 		}
-		return out
+		if len(out) == 0 {
+			return nil
+		}
+		// its paragraphs in the quotation's style, read as one quotation
+		return []*typeset.Block{{Kind: typeset.Group, Tag: "BlockQuote", Children: out}}
 	case model.Div:
 		if b.Attr.Style() == "notes" {
 			return nil // speaker notes are not printed

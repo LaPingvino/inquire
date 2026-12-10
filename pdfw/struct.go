@@ -39,6 +39,10 @@ type StructElem struct {
 	// text that replaces the element's content; Lang its language where
 	// it is not the document's; Title a title of its own.
 	Alt, ActualText, Lang, Title string
+	// Source is the address of what a figure stands in for (a picture on
+	// the web, not drawn): an associated file of URL kind (/AF), whence a
+	// reader takes the picture back.
+	Source string
 	// Attrs are its attributes as a dictionary written as it is ("<< /O
 	// /Table /Scope /Column >>"); "" none.
 	Attrs string
@@ -180,6 +184,9 @@ func (t *StructTree) write(w *writer, root int, pages []*Page) {
 		}
 		if e.Attrs != "" {
 			fmt.Fprintf(&b, " /A %s", e.Attrs)
+		}
+		if e.Source != "" {
+			fmt.Fprintf(&b, " /AF [<< /Type /Filespec /FS /URL /F %s /AFRelationship /Source >>]", literal(e.Source))
 		}
 		b.WriteString(" >>")
 		w.obj(e.obj, b.String())
