@@ -264,3 +264,50 @@ func TestPDFArabicCodeInCourierBadi(t *testing.T) {
 		t.Error("the code's lam-alef is not printed as its presentation form in Courier Badi")
 	}
 }
+
+// Signs beside Arabic in a paragraph read left to right print at the
+// line's level, not turned around with the Arabic: "(سلام)." shows its
+// brackets either side of the word, the period after them. Arabic's
+// digits are in the Arabic face too, not in Courier Badi.
+func TestPDFArabicSignsBeside(t *testing.T) {
+	forEachArabicFace(t, func(t *testing.T, f PDFFonts) {
+		var b bytes.Buffer
+		drawing, err := FromMarkdown("Say (سلام). here, سال ۱۴۰۳ and ٢٠٢٤.").WritePDF(&b, f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ax0, ax1 := math.Inf(1), math.Inf(-1)
+		var signs []canvas.Text
+		for _, m := range drawing.Pages[0].Marks {
+			tx, ok := m.(canvas.Text)
+			if !ok {
+				continue
+			}
+			if strings.ContainsAny(tx.Text, "۱۴۰۳٢٠٤") && !strings.HasPrefix(tx.Font, faceArabic) {
+				t.Errorf("the digits %q are in %q, not the Arabic face", tx.Text, tx.Font)
+			}
+			switch {
+			case strings.ContainsAny(tx.Text, "().") && tx.X < 150:
+				signs = append(signs, tx)
+			case strings.HasPrefix(tx.Font, faceArabic) && tx.X < 150 && !strings.ContainsAny(tx.Text, "().") && ax0 == math.Inf(1):
+				ax0, ax1 = tx.X, tx.X+tx.Width
+			case strings.HasPrefix(tx.Font, faceArabic) && tx.X < ax1+2 && !strings.ContainsAny(tx.Text, "()."):
+				ax0, ax1 = math.Min(ax0, tx.X), math.Max(ax1, tx.X+tx.Width)
+			}
+		}
+		if len(signs) == 0 || ax1 < ax0 {
+			t.Fatal("no signs or no Arabic drawn")
+		}
+		for _, s := range signs {
+			for i, r := range s.Text {
+				x := s.X + s.Width*float64(i)/float64(len(s.Text))
+				switch {
+				case r == '(' && x > ax0:
+					t.Errorf("( at %.1f, right of the Arabic (%.1f–%.1f)", x, ax0, ax1)
+				case (r == ')' || r == '.') && x < ax1-0.5:
+					t.Errorf("%c at %.1f, left of the Arabic's end (%.1f)", r, x, ax1)
+				}
+			}
+		}
+	})
+}

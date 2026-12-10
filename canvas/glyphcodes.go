@@ -184,6 +184,30 @@ func CollectionFace(data []byte, index int) []byte {
 		}
 		return data
 	}
+	// made once a face (a PDF's fonts are known by their bytes' address:
+	// glyphCoded, ShaperOf)
+	type key struct {
+		p        *byte
+		n, index int
+	}
+	k := key{unsafe.SliceData(data), len(data), index}
+	if f, ok := collectionFaces.Load(k); ok {
+		return f.([]byte) //nolint:errcheck // collectionFaces holds faces only
+	}
+	f := collectionFace(data, index)
+	if f != nil {
+		f2, _ := collectionFaces.LoadOrStore(k, f)
+		f = f2.([]byte) //nolint:errcheck // collectionFaces holds faces only
+	}
+	return f
+}
+
+// collectionFaces are the faces CollectionFace made, by their collection
+// (its bytes, kept with them) and index.
+var collectionFaces sync.Map
+
+// collectionFace is CollectionFace, made.
+func collectionFace(data []byte, index int) []byte {
 	n := int(binary.BigEndian.Uint32(data[8:]))
 	if index < 0 || index >= n || len(data) < 12+4*n {
 		return nil

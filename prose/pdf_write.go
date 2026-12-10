@@ -952,6 +952,10 @@ func (pc piece) cut(a, b int) piece {
 	} else {
 		pc.marks = nil
 	}
+	// (a part without Arabic, a bracket or a period beside it at the
+	// line's level, prints as text: shaped right to left it would turn
+	// around)
+	pc.glyphs = pc.glyphs && canvas.HasArabic(pc.text)
 	return pc
 }
 
@@ -1081,8 +1085,9 @@ func refs(line []piece) []*note {
 	return out
 }
 
-// face is the face a character prints in: the text's or code's, else
-// the other if it has it.
+// face is the face a character prints in: the text's or code's, else a
+// script's face that has it (Arabic's, its digits and signs too, in the
+// computer's Arabic face), else the other.
 func (p *pdfWriter) face(r rune, st style) string {
 	first, other := faceText, faceMono
 	if st.mono {
@@ -1097,7 +1102,7 @@ func (p *pdfWriter) face(r rune, st style) string {
 				return sf.name
 			}
 		}
-		if has := p.has[faceArabic]; has != nil && canvas.HasArabic(string(r)) && has(r) {
+		if has := p.has[faceArabic]; has != nil && (canvas.HasArabic(string(r)) || unicode.Is(unicode.Arabic, r)) && has(r) {
 			return faceArabic
 		}
 	}
