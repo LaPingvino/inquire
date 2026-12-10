@@ -21,8 +21,8 @@ import (
 // Format is one format the harness reads and writes, as the CLI's
 // converters and importers provide it.
 type Format struct {
-	Name  string // the registry's name: "docx", "markdown", "latex"
-	Ext   string // ".docx"
+	Name  string                                    // the registry's name: "docx", "markdown", "latex"
+	Ext   string                                    // ".docx"
 	Read  func(path string) (*bundle.Bundle, error) // nil: no reader
 	Write func(b *bundle.Bundle, path string) error // nil: no writer
 	// NoReadBack says why the reader does not read what the writer

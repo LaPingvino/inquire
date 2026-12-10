@@ -40,8 +40,8 @@ type Doc struct {
 	page int // current page, from 1
 	// vectors counts the vector pictures recorded (their stand-ins' names)
 	vectors int
-	x, y float64
-	w, h float64 // the current page's size, in the unit
+	x, y    float64
+	w, h    float64 // the current page's size, in the unit
 
 	lMargin, tMargin, rMargin, bMargin, cMargin float64
 	autoBreak                                   bool

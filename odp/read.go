@@ -62,8 +62,8 @@ const (
 // shape is a child element of a draw:page.
 type shape struct {
 	n     *office.Node
-	pos   int // its position among its parent's child elements
-	top   int // the position of the page's child element it is (or is in)
+	pos   int      // its position among its parent's child elements
+	top   int      // the position of the page's child element it is (or is in)
 	kids  []*shape // a group's shapes (or a draw:a's)
 	link  string   // a draw:a's target around it
 	key   string
