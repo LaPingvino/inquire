@@ -507,13 +507,14 @@ func parseList(ls []line, i int) (*model.Block, int) {
 }
 
 // parseTable reads pipe-table rows; a separator row under the first makes
-// it the header and gives the columns' alignment.
+// it the header and gives the columns' alignment, and a separator row
+// first gives the alignment of a table without a header.
 func parseTable(rows []line) *model.Block {
 	b := &model.Block{Kind: model.Table}
 	for n, r := range rows {
 		t := strings.TrimSpace(r.text)
-		if n == 1 && tableSepRE.MatchString(t) {
-			b.Header = true
+		if n <= 1 && tableSepRE.MatchString(t) { // under the first row: a header; first: alignment alone
+			b.Header = n == 1
 			for _, c := range splitCells(t) {
 				c = strings.TrimSpace(c)
 				switch {
