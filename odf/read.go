@@ -215,12 +215,29 @@ func (r *reader) styles(root *office.Node) {
 		if p.Next == name {
 			p.Next = ""
 		}
-		r.idx.Styles[fam+"/"+name] = propsHash(&p)
-		if d := r.sheet.Get(fam, name); d != nil && propsHash(d) == propsHash(&p) {
+		r.idx.Styles[fam+"/"+name] = propsHash(style.Rounded(&p))
+		if d := r.sheet.Get(fam, name); d != nil && (propsHash(d) == propsHash(&p) || sameStyle(fam, name, d, &p)) {
+			// the default style as InQuire writes it: styles.toml need not
+			// say it, and the default is what the index knows it as
+			r.idx.Styles[fam+"/"+name] = propsHash(d)
 			continue
 		}
 		r.sheet.Set(fam, name, &p)
 	}
+}
+
+// sameStyle reports whether a style read is the default one as an ODT
+// has it (the same style:style; a root style over officeBase, as read).
+func sameStyle(fam, name string, def, read *style.Props) bool {
+	want := *def
+	if fam == style.Paragraph && want.BasedOn == "" {
+		want = style.Over(officeBase(), want)
+		want.BasedOn, want.Next = def.BasedOn, def.Next
+	}
+	if want.Next == name {
+		want.Next = ""
+	}
+	return styleXML(fam, name, &want, "", nil) == styleXML(fam, name, read, "", nil)
 }
 
 // officeBase is what an office document's paragraphs have unless its

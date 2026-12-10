@@ -6,8 +6,10 @@ package style
 import (
 	_ "embed"
 	"fmt"
+	"reflect"
 	"slices"
 	"sort"
+	"strconv"
 
 	"github.com/BurntSushi/toml"
 
@@ -227,20 +229,31 @@ func Over(base, top Props) Props {
 }
 
 // Encode writes the styles a document defines (not the defaults) as
-// styles.toml.
-func (s *Sheet) Encode() (string, error) {
+// styles.toml, a length with a readable unit ("1cm", "13pt"; never a
+// bare number of points), the properties in a style's own order.
+func (s *Sheet) Encode() (string, error) { return s.encode(true) }
+
+// HashText is the styles as the passthrough index hashes them (lengths
+// as numbers of points, as InQuire 0.4 wrote them: the hashes of a
+// bundle imported then stay the same).
+func (s *Sheet) HashText() (string, error) { return s.encode(false) }
+
+func (s *Sheet) encode(readable bool) (string, error) {
 	own := struct {
-		Page      map[string]any    `toml:"page,omitempty"`
-		Paragraph map[string]*Props `toml:"paragraph,omitempty"`
-		Character map[string]*Props `toml:"character,omitempty"`
-		Table     map[string]*Props `toml:"table,omitempty"`
-	}{Paragraph: map[string]*Props{}, Character: map[string]*Props{}, Table: map[string]*Props{}}
+		Page      map[string]any `toml:"page,omitempty"`
+		Paragraph map[string]any `toml:"paragraph,omitempty"`
+		Character map[string]any `toml:"character,omitempty"`
+		Table     map[string]any `toml:"table,omitempty"`
+	}{Paragraph: map[string]any{}, Character: map[string]any{}, Table: map[string]any{}}
 	if len(s.Page) > 0 {
 		own.Page = s.Page
 	}
 	for fam, names := range s.Own {
 		for n := range names {
-			own2 := s.family(fam)[n]
+			var own2 any = s.family(fam)[n]
+			if readable {
+				own2 = readableProps(s.family(fam)[n])
+			}
 			switch fam {
 			case Paragraph:
 				own.Paragraph[n] = own2
@@ -275,7 +288,65 @@ func (s *Sheet) Set(fam, name string, p *Props) {
 	s.Own[fam][name] = true
 }
 
-// MarshalTOML writes a length as a string with its unit.
+// readableLength is a length TOML gets as a string with a readable unit.
+type readableLength units.Length
+
+func (l readableLength) MarshalTOML() ([]byte, error) {
+	return []byte(strconv.Quote(units.Readable(float64(l)))), nil
+}
+
+var (
+	lengthPtr   = reflect.TypeFor[*units.Length]()
+	readableTyp = func() reflect.Type {
+		t := reflect.TypeFor[Props]()
+		fs := make([]reflect.StructField, t.NumField())
+		for i := range fs {
+			fs[i] = t.Field(i)
+			if fs[i].Type == lengthPtr {
+				fs[i].Type = reflect.TypeFor[*readableLength]()
+			}
+		}
+		return reflect.StructOf(fs)
+	}()
+)
+
+// Rounded is a style's properties as styles.toml gives them back: its
+// lengths in their readable units (Encode), which the passthrough index
+// hashes, so that an unchanged style is known as unchanged.
+func Rounded(p *Props) *Props {
+	s := Sheet{Paragraph: map[string]*Props{"x": p}, Own: map[string]map[string]bool{Paragraph: {"x": true}}}
+	t, err := s.Encode()
+	if err != nil {
+		return p
+	}
+	var back Sheet
+	if _, err := toml.Decode(t, &back); err != nil || back.Paragraph["x"] == nil {
+		return p
+	}
+	return back.Paragraph["x"]
+}
+
+// readableProps is a style's properties with its lengths readable.
+func readableProps(p *Props) any {
+	if p == nil {
+		return p
+	}
+	src := reflect.ValueOf(p).Elem()
+	v := reflect.New(readableTyp)
+	for i := range src.NumField() {
+		f := src.Field(i)
+		if f.Type() == lengthPtr {
+			if !f.IsNil() {
+				r := readableLength(*f.Interface().(*units.Length))
+				v.Elem().Field(i).Set(reflect.ValueOf(&r))
+			}
+			continue
+		}
+		v.Elem().Field(i).Set(f)
+	}
+	return v.Interface()
+}
+
 func encode(v any) (string, error) {
 	var b bytesBuffer
 	enc := toml.NewEncoder(&b)

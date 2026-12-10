@@ -244,6 +244,42 @@ func (r *reader) chain(id string) []*styleInfo {
 	return out
 }
 
+// quoteOf is a quote block in a style ("": the default Quote).
+func quoteOf(cls string) *model.Block {
+	b := &model.Block{Kind: model.Quote}
+	b.Attr.Classes = classes(cls)
+	return b
+}
+
+// dropClass is classes without c.
+func dropClass(cs []string, c string) []string {
+	if c == "" {
+		return cs
+	}
+	var out []string
+	for _, x := range cs {
+		if x != c {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+// quoteLike reports whether a style is based on a quote style: its
+// paragraphs are a quote in that style. A quote's source (Attribution,
+// "Quote Source") is not one: it stands under its quote.
+func (r *reader) quoteLike(sid string) bool {
+	if office.SourceStyle(sid) {
+		return false
+	}
+	for _, si := range r.chain(sid)[min(1, len(r.chain(sid))):] {
+		if quoteStyles[office.StyleName(si.id)] {
+			return true
+		}
+	}
+	return false
+}
+
 func (r *reader) headingOf(sid string) int {
 	for _, si := range r.chain(sid) {
 		if o := si.n.Path(W, "pPr", "outlineLvl"); o != nil {
@@ -330,7 +366,7 @@ func (r *reader) paragraph(e *office.Node) item {
 	case r.headingOf(sid) > 0:
 		it.kind = "h"
 		it.block.Kind, it.block.Level = model.Heading, r.headingOf(sid)
-	case quoteStyles[sid]:
+	case quoteStyles[sid] || r.quoteLike(sid):
 		it.kind = "quote"
 	default:
 		it.kind = "p"
@@ -466,8 +502,8 @@ func (r *reader) group(items []item) []*model.Block {
 				items[j].kind == "p" && items[j].indented) {
 				j++
 			}
-		case "quote":
-			for j < len(items) && items[j].kind == "quote" {
+		case "quote": // a quote a style
+			for j < len(items) && items[j].kind == "quote" && items[j].block.Attr.Style() == items[i].block.Attr.Style() {
 				j++
 			}
 		}
@@ -547,8 +583,9 @@ func (r *reader) top(items []item) *model.Block {
 			}
 		}
 	case "quote":
-		b = &model.Block{Kind: model.Quote}
+		b = quoteOf(items[0].block.Attr.Style())
 		for k, it := range items {
+			it.block.Attr.Classes = dropClass(it.block.Attr.Classes, b.Attr.Style())
 			if k > 0 && it.bm != "" && r.validID(it.bm) {
 				it.block.Attr.ID = it.bm
 			}

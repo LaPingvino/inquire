@@ -81,6 +81,8 @@ func styleOf(u unit) string {
 		return fmt.Sprintf("Heading%d", min(max(u.b.Level, 1), 6))
 	case u.b.Kind == model.Code:
 		return "Code"
+	case u.quote && u.qstyle != "":
+		return u.qstyle
 	case u.quote:
 		return "Quote"
 	}

@@ -238,11 +238,14 @@ type unit struct {
 	quote bool
 	id    string
 	code  *string // a code block's line: ODT has a paragraph a line
+	// qstyle is the style of the quote the unit is in, when it has one
+	qstyle string
 }
 
 func unitsOf(top *model.Block) []unit {
 	var out []unit
 	var walk func(b *model.Block, quote bool)
+	qstyle := "" // a quote's own style (its class), for its paragraphs
 	walk = func(b *model.Block, quote bool) {
 		switch {
 		case isFrame(b), isGrid(b):
@@ -251,9 +254,14 @@ func unitsOf(top *model.Block) []unit {
 		}
 		switch b.Kind {
 		case model.Quote, model.Div:
+			saved := qstyle
+			if b.Kind == model.Quote && b.Attr.Style() != "" {
+				qstyle = b.Attr.Style()
+			}
 			for _, c := range b.Children {
 				walk(c, quote || b.Kind == model.Quote)
 			}
+			qstyle = saved
 		case model.Footnote, model.Pause:
 		case model.Code:
 			if strings.HasPrefix(b.Lang, "=") { // raw content: one unit, written or left out whole
@@ -268,7 +276,7 @@ func unitsOf(top *model.Block) []unit {
 				out = append(out, u)
 			}
 		default:
-			out = append(out, unit{b: b, top: top, quote: quote, id: b.Attr.ID})
+			out = append(out, unit{b: b, top: top, quote: quote, qstyle: qstyle, id: b.Attr.ID})
 		}
 	}
 	walk(top, false)

@@ -147,6 +147,8 @@ func styleOf(u unit) string {
 		return "ListNumber"
 	case u.level >= 0 && !u.cont:
 		return "ListBullet"
+	case u.quote && u.qstyle != "":
+		return u.qstyle
 	case u.quote:
 		return "Quote"
 	}

@@ -199,7 +199,7 @@ func (r *reader) readStyles(data []byte) {
 			p = style.Over(defaults, p)
 			p.BasedOn, p.Next = r.styleRef(si.basedOn), r.styleRef(si.n.Child(W, "next").Get(W, "val"))
 		}
-		r.idx.Styles[fam+"/"+si.id] = propsHash(&p)
+		r.idx.Styles[fam+"/"+si.id] = propsHash(style.Rounded(&p))
 		if d := r.sheet.Get(fam, si.id); d != nil && propsHash(d) == propsHash(&p) {
 			continue // as the defaults have it
 		}

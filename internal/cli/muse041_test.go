@@ -525,3 +525,40 @@ func TestMuseLayerTraps(t *testing.T) {
 		t.Errorf("front matter:\n%s%s", o, e)
 	}
 }
+
+// Styles come back from DOCX and ODT with their lengths in readable
+// units (valid for check), without the default styles the file carries,
+// and a quote in a style of its own keeps it; the second trip is
+// byte-stable.
+func TestMuseStylesBack(t *testing.T) {
+	src := "+++\n[styles.paragraph.Body]\nbased-on = \"Normal\"\nsize = 13\nspace-before = \"1cm\"\nindent-left = \"6pt\"\n" +
+		"[styles.paragraph.Pull]\nbased-on = \"Quote\"\nitalic = true\n+++\n{.Body}\nText.\n\n> A plain quote.\n\n{.Pull}\n> A pulled quote.\n\nEnd.\n"
+	dir := t.TempDir()
+	dj := filepath.Join(dir, "s.dj")
+	if err := os.WriteFile(dj, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, ext := range []string{".docx", ".odt"} {
+		back, _ := officeTrip(t, dj, ext)
+		for _, want := range []string{`size = "13pt"`, `space-before = "1cm"`, `indent-left = "6pt"`, "> A plain quote.", "{.Pull}\n> A pulled quote."} {
+			if !strings.Contains(back, want) {
+				t.Errorf("%s: no %q:\n%s", ext, want, back)
+			}
+		}
+		for _, not := range []string{"[styles.paragraph.Normal]", "[styles.paragraph.Code]", "[styles.paragraph.SlideBody]", "{.Quote}"} {
+			if strings.Contains(back, not) {
+				t.Errorf("%s: %q:\n%s", ext, not, back)
+			}
+		}
+		once := filepath.Join(dir, "once"+ext+".dj")
+		if err := os.WriteFile(once, []byte(back), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if o, e, code := run(t, "", "check", once); code != 0 || !strings.HasPrefix(o, "ok") {
+			t.Errorf("%s: check: %s%s", ext, o, e)
+		}
+		if twice, _ := officeTrip(t, once, ext); twice != back {
+			t.Errorf("%s: second trip differs:\n%s\nfirst:\n%s", ext, twice, back)
+		}
+	}
+}

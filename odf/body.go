@@ -187,6 +187,36 @@ func class(sid, kind string, level int) string {
 	return office.StyleName(sid)
 }
 
+// quoteLike reports whether a style is based on a quote style: its
+// paragraphs are a quote in that style. A quote's source (Attribution,
+// "Quote Source") is not one: it stands under its quote.
+func (r *reader) quoteLike(sid string) bool {
+	if office.SourceStyle(sid) {
+		return false
+	}
+	chain := r.sheet.Chain(style.Paragraph, sid)
+	for _, n := range chain[min(1, len(chain)):] {
+		if quoteStyles[n] {
+			return true
+		}
+	}
+	return false
+}
+
+// dropClass is classes without c.
+func dropClass(cs []string, c string) []string {
+	if c == "" {
+		return cs
+	}
+	var out []string
+	for _, x := range cs {
+		if x != c {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
 func classes(c string) []string {
 	if c == "" {
 		return nil
@@ -224,7 +254,7 @@ func (r *reader) paragraph(e *office.Node) item {
 			lvl = 1
 		}
 		it.kind, it.block.Kind, it.block.Level = "h", model.Heading, min(lvl, 6)
-	case quoteStyles[sid]:
+	case quoteStyles[sid] || r.quoteLike(sid):
 		it.kind = "quote"
 	}
 	it.block.Attr.Classes = classes(class(sid, it.kind, it.block.Level))
@@ -468,8 +498,8 @@ func (r *reader) group(items []item) []*model.Block {
 	var out []*model.Block
 	for i := 0; i < len(items); {
 		j := i + 1
-		if k := items[i].kind; k == "quote" || k == "code" {
-			for j < len(items) && items[j].kind == k {
+		if k := items[i].kind; k == "quote" || k == "code" { // a quote a style
+			for j < len(items) && items[j].kind == k && (k != "quote" || items[j].block.Attr.Style() == items[i].block.Attr.Style()) {
 				j++
 			}
 		}
@@ -513,7 +543,10 @@ func (r *reader) top(items []item) *model.Block {
 	}
 	if items[0].kind == "quote" {
 		b = &model.Block{Kind: model.Quote}
+		cls := items[0].block.Attr.Style()
+		b.Attr.Classes = classes(cls)
 		for k, it := range items {
+			it.block.Attr.Classes = dropClass(it.block.Attr.Classes, cls)
 			if k > 0 && validID(it.bm) {
 				it.block.Attr.ID = it.bm
 			}

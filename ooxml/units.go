@@ -21,6 +21,7 @@ type unit struct {
 	ordered bool
 	cont    bool // a list item's second or later paragraph
 	quote   bool
+	qstyle  string       // a quote's own style (its class), for its paragraphs
 	list    *model.Block // the top-level list the item is in
 	id      string       // the bookmark the element carries
 }
@@ -46,6 +47,9 @@ func unitsOf(top *model.Block) []unit {
 		case model.Quote, model.Div:
 			q := u
 			q.quote = q.quote || b.Kind == model.Quote
+			if b.Kind == model.Quote && b.Attr.Style() != "" {
+				q.qstyle = b.Attr.Style()
+			}
 			for _, c := range b.Children {
 				walk(c, q)
 			}

@@ -180,3 +180,10 @@ func JoinLang(lang, script, country string) string {
 	}
 	return tag
 }
+
+// SourceStyle reports whether a paragraph style is a quote's source's
+// (Attribution, "Quote Source"): based on a quote style, it is no quote.
+func SourceStyle(name string) bool {
+	n := strings.ToLower(name)
+	return strings.Contains(n, "attribution") || strings.Contains(n, "source")
+}

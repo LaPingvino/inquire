@@ -453,6 +453,6 @@ func propsHash(p *style.Props) string {
 		return ""
 	}
 	s := style.Sheet{Paragraph: map[string]*style.Props{"x": p}, Own: map[string]map[string]bool{style.Paragraph: {"x": true}}}
-	t, _ := s.Encode()
+	t, _ := s.HashText()
 	return office.Key(t)
 }
