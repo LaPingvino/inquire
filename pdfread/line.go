@@ -1,0 +1,196 @@
+// Package pdfread reads the text of a PDF as it is printed: each page's
+// lines, top to bottom, each a row of runs (text printed in one go) with
+// where they stand, their size, weight, slant and ink; a scanned page read
+// with OCR (an OCR is given: Tesseract, or any program that writes
+// hOCR); right-to-left pages mirrored so they read as written; small
+// capitals read back in their case; a scan's poor text layer told apart
+// (TextQuality). On these lines it guesses a document's structure
+// (ReadProse; the formats registry's "pdf" reader).
+//
+// It came from Lexington's PDF import (pdfin), whose screenplay
+// classification stays there and builds on this package. The PDF itself
+// is parsed by pdfparse.
+package pdfread
+
+import (
+	"fmt"
+	"math"
+	"sort"
+	"strings"
+
+	"github.com/LaPingvino/inquire/pdfparse"
+)
+
+// Run is text printed in one go on a line, in inches from the page's
+// left edge.
+type Run struct {
+	X, End float64 // where it starts and (about) ends
+	Text   string
+	Bold   bool
+	Italic bool
+	Size   float64 // the font size in points (OCR: the words' height), 0 if not known
+	// SmallCaps: letters of it were small capitals (a word processor's
+	// small caps: lower-case letters drawn as smaller capitals), read
+	// back in lower case
+	SmallCaps bool
+	// SmallFirst: its first glyph is a letter that was a small capital,
+	// read in lower case (a typist's lower case the page shows as a
+	// capital: a sentence may start there all the same)
+	SmallFirst bool
+	// Wide are the stretches of typed spaces in it as wide as a gutter
+	// (WideSpaces): a word processor's two columns set with spaces, not
+	// placed apart, are one run
+	Wide []WideGap
+	// Inks are its letters by the colour they are printed in (#rrggbb;
+	// "" black, or so dark it reads as black)
+	Inks map[string]int
+}
+
+// WideGap is a stretch of spaces in a run: after its first Words words
+// (of strings.Fields), from where the text before it ends to where the
+// text after it starts.
+type WideGap struct {
+	Words      int
+	End, Start float64
+	Small      bool // the text after it starts as SmallFirst says
+}
+
+// WideSpaces: spaces typed over as much as this (inches, four of them
+// at least) set two pieces of a line apart as a gap between runs would.
+const WideSpaces = 0.5
+
+// Line is a printed line: its runs from left to right.
+type Line struct {
+	Page int     // from 1
+	Y    float64 // its baseline, in inches from the page's top
+	Runs []Run
+	// PageH is the height of its page's paper in inches (0: Letter's)
+	PageH float64
+	// OCR: read by OCR, with its misreadings; Scanned: a scanned page's
+	// own text layer (an OCR's, made with the scan)
+	OCR, Scanned bool
+}
+
+// X is where the line starts, End where it ends.
+func (l Line) X() float64   { return l.Runs[0].X }
+func (l Line) End() float64 { return l.Runs[len(l.Runs)-1].End }
+
+// Text is the line's text, its runs joined by spaces.
+func (l Line) Text() string { return JoinRuns(l.Runs) }
+
+// Height is the height of the line's paper, in inches.
+func (l Line) Height() float64 {
+	if l.PageH <= 0 {
+		return 11
+	}
+	return l.PageH
+}
+
+// Inks are the line's letters by their colour (Run.Inks).
+func (l Line) Inks() map[string]int {
+	var m map[string]int
+	for _, r := range l.Runs {
+		m = AddInks(m, r.Inks)
+	}
+	return m
+}
+
+// AddInks is the letters of a and b by colour, in a new map (a itself
+// when b has none).
+func AddInks(a, b map[string]int) map[string]int {
+	if len(b) == 0 {
+		return a
+	}
+	m := make(map[string]int, len(a)+len(b))
+	for k, v := range a {
+		m[k] += v
+	}
+	for k, v := range b {
+		m[k] += v
+	}
+	return m
+}
+
+// inkOf is the colour a piece of text is printed in, as #rrggbb; ""
+// for black, colours so dark they read as black, and grays (a
+// printer's black in a lighter shade, an OCR layer's).
+func inkOf(t pdfparse.Text) string {
+	if !t.Colored {
+		return ""
+	}
+	c := [3]uint8{uint8(math.Round(t.Color[0] * 255)), uint8(math.Round(t.Color[1] * 255)), uint8(math.Round(t.Color[2] * 255))}
+	if Dark(c) || Gray(c) {
+		return ""
+	}
+	return fmt.Sprintf("#%02x%02x%02x", c[0], c[1], c[2])
+}
+
+// Dark tells whether rgb is black or near it (a dark gray, a very dark
+// colour), which reads as no colour at all.
+func Dark(rgb [3]uint8) bool {
+	lab := labOf(rgb)
+	return lab[0] < 20 || lab[0] < 30 && math.Hypot(lab[1], lab[2]) < 10
+}
+
+// Gray tells whether rgb is a gray: a colour without hue, the ink's
+// default shade (a gray printer's black), not a colour of the writer's.
+func Gray(rgb [3]uint8) bool {
+	lab := labOf(rgb)
+	return math.Hypot(lab[1], lab[2]) < 8
+}
+
+// labOf is an sRGB colour in CIELAB (D65).
+func labOf(rgb [3]uint8) [3]float64 {
+	lin := func(c uint8) float64 {
+		v := float64(c) / 255
+		if v <= 0.04045 {
+			return v / 12.92
+		}
+		return math.Pow((v+0.055)/1.055, 2.4)
+	}
+	r, g, b := lin(rgb[0]), lin(rgb[1]), lin(rgb[2])
+	x := (0.4124*r + 0.3576*g + 0.1805*b) / 0.95047
+	y := 0.2126*r + 0.7152*g + 0.0722*b
+	z := (0.0193*r + 0.1192*g + 0.9505*b) / 1.08883
+	f := func(t float64) float64 {
+		if t > 216.0/24389 {
+			return math.Cbrt(t)
+		}
+		return (24389.0/27*t + 16) / 116
+	}
+	fx, fy, fz := f(x), f(y), f(z)
+	return [3]float64{116*fy - 16, 500 * (fx - fy), 200 * (fy - fz)}
+}
+
+// JoinRuns is the runs' text joined by spaces.
+func JoinRuns(rs []Run) string {
+	var p []string
+	for _, r := range rs {
+		p = append(p, r.Text)
+	}
+	return strings.Join(p, " ")
+}
+
+// MergeRuns are runs from left to right, those that overlap or nearly
+// touch made one (words of an OCR text layer, each placed on its own,
+// estimated too wide).
+func MergeRuns(runs []Run) []Run {
+	sort.SliceStable(runs, func(a, b int) bool { return runs[a].X < runs[b].X })
+	var joined []Run
+	for _, r := range runs {
+		if n := len(joined); n > 0 && r.X < joined[n-1].End+0.15 {
+			j := &joined[n-1]
+			j.SmallCaps = j.SmallCaps || r.SmallCaps
+			j.Inks = AddInks(j.Inks, r.Inks)
+			for _, w := range r.Wide {
+				w.Words += len(strings.Fields(j.Text))
+				j.Wide = append(j.Wide, w)
+			}
+			j.Text = strings.TrimRight(j.Text, " ") + " " + strings.TrimLeft(r.Text, " ")
+			j.End = math.Max(j.End, r.End)
+			continue
+		}
+		joined = append(joined, r)
+	}
+	return joined
+}
