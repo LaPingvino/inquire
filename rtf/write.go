@@ -19,6 +19,7 @@ import (
 	mf "github.com/LaPingvino/inquire/metafile"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
+	"github.com/LaPingvino/inquire/units"
 )
 
 // Options change how a document is written.
@@ -208,10 +209,45 @@ func sign(v float64) float64 {
 // paraProps are a paragraph style's paragraph properties.
 func (wr *writer) paraProps(name string) string {
 	p := wr.b.Styles.Resolve(style.Paragraph, name)
-	var sb strings.Builder
+	outline := ""
 	if n, ok := strings.CutPrefix(name, "Heading"); ok && len(n) == 1 && n[0] >= '1' && n[0] <= '6' {
-		sb.WriteString(`\outlinelevel` + strconv.Itoa(int(n[0]-'1')))
+		outline = `\outlinelevel` + strconv.Itoa(int(n[0]-'1'))
 	}
+	return outline + paraWords(p)
+}
+
+// direct are the paragraph properties a block sets on itself, as
+// attributes named as styles.toml's (align, space-before, indent-left,
+// keep-with-next, page-break-before…), after its style's.
+func direct(a model.Attr) string {
+	var p style.Props
+	if v := a.Get("align"); v != "" {
+		p.Align = &v
+	}
+	for _, l := range []struct {
+		key string
+		dst **units.Length
+	}{{"space-before", &p.SpaceBefore}, {"space-after", &p.SpaceAfter}, {"indent-left", &p.IndentLeft},
+		{"indent-right", &p.IndentRight}, {"indent-first", &p.IndentFirst}} {
+		if f, err := units.ParseLength(a.Get(l.key)); err == nil && a.Get(l.key) != "" {
+			x := units.Length(f)
+			*l.dst = &x
+		}
+	}
+	for _, f := range []struct {
+		key string
+		dst **bool
+	}{{"keep-with-next", &p.KeepWithNext}, {"page-break-before", &p.PageBreakBefore}} {
+		if v, err := strconv.ParseBool(a.Get(f.key)); err == nil {
+			*f.dst = &v
+		}
+	}
+	return paraWords(p)
+}
+
+// paraWords are paragraph properties as RTF's control words.
+func paraWords(p style.Props) string {
+	var sb strings.Builder
 	if p.Align != nil {
 		sb.WriteString(map[string]string{"center": `\qc`, "right": `\qr`, "justify": `\qj`}[*p.Align])
 	}
@@ -231,6 +267,9 @@ func (wr *writer) paraProps(name string) string {
 	}
 	if p.PageBreakBefore != nil && *p.PageBreakBefore {
 		sb.WriteString(`\pagebb`)
+	}
+	if p.Align != nil && *p.Align == "left" {
+		sb.WriteString(`\ql`)
 	}
 	return sb.String()
 }
@@ -306,9 +345,14 @@ func (wr *writer) blocks(bs []*model.Block, quote string) {
 					name = quote
 				}
 			}
-			wr.para(name, "", bl.Inlines)
+			wr.para(name, direct(bl.Attr), bl.Inlines)
 		case model.Heading:
-			wr.para("Heading"+strconv.Itoa(min(max(bl.Level, 1), 6)), "", bl.Inlines)
+			name := "Heading" + strconv.Itoa(min(max(bl.Level, 1), 6))
+			extra := direct(bl.Attr)
+			if c := bl.Attr.Style(); c != "" { // a heading of a style of its own keeps its level
+				name, extra = c, `\outlinelevel`+strconv.Itoa(min(max(bl.Level, 1), 9)-1)+extra
+			}
+			wr.para(name, extra, bl.Inlines)
 		case model.List:
 			wr.list(bl, len(wr.lists), 0)
 		case model.Quote:

@@ -134,6 +134,8 @@ func renderOutput(c *ctx, res *render.Result, pdfBuf *bytes.Buffer, pngPage int,
 		}
 		if out == "" {
 			out = base + "-" + strconv.Itoa(pngPage) + ".png"
+		} else if ext := strings.ToLower(filepath.Ext(out)); ext != ".png" {
+			return "", nil, fmt.Errorf("-o %s: --png writes a PNG; name it .png (or leave out --png for the PDF)", out)
 		}
 		var buf bytes.Buffer
 		if err := render.PNG(res, n, scale, &buf); err != nil {

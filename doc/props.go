@@ -70,6 +70,12 @@ func (d *reader) charSprm(v *chp, sp sprm) {
 		v.sup, v.sub = sp.val() == 1, sp.val() == 2
 	case sprmCIstd:
 		v.istd = int(le.Uint16(sp.arg))
+	case sprmCPicLocation:
+		if len(sp.arg) == 4 {
+			v.pic = int(le.Uint32(sp.arg)) + 1
+		}
+	case sprmCFSpec:
+		v.spec = sp.val() == 1
 	}
 }
 
