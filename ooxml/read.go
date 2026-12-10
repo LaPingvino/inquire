@@ -50,6 +50,7 @@ type reader struct {
 	styles   map[string]*styleInfo
 	defPara  string
 	defLang  string // the language of docDefaults' runs
+	props    map[string]string // the custom document properties
 	nums     numDefs
 	notes    map[string]*office.Node // footnotes by id
 	comments map[string]*office.Node
@@ -134,6 +135,7 @@ func (r *reader) load() error {
 	if d, err := r.pkg.Read("word/numbering.xml"); err == nil {
 		r.nums, _ = readNumbering(d)
 	}
+	r.props = office.PackageProps(r.pkg)
 	r.readNotes("word/footnotes.xml", "footnote", r.notes)
 	r.readNotes("word/comments.xml", "comment", r.comments)
 	return nil
@@ -284,14 +286,8 @@ func (r *reader) finish(blocks []*model.Block, src []byte) (*bundle.Bundle, erro
 }
 
 func (r *reader) readMeta(b *bundle.Bundle) {
-	if d, err := r.pkg.Read("docProps/custom.xml"); err == nil {
-		if t, err := office.Parse(d); err == nil && t.Root() != nil {
-			for _, p := range t.Root().Elements() {
-				if v := p.Elements(); len(v) > 0 {
-					office.SetProp(b, p.Get("", "name"), v[0].InnerText())
-				}
-			}
-		}
+	for name, v := range r.props {
+		office.SetProp(b, name, v)
 	}
 	d, err := r.pkg.Read("docProps/core.xml")
 	if err != nil {

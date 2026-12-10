@@ -51,6 +51,7 @@ type reader struct {
 	stdNormal bool
 	// defLang is the language of the default paragraph style
 	defLang string
+	props   map[string]string // the custom document properties
 	lists     map[string]*office.Node // list styles by name
 	regions   map[string]region
 	notes     []*model.Block // footnotes in order
@@ -123,6 +124,7 @@ func (r *reader) load() (*office.Node, error) {
 		return nil, fmt.Errorf("odt: content.xml: %w", err)
 	}
 	r.sheet = style.Default()
+	r.props = office.PackageProps(r.pkg)
 	if d, err := r.pkg.Read("styles.xml"); err == nil {
 		if t, err := office.Parse(d); err == nil && t.Root() != nil {
 			r.styles(t.Root())
@@ -373,8 +375,8 @@ func (r *reader) readMeta(b *bundle.Bundle) {
 	if l := strings.TrimSpace(m.Child(DC, "language").InnerText()); l != "" {
 		b.Meta.Lang = l
 	}
-	for _, u := range m.Children(Meta, "user-defined") {
-		office.SetProp(b, u.Get(Meta, "name"), u.InnerText())
+	for name, v := range r.props {
+		office.SetProp(b, name, v)
 	}
 }
 

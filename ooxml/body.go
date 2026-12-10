@@ -517,7 +517,9 @@ func (r *reader) top(items []item) *model.Block {
 	e.block = b
 	if items[0].kind == "frame" {
 		e.made = true // its name, never written as a bookmark
-		if !r.opt.Passthrough {
+		if id := r.props[office.FrameIDProp(b.Attr.Get("frame"))]; id != "" && r.validID(id) {
+			b.Attr.ID = id // the id the document gave it
+		} else if !r.opt.Passthrough {
 			b.Attr.ID = ""
 		}
 	} else {

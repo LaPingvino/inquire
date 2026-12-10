@@ -188,3 +188,24 @@ func TestMuseFrameZ(t *testing.T) {
 		}
 	}
 }
+
+// A frame's id comes back, the same as its name or not, and a frame
+// without one gets none.
+func TestMuseFrameIDs(t *testing.T) {
+	var src strings.Builder
+	src.WriteString("+++\n")
+	for _, n := range []string{"DateBox", "Side", "Bare"} {
+		fmt.Fprintf(&src, "[[layout.frames]]\nname = %q\nanchor = \"page\"\npage = 1\nx = \"2cm\"\ny = \"3cm\"\nw = \"5cm\"\nh = \"2cm\"\n\n", n)
+	}
+	src.WriteString("+++\n::: {#DateBox frame=DateBox}\n10 December\n:::\n\n::: {#Other frame=Side}\nSide text\n:::\n\n" +
+		"::: {frame=Bare}\nNo id\n:::\n\nBody.\n")
+	doc := writeDJ(t, "ids.dj", src.String())
+	for _, ext := range []string{".docx", ".odt"} {
+		dj, _ := officeTrip(t, doc, ext)
+		for _, want := range []string{"::: {#DateBox frame=DateBox}", "::: {#Other frame=Side}", "::: {frame=Bare}"} {
+			if !strings.Contains(dj, want) {
+				t.Errorf("%s: no %q:\n%s", ext, want, dj)
+			}
+		}
+	}
+}

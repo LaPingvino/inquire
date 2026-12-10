@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/model"
 )
 
 // PropPrefix starts the names of the custom document properties (DOCX
@@ -33,8 +34,49 @@ func Props(b *bundle.Bundle) []Prop {
 	}
 	add("bibliography", m.Bibliography)
 	add("csl", m.CSL)
+	model.Walk(b.Doc.Blocks, func(bl, _ *model.Block) bool { // a frame's id is not its name
+		if f := bl.Attr.Get("frame"); f != "" && bl.Attr.ID != "" && (bl.Kind == model.Div || bl.Kind == model.Para) {
+			ps = append(ps, Prop{FrameIDProp(f), bl.Attr.ID})
+		}
+		return true
+	})
 	return ps
 }
+
+// FrameIDProp is the custom property that keeps the id of the block of
+// the anchored frame named name.
+func FrameIDProp(name string) string { return PropPrefix + "frame-id:" + name }
+
+// PackageProps are a package's custom properties by name: DOCX
+// docProps/custom.xml's, ODT meta.xml's meta:user-defined.
+func PackageProps(p *Package) map[string]string {
+	out := map[string]string{}
+	if d, err := p.Read("docProps/custom.xml"); err == nil {
+		if t, err := Parse(d); err == nil && t.Root() != nil {
+			for _, k := range t.Root().Elements() {
+				if v := k.Elements(); len(v) > 0 {
+					out[k.Get("", "name")] = v[0].InnerText()
+				}
+			}
+		}
+	}
+	if d, err := p.Read("meta.xml"); err == nil {
+		if t, err := Parse(d); err == nil {
+			if m := t.Find(nsOfficeODF, "meta"); m != nil {
+				for _, u := range m.Children(nsMetaODF, "user-defined") {
+					out[u.Get(nsMetaODF, "name")] = u.InnerText()
+				}
+			}
+		}
+	}
+	return out
+}
+
+// the ODF namespaces PackageProps reads
+const (
+	nsOfficeODF = "urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+	nsMetaODF   = "urn:oasis:names:tc:opendocument:xmlns:meta:1.0"
+)
 
 // SetProp takes one custom property into the bundle; false when it is
 // not one of InQuire's.
