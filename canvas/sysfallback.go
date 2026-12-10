@@ -42,3 +42,9 @@ func SystemFallback(lang string) func(r rune, style string) *pdfw.FontFile {
 func SystemSansFont(r rune, bold bool, lang string) *pdfw.FontFile {
 	return sysfont.SansFont(r, bold, lang)
 }
+
+// PrefetchSystemFonts looks up the computer's fonts for runes in a
+// language all at once (a script's at a time), before a document is laid
+// out: SystemFallback then finds them known instead of asking the system
+// a character at a time.
+func PrefetchSystemFonts(runes []rune, lang string) { sysfont.Prefetch(runes, lang) }

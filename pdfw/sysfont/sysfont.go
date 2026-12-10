@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unicode"
 
 	"golang.org/x/image/font/sfnt"
 )
@@ -584,6 +585,49 @@ func folderFonts(dirs []string) []string {
 			}
 			return nil
 		})
+	}
+	return out
+}
+
+// Prefetch looks up the computer's glyphs for runes in a language,
+// regular and bold, a script's at a time, so that Font and Glyphs find
+// them known: asked a character at a time, the system's fallback is
+// asked as many times (fc-match run for each character of a long page
+// of Han, some 10 ms each). Asked together, the faces are ranked for
+// the group: the one that has most of it first, which can be another
+// than a sign alone would get (of two monospaced faces that have it),
+// as fontconfig ranks the faces for a run of text.
+func Prefetch(runes []rune, lang string) {
+	for _, group := range byScript(runes) {
+		Glyphs(group, false, lang)
+		Glyphs(group, true, lang)
+	}
+}
+
+// byScript are runes grouped by their script, in the order each script
+// first comes; signs of no script (Common, Inherited) by their stretch
+// of 128 code points, so that each is ranked among its own kind (a
+// geometric shape not with the CJK punctuation, which puts a CJK face
+// first).
+func byScript(runes []rune) [][]rune {
+	var names []string
+	groups := map[string][]rune{}
+	for _, r := range runes {
+		name := fmt.Sprintf("common-%x", r>>7)
+		for n, t := range unicode.Scripts {
+			if n != "Common" && n != "Inherited" && unicode.Is(t, r) {
+				name = n
+				break
+			}
+		}
+		if groups[name] == nil {
+			names = append(names, name)
+		}
+		groups[name] = append(groups[name], r)
+	}
+	out := make([][]rune, 0, len(names))
+	for _, n := range names {
+		out = append(out, groups[n])
 	}
 	return out
 }

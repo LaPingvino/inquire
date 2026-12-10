@@ -217,3 +217,34 @@ func TestWeighted(t *testing.T) {
 		}
 	}
 }
+
+// Prefetch asks the system's fallback once a script and weight, not once
+// a character: Font then finds each character known.
+func TestPrefetchAsksOnceAScript(t *testing.T) {
+	resetSys(t)
+	file := filepath.Join(t.TempDir(), "Go.ttf")
+	if err := os.WriteFile(file, goregular.TTF, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	systemFallback = func(r []rune, _ bool, _ fallbackLang) map[rune][]string {
+		calls++
+		return ranked(r, []string{file + "#0"})
+	}
+	text := []rune("abcdefghijklmnopqrstuvwxyzαβγδεζηθικλμνξοπρστυφχψω")
+	Prefetch(text, "")
+	if calls != 4 { // Latin and Greek, regular and bold
+		t.Errorf("the fallback asked %d times", calls)
+	}
+	for _, r := range text {
+		if Font(r, false, "") == nil || Font(r, true, "") == nil {
+			t.Errorf("no font for %c", r)
+		}
+	}
+	if calls != 4 {
+		t.Errorf("the fallback asked %d times after Prefetch", calls)
+	}
+	if g := byScript([]rune("a◇α（b")); len(g) != 4 || string(g[0]) != "ab" {
+		t.Errorf("groups %q", g)
+	}
+}
