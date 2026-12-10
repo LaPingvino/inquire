@@ -372,7 +372,8 @@ type pdfWriter struct {
 	// block's first line needs (its last two lines go with it); cutTold:
 	// the page a fixed frame's overflow was told for
 	mark               string
-	lang               string // the language of the block's element, opened next
+	boxes              []string // the Boxes of the blocks being laid out, outer first
+	lang               string   // the language of the block's element, opened next
 	usedPage, tailKeep float64
 	cutTold            int
 	// origin is the text's left edge where the block being laid out
@@ -841,6 +842,13 @@ func (p *pdfWriter) emit(h float64, refs []*note, draw func(y float64)) {
 		}
 		draw(y)
 		p.tag.SetStruct(was)
+	}
+	if l := p.doc.Layout; len(p.boxes) > 0 && l != nil && l.Placed != nil { // told where it is drawn
+		boxes, x, w, drawn := slices.Clone(p.boxes), p.origin, p.right-p.left, line
+		line = func(y float64) {
+			drawn(y)
+			p.placed(boxes, x, y, w, h)
+		}
 	}
 	if p.collect != nil {
 		*p.collect = append(*p.collect, footLine{gap: p.gapNext, h: h, draw: line, reach: p.reach})
@@ -2347,6 +2355,10 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 		p.markStart(b.Mark)
 		defer p.markStart("") // a block without lines (a picture) starts where it was
 	}
+	if len(b.Boxes) > 0 {
+		defer func(was []string) { p.boxes = was }(p.boxes)
+		p.boxes = append(slices.Clip(p.boxes), b.Boxes...)
+	}
 	if b.Float != nil {
 		p.blockFloat(b.Float)
 		return
@@ -2736,6 +2748,9 @@ func (p *pdfWriter) table(b *Block, left float64) {
 					y += lh
 				}
 				p.tag.SetStruct(was)
+				if len(b.Boxes) > 0 {
+					p.placed([]string{fmt.Sprintf("%s/r%dc%d", b.Boxes[len(b.Boxes)-1], ri+1, c+1)}, x, top, widths[c], h)
+				}
 				if !rtl {
 					x += widths[c]
 				}

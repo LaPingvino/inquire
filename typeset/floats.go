@@ -54,6 +54,9 @@ type Float struct {
 	Padding     float64
 	Image       *Image
 	Blocks      []*Block
+	// Box names the float to a Layout's Placed: where it is drawn is told
+	// under it ("": not told)
+	Box string
 }
 
 // exclusion is a float's place on the page that text keeps out of.
@@ -458,6 +461,9 @@ func (p *pdfWriter) laidIn(bs []*Block, width float64) ([]footLine, float64) {
 
 // drawFloat draws a float at x, y: its fill, picture, blocks, border.
 func (p *pdfWriter) drawFloat(f *Float, x, y, w, h float64) {
+	if f.Box != "" {
+		p.placed([]string{f.Box}, x, y, w, h)
+	}
 	defer func(was float64) { p.baseline = was }(p.baseline)
 	p.baseline = 0 // (its lines set their own)
 	if f.Fill != nil {

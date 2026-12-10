@@ -56,6 +56,10 @@ type Block struct {
 	// Mark names the block to a Layout's Started (InQuire's address);
 	// it is not printed.
 	Mark string
+	// Boxes name the block to a Layout's Placed (InQuire's block ids, an
+	// outer one first): every line it lays out, its own blocks' too, is
+	// told under each.
+	Boxes []string
 	// Look is how the block prints over the default (nil: the default;
 	// pdf_layout.go)
 	Look *Look

@@ -61,6 +61,7 @@ func init() {
 		{"render", "DOC [-o out.pdf] [--png N] [--scale S] [--report] [--fit N]",
 			"PDF, or one page as PNG; a page report; fail past N pages", cmdRender},
 		{"convert", "IN [OUT] [--to slides|doc]", "between formats, by extension; a .md ↔ .dj twin without OUT", cmdConvert},
+		{"slots", "SAMPLE [--json]", "where a sample's filler is: slots with id, role, capacity, text around", cmdSlots},
 	}
 }
 
