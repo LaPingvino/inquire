@@ -372,39 +372,13 @@ func cNvPr(sh *office.Node) *office.Node {
 func (d *source) readShapes(s *slide) {
 	tree := s.p.root.Path(nsP, "cSld", "spTree")
 	seen := map[string]bool{}
-	for _, n := range tree.Elements() {
-		switch n.Name.Local {
-		case "nvGrpSpPr", "grpSpPr", "extLst":
-			continue
-		}
-		// the key is the shape's id, unless it has none or shares it (copied
-		// shapes): then its place in the tree
-		key := cNvPr(n).Get("", "id")
-		if key == "" || seen[key] {
-			key = fmt.Sprintf("at%d", len(s.shapes)+1)
-		}
-		seen[key] = true
-		sh := &rshape{n: n, key: key}
-		s.shapes = append(s.shapes, sh)
-		switch {
-		case n.Is(nsP, "sp"):
-			d.textShape(s, sh)
-		case n.Is(nsP, "pic"):
-			sh.kind = shPic
-			if n.Path(nsP, "nvPicPr", "nvPr").Find(nsA, "videoFile") != nil || n.Path(nsP, "nvPicPr", "nvPr").Find(nsA, "audioFile") != nil {
-				sh.kind = shRaw
-			}
-		case n.Is(nsP, "graphicFrame"):
-			sh.kind = shRaw
-			if n.Find(nsA, "tbl") != nil {
-				sh.kind = shTable
-			}
-		case n.Is(nsP, "cxnSp"):
-			sh.kind = shGlue
-		default: // groups, content parts, alternate content
-			sh.kind = shRaw
+	var add func(tree *office.Node)
+	add = func(tree *office.Node) {
+		for _, n := range tree.Elements() {
+			d.addShape(s, n, seen, add)
 		}
 	}
+	add(tree)
 	if s.notes != nil {
 		for _, sp := range s.notes.root.Path(nsP, "cSld", "spTree").Children(nsP, "sp") {
 			if typ, ok := phType(sp); ok && typ == "body" {
@@ -413,6 +387,47 @@ func (d *source) readShapes(s *slide) {
 				break
 			}
 		}
+	}
+}
+
+// addShape reads one shape of a slide's tree; a group's shapes are read
+// as the slide's own (their bytes stay inside the group when patched).
+func (d *source) addShape(s *slide, n *office.Node, seen map[string]bool, group func(*office.Node)) {
+	switch n.Name.Local {
+	case "nvGrpSpPr", "grpSpPr", "extLst":
+		return
+	case "grpSp":
+		if n.Is(nsP, "grpSp") {
+			group(n)
+			return
+		}
+	}
+	// the key is the shape's id, unless it has none or shares it (copied
+	// shapes): then its place in the tree
+	key := cNvPr(n).Get("", "id")
+	if key == "" || seen[key] {
+		key = fmt.Sprintf("at%d", len(s.shapes)+1)
+	}
+	seen[key] = true
+	sh := &rshape{n: n, key: key}
+	s.shapes = append(s.shapes, sh)
+	switch {
+	case n.Is(nsP, "sp"):
+		d.textShape(s, sh)
+	case n.Is(nsP, "pic"):
+		sh.kind = shPic
+		if n.Path(nsP, "nvPicPr", "nvPr").Find(nsA, "videoFile") != nil || n.Path(nsP, "nvPicPr", "nvPr").Find(nsA, "audioFile") != nil {
+			sh.kind = shRaw
+		}
+	case n.Is(nsP, "graphicFrame"):
+		sh.kind = shRaw
+		if n.Find(nsA, "tbl") != nil {
+			sh.kind = shTable
+		}
+	case n.Is(nsP, "cxnSp"):
+		sh.kind = shGlue
+	default: // content parts, alternate content
+		sh.kind = shRaw
 	}
 }
 

@@ -161,7 +161,8 @@ A plain line, slide {{page}}
 
 {=pptx #s2-x5 kind=chart name="Chart 4"}
 
-{=pptx #s2-x6 kind=grpSp text="In a group"}
+{#s2-3}
+In a group
 
 ::: notes
 Mention the north.
@@ -307,5 +308,19 @@ func TestForeignShapeKeys(t *testing.T) {
 		if !strings.Contains(x, keep) {
 			t.Errorf("lost %q", keep)
 		}
+	}
+}
+
+// A group's shapes are read as the slide's own; an edit to one keeps it
+// inside its group.
+func TestForeignGroupEdit(t *testing.T) {
+	b, err := Read(foreignDeck(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited(t, b, "In a group", "Edited in a group")
+	x := string(unzip(t, export(t, b))["ppt/slides/slide1.xml"])
+	if !strings.Contains(x, `<p:grpSp><p:nvGrpSpPr><p:cNvPr id="6" name="Group 5"/>`) || !strings.Contains(x, "Edited in a group</a:t></a:r></a:p></p:txBody></p:sp></p:grpSp>") {
+		t.Errorf("group:\n%s", x)
 	}
 }
