@@ -532,7 +532,7 @@ func parseTable(rows []line) *model.Block {
 		}
 		var row [][]model.Inline
 		for _, c := range splitCells(t) {
-			row = append(row, parseInlines(strings.TrimSpace(c)))
+			row = append(row, parseInlines(strings.Trim(c, " \t"))) // a no-break space is the cell's text
 		}
 		b.Rows = append(b.Rows, row)
 	}

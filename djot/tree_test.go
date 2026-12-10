@@ -25,9 +25,16 @@ func TestTreesReadBack(t *testing.T) {
 		// <i><i>x</i></i> was written __x__, which is text
 		"emph in emph":     {para(emph(emph(T("The Inferno"))))},
 		"strong in strong": {para(T("a "), strong(strong(T("b")), T(" c")))},
+		// a cell of a no-break space was read empty
+		"no-break space in a cell": {{Kind: model.Table, Rows: [][][]model.Inline{{{T("\u00a0")}, {T("a\u00a0")}}}}},
 		// alignment without a header row was left out
 		"aligned, no header": {{Kind: model.Table, Align: []string{"", "center"}, Rows: [][][]model.Inline{{{T("a")}, {T("b")}}, {{T("c")}, {T("d")}}}}},
 		"aligned, header":    {{Kind: model.Table, Header: true, Align: []string{"right", ""}, Rows: [][][]model.Inline{{{T("a")}, {T("b")}}, {{T("c")}, {T("d")}}}}},
+		// strong text starting with an escaped star ended there: *\**
+		"escape first in strong": {para(strong(T("* Nukta is optional.")), T(" b "), emph(T("_x")))},
+		// a comment and its reply on the same words: a mark in a mark
+		"mark in mark": {para(model.Inline{Kind: model.Mark, Children: []model.Inline{{Kind: model.Mark, Children: []model.Inline{T("x")}}}},
+			model.Inline{Kind: model.Comment, Text: "c"}, model.Inline{Kind: model.Comment, Text: "reply"})},
 	} {
 		if d := sexpr.TreeDiff(bs, Parse(Write(bs)).Blocks); d != "" {
 			t.Errorf("%s: %q: %s", name, Write(bs), d)

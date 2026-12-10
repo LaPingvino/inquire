@@ -72,7 +72,7 @@ func Critics(s string) []Critic {
 			if o == "" {
 				break
 			}
-			end := strings.Index(s[i+len(o):paraEnd(s, i)], criticClose[o])
+			end := closeOf(s[i+len(o):paraEnd(s, i)], o, criticClose[o])
 			if end < 0 {
 				break
 			}
