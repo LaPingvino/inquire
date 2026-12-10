@@ -236,16 +236,6 @@ echo 'A sharper point.' | inquire set deck/ s3-2
 inquire convert deck/ talk-edited.pptx
 ```
 
-Several edits at once, all or none, and tracked changes settled one by
-one:
-
-```sh
-inquire apply work/ edits.toml --dryrun   # the diff of the whole batch
-inquire outline work/                     # lists change ids (ins-3fa91b, …)
-inquire accept work/ ins-3fa91b c3
-inquire help apply                        # the batch file's shape
-```
-
 ## Status
 
 A first version: the format, the commands, PDF/PNG, DOCX/ODT both ways

@@ -95,7 +95,9 @@ func writeHTML(b *bundle.Bundle, w io.Writer, opt Options) error {
 	return html.Write(b, w, html.Options{ShowChanges: opt.ShowChanges})
 }
 
-func readEPUB(r io.ReaderAt, size int64, _ Options) (*bundle.Bundle, error) { return epub.Read(r, size) }
+func readEPUB(r io.ReaderAt, size int64, _ Options) (*bundle.Bundle, error) {
+	return epub.Read(r, size)
+}
 
 func writeEPUB(b *bundle.Bundle, w io.Writer, opt Options) error {
 	return epub.Write(b, w, epub.Options{ShowChanges: opt.ShowChanges})
@@ -126,14 +128,6 @@ func readODT(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
 }
 
 func writeODT(b *bundle.Bundle, w io.Writer, _ Options) error { return odf.Export(b, w) }
-
-func writeBytes(data []byte, err error, w io.Writer) error {
-	if err != nil {
-		return err
-	}
-	_, err = w.Write(data)
-	return err
-}
 
 func readPPTX(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
 	data, err := all(r, size)
