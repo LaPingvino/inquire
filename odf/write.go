@@ -37,6 +37,8 @@ type writer struct {
 	used     map[string]bool // styles used, "family/name"
 	quietIDs map[string]bool
 	existing map[string]bool
+	// openLists are the lists being written, outermost first
+	openLists []*openList
 }
 
 func newWriter(b *bundle.Bundle) *writer {
