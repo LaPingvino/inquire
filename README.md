@@ -257,7 +257,7 @@ Section and Content masters by default).
 inquire new --slides talk.dj
 inquire render talk.dj --png 2          # slide 2 as a picture
 inquire convert talk.dj talk.pptx       # also .odp, .tex (Beamer), .pdf
-inquire convert slides.md talk.dj       # Markdown slides in (pandoc/Marp)
+inquire convert slides.md talk.dj       # Markdown slides (pandoc/Marp conventions)
 inquire convert talk.tex talk.dj        # Beamer in (the common subset)
 ```
 
@@ -271,6 +271,35 @@ inquire convert --to doc deck.dj report-again.dj
 inquire diff report.dj report-again.dj                    # nothing, if nothing was edited
 ```
 
+## Markdown, the twin
+
+A `.md` is the same document as a `.dj`, spelled in Markdown (pandoc's
+extensions plus attribute lines, CriticMarkup and `{{fields}}`): every
+command reads it and edits it in place, so any text editor plus InQuire
+is a setup. The two convert both ways without loss:
+
+```sh
+inquire convert notes.md                 # notes.dj beside it (and back)
+inquire watch notes.md -o notes.pdf      # render on every save
+inquire preview notes.md                 # http://127.0.0.1:…/ reloads on save
+```
+
+The differences, in short (the full table is in DESIGN.md §3.7):
+
+| `.dj` | `.md` |
+|---|---|
+| `_emph_` | `*emph*` |
+| `*strong*` | `**strong**` |
+| `{-struck-}` | `~~struck~~` |
+| `` `$x$`{=latex} `` | `$x$` |
+| `` `<b>`{=html} `` | `<b>` |
+| `+++` TOML front matter | `+++` TOML, or `---` YAML |
+
+Everything else (`{#id .Style}`, `::: divs`, footnotes, tables,
+CriticMarkup, fields) is written the same. `inquire check` warns when a
+file uses the other dialect's spelling. Programs (Accolade) use package
+`twin`: `twin.ToMarkdown`, `twin.ToDjot`, `twin.Render`.
+
 ## Other formats
 
 `inquire convert IN OUT` picks the formats by extension (`inquire help
@@ -283,7 +312,7 @@ visible instead of accepting them):
 | `.docx`, `.odt` | yes, keeping what does not map (passthrough) | yes |
 | `.pptx`, `.odp` | yes, with passthrough | yes |
 | `.tex` | Beamer | Beamer for slides, else an article |
-| `.md` | yes | yes (CommonMark with pandoc's extensions) |
+| `.md` | yes, the twin of `.dj` | yes, the twin; `--portable` for GitHub/pandoc |
 | `.rtf` | yes | yes |
 | `.doc` (Word 97–2003) | yes | — |
 | `.epub`, `.fb2`, `.html` | yes | yes |

@@ -204,7 +204,8 @@ func printTopic(e *Env, topic string) int {
 
 // printFormats is the format registry as a table.
 func printFormats(w io.Writer) {
-	fmt.Fprintln(w, "inquire convert IN OUT picks the formats by extension; a folder, .inq or .dj is a bundle.")
+	fmt.Fprintln(w, "inquire convert IN OUT picks the formats by extension; a folder, .inq, .dj or .md is a bundle")
+	fmt.Fprintln(w, "(a .md is the Markdown twin of a .dj: convert FILE.md or FILE.dj alone writes the twin beside it).")
 	fmt.Fprintln(w)
 	fmt.Fprintf(w, "  %-9s %-4s %-5s %-24s %s\n", "FORMAT", "IN", "OUT", "EXTENSIONS", "")
 	for _, f := range formats.All() {
@@ -217,7 +218,8 @@ func printFormats(w io.Writer) {
 		}
 		fmt.Fprintf(w, "  %-9s %-4s %-5s %-24s %s\n", f.Name, in, out, strings.Join(f.Extensions, " "), f.Title)
 	}
-	fmt.Fprintln(w, "\nconvert --show-changes shows tracked changes and comments instead of accepting them.")
+	fmt.Fprintln(w, "\nconvert --show-changes shows tracked changes and comments instead of accepting them;")
+	fmt.Fprintln(w, "convert --portable writes Markdown for GitHub and pandoc instead of the twin.")
 }
 
 // withArgs parses flags wherever they stand among the arguments.
