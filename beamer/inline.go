@@ -2,6 +2,7 @@ package beamer
 
 import (
 	"strings"
+	"unicode/utf8"
 
 	"github.com/LaPingvino/inquire/latex"
 	"github.com/LaPingvino/inquire/model"
@@ -99,8 +100,9 @@ func inlines(s string, r *reader) []model.Inline {
 			i = p.command(s, i)
 			continue
 		}
-		p.text(string(c))
-		i++
+		_, size := utf8.DecodeRuneInString(s[i:])
+		p.text(s[i : i+size])
+		i += size
 	}
 	return p.out
 }

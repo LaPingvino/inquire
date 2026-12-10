@@ -27,14 +27,19 @@ var minor = map[string]bool{"sequence-decls": true, "tracked-changes": true, "us
 	"variable-decls": true, "dde-connection-decls": true, "alphabetical-index-auto-mark-file": true, "forms": true,
 	"calculation-settings": true, "content-validations": true, "label-ranges": true, "soft-page-break": true}
 
-// majors are office:text's block elements.
+// majors are office:text's block elements. A text:section's blocks
+// count as the body's own: its start and end tags stay in the glue
+// between them.
 func majors(text *office.Node) []*office.Node {
 	var out []*office.Node
 	for _, e := range text.Elements() {
-		if minor[e.Name.Local] {
-			continue
+		switch {
+		case minor[e.Name.Local]:
+		case e.Is(Text, "section"):
+			out = append(out, majors(e)...)
+		default:
+			out = append(out, e)
 		}
-		out = append(out, e)
 	}
 	return out
 }

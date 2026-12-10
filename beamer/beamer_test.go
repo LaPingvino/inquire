@@ -109,3 +109,16 @@ func TestMathSymbolsBack(t *testing.T) {
 		t.Errorf("%s", b.Content)
 	}
 }
+
+// Non-ASCII text outside commands keeps its characters.
+func TestNonASCII(t *testing.T) {
+	b, err := Import("\\documentclass{beamer}\n\\begin{document}\n\\begin{frame}{Überblick}\n中文内容 café — ĉu?\n\\end{frame}\n\\end{document}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Überblick", "中文内容 café — ĉu?"} {
+		if !strings.Contains(b.Content, want) {
+			t.Errorf("missing %q in\n%s", want, b.Content)
+		}
+	}
+}

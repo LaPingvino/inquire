@@ -1,8 +1,11 @@
 package odf
 
 import (
+	"strings"
 	"testing"
 
+	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/edit"
 	"github.com/LaPingvino/inquire/internal/office"
 	"github.com/LaPingvino/inquire/internal/office/officetest"
 )
@@ -61,7 +64,8 @@ Split *runs* on page {{page}}, dated 1 May 2026, {++inserted++}{author=Ana date=
 
 {=raw #p3 kind=text:p}
 
-{=raw #p4 kind=text:section text="In a section"}
+{#p4}
+In a section
 
 {#p5}
 A frame:
@@ -71,5 +75,30 @@ The end.
 `
 	if b.Content != want {
 		t.Errorf("content:\n%s\nwant:\n%s", b.Content, want)
+	}
+}
+
+// A section's paragraphs are read as body blocks; an edit inside keeps
+// the section, and deleting its only paragraph still writes valid XML.
+func TestSectionBlocks(t *testing.T) {
+	_, added, out := edited(t, messy(t), func(b *bundle.Bundle) {
+		if err := edit.Set(b, "#p4", "Edited in a section"); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if len(added) != 1 || !strings.Contains(added[0], `<text:section text:name="Section1"><text:p>Edited in a section</text:p></text:section>`) {
+		t.Errorf("added %v", added)
+	}
+	_, _, out = edited(t, out, func(b *bundle.Bundle) {
+		if err := edit.Delete(b, "#p4"); err != nil {
+			t.Fatal(err)
+		}
+	})
+	back, err := Read(out, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(back.Content, "section") || !strings.Contains(back.Content, "The end.") {
+		t.Errorf("after delete:\n%s", back.Content)
 	}
 }
