@@ -498,8 +498,10 @@ func (b *Bundle) topLevelFront() error {
 	for k, v := range all {
 		switch {
 		case k == "meta" || k == "data" || k == "styles" || k == "layout":
-		case MetaKeys()[k]:
+		case k == "slide-level":
 			top[k] = v
+		case MetaKeys()[k]:
+			top[k] = yamlText(v) // a date unquoted, a list of authors: as text, as in YAML
 		default:
 			if _, ok := b.Data[k]; !ok {
 				b.Data[k] = v

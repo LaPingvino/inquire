@@ -305,6 +305,9 @@ func yamlWithMeta(front string, was, now Meta) string {
 		lines = lines[:len(lines)-1]
 	}
 	keys := yamlKeys(lines)
+	if _, ok := keys["meta"]; ok { // which of meta: and a top-level key counts is not sure
+		return yamlReencoded(front, was, now)
+	}
 	var adds []string
 	for _, f := range metaChanges(was, now) {
 		line := ""

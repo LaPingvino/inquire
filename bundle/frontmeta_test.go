@@ -150,3 +150,31 @@ func TestFrontTopLevelKeys(t *testing.T) {
 		t.Errorf("got\n%s", got)
 	}
 }
+
+// Top-level values TOML types (a date unquoted, a list of authors) are
+// read as text, as their YAML twin's.
+func TestFrontTopLevelTyped(t *testing.T) {
+	b, err := Parse("+++\ndate = 2026-12-10\nauthor = [\"Ana\", \"Ben\"]\nslide-level = 2\n+++\nx\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.Meta.Date != "2026-12-10" || b.Meta.Author != "Ana, Ben" || b.Meta.SlideLevel != 2 {
+		t.Errorf("meta %+v", b.Meta)
+	}
+}
+
+// YAML with a meta: table as well as top-level keys: which counts is
+// not sure line by line, so the values are encoded again.
+func TestFrontMetaYAMLWithMetaTable(t *testing.T) {
+	b, err := ParseAs("---\ntitle: A\nmeta:\n  title: A\n  lang: en\n---\nx\n", Markdown)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Meta.Title = "B"
+	for range 20 {
+		back, err := ParseAs(b.Text(), Markdown)
+		if err != nil || back.Meta.Title != "B" || back.Meta.Lang != "en" {
+			t.Fatalf("got %v\n%s", err, b.Text())
+		}
+	}
+}
