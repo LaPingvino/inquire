@@ -109,6 +109,32 @@ page styles with their *next* chain and `text:section`s; `.doc` writes SEPX
 per part; PDF just renders the roles. Passthrough still keeps an unedited
 file's original section markup byte for byte.
 
+## Beyond both
+
+Kept apart, the five intentions combine in ways neither format can say
+natively. Each of these renders in InQuire's own PDF; a writer for a format
+that can't say it expands it into what that format can (an extra section, a
+field, a fixed text) and keeps the intention beside it, so InQuire → Word →
+InQuire comes back whole.
+
+- **Blank pages that are really blank.** `start = "right"` may insert a page;
+  its `blank` role has its own design (none, or "This page intentionally left
+  blank"). Word prints the section's header on an odd-page break's blank
+  page; ODF uses the next style.
+- **Facing pages per part.** Word's odd/even headers are one switch for the
+  whole document; a part here may be facing (chapters) while another is not
+  (a landscape appendix).
+- **A `last` role.** The last page of a part gets its own variant ("continued
+  in…", a colophon footer); both formats need field tricks for that.
+- **Running heads from the content.** `{{heading}}` (the heading in force on
+  the page, LaTeX's `\markright`), `{{heading.first}}`, `{{part.title}}` —
+  Word needs STYLEREF fields, ODF chapter fields, each with their own limits.
+- **Nested parts and counters.** Book → part → chapter, each with its own
+  counter and form (`II-3`, `A.4`); Word's sections are one flat row.
+- **Roles from what a page holds.** A master variant for pages where a table
+  continues (`table-continued`: "…continued" in the header) or that hold a
+  full-page figure (no header over it).
+
 ## Tests
 
 Real files from LibreOffice's and Apache POI's test suites and bug trackers
