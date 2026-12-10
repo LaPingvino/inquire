@@ -287,7 +287,7 @@ func (c *ctx) saveWith(e *Env, b *bundle.Bundle, extra map[string]any) error {
 	if c.dryrun {
 		return c.ok(e, result, diff)
 	}
-	if err := b.Save(); err != nil {
+	if err := saveDoc(b); err != nil {
 		return err
 	}
 	result["written"] = true
@@ -305,7 +305,49 @@ func (c *ctx) saveWith(e *Env, b *bundle.Bundle, extra map[string]any) error {
 	return nil
 }
 
-func load(path string) (*bundle.Bundle, error) { return bundle.Load(path) }
+// foreign remembers the documents load read from another format (a .docx,
+// an .odt…), by the path they came from, so save writes them back there.
+var foreign = map[*bundle.Bundle]formats.Format{}
+
+// writesBack are the formats an edit is saved back into: their writers patch
+// the source package (passthrough), so all but the edited parts stay as they
+// were. Others (HTML, Markdown, RTF…) would lose what InQuire does not model.
+var writesBack = map[string]bool{"docx": true, "odt": true, "pptx": true, "odp": true}
+
+// load opens a document: an InQuire bundle (folder, .inq, .dj), or any
+// format the registry reads (outline, get, check… work on a .docx as is).
+func load(path string) (*bundle.Bundle, error) {
+	if st, err := os.Stat(path); err == nil && !st.IsDir() {
+		switch strings.ToLower(filepath.Ext(path)) {
+		case "", ".dj", ".inq":
+		default:
+			if f, ok := formats.ForPath(path); ok && f.CanRead() {
+				b, err := formats.ReadFile(path, formats.Options{Passthrough: true})
+				if err != nil {
+					return nil, err
+				}
+				b.Path = path
+				foreign[b] = f
+				return b, nil
+			}
+		}
+	}
+	return bundle.Load(path)
+}
+
+// saveDoc writes a document back where it came from.
+func saveDoc(b *bundle.Bundle) error {
+	f, ok := foreign[b]
+	if !ok {
+		return b.Save()
+	}
+	if !writesBack[f.Name] {
+		return fmt.Errorf("%s: an edit cannot be saved back into %s without losing what InQuire does not model; "+
+			"convert it first (inquire convert %s %s)",
+			b.Path, f.Title, b.Path, strings.TrimSuffix(b.Path, filepath.Ext(b.Path))+".dj")
+	}
+	return formats.WriteFile(b, b.Path, formats.Options{Passthrough: true})
+}
 
 func cmdNew(e *Env, c *ctx) error {
 	slides := c.flags.Bool("slides", false, "a presentation")
