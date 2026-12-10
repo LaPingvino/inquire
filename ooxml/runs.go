@@ -7,6 +7,7 @@ import (
 	_ "image/gif" // picture sizes
 	_ "image/jpeg"
 	_ "image/png"
+	"net/url"
 	"path"
 	"sort"
 	"strings"
@@ -311,8 +312,12 @@ func (w *writer) picture(in *model.Inline) string {
 			w.mediaParts = append(w.mediaParts, office.Part{Name: part, Data: data})
 		}
 		rid = w.cur.id(relImage, strings.TrimPrefix(part, "word/"), false)
-	case images.IsRemote(in.URL): // linked, not embedded: Word fetches it
+	case images.IsRemote(in.URL), strings.HasPrefix(in.URL, "file:"): // linked, not embedded: Word fetches it
 		blip, rid = "r:link", w.cur.id(relImage, in.URL, true)
+	case in.URL != "" && !strings.HasPrefix(in.URL, "/") && !strings.Contains(in.URL, ":"):
+		// a file beside the document, not in the bundle: linked, relative
+		// to the document, as Word links a picture it does not embed
+		blip, rid = "r:link", w.cur.id(relImage, (&url.URL{Path: in.URL}).EscapedPath(), true)
 	default:
 		return "<w:r>" + textXML(in.Text, false) + "</w:r>"
 	}

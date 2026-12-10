@@ -14,8 +14,11 @@ import (
 	"github.com/LaPingvino/inquire/epub"
 	"github.com/LaPingvino/inquire/fb2"
 	"github.com/LaPingvino/inquire/html"
+	"github.com/LaPingvino/inquire/images"
 	"github.com/LaPingvino/inquire/latex"
 	"github.com/LaPingvino/inquire/markdown"
+	"github.com/LaPingvino/inquire/metafile"
+	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/odf"
 	"github.com/LaPingvino/inquire/odp"
 	"github.com/LaPingvino/inquire/ooxml"
@@ -150,7 +153,11 @@ func readDOCX(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
 	if err != nil {
 		return nil, err
 	}
-	return ooxml.Read(data, ooxml.Options{Passthrough: opt.Passthrough})
+	b, err := ooxml.Read(data, ooxml.Options{Passthrough: opt.Passthrough})
+	if err == nil {
+		readLinked(b, opt.ReadAsset)
+	}
+	return b, err
 }
 
 func writeDOCX(b *bundle.Bundle, w io.Writer, _ Options) error { return ooxml.Export(b, w) }
@@ -160,7 +167,36 @@ func readODT(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
 	if err != nil {
 		return nil, err
 	}
-	return odf.Read(data, odf.Options{Passthrough: opt.Passthrough})
+	b, err := odf.Read(data, odf.Options{Passthrough: opt.Passthrough})
+	if err == nil {
+		readLinked(b, opt.ReadAsset)
+	}
+	return b, err
+}
+
+// readLinked reads the pictures an office file links rather than embeds,
+// from beside it (read, never outside its folder), into the bundle, so
+// they are drawn and kept; only what reads as a picture is taken, and a
+// picture not found stays a link (check names it).
+func readLinked(b *bundle.Bundle, read func(name string) ([]byte, bool)) {
+	if read == nil {
+		return
+	}
+	model.WalkInlines(b.Doc.Blocks, func(in *model.Inline) {
+		if in.Kind != model.Image || strings.Contains(in.URL, ":") || !bundle.Inside(in.URL) {
+			return
+		}
+		if _, ok := b.Files[in.URL]; ok {
+			return
+		}
+		data, ok := read(in.URL)
+		if !ok {
+			return
+		}
+		if _, err := images.Decode(data, in.URL); err == nil || metafile.Drawable(data) != nil {
+			b.Files[in.URL] = data
+		}
+	})
 }
 
 func writeODT(b *bundle.Bundle, w io.Writer, _ Options) error { return odf.Export(b, w) }

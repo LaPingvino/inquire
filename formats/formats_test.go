@@ -2,6 +2,8 @@ package formats
 
 import (
 	"bytes"
+	"image"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -265,4 +267,51 @@ func TestDocHandOff(t *testing.T) {
 	if err != nil || !strings.Contains(b.Content, "two") {
 		t.Errorf("docx as .doc: %v", err)
 	}
+}
+
+// A picture an office file links (not embeds) stays a link, and is read
+// from beside the file when it is there and is a picture: a file that is
+// no picture, or one outside the folder, is not taken in.
+func TestLinkedPicturesBeside(t *testing.T) {
+	src, dir := t.TempDir(), t.TempDir()
+	in := filepath.Join(src, "a.dj")
+	if err := os.WriteFile(in, []byte("![star](star.png) ![notes](notes.png)\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var png bytes.Buffer
+	if err := pngEncode(&png); err != nil {
+		t.Fatal(err)
+	}
+	for _, ext := range []string{".docx", ".odt"} {
+		out := filepath.Join(dir, "a"+ext)
+		if err := Convert(in, out, Options{}); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "star.png"), png.Bytes(), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "notes.png"), []byte("not a picture"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		b, err := ReadFile(out, Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(b.Content, "![star](star.png)") || !strings.Contains(b.Content, "![notes](notes.png)") {
+			t.Errorf("%s: the links are not kept:\n%s", ext, b.Content)
+		}
+		if !bytes.Equal(b.Files["star.png"], png.Bytes()) {
+			t.Errorf("%s: the picture beside is not read", ext)
+		}
+		if _, ok := b.Files["notes.png"]; ok {
+			t.Errorf("%s: a file that is no picture was taken in", ext)
+		}
+		for _, f := range []string{"star.png", "notes.png", "a" + ext} {
+			_ = os.Remove(filepath.Join(dir, f))
+		}
+	}
+}
+
+func pngEncode(w *bytes.Buffer) error {
+	return png.Encode(w, image.NewGray(image.Rect(0, 0, 2, 2)))
 }

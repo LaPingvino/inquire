@@ -3,6 +3,8 @@ package ooxml
 import (
 	"fmt"
 	"math"
+	"net/url"
+	"path"
 	"strconv"
 	"strings"
 
@@ -496,8 +498,8 @@ func (r *reader) pictureOf(d *office.Node) (model.Inline, bool) {
 	if id := blip.Get(R, "embed"); id != "" {
 		target, _ := r.rels.target(id)
 		asset, ok = r.asset(target)
-	} else if target, external := r.rels.target(blip.Get(R, "link")); external && images.IsRemote(target) {
-		asset, ok = target, true // a picture linked by its address
+	} else if target, external := r.rels.target(blip.Get(R, "link")); external && target != "" {
+		asset, ok = linkedPicture(target), true // linked, not embedded: by its address or a file's
 	}
 	if !ok {
 		return model.Inline{}, false
@@ -514,6 +516,21 @@ func (r *reader) pictureOf(d *office.Node) (model.Inline, bool) {
 		}
 	}
 	return in, true
+}
+
+// linkedPicture is the address of a picture linked from a drawing: a web
+// address as it is, a file relative to the document with slashes and
+// unescaped (as ODT's beside-the-document pictures are kept), anything
+// else (a file: URL) as written.
+func linkedPicture(target string) string {
+	if images.IsRemote(target) || strings.Contains(target, ":") {
+		return target
+	}
+	t := strings.ReplaceAll(target, `\`, "/")
+	if u, err := url.PathUnescape(t); err == nil {
+		t = u
+	}
+	return path.Clean(t)
 }
 
 // noteBlocks are a footnote's paragraphs as blocks.
