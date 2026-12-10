@@ -209,7 +209,6 @@ stresses = ["cjk", "notes"]
 sha256 = "8a885c758b1ca9a1b81b4250df3a171a4d71b6e83ca5eee4add15f31e0d469cf"
 size = 53655
 notes = "5 slides, Traditional Chinese (lang zh-TW) text in slides and notes"
-known.markdown = "markdown: the deck's title and author come back as a title slide (pandoc's convention for slides' metadata)"
 
 [[file]]
 name = "pptx/oxsdk-table-large.pptx"
