@@ -401,6 +401,13 @@ func (d *source) addShape(s *slide, n *office.Node, seen map[string]bool, group 
 			group(n)
 			return
 		}
+	case "AlternateContent":
+		// the choice PowerPoint shows: its shapes are read (the other
+		// branches stay as they are when patched)
+		if c := n.Child(nsMC, "Choice"); c != nil && n.Is(nsMC, "AlternateContent") {
+			group(c)
+			return
+		}
 	}
 	// the key is the shape's id, unless it has none or shares it (copied
 	// shapes): then its place in the tree
@@ -426,7 +433,7 @@ func (d *source) addShape(s *slide, n *office.Node, seen map[string]bool, group 
 		}
 	case n.Is(nsP, "cxnSp"):
 		sh.kind = shGlue
-	default: // content parts, alternate content
+	default: // content parts
 		sh.kind = shRaw
 	}
 }

@@ -115,3 +115,15 @@ func TestCommentText(t *testing.T) {
 		t.Errorf("content:\n%s", b.Content)
 	}
 }
+
+// Office Math reads as LaTeX.
+func TestMath(t *testing.T) {
+	m := `xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"`
+	b, err := Read(docxOf(t, `<w:p><w:r><w:t xml:space="preserve">So </w:t></w:r><m:oMath `+m+`><m:f><m:num><m:r><m:t>1</m:t></m:r></m:num><m:den><m:r><m:t>n</m:t></m:r></m:den></m:f></m:oMath></w:p>`, W, R), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.Content, "So `$\\frac{1}{n}$`{=latex}") {
+		t.Errorf("content:\n%s", b.Content)
+	}
+}

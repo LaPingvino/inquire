@@ -324,3 +324,18 @@ func TestForeignGroupEdit(t *testing.T) {
 		t.Errorf("group:\n%s", x)
 	}
 }
+
+// Alternate content reads as the choice PowerPoint shows; its Office Math
+// as LaTeX.
+func TestForeignMathChoice(t *testing.T) {
+	b, err := Read(foreignDeckWith(t, `<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">`+
+		`<mc:Choice xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main" Requires="a14"><p:sp><p:nvSpPr><p:cNvPr id="9" name="Math"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/>`+
+		`<p:txBody><a:bodyPr/><a:p><a:r><a:t>So </a:t></a:r><a14:m><m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:r><m:t>E</m:t></m:r></m:oMath></a14:m></a:p></p:txBody></p:sp></mc:Choice>`+
+		`<mc:Fallback><p:sp><p:txBody><a:p><a:r><a:t>Picture of math</a:t></a:r></a:p></p:txBody></p:sp></mc:Fallback></mc:AlternateContent>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.Content, "So `$E$`{=latex}") || strings.Contains(b.Content, "Picture of math") {
+		t.Errorf("content:\n%s", b.Content)
+	}
+}

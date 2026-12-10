@@ -63,6 +63,15 @@ func (ps *pstate) skip(what string) { ps.opaque = append(ps.opaque, what) }
 //nolint:gocyclo // one case an element
 func (ps *pstate) walk(n *office.Node, marks []office.Mark) {
 	for _, k := range n.Elements() {
+		if k.Is(office.NSMath, "oMath") || k.Is(office.NSMath, "oMathPara") {
+			// Office Math: LaTeX for other formats; its bytes stay
+			ps.skip("m:" + k.Name.Local)
+			ps.content = true
+			if tex := office.OMML(k); tex != "" {
+				ps.leaf(model.Inline{Kind: model.RawInline, URL: "latex", Text: "$" + tex + "$"}, marks)
+			}
+			continue
+		}
 		if k.Name.Space != W {
 			ps.skip(k.Name.Local)
 			ps.content = true
