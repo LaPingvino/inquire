@@ -325,9 +325,13 @@ func (sc *docxScan) paragraph(bl *model.Block, el *office.Node, container, frame
 	if c.Style == "" && bl.Kind == model.Heading {
 		c.Style = "Heading" + strconv.Itoa(min(max(bl.Level, 1), 6)) // as render looks it up
 	}
+	if el != nil {
+		c.at = locator{"para", el.Start}
+	}
 	if el != nil && sc.odt {
 		if ph := el.Find(odf.Text, "placeholder"); ph != nil {
 			c.Filler, c.Text, c.Tag = Placeholder, strings.TrimSpace(ph.InnerText()), ph.Get(odf.Text, "description")
+			c.at = locator{"odfph", ph.Start}
 			c.partOf(text)
 			sc.add(c, container, frame)
 			return
@@ -338,7 +342,7 @@ func (sc *docxScan) paragraph(bl *model.Block, el *office.Node, container, frame
 			if !ctl.plch {
 				continue
 			}
-			c.Filler, c.Text, c.Tag = Control, ctl.text, ctl.tag
+			c.Filler, c.Text, c.Tag, c.at = Control, ctl.text, ctl.tag, locator{"sdt", ctl.n.Start}
 			if c.partOf(text) && tagRole(ctl.tag) != "" {
 				c.Role = tagRole(ctl.tag)
 			}
@@ -346,7 +350,7 @@ func (sc *docxScan) paragraph(bl *model.Block, el *office.Node, container, frame
 			return
 		}
 		if label, ok := fillInLabel(el); ok && FillerOf(label) != "" {
-			c.Filler, c.Text, c.Role = FillerOf(label), label, RoleLabel
+			c.Filler, c.Text, c.Role, c.at = FillerOf(label), label, RoleLabel, locator{"label", el.Start}
 			sc.add(c, container, frame)
 			sc.context()
 			return
@@ -412,7 +416,8 @@ func (sc *docxScan) blockControl(bl *model.Block, el *office.Node, container, fr
 		sc.context()
 		return
 	}
-	c := candidate{Slot: Slot{ID: bl.ID(), Filler: Control, Text: ctl.text, Tag: ctl.tag, Blocks: []string{bl.ID()}, Part: part}}
+	c := candidate{Slot: Slot{ID: bl.ID(), Filler: Control, Text: ctl.text, Tag: ctl.tag, Blocks: []string{bl.ID()}, Part: part,
+		at: locator{"sdt", el.Start}}}
 	if ctl.picture {
 		c.Filler, c.Role = Picture, RolePicture
 		if ext := el.Find(ooxml.WP, "extent"); ext != nil {
@@ -455,9 +460,10 @@ func (sc *docxScan) table(bl *model.Block, el *office.Node, part string) {
 			cd := candidate{Slot: Slot{ID: fmt.Sprintf("%s/r%dc%d", bl.ID(), r+1, c+1), Role: RoleCell, Text: text, Part: part}}
 			if r < len(rows) {
 				if tcs := rows[r].Children(w, "tc"); c < len(tcs) {
+					cd.at = locator{"cell", tcs[c].Start}
 					for _, ctl := range inlineControls(tcs[c].Child(w, "p")) {
 						if ctl.plch {
-							cd.Filler, cd.Text, cd.Tag = Control, ctl.text, ctl.tag
+							cd.Filler, cd.Text, cd.Tag, cd.at = Control, ctl.text, ctl.tag, locator{"sdt", ctl.n.Start}
 						}
 					}
 				}
@@ -480,8 +486,11 @@ func (sc *docxScan) table(bl *model.Block, el *office.Node, part string) {
 // gridTable reads a grid table's cells (a div of rows of cells).
 func (sc *docxScan) gridTable(bl *model.Block, el *office.Node, part string) {
 	var rows []*office.Node
-	if el != nil && el.Is(w, "tbl") {
+	switch {
+	case el != nil && el.Is(w, "tbl"):
 		rows = el.Children(w, "tr")
+	case el != nil && el.Is(odf.Table, "table"):
+		rows = odfRows(el)
 	}
 	found := false
 	for r, row := range bl.Children {
@@ -490,10 +499,11 @@ func (sc *docxScan) gridTable(bl *model.Block, el *office.Node, part string) {
 			cd := candidate{Slot: Slot{ID: fmt.Sprintf("%s/r%dc%d", bl.ID(), r+1, c+1), Role: RoleCell, Text: text, Part: part,
 				Style: firstStyle(cell)}}
 			if r < len(rows) {
-				if tcs := rows[r].Children(w, "tc"); c < len(tcs) {
+				if tcs := cellsOf(rows[r]); c < len(tcs) {
+					cd.at = locator{"cell", tcs[c].Start}
 					for _, ctl := range inlineControls(tcs[c]) {
 						if ctl.plch {
-							cd.Filler, cd.Text, cd.Tag = Control, ctl.text, ctl.tag
+							cd.Filler, cd.Text, cd.Tag, cd.at = Control, ctl.text, ctl.tag, locator{"sdt", ctl.n.Start}
 						}
 					}
 				}
@@ -596,10 +606,10 @@ func (sc *docxScan) headerFooter(part string) {
 			n++
 			text := strings.TrimSpace(sdtText(k))
 			c := candidate{Slot: Slot{ID: fmt.Sprintf("%s/p%d", base, n), Role: role, Text: text, Part: part,
-				Style: office.StyleName(k.Path(w, "pPr", "pStyle").Get(w, "val"))}}
+				Style: office.StyleName(k.Path(w, "pPr", "pStyle").Get(w, "val")), at: locator{"para", k.Start}}}
 			for _, ctl := range inlineControls(k) {
 				if ctl.plch && c.Filler == "" {
-					c.Filler, c.Text, c.Tag = Control, ctl.text, ctl.tag
+					c.Filler, c.Text, c.Tag, c.at = Control, ctl.text, ctl.tag, locator{"sdt", ctl.n.Start}
 					c.partOf(text)
 				}
 			}
@@ -612,4 +622,26 @@ func (sc *docxScan) headerFooter(part string) {
 		}
 	}
 	walk(t.Root())
+}
+
+// odfRows are an ODF table's rows (header rows too).
+func odfRows(tbl *office.Node) []*office.Node {
+	var out []*office.Node
+	for _, k := range tbl.Elements() {
+		switch {
+		case k.Is(odf.Table, "table-row"):
+			out = append(out, k)
+		case k.Is(odf.Table, "table-header-rows"), k.Is(odf.Table, "table-rows"), k.Is(odf.Table, "table-row-group"):
+			out = append(out, odfRows(k)...)
+		}
+	}
+	return out
+}
+
+// cellsOf are a table row's cells (DOCX or ODF).
+func cellsOf(row *office.Node) []*office.Node {
+	if row.Is(w, "tr") {
+		return row.Children(w, "tc")
+	}
+	return row.Children(odf.Table, "table-cell")
 }

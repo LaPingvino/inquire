@@ -391,6 +391,27 @@ echo 'A sharper point.' | inquire set deck/ s3-2
 inquire convert deck/ talk-edited.pptx
 ```
 
+## Pouring text into a sample, mail merge
+
+A gallery template or a client's layout holds filler: Lorem Ipsum,
+"Click here to enter text", content controls, a grey picture.
+`inquire slots` finds it and says what each place is for and how much
+fits; `inquire merge` pours a text into it, keeping everything else of
+the sample byte for byte, and says what went where and what did not fit
+(docs/TEMPLATES.md):
+
+```sh
+inquire slots workbook-template.docx               # p4 body grows ~10 words a line; Sidebar-p1 holds ~50 words…
+inquire merge lesson.md --like workbook-template.docx -o lesson.docx --dryrun   # the report, nothing written
+inquire convert lesson.md lesson.docx --like workbook-template.docx
+inquire merge --like certificate.docx --data names.csv -o "cert-{{name}}.docx"  # mail merge: a file a row
+```
+
+`{{title}}`, `{{data.name}}`, `{{#if x}}…{{/if}}`, Word's MERGEFIELDs and
+content controls tagged with a field name are filled in the body,
+headers and footers; `--slots map.toml` gives a slot its text by hand.
+DOCX, ODT and PPTX samples (a `.dotx`, `.ott` or `.potx` too).
+
 ## Status
 
 A first version: the format, the commands, PDF/PNG, DOCX/ODT both ways

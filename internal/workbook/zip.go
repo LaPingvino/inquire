@@ -85,5 +85,7 @@ func Files() map[string][]byte {
 		"certificate-rows.csv":    []byte(CertificateRows),
 		"lesson-sample.odt":       SampleODT(),
 		"lesson-sample.pptx":      SamplePPTX(),
+		"workbook-content.dj":     []byte(ContentDJ(Filled)),
+		"river.png":               RiverPNG(),
 	}
 }

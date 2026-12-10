@@ -60,6 +60,16 @@ type Slot struct {
 	Frame    string       `json:"frame,omitempty"`
 	Capacity Capacity     `json:"capacity"`
 	Boxes    []render.Box `json:"boxes,omitempty"`
+	// at is where in Part the slot is filled, for a merge (see locator)
+	at locator
+}
+
+// locator is the element a merge fills a slot through: a content
+// control (sdt), a paragraph (para, label), a table cell (cell), an ODF
+// placeholder, a slide's shape (sp); Pos its start in the sample's Part.
+type locator struct {
+	Kind string
+	Pos  int
 }
 
 // Capacity is how much a slot holds, measured by laying text out in its

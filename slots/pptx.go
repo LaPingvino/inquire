@@ -251,7 +251,8 @@ func findPPTX(data []byte) (*Sample, error) {
 			if !ok {
 				continue
 			}
-			sl := Slot{ID: fmt.Sprintf("s%d/%s", i+1, p.key()), Container: Shape, Role: pptxRole(p.typ), Part: part, Text: shapeText(sp)}
+			sl := Slot{ID: fmt.Sprintf("s%d/%s", i+1, p.key()), Container: Shape, Role: pptxRole(p.typ), Part: part, Text: shapeText(sp),
+				at: locator{"sp", sp.Start}}
 			from := inherited(lay, p)
 			if sl.Text == "" {
 				sl.Filler, sl.Text = Placeholder, defaultPrompts[p.typ]

@@ -31,7 +31,7 @@ func TestFixtures(t *testing.T) {
 		if !bytes.Equal(got, data) {
 			t.Errorf("%s is not what the generator makes: INQUIRE_UPDATE_FIXTURES=1 go test ./internal/workbook", name)
 		}
-		if filepath.Ext(name) == ".csv" {
+		if ext := filepath.Ext(name); ext == ".csv" || ext == ".dj" || ext == ".png" {
 			continue
 		}
 		pkg, err := office.OpenPackage(data)

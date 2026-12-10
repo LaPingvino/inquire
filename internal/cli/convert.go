@@ -137,6 +137,7 @@ func cmdConvert(e *Env, c *ctx) error {
 	to := c.flags.String("to", "", "slides or doc: re-group the content (DESIGN.md §10)")
 	show := c.flags.Bool("show-changes", false, "show tracked changes and comments instead of accepting them")
 	portable := c.flags.Bool("portable", false, "Markdown for other tools (GitHub, pandoc), not the twin of .dj")
+	like := c.flags.String("like", "", "a sample (.docx, .odt, .pptx) to pour the text into: merge without rows")
 	if err := c.parse(1, 2); err != nil {
 		return err
 	}
@@ -158,6 +159,9 @@ func cmdConvert(e *Env, c *ctx) error {
 	}
 	if *to != "" {
 		return regroup(e, c, b, *to, out)
+	}
+	if *like != "" {
+		return runMerge(e, c, mergeJob{like: *like, out: out, b: b, by: "role"})
 	}
 	return writeOut(e, c, b, out, opt)
 }

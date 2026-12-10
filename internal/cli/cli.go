@@ -60,8 +60,10 @@ func init() {
 		{"diff", "A B", "block-level differences, keyed by id", cmdDiff},
 		{"render", "DOC [-o out.pdf] [--png N] [--scale S] [--report] [--fit N]",
 			"PDF, or one page as PNG; a page report; fail past N pages", cmdRender},
-		{"convert", "IN [OUT] [--to slides|doc]", "between formats, by extension; a .md ↔ .dj twin without OUT", cmdConvert},
+		{"convert", "IN [OUT] [--to slides|doc] [--like SAMPLE]", "between formats, by extension; a .md ↔ .dj twin without OUT", cmdConvert},
 		{"slots", "SAMPLE [--json]", "where a sample's filler is: slots with id, role, capacity, text around", cmdSlots},
+	{"merge", "[CONTENT] --like SAMPLE [--data ROWS] [--slots MAP] [--by role|order|place] -o OUT",
+		"pour content (and rows) into a sample's slots and fields, the sample's own parts kept", cmdMerge},
 	}
 }
 

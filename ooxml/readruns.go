@@ -28,6 +28,7 @@ type pstate struct {
 	fldInstr  strings.Builder
 	fldResult bool
 	fldKnown  string // the field being read, when InQuire knows it
+	fldShown  strings.Builder // a mail merge field's result: the value it shows
 
 	field      string // a named field's bookmark is open: its name
 	fieldID    string
@@ -54,6 +55,9 @@ func (ps *pstate) leaf(in model.Inline, marks []office.Mark) {
 		return
 	}
 	if ps.fldDepth > 0 && (!ps.fldResult || ps.fldKnown != "") {
+		if ps.fldDepth == 1 && ps.fldResult && strings.HasPrefix(ps.fldKnown, "data.") && in.Kind == model.Text {
+			ps.fldShown.WriteString(in.Text)
+		}
 		return
 	}
 	all := append(append([]office.Mark{}, marks...), ps.active...)
@@ -156,11 +160,23 @@ func changeMark(kind model.InlineKind, k *office.Node) office.Mark {
 	return m
 }
 
-// knownField is the InQuire field a field instruction is ("" if none).
+// knownField is the InQuire field a field instruction is ("" if none):
+// a mail merge's MERGEFIELD name is data.name.
 func knownField(instr string) string {
 	f := strings.Fields(instr)
 	if len(f) == 0 {
 		return ""
+	}
+	if strings.EqualFold(f[0], "MERGEFIELD") && len(f) > 1 {
+		name := strings.Trim(f[1], `"`)
+		if strings.HasPrefix(f[1], `"`) { // a quoted name may hold spaces
+			if q := strings.Index(instr, `"`); q >= 0 {
+				name, _, _ = strings.Cut(instr[q+1:], `"`)
+			}
+		}
+		if name != "" && !strings.HasPrefix(name, `\`) {
+			return "data." + name
+		}
 	}
 	return map[string]string{"PAGE": "page", "NUMPAGES": "pages", "TITLE": "title", "AUTHOR": "author"}[strings.ToUpper(f[0])]
 }
@@ -314,8 +330,23 @@ func (ps *pstate) fldChar(typ string, marks []office.Mark) {
 		}
 		if ps.fldDepth == 1 {
 			ps.end(fieldLinkKey)
+			ps.keepShown()
 		}
 		ps.fldDepth = max(ps.fldDepth-1, 0)
+	}
+}
+
+// keepShown keeps the value a mail merge field shows (merged once
+// already) as its data, so the text loses nothing; Word's «name»
+// stand-in is no value.
+func (ps *pstate) keepShown() {
+	v := ps.fldShown.String()
+	ps.fldShown.Reset()
+	if !strings.HasPrefix(ps.fldKnown, "data.") || v == "" || strings.HasPrefix(v, "«") && strings.HasSuffix(v, "»") {
+		return
+	}
+	if _, ok := ps.r.data[ps.fldKnown]; !ok {
+		ps.r.data[ps.fldKnown] = v
 	}
 }
 
