@@ -860,10 +860,12 @@ func (im *Importer) block(n *xhtml.Node) []*model.Block {
 			}
 			if c.Type == xhtml.ElementNode && c.DataAtom == atom.Li {
 				it := &model.Block{Kind: model.Item, Attr: im.attrOf(c, false), Children: im.blocks(c)}
-				if len(it.Children) > 0 && it.Children[0].Attr.Empty() {
+				if first := firstOf(it); first != nil && (first.Attr.ID == "" || it.Attr.ID == "") {
 					// Djot gives an item no attributes of its own: an
 					// <li id> is its first block's, as Djot reads it back
-					it.Children[0].Attr, it.Attr = it.Attr, model.Attr{}
+					first.Attr = model.Attr{ID: it.Attr.ID + first.Attr.ID,
+						Classes: append(it.Attr.Classes, first.Attr.Classes...), KV: append(it.Attr.KV, first.Attr.KV...)}
+					it.Attr = model.Attr{}
 				}
 				for k := c.FirstChild; k != nil; k = k.NextSibling {
 					if k.Type == xhtml.ElementNode && k.DataAtom == atom.P {
@@ -1493,4 +1495,12 @@ func utf8Page(data []byte) []byte {
 		return data
 	}
 	return out
+}
+
+// firstOf is an item's first block, nil when it has none.
+func firstOf(it *model.Block) *model.Block {
+	if len(it.Children) == 0 {
+		return nil
+	}
+	return it.Children[0]
 }

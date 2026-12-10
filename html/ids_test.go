@@ -73,7 +73,7 @@ func TestReadLinkToDroppedTitle(t *testing.T) {
 // An <li id> is its first block's: Djot has no attributes for an item,
 // so the tree read is the one its Djot reads back (docs/DESIGN.md §3.8).
 func TestReadItemIDOnItsBlock(t *testing.T) {
-	src := `<ol><li id="note-1"><p>One.</p></li><li id="note-2">Two.</li></ol>`
+	src := `<ol><li id="note-1"><p>One.</p></li><li id="note-2">Two.</li><li id="n3"><p lang="en" class="x">Three.</p></li></ol>`
 	b, err := Read(strings.NewReader(src), int64(len(src)), ReadOptions{})
 	if err != nil {
 		t.Fatal(err)
