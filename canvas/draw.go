@@ -81,6 +81,10 @@ type Drawing struct {
 	// lower case and the style, "B", "I" or "BI" ("courierprimeBI"). The
 	// standard fonts (courier, helvetica, times) have none.
 	Fonts map[string][]byte
+	// FontIndex is the face a font key's file holds it at, when the file
+	// is a collection (a system fallback's .ttc: Noto Sans CJK); 0, or no
+	// entry, for the first or only one.
+	FontIndex map[string]int
 	// Images are the pictures drawn (Image marks), by their name.
 	Images map[string]image.Image
 	// Next, in a drawing its writer stopped before its end (Lexington's

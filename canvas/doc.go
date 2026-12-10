@@ -764,12 +764,18 @@ func (d *Doc) fallbackKey(ff *pdfw.FontFile) string {
 	if d.fbKeys == nil {
 		d.fbKeys = map[*pdfw.FontFile]string{}
 	}
-	data, _ := ff.Data()
+	data, index := ff.Data()
 	k := "fallback#" + ff.PostScriptName
 	for n := 2; d.drawing.Fonts[k] != nil; n++ {
 		k = fmt.Sprintf("fallback#%s#%d", ff.PostScriptName, n)
 	}
 	d.drawing.Fonts[k] = data
+	if index != 0 { // a face of a collection: the rasteriser opens that one
+		if d.drawing.FontIndex == nil {
+			d.drawing.FontIndex = map[string]int{}
+		}
+		d.drawing.FontIndex[k] = index
+	}
 	d.fbKeys[ff] = k
 	return k
 }
