@@ -98,6 +98,9 @@ type Span struct {
 type Image struct {
 	Src, Alt, Title string
 	Data            []byte
+	// W is the width the document gives the picture, in points (0: none);
+	// the PDF draws a metafile at it.
+	W float64
 }
 
 func (s Span) sameFormat(o Span) bool {

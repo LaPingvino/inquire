@@ -22,6 +22,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 
 	"github.com/LaPingvino/inquire/images"
+	"github.com/LaPingvino/inquire/metafile"
 	"golang.org/x/image/font/gofont/gobold"
 	"golang.org/x/image/font/gofont/gobolditalic"
 	"golang.org/x/image/font/gofont/goitalic"
@@ -50,8 +51,10 @@ import (
 // as wide as the text at most (never larger than it is, at 96 dpi as a
 // browser shows it), kept on one page (made smaller to fit one), its
 // title under it as a caption; one in a line of text as high as the
-// line. One that cannot be read (missing, on the web — never fetched —,
-// an SVG) is a quiet placeholder: its alt text and where it is.
+// line. A metafile (WMF, EMF, SVM) is drawn as vectors, at the width the
+// document gives it, else at its own size. One that cannot be read
+// (missing, on the web — never fetched —, an EMF+-only metafile) is a
+// quiet placeholder: its alt text and where it is.
 //
 // Devanagari is shaped as Lexington's screenplay PDF shapes it
 // (canvas.Shaper: conjuncts, the i-matra, reph, marks on their letters; the
@@ -378,12 +381,15 @@ type pdfWriter struct {
 }
 
 // pic is a picture in the PDF: its name there and its size in pixels, or
-// why it is not shown.
+// why it is not shown. A metafile (WMF, EMF, SVM) is drawn as vectors
+// (vec), its size the one the document gives it, else its own, as
+// pixels at 96 dpi.
 type pic struct {
 	name string
 	w, h int
 	err  error
 	alt  string // what it shows, in words
+	vec  *metafile.Picture
 }
 
 // pic is img's picture, read into the PDF once.
@@ -404,8 +410,29 @@ func (p *pdfWriter) pic(img *Image) *pic {
 	got := p.doc.picture(img)
 	if pc.err = got.Err; pc.err == nil {
 		pc.w, pc.h, pc.err = canvas.AddImage(p.d, pc.name, got.Data)
+	} else if mf := metafile.Drawable(got.Data); mf != nil {
+		w := mf.W
+		if img.W > 0 {
+			w = img.W
+		}
+		pc.vec, pc.err = mf, nil
+		pc.w, pc.h = max(1, int(math.Round(w/0.75))), max(1, int(math.Round(w*mf.H/mf.W/0.75)))
 	}
 	return pc
+}
+
+// drawPic draws a picture into the rectangle x, y, w, h: a metafile as
+// vectors (recorded as its picture), another picture as itself.
+func (p *pdfWriter) drawPic(pc *pic, x, y, w, h float64) {
+	if pc.vec != nil {
+		d := p.d
+		if s, ok := d.(shifted); ok { // drawn on the page itself, shifted here
+			d, x = s.Drawer, x+s.dx
+		}
+		pc.vec.Draw(d, x, y, w, h)
+		return
+	}
+	canvas.DrawImage(p.d, pc.name, x, y, w, h)
 }
 
 // note is a footnote: its number and text, the chapter of its first
@@ -1746,7 +1773,7 @@ func (p *pdfWriter) draw(pc piece, x, y, lh float64) {
 			defer p.tag.CloseStruct()
 		}
 		base := y + lh/2 + 0.3*pc.st.size
-		canvas.DrawImage(d, pc.pic.name, x, base+0.15*pc.st.size-pc.ph, pc.w, pc.ph)
+		p.drawPic(pc.pic, x, base+0.15*pc.st.size-pc.ph, pc.w, pc.ph)
 		return
 	}
 	if pc.rtl || complexText(pc.text) { // what is shown is not the text as written: read the text
@@ -2046,7 +2073,7 @@ func (p *pdfWriter) picture(img *Image, spans []Span, left float64) {
 		fig.Alt = cmp.Or(pc.alt, caption, "Picture")
 	}
 	p.emit(h, nil, func(y float64) {
-		canvas.DrawImage(p.d, pc.name, x, y, w, h)
+		p.drawPic(pc, x, y, w, h)
 		p.link(href, x, y, w, h)
 	})
 	if caption != "" {
