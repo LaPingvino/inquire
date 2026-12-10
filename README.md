@@ -189,7 +189,7 @@ visible instead of accepting them):
 |---|---|---|
 | `.dj`, bundle folder, `.inq` | yes | yes |
 | `.docx`, `.odt` | yes, keeping what does not map (passthrough) | yes |
-| `.pptx`, `.odp` | — | yes |
+| `.pptx`, `.odp` | yes, with passthrough | yes |
 | `.tex` | Beamer | Beamer for slides, else an article |
 | `.md` | yes | yes (CommonMark with pandoc's extensions) |
 | `.rtf` | yes | yes |
@@ -222,14 +222,40 @@ echo 'The revised sentence.' | inquire set work/ p12
 inquire convert work/ client-edited.docx
 ```
 
+A PPTX or ODP deck comes in the same way: a slide a `## Title {#s3}`
+heading (or an `{#s3}` break when it has no title), its text as
+paragraphs and lists (`#s3-1`, `#s3-2`, …), pictures, tables, `::: notes`,
+its layouts as `layout.toml` masters, and charts, groups and the like as
+passthrough lines. Exported again, unchanged slides are copied byte for
+byte, an edited paragraph changes that paragraph only, and slides can be
+added, deleted and reordered (DESIGN.md §9.5).
+
+```sh
+inquire convert talk.pptx deck/
+echo 'A sharper point.' | inquire set deck/ s3-2
+inquire convert deck/ talk-edited.pptx
+```
+
+Several edits at once, all or none, and tracked changes settled one by
+one:
+
+```sh
+inquire apply work/ edits.toml --dryrun   # the diff of the whole batch
+inquire outline work/                     # lists change ids (ins-3fa91b, …)
+inquire accept work/ ins-3fa91b c3
+inquire help apply                        # the batch file's shape
+```
+
 ## Status
 
 A first version: the format, the commands, PDF/PNG, DOCX/ODT both ways
-with passthrough, slides (PPTX/ODP/Beamer/PDF out, Markdown/Beamer in),
+with passthrough, slides (PPTX/ODP both ways with passthrough, Beamer both ways,
+PDF out, Markdown in), batch edits (`apply`) and tracked changes
+accepted or rejected by id,
 documents↔slides, EPUB/FB2/HTML/RTF/Markdown both ways, LaTeX out,
 Word `.doc` in, and the format registry as a Go API. DESIGN.md's
 **[done]**/**[designed]** markers say what is built and what is not yet
-(PPTX/ODP import, LaTeX articles in, AZW3/MOBI, real updatable data
+(LaTeX articles in, AZW3/MOBI, real updatable data
 fields). PPTX/ODP output is checked
 structurally and by its own tests; no office suite was available to
 open it.

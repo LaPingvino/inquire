@@ -438,7 +438,7 @@ designed: keeping them in the edited paragraph. PPTX and ODP: §9.5]**
 | DOCX | in/out **[done]** | own OOXML reader/writer (styles, tracked changes, comments, notes, tables, pictures) |
 | ODT | in/out **[done]** | own ODF reader/writer, same coverage |
 | PPTX | in/out **[done]** | slide per slide, layouts from masters, notes slides; in with passthrough (§9.5) |
-| ODP | out **[done]**, in **[designed]** | `draw:page` per slide, `presentation:notes` |
+| ODP | in/out **[done]** | `draw:page` per slide, `presentation:notes`; in with passthrough (§9.5) |
 | Beamer `.tex` | in/out **[done]** (common subset) | §9.3 |
 | Markdown | in/out **[done]** | in: pandoc/Marp conventions, documents and slides; goldmark plus a line pre-pass. Out (`markdown.Write`): CommonMark with pandoc's extensions — YAML front matter, footnotes, pipe tables, fenced divs, heading and picture attributes, `~sub~`/`^sup^`, `{=fmt}` raw blocks, `[@key]` citations kept; portable by default (paragraph and span styles left out), `WriteOptions.Attributes` keeps every attribute and reads back to the same content |
 | LaTeX `.tex` | out **[done]** | `latex.Write`: article or report, sections with `\label` ids, figures with captions, footnotes, tables, listings, `[@key]` as `\cite`; the blocks and inlines are `latex.Writer`, which Beamer shares |
@@ -656,7 +656,29 @@ than the part names, inherited bullets, split runs, fields, a chart, a
 group, a connector, notes with slide-image and number placeholders); a
 deck pandoc writes (when pandoc is installed). **[done for PPTX]**
 
-What a deck keeps that the text does not show: positions and sizes,
+ODP the same way, with these differences. Master pages are the layouts,
+named by `style:display-name` (else the style name with `_20_` read as a
+space), their frames those of class title, outline and subtitle. The
+unit of a text box is one of its top-level elements, a `text:p` or a
+whole `text:list` (so editing one item rewrites its list; per-item
+styles and `xml:id`s inside it go); lists nest by `text:list`, numbered
+where the level style has a number format; looks come from the
+automatic text styles. An edited element keeps its start tag (its
+paragraph or list style and the `xml:id` animations point at) and the
+span its text started in. Shapes on a changed page keep their order;
+automatic styles, list styles and ids a patch needs are new names after
+a fresh prefix (an existing automatic style with the same XML is
+reused), pictures get free names and manifest entries; `styles.xml` is
+not patched. InQuire's own ODP writer puts every plain paragraph in a
+list without labels (`L0`), so each block is one element. Tested as
+PPTX is, with a LibreOffice-shaped sample (display names with `_20_`,
+automatic styles for bold and italic, LibreOffice's nesting of outline
+lists, notes, a picture, a footer, an empty placeholder, a custom
+shape). **[done for ODP]**
+
+Shapes without text (charts, OLE objects, decoration) are not in the
+text in ODP, so they cannot be deleted from it. What a deck keeps that
+the text does not show: positions and sizes,
 fonts and colours of runs (kept on unchanged paragraphs and as the
 template of edited ones), animations and transitions (kept on unchanged
 slides). What InQuire's own slide writers flatten, so that reading their
