@@ -307,9 +307,21 @@ func (b *Bundle) parseLayers() error {
 		if fm.Data != nil {
 			b.Data = fm.Data
 		}
-		b.StylesTOML, b.LayoutTOML = primitiveTOML(md, fm.Styles), primitiveTOML(md, fm.Layout)
-		if b.DataTOML == "" && len(fm.Data) > 0 {
-			b.DataTOML, _ = encodeTOML(fm.Data)
+		// the layers' text is the front matter's tables moved, when
+		// that gives the same values; else the values encoded
+		st, la, da, ok := splitFront(b.Front)
+		if ok {
+			b.StylesTOML, b.LayoutTOML, b.DataTOML = st, la, da
+			joined, jok := b.joinText()
+			ok = jok && sameTOML(joined, b.Front) && sameTOML(st, primitiveTOML(md, fm.Styles)) &&
+				sameTOML(la, primitiveTOML(md, fm.Layout))
+		}
+		if !ok {
+			b.StylesTOML, b.LayoutTOML = primitiveTOML(md, fm.Styles), primitiveTOML(md, fm.Layout)
+			b.DataTOML = ""
+			if len(fm.Data) > 0 {
+				b.DataTOML, _ = encodeTOML(fm.Data)
+			}
 		}
 	} else if b.DataTOML != "" {
 		var data map[string]any
@@ -362,8 +374,21 @@ func (b *Bundle) Text() string {
 }
 
 // joinedFront is the front matter a bundle has when it becomes a single
-// file.
+// file: the layers' tables as written, in the order meta, data, styles,
+// layout (a table whose values changed in the model is written again).
 func (b *Bundle) joinedFront() string {
+	front, ok := b.joinText()
+	if !ok {
+		front = b.encodedFront()
+	}
+	if front == "" {
+		return ""
+	}
+	return "+++\n" + front + "+++\n"
+}
+
+// encodedFront is the front matter of the layers' values, encoded.
+func (b *Bundle) encodedFront() string {
 	var parts []string
 	if b.Meta != (Meta{}) {
 		s, _ := encodeTOML(map[string]any{"meta": b.Meta})
@@ -383,19 +408,26 @@ func (b *Bundle) joinedFront() string {
 			parts = append(parts, s)
 		}
 	}
-	if len(parts) == 0 {
-		return ""
-	}
-	return "+++\n" + strings.Join(parts, "\n") + "+++\n"
+	return strings.Join(parts, "\n")
 }
 
-// dataTOML is data.toml for a folder: the data with [meta] first.
+// dataTOML is data.toml for a folder: the data's own keys, [meta], then
+// the data's tables; as written where it still holds the values.
 func (b *Bundle) dataTOML() string {
 	if b.Form != Single && b.DataTOML != "" {
+		if meta, data, ok := b.dataParts(); ok {
+			if m, d, _ := splitData(b.DataTOML); m == meta && d == data {
+				return b.DataTOML
+			}
+			return joinData(meta, data)
+		}
 		return b.DataTOML
 	}
 	if b.Meta == (Meta{}) && len(b.Data) == 0 {
 		return ""
+	}
+	if meta, data, ok := b.dataParts(); ok {
+		return joinData(meta, data)
 	}
 	m := map[string]any{}
 	for k, v := range b.Data {

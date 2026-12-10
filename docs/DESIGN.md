@@ -63,13 +63,13 @@ lines, each layer a TOML table:
 title = "Quarterly report"
 kind = "document"          # or "slides"
 
+[data]
+quarter = "Q3"
+
 [styles.paragraph.Lead]
 based-on = "Body"
 size = 13
 italic = true
-
-[data]
-quarter = "Q3"
 +++
 # Report for {{data.quarter}} {#top}
 
@@ -79,6 +79,21 @@ This quarter we ...
 
 `inquire convert report.dj report/` splits a single file into a bundle and
 `inquire convert report/ report.dj` joins it again. **[done]**
+
+Splitting and joining move the tables' text; they never decode and
+encode it again **[done]**. `[styles.paragraph.Lead]` in the front matter
+is `[paragraph.Lead]` in `styles.toml` (`[layout.…]` the same in
+`layout.toml`), `[data]`'s keys are `data.toml`'s top level, `[data.x]`
+its `[x]`, and `[meta]` stays `[meta]` in `data.toml` (after the data's
+own keys, as TOML wants). Only the header lines are rewritten; comments
+(a comment right above a table goes with it), key order, blank lines and
+formatting stay as written. Joining writes the tables in the order meta,
+data, styles, layout, so a single file written in that order comes back
+byte for byte from a bundle, and a style edited in `styles.toml` changes
+only its own table in the joined file. A table whose values the model
+changed (meta's `kind` after `convert --to slides`) is the one encoded
+again. Front matter the move cannot follow (keys outside any table, a
+table of no layer) falls back to encoding the values.
 
 `meta` (in front matter, or `[meta]` at the top of `data.toml` in a
 bundle) holds `title`, `author`, `date`, `lang`, `kind` (`document` or
