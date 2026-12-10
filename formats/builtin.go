@@ -42,7 +42,7 @@ func init() {
 	Register(Format{Name: "html", Title: "HTML (one XHTML5 file)", Extensions: []string{".html", ".htm", ".xhtml"}, MIME: "text/html", Read: readHTML, Write: titled(viewed(biblio.Resolve, false, writeHTML))})
 	Register(Format{Name: "epub", Title: "EPUB 3 (reads EPUB 2)", Extensions: []string{".epub"}, MIME: "application/epub+zip", Read: readEPUB, Write: viewed(biblio.Resolve, false, writeEPUB)})
 	Register(Format{Name: "fb2", Title: "FictionBook 2", Extensions: []string{".fb2"}, MIME: "application/x-fictionbook+xml", Read: readFB2, Write: viewed(biblio.Resolve, false, writeFB2)})
-	Register(Format{Name: "docx", Title: "Word (OOXML)", Extensions: []string{".docx"}, MIME: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", Read: readDOCX, Write: inFlow(titled(viewed(biblio.Resolve, true, writeDOCX)))})
+	Register(Format{Name: "docx", Title: "Word (OOXML)", Extensions: []string{".docx"}, MIME: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", Read: readDOCX, Write: inFlow(titled(viewed(biblio.ResolveWord, true, writeDOCX)))})
 	Register(Format{Name: "odt", Title: "OpenDocument text", Extensions: []string{".odt"}, MIME: "application/vnd.oasis.opendocument.text", Read: readODT, Write: inFlow(titled(viewed(biblio.Resolve, true, writeODT)))})
 	Register(Format{Name: "pptx", Title: "PowerPoint (OOXML)", Extensions: []string{".pptx"}, MIME: "application/vnd.openxmlformats-officedocument.presentationml.presentation", Read: readPPTX, Write: viewed(biblio.Resolve, true, writePPTX)})
 	Register(Format{Name: "odp", Title: "OpenDocument presentation", Extensions: []string{".odp"}, MIME: "application/vnd.oasis.opendocument.presentation", Read: readODP, Write: viewed(biblio.Resolve, true, writeODP)})

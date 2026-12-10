@@ -2,7 +2,6 @@ package check
 
 import (
 	"path"
-	"reflect"
 	"sort"
 	"strings"
 
@@ -40,7 +39,7 @@ func layerTraps(b *bundle.Bundle) []Problem {
 		return ps
 	}
 	meta, _ := data["meta"].(map[string]any)
-	known := metaKeys()
+	known := bundle.MetaKeys()
 	var odd []string
 	for k := range meta {
 		if !known[k] {
@@ -53,18 +52,6 @@ func layerTraps(b *bundle.Bundle) []Problem {
 			strings.Join(sortedKeys(known), ", ") + "): it is not read; a value for {{data." + k + "}} goes outside [meta]"})
 	}
 	return ps
-}
-
-// metaKeys are the keys [meta] reads.
-func metaKeys() map[string]bool {
-	out := map[string]bool{}
-	t := reflect.TypeFor[bundle.Meta]()
-	for i := range t.NumField() {
-		if k, _, _ := strings.Cut(t.Field(i).Tag.Get("toml"), ","); k != "" && k != "-" {
-			out[k] = true
-		}
-	}
-	return out
 }
 
 func sortedKeys(m map[string]bool) []string {

@@ -907,6 +907,31 @@ func settle(e *Env, c *ctx, accept bool) error {
 	return c.saveWith(e, b, map[string]any{"settled": done})
 }
 
+// translationLang is the language a translation is in: the one it
+// declares, unless that is its source's (a translation whose metadata
+// was not changed with it); then the one most of its places are marked
+// in, other than the source's; else the declared one.
+func translationLang(declared, source string, marked map[string]string) string {
+	if declared != "" && declared != source {
+		return declared
+	}
+	n := map[string]int{}
+	best := ""
+	for _, l := range marked {
+		if l == source {
+			continue
+		}
+		n[l]++
+		if n[l] > n[best] || n[l] == n[best] && l < best {
+			best = l
+		}
+	}
+	if best != "" {
+		return best
+	}
+	return declared
+}
+
 // glossaryProblems checks a translation against a glossary: an XLIFF
 // file's units, or a document against its --source by place.
 func glossaryProblems(path string, b *bundle.Bundle, glossary, source, lang string) ([]check.Problem, error) {
@@ -939,8 +964,18 @@ func glossaryProblems(path string, b *bundle.Bundle, glossary, source, lang stri
 			return nil, err
 		}
 		pairs = xliff.DocPairs(src.Doc, b.Doc)
+		marked := xliff.PlaceLangs(b.Doc)
 		if lang == "" {
-			lang = b.Meta.Lang
+			lang = translationLang(b.Meta.Lang, src.Meta.Lang, marked)
+			if lang != "" && lang == src.Meta.Lang {
+				return []check.Problem{{Severity: check.Warning, Code: "glossary_language", Message: fmt.Sprintf(
+					"the translation says it is in %q, the language of its source: give the language it is in with --lang", lang)}}, nil
+			}
+		}
+		for i, p := range pairs {
+			if l := marked[p.ID]; l != "" && l != lang && l == src.Meta.Lang {
+				pairs[i].Target = "" // left in the source language: not a translation
+			}
 		}
 	default:
 		return nil, usage("check --glossary: give the document it translates with --source (an .xlf file has both)")

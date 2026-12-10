@@ -86,6 +86,31 @@ func (w *writer) graphicStyle(f layout.Frame, picture bool) string {
 	return w.autoStyle("graphic", ` style:parent-style-name="`+parent+`"`, `<style:graphic-properties`+a.String()+`/>`)
 }
 
+// frameSize is a new draw:frame's size attributes: its width (the
+// column's when none is given; a least one when it fits its text), its
+// height unless it grows, its corners' radius (which LibreOffice's text
+// frames do not draw, but keep).
+func (w *writer) frameSize(f layout.Frame, picture bool) string {
+	l := func(v units.Length) string { return ptLen(&v) }
+	if f.W <= 0 { // no width given: the column's
+		pw, _, m := office.Page(w.b, w.sheet)
+		f.W = units.Length(pw - m[1] - m[3])
+	}
+	var s strings.Builder
+	if f.FitWidth && !picture {
+		s.WriteString(` fo:min-width="` + l(f.W) + `"`) // as wide as its text
+	} else {
+		s.WriteString(` svg:width="` + l(f.W) + `"`)
+	}
+	if !f.Grow && f.H > 0 {
+		s.WriteString(` svg:height="` + l(f.H) + `"`)
+	}
+	if f.Radius > 0 {
+		s.WriteString(` draw:corner-radius="` + l(f.Radius) + `"`)
+	}
+	return s.String()
+}
+
 // freshFrame is a frame's block as a new draw:frame.
 func (w *writer) freshFrame(b *model.Block) string {
 	f := w.frameOf(b)
@@ -107,18 +132,7 @@ func (w *writer) freshFrame(b *model.Block) string {
 	if f.VPos == "" {
 		s.WriteString(` svg:y="` + l(f.Y) + `"`)
 	}
-	if f.W <= 0 { // no width given: the text's
-		pw, _, m := office.Page(w.b, w.sheet)
-		f.W = units.Length(pw - m[1] - m[3])
-	}
-	if f.FitWidth && !picture {
-		s.WriteString(` fo:min-width="` + l(f.W) + `"`) // as wide as its text
-	} else {
-		s.WriteString(` svg:width="` + l(f.W) + `"`)
-	}
-	if !f.Grow && f.H > 0 {
-		s.WriteString(` svg:height="` + l(f.H) + `"`)
-	}
+	s.WriteString(w.frameSize(f, picture))
 	s.WriteString(` draw:z-index="` + strconv.Itoa(zIndex(f.Z)) + `">`)
 	if picture {
 		img := ""

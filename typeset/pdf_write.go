@@ -78,14 +78,30 @@ import (
 // Courier Badi, unless the text's face has them (scriptFaces).
 //
 // A character none of those has prints in a font of the computer's that
-// has it (canvas.SystemFallback: 🟙 in Noto Sans Symbols 2, Han in Noto
-// CJK), glyph by glyph. Missing says what no font has, the computer's
+// has it (canvas.SystemSansFont, in code canvas.SystemFallback: 🟙 in
+// Noto Sans Symbols 2, Han in Noto Sans CJK), glyph by glyph. Missing says what no font has, the computer's
 // included; the caller prints such a document through a browser instead.
 //
 // The PDF is tagged: headings, paragraphs, lists, tables, figures (with
 // their alt text), links and notes are its structure, in reading order
 // and in the document's language (Lang), for a screen reader; page
 // numbers and rules are left out of it.
+
+// textFallback is the font for a character the face has not got: in
+// code (the mono face), from the computer's fonts ranked beside a
+// monospaced face (mono); in the text, beside a proportional sans serif
+// (sans: a Chinese document's Han in Noto Sans CJK SC, not in Noto Sans
+// Mono CJK SC), else mono's.
+func textFallback(family func() string, mono, sans func(r rune, style string) *pdfw.FontFile) func(rune, string) *pdfw.FontFile {
+	return func(r rune, style string) *pdfw.FontFile {
+		if family() != faceMono {
+			if ff := sans(r, style); ff != nil {
+				return ff
+			}
+		}
+		return mono(r, style)
+	}
+}
 
 // PDFFonts are the proportional face's files for the text: regular, bold,
 // italic, bold italic (TrueType). nil: the Go fonts (BSD licence). Code
@@ -275,7 +291,9 @@ func (d *Doc) WritePDF(w io.Writer, f PDFFonts) (canvas.Drawing, error) {
 	}
 	doc0 := canvas.NewDocSize(d.Layout.W, d.Layout.H)
 	rec := canvas.NewRecorder(doc0)
-	rec.Fallback = canvas.SystemFallback(d.Lang)
+	rec.Fallback = textFallback(rec.Family, canvas.SystemFallback(d.Lang), func(r rune, style string) *pdfw.FontFile {
+		return canvas.SystemSansFont(r, strings.Contains(style, "B"), d.Lang)
+	})
 	rec.Tag(d.Lang)
 	p := &pdfWriter{d: rec, tag: rec.Doc, f: f, doc: d}
 	p.setup()

@@ -310,7 +310,7 @@ func (w *writer) picture(in *model.Inline) string {
 	blip := "r:embed"
 	var rid string
 	switch {
-	case ok:
+	case ok && !in.Linked():
 		part, ok := w.media[in.URL]
 		if !ok {
 			part = w.mediaName(in.URL)

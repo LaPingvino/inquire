@@ -44,7 +44,7 @@ const (
 // becomes its description.
 func (w *writer) picture(in model.Inline, c cstate) {
 	data, ok := w.b.Files[in.URL]
-	if !ok && in.URL != "" { // named by its address: linked, its description the result
+	if (!ok || in.Linked()) && in.URL != "" { // named by its address: linked, its description the result
 		w.field(`INCLUDEPICTURE "`+strings.ReplaceAll(in.URL, `"`, "%22")+`" \d`, 67, w.chpx(c), func() {
 			w.str(model.PlainText(in.Children)+in.Text, w.chpx(c))
 		})

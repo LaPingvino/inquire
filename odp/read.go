@@ -62,8 +62,8 @@ const (
 // shape is a child element of a draw:page.
 type shape struct {
 	n     *office.Node
-	pos   int // its position among its parent's child elements
-	top   int // the position of the page's child element it is (or is in)
+	pos   int      // its position among its parent's child elements
+	top   int      // the position of the page's child element it is (or is in)
 	kids  []*shape // a group's shapes (or a draw:a's)
 	link  string   // a draw:a's target around it
 	key   string
@@ -580,10 +580,14 @@ func (d *deck) picture(sh *shape) []model.Inline {
 	}
 	href := n.Child(nsDraw, "image").Get(nsXLink, "href")
 	url := d.asset(href)
+	img := model.Inline{Kind: model.Image, Text: alt}
 	if url == "" {
 		url = outside(href)
+		if strings.HasPrefix(href, "../") && url != "" { // a file beside the deck: kept a link
+			img.Attr.Set("linked", "true")
+		}
 	}
-	img := model.Inline{Kind: model.Image, Text: alt, URL: url}
+	img.URL = url
 	if sh.link != "" {
 		return []model.Inline{{Kind: model.Link, URL: sh.link, Children: []model.Inline{img}}}
 	}

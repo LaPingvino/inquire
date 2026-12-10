@@ -23,6 +23,7 @@ type unit struct {
 	quote   bool
 	qstyle  string       // a quote's own style (its class), for its paragraphs
 	list    *model.Block // the top-level list the item is in
+	own     *model.Block // the list the item is an item of (list or a sublist in it)
 	id      string       // the bookmark the element carries
 }
 
@@ -76,6 +77,7 @@ func listItem(it, l *model.Block, u unit, out *[]unit, walk func(*model.Block, u
 	if iu.list == nil {
 		iu.list = l
 	}
+	iu.own = l
 	first := true
 	for _, c := range it.Children {
 		switch {

@@ -165,6 +165,9 @@ func writeFrame(b *strings.Builder, f Frame) {
 	if f.Padding != 0 {
 		kv(b, "padding", Cm(f.Padding))
 	}
+	if f.Radius != 0 {
+		kv(b, "radius", Cm(f.Radius))
+	}
 	if s, ok := f.Margin.(string); ok {
 		kv(b, "margin", s)
 	}

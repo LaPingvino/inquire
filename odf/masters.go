@@ -107,12 +107,10 @@ func (r *reader) masterRegions(m *office.Node, page int, pages string) []*model.
 			continue
 		}
 		hf := pl.Path(Style, region+"-style", "header-footer-properties")
-		mn := m.Get(Style, "display-name")
-		if mn == "" {
-			mn = m.Get(Style, "name")
-		}
-		label := strings.ToUpper(region[:1]) + region[1:] + " " + mn
-		if pt.el != region {
+		// named as a DOCX's are (Header, Footer, Header First: page 1's
+		// own), so a header keeps its name through ODT and Word alike
+		label := strings.ToUpper(region[:1]) + region[1:]
+		if pt.el != region || pages == "" {
 			label += " First"
 		}
 		name := r.uniqueName(layout.FrameName(label))

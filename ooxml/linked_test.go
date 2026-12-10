@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/LaPingvino/inquire/internal/office"
+	"github.com/LaPingvino/inquire/internal/office/officetest"
+	"github.com/LaPingvino/inquire/model"
 )
 
 // A picture Word links and does not embed (a:blip r:link to a file beside
@@ -26,6 +28,16 @@ func TestLinkOnlyPicture(t *testing.T) {
 		!strings.Contains(b.Content, "![a star](pics/my%20star.png)") {
 		t.Fatalf("the linked picture is not read:\n%s", b.Content)
 	}
+	if !strings.Contains(b.Content, "linked=true") {
+		t.Errorf("not marked linked:\n%s", b.Content)
+	}
+	// the file found beside the document (as convert reads it, to draw
+	// it) is still written as a link, not embedded
+	model.WalkInlines(b.Doc.Blocks, func(in *model.Inline) {
+		if in.Kind == model.Image {
+			b.Files[in.URL] = officetest.PNG(4, 4)
+		}
+	})
 	var out bytes.Buffer
 	if err := Export(b, &out); err != nil {
 		t.Fatal(err)

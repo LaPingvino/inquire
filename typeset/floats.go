@@ -52,8 +52,10 @@ type Float struct {
 	Border      float64
 	BorderColor [3]int
 	Padding     float64
-	Image       *Image
-	Blocks      []*Block
+	// Radius rounds its fill's and border's corners
+	Radius float64
+	Image  *Image
+	Blocks []*Block
 	// Box names the float to a Layout's Placed: where it is drawn is told
 	// under it ("": not told)
 	Box string
@@ -365,9 +367,12 @@ func (p *pdfWriter) columnOf() Frame {
 }
 
 // floatWidth is a float's width: W, or its blocks' widest line,
-// unwrapped, when it fits its width to them (and that is wider).
+// unwrapped, when it fits its width to them (and that is wider). A
+// float with text and no width given (a text box whose file names no
+// size) is as wide as its text, at most its column.
 func (p *pdfWriter) floatWidth(f *Float) float64 {
-	if !f.FitWidth || len(f.Blocks) == 0 {
+	auto := f.W <= 0 && len(f.Blocks) > 0
+	if !auto && (!f.FitWidth || len(f.Blocks) == 0) {
 		return f.W
 	}
 	if w, ok := p.fitW[f]; ok {
@@ -375,6 +380,9 @@ func (p *pdfWriter) floatWidth(f *Float) float64 {
 	}
 	_, nat := p.naturalWidth(f.Blocks)
 	w := max(f.W, nat+2*f.Padding+2*f.Border)
+	if auto {
+		w = min(w, p.columnOf().W)
+	}
 	if p.fitW == nil {
 		p.fitW = map[*Float]float64{}
 	}
@@ -416,7 +424,7 @@ func (p *pdfWriter) naturalWidth(bs []*Block) (lines int, w float64) {
 // floatHeight is a float's height: H, or what its blocks take when it
 // grows.
 func (p *pdfWriter) floatHeight(f *Float) float64 {
-	if !f.Grow || len(f.Blocks) == 0 {
+	if (!f.Grow && f.H > 0) || len(f.Blocks) == 0 { // no height given: its text's
 		return f.H
 	}
 	_, used := p.floatLines(f)
@@ -479,7 +487,7 @@ func (p *pdfWriter) drawFloat(f *Float, x, y, w, h float64) {
 	p.baseline = 0 // (its lines set their own)
 	if f.Fill != nil {
 		p.d.SetFillColor(f.Fill[0], f.Fill[1], f.Fill[2])
-		p.d.Rect(x, y, w, h, "F")
+		canvas.RoundedRect(p.d, x, y, w, h, f.Radius, "F")
 	}
 	if f.Image != nil {
 		if pc := p.pic(f.Image); pc.err == nil {
@@ -517,7 +525,7 @@ func (p *pdfWriter) drawFloat(f *Float, x, y, w, h float64) {
 	if f.Border > 0 {
 		p.d.SetDrawColor(f.BorderColor[0], f.BorderColor[1], f.BorderColor[2])
 		p.d.SetLineWidth(f.Border)
-		p.d.Rect(x+f.Border/2, y+f.Border/2, w-f.Border, h-f.Border, "D")
+		canvas.RoundedRect(p.d, x+f.Border/2, y+f.Border/2, w-f.Border, h-f.Border, max(f.Radius-f.Border/2, 0), "D")
 	}
 }
 

@@ -312,7 +312,7 @@ func (s *slideW) picture(rg slides.Region) {
 	}
 	box := rg.Box
 	blip, orig := `<a:blip/>`, ""
-	if data, ext, ok := slides.PictureData(s.b, pic.URL); ok {
+	if data, ext, ok := slides.PictureData(s.b, pic.URL); ok && !pic.Linked() {
 		if ext == "jpg" {
 			ext = "jpeg"
 		}

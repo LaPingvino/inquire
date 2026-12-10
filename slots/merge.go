@@ -64,6 +64,9 @@ type Report struct {
 	Styles   []string    `json:"styles,omitempty"`
 	Changed  []string    `json:"changed_parts"`
 	Notes    []string    `json:"notes,omitempty"`
+	// Warnings are what was asked for and not done as asked: a
+	// {slot=ID} or a --slots entry naming no slot of the sample
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 // Placement is one slot filled.
@@ -75,6 +78,13 @@ type Placement struct {
 	Capacity int      `json:"capacity,omitempty"` // a fixed slot's words
 	Over     bool     `json:"over,omitempty"`     // more words than the slot holds
 	Appended bool     `json:"appended,omitempty"` // content with no slot of its own went on here
+	// SampleWords and SampleLines are what an elastic slot's Lorem Ipsum
+	// took; Lines what the text takes at the slot's words a line;
+	// Longer: noticeably more than the sample's (Longer)
+	SampleWords int  `json:"sample_words,omitempty"`
+	SampleLines int  `json:"sample_lines,omitempty"`
+	Lines       int  `json:"lines,omitempty"`
+	Longer      bool `json:"longer,omitempty"`
 }
 
 // FieldUse is a placeholder filled (or left: no value).
@@ -84,9 +94,14 @@ type FieldUse struct {
 	Part   string `json:"part"`
 	Value  string `json:"value,omitempty"`
 	Filled bool   `json:"filled"`
+	// Text is the placeholder as written, when it is not {{Name}} (a
+	// bracket's "[Company Name]")
+	Text string `json:"text,omitempty"`
 }
 
 func (r *Report) note(f string, a ...any) { r.Notes = append(r.Notes, fmt.Sprintf(f, a...)) }
+
+func (r *Report) warn(f string, a ...any) { r.Warnings = append(r.Warnings, fmt.Sprintf(f, a...)) }
 
 // Merge pours content into a sample (docs/TEMPLATES.md): the sample's
 // package patched in place — its parts other than those the new text
@@ -494,6 +509,7 @@ func (m *merger) plan(c *bundle.Bundle) {
 	}
 	us := m.mapped(c, units(c, wantTitle))
 	a := assign(m.s, us, m.o.By)
+	m.rep.Warnings = append(m.rep.Warnings, a.warnings...)
 	for i := range m.s.Slots {
 		sl := &m.s.Slots[i]
 		got := a.to[sl.ID]
@@ -509,6 +525,7 @@ func (m *merger) plan(c *bundle.Bundle) {
 			pl.Capacity = sl.Capacity.Words
 			pl.Over = pl.Words > sl.Capacity.Words
 		}
+		longer(&pl, sl)
 		m.rep.Placed = append(m.rep.Placed, pl)
 		if phase1(sl) {
 			m.flow[sl.ID] = got
@@ -529,6 +546,23 @@ func (m *merger) plan(c *bundle.Bundle) {
 		m.rep.Homeless = append(m.rep.Homeless, u.Name())
 	}
 	m.leftFiller()
+}
+
+// longer measures a placement into an elastic slot of Lorem Ipsum
+// against the filler it replaces: the lines the text takes at the
+// slot's words a line against the lines the filler took. Longer is
+// half again as many lines and two more at least (a one-line subtitle
+// may take two; a four-line body seven, not six). A prompt or a
+// control holds no size ("Click here to enter text." asks for any
+// length), and a fixed slot has its capacity (Over) instead.
+func longer(pl *Placement, sl *Slot) {
+	c := sl.Capacity
+	if !c.Elastic || c.PerLine <= 0 || c.Lines <= 0 || sl.Filler != Lorem {
+		return
+	}
+	pl.SampleWords, pl.SampleLines = c.Words, c.Lines
+	pl.Lines = (pl.Words + c.PerLine - 1) / c.PerLine
+	pl.Longer = pl.Lines >= c.Lines+2 && 2*pl.Lines >= 3*c.Lines
 }
 
 // fillFlow fills the slots of the main flow and the text boxes in the
@@ -588,8 +622,20 @@ func (m *merger) mapped(c *bundle.Bundle, us []Unit) []Unit {
 	for _, id := range ids {
 		v := m.o.Map.Slots[id]
 		if m.s.Slot(id) == nil {
-			m.rep.note("--slots names %s: the sample has no such slot", id)
-			continue
+			if sl := m.s.Holding(id); sl != nil {
+				m.rep.warn("--slots names %s: it is not a slot of its own but one of slot %s's blocks (%s): what it gives goes there",
+					id, sl.ID, strings.Join(sl.Blocks, " "))
+				id = sl.ID
+			} else {
+				what := "the text it gives is not placed"
+				if strings.HasPrefix(v, "#") {
+					what = "the block it gives (" + v + ") goes with the rest of the content instead"
+				} else {
+					m.rep.Homeless = append(m.rep.Homeless, fmt.Sprintf("--slots %s %q", id, preview(v)))
+				}
+				m.rep.warn("--slots names %s: the sample has no slot %s: %s (inquire slots lists the slots)", id, id, what)
+				continue
+			}
 		}
 		if ref, ok := strings.CutPrefix(v, "#"); ok {
 			b := byID(c.Doc.Blocks, ref)

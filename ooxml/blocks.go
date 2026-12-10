@@ -170,11 +170,7 @@ func (w *writer) freshPPr(u unit) string {
 		els["pageBreakBefore"] = "<w:pageBreakBefore/>"
 	}
 	if u.level >= 0 && !u.cont {
-		id, ok := w.listNum[u.list]
-		if !ok {
-			id = w.num.add(u.list)
-			w.listNum[u.list] = id
-		}
+		id := w.numOf(u.list, u.own)
 		els["numPr"] = fmt.Sprintf(`<w:numPr><w:ilvl w:val="%d"/><w:numId w:val="%d"/></w:numPr>`, min(u.level, 8), id)
 	}
 	if u.b.Kind == model.Break {

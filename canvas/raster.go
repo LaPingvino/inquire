@@ -102,6 +102,10 @@ func (r *Rasterizer) Paint(p DrawnPage, scale float64) *image.RGBA {
 }
 
 func (r *Rasterizer) box(img *image.RGBA, b Box, scale float64) {
+	if b.Radius > 0 {
+		roundBox(img, b, scale)
+		return
+	}
 	if b.Fill {
 		fillRect(img, b.X*scale, b.Y*scale, (b.X+b.W)*scale, (b.Y+b.H)*scale, b.FillColor, b.Paint)
 	}
@@ -112,6 +116,34 @@ func (r *Rasterizer) box(img *image.RGBA, b Box, scale float64) {
 		fillRect(img, x0-lw/2, y1-lw/2, x1+lw/2, y1+lw/2, c, b.Paint)
 		fillRect(img, x0-lw/2, y0+lw/2, x0+lw/2, y1-lw/2, c, b.Paint)
 		fillRect(img, x1-lw/2, y0+lw/2, x1+lw/2, y1-lw/2, c, b.Paint)
+	}
+}
+
+// roundBox paints a box with rounded corners pixel by pixel: its fill
+// inside the rounded outline, its border the band of the line's width
+// along it.
+func roundBox(img *image.RGBA, b Box, scale float64) {
+	x0, y0, x1, y1, rad := b.X*scale, b.Y*scale, (b.X+b.W)*scale, (b.Y+b.H)*scale, b.Radius*scale
+	lw := b.LineWidth * scale
+	// dist is how far (x, y) lies inside the outline (negative: outside)
+	dist := func(x, y float64) float64 {
+		cx, cy := min(max(x, x0+rad), x1-rad), min(max(y, y0+rad), y1-rad)
+		if cx == x || cy == y { // along a side
+			return min(x-x0, x1-x, y-y0, y1-y)
+		}
+		return rad - math.Hypot(x-cx, y-cy)
+	}
+	bounds := img.Bounds()
+	for py := max(int(y0-lw), bounds.Min.Y); py < min(int(math.Ceil(y1+lw)), bounds.Max.Y); py++ {
+		for px := max(int(x0-lw), bounds.Min.X); px < min(int(math.Ceil(x1+lw)), bounds.Max.X); px++ {
+			d := dist(float64(px)+0.5, float64(py)+0.5)
+			switch {
+			case b.Stroke && math.Abs(d) <= max(lw/2, 0.5):
+				fillRect(img, float64(px), float64(py), float64(px+1), float64(py+1), b.StrokeColor, b.Paint)
+			case b.Fill && d > 0:
+				fillRect(img, float64(px), float64(py), float64(px+1), float64(py+1), b.FillColor, b.Paint)
+			}
+		}
 	}
 }
 

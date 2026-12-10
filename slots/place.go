@@ -37,6 +37,8 @@ type RefLine struct {
 	X0, Y0, X1, Y1 float64
 	Runs           []RefRun
 	Artifact       bool
+	// page is the line's page's number (0: not known)
+	page int
 }
 
 // RefRun is text printed in one go, in one look.
@@ -102,8 +104,25 @@ type PlaceReport struct {
 	// Running the running heads and feet
 	Unplaced []string `json:"unplaced,omitempty"`
 	Own      []string `json:"own,omitempty"`
-	Running  []string `json:"running,omitempty"`
-	Notes    []string `json:"notes,omitempty"`
+	// Dropped are the PDF's lines that stand where the sample has its own
+	// text and say something else: not in the result (the sample's text
+	// stays), so said apart from Own (page: text, and the sample's)
+	Dropped []string `json:"dropped,omitempty"`
+	Running []string `json:"running,omitempty"`
+	Notes   []string `json:"notes,omitempty"`
+}
+
+// Lost is what of the PDF is not in the result: its lines in no slot,
+// those dropped, its pictures in no slot.
+func (r *PlaceReport) Lost() (unplaced, dropped, pictures int) {
+	for _, u := range r.Unplaced {
+		if strings.HasSuffix(u, ": a picture") {
+			pictures++
+		} else {
+			unplaced++
+		}
+	}
+	return unplaced, len(r.Dropped), pictures
 }
 
 // PlaceMatch is a slot given PDF text.
@@ -117,8 +136,11 @@ type PlaceMatch struct {
 // item is a piece of the sample's main flow, in reading order: a slot's
 // blocks, a table, or the sample's own text.
 type item struct {
-	slot  *Slot  // nil: the sample's own
-	block string // its (first) block's id
+	slot  *Slot           // nil: the sample's own
+	run   []*Slot         // the slots of its run, slot first (one item: its lines dealt out over them)
+	own   string          // the sample's own text there
+	words map[string]bool // own's words
+	block string          // its (first) block's id
 	table *model.Block
 	look  lookSum
 	boxes []render.Box
@@ -174,6 +196,7 @@ func (p *placer) flat() {
 			if strings.TrimSpace(l.Text()) == "" {
 				continue
 			}
+			l.page = pi + 1
 			p.lines = append(p.lines, l)
 			p.at = append(p.at, [2]int{pi, li})
 		}
@@ -342,20 +365,11 @@ func (p *placer) frames() {
 		for _, i := range idx {
 			p.take(i)
 		}
-		// the frame's slots in order, its lines split among them by
+		// the frame's slots in order, its lines dealt out over them by
 		// their paragraphs
-		paras := paragraphs(p.linesOf(idx), lookSum{})
-		for k, sl := range sls {
-			var bs []*model.Block
-			switch {
-			case k == len(sls)-1:
-				bs = paras
-				paras = nil
-			case len(paras) > 0:
-				bs, paras = paras[:1], paras[1:]
-			}
+		for k, bs := range deal(sls, paragraphs(p.linesOf(idx), lookSum{})) {
 			if len(bs) > 0 {
-				p.give(sl, bs...)
+				p.give(sls[k], bs...)
 			}
 		}
 		p.matchedAll(sls[0].ID, idx)
@@ -429,11 +443,10 @@ func (p *placer) flow() {
 		case it.table != nil:
 			p.fillTable(it)
 		case it.slot != nil && len(it.lines) > 0:
-			p.give(it.slot, p.blocksFor(it)...)
-			p.matchedAll(it.slot.ID, it.lines)
+			p.fillRun(it)
 		case it.slot == nil:
 			for _, i := range it.lines {
-				p.rep.Own = append(p.rep.Own, p.where(i))
+				p.own(p.page(i).N, p.lines[i].Text(), it.own)
 			}
 		}
 		for _, i := range it.lines {
@@ -485,13 +498,17 @@ func (p *placer) items() []*item {
 			it.table = b
 		case slotOf[id] != nil:
 			sl := slotOf[id]
-			if n := len(out); n > 0 && out[n-1].slot == sl {
+			if n := len(out); n > 0 && out[n-1].goesOn(sl) {
 				out[n-1].boxes = append(out[n-1].boxes, it.boxes...)
 				continue
 			}
-			it.slot = sl
+			it.slot, it.run = sl, []*Slot{sl}
 		}
 		it.empty = strings.TrimSpace(model.BlockText(b)) == "" && b.Kind != model.Table
+		if it.slot == nil && it.table == nil {
+			it.own = model.BlockText(b)
+			it.words = set(strings.ToLower(strings.Join(words(it.own), " ")))
+		}
 		look := render.Look(sheet, b.Attr.Style())
 		if b.Kind == model.Heading {
 			look = render.Look(sheet, "Heading"+fmt.Sprint(b.Level))
@@ -500,6 +517,18 @@ func (p *placer) items() []*item {
 		out = append(out, it)
 	}
 	return out
+}
+
+// goesOn reports whether a slot's block goes on in an item: a block of
+// its slot, or of the next slot of its run (taken into the item's run).
+func (it *item) goesOn(sl *Slot) bool {
+	if it.slot == nil || it.slot != sl && (sl.run == 0 || it.slot.run != sl.run) {
+		return false
+	}
+	if it.run[len(it.run)-1] != sl {
+		it.run = append(it.run, sl)
+	}
+	return true
 }
 
 func (p *placer) boxes(id string) []render.Box {
@@ -535,22 +564,6 @@ func (p *placer) align(items []*item, idx []int) {
 		}
 	}
 	cost[0][0] = 0
-	lineCost := func(it *item, l RefLine) float64 {
-		c := 0.0
-		if it.look.size > 0 {
-			c += 3 * math.Abs(l.size()-it.look.size) / it.look.size
-		}
-		if l.bold() != it.look.bold {
-			c += 0.6
-		}
-		if it.table == nil && len(it.boxes) > 0 {
-			bx := it.boxes[0]
-			if l.X0 < bx.X-12 || l.X1 > bx.X+bx.W+12 {
-				c += 1
-			}
-		}
-		return c
-	}
 	for i := 0; i <= n; i++ {
 		for j := 0; j <= m; j++ {
 			if cost[i][j] == inf {
@@ -601,6 +614,65 @@ func (p *placer) align(items []*item, idx []int) {
 			it.lines = append(it.lines, idx[k])
 		}
 		i, j = i-1, f
+	}
+}
+
+// lineCost is what a line costs in an item: its look unlike the
+// item's, its standing outside the item across the page, its text
+// unlike the sample's own text there.
+func lineCost(it *item, l RefLine) float64 {
+	c := 0.0
+	if it.look.size > 0 {
+		c += 3 * math.Abs(l.size()-it.look.size) / it.look.size
+	}
+	if l.bold() != it.look.bold {
+		c += 0.6
+	}
+	if it.table == nil && len(it.boxes) > 0 {
+		bx := it.boxes[0]
+		if l.X0 < bx.X-12 || l.X1 > bx.X+bx.W+12 {
+			c += 1
+		}
+	}
+	if len(it.words) > 0 { // the sample's own text: the PDF's says the same there
+		ws := words(l.Text())
+		other := 0
+		for _, w := range ws {
+			if !it.words[w] {
+				other++
+			}
+		}
+		if len(ws) > 0 {
+			c += 3 * float64(other) / float64(len(ws))
+		}
+	}
+	return c
+}
+
+// fillRun gives an item's slots its lines: a slot alone all of them,
+// a run's slots its paragraphs dealt out in order (each as many as it
+// has blocks of filler, the last the rest).
+func (p *placer) fillRun(it *item) {
+	if len(it.run) < 2 {
+		p.give(it.slot, p.blocksFor(it)...)
+		p.matchedAll(it.slot.ID, it.lines)
+		return
+	}
+	var paras [][]int
+	for _, c := range paraCuts(p.linesOf(it.lines)) {
+		paras = append(paras, it.lines[c[0]:c[1]])
+	}
+	for k, got := range deal(it.run, paras) {
+		var idx []int
+		for _, ls := range got {
+			idx = append(idx, ls...)
+		}
+		if len(idx) == 0 {
+			continue
+		}
+		one := &item{slot: it.run[k], look: it.look, lines: idx}
+		p.give(one.slot, p.blocksFor(one)...)
+		p.matchedAll(one.slot.ID, idx)
 	}
 }
 
@@ -672,7 +744,11 @@ func (p *placer) fillTable(it *item) {
 			switch {
 			case len(cl) == 0:
 			case sl == nil:
-				p.rep.Own = append(p.rep.Own, fmt.Sprintf("page %d: %s", p.page(ls[start]).N, joinLines(cl)))
+				own := ""
+				if row < len(t.Rows) && c < len(t.Rows[row]) {
+					own = model.PlainText(t.Rows[row][c])
+				}
+				p.own(p.page(ls[start]).N, joinLines(cl), own)
 			default:
 				p.give(sl, paraOf(lineInlines(cl, lookSum{})))
 				p.rep.Matched = append(p.rep.Matched, PlaceMatch{Slot: id, Pages: []int{p.page(ls[start]).N}, Lines: len(cl),
@@ -793,37 +869,88 @@ func paraOf(ins []model.Inline) *model.Block { return &model.Block{Kind: model.P
 
 // paragraphs cuts lines into paragraphs where the gap over a line is
 // wider than a line's usual, or a line starts further in than the
-// others (a first line's indent).
+// others (a first line's indent), or its look changes. A new page goes
+// on with the paragraph before it unless its first line starts one: a
+// line indented or in another look, or the line before it ended short
+// of the measure (the new line's first word would have fitted on it).
+// A new column (a line above the one before it on the same page) starts
+// a paragraph.
 func paragraphs(ls []RefLine, look lookSum) []*model.Block {
+	var out []*model.Block
+	for _, c := range paraCuts(ls) {
+		out = append(out, paraOf(lineInlines(ls[c[0]:c[1]], look)))
+	}
+	return out
+}
+
+// paraCuts are the paragraphs lines make (see paragraphs), as ranges
+// of them.
+func paraCuts(ls []RefLine) [][2]int {
 	if len(ls) == 0 {
 		return nil
 	}
 	var pitches []float64
-	left := math.Inf(1)
+	left, right := map[int]float64{}, map[int]float64{}
 	for k, l := range ls {
-		left = math.Min(left, l.X0)
-		if k > 0 {
-			pitches = append(pitches, l.Y0-ls[k-1].Y0)
+		if x, ok := left[l.page]; !ok || l.X0 < x {
+			left[l.page] = l.X0
+		}
+		// not across a page or a column, nor a raised line's step
+		if d := l.Y0 - ls[max(k-1, 0)].Y0; k > 0 && l.page == ls[k-1].page && d > 0.5*l.size() {
+			pitches = append(pitches, d)
 		}
 	}
-	pitch := median(pitches)
-	var out []*model.Block
+	measure := 0.0 // the widest line's width, on any page: a page's own lines may all be short
+	for _, l := range ls {
+		measure = math.Max(measure, l.X1-left[l.page])
+	}
+	for pg, x := range left {
+		right[pg] = x + measure
+	}
+	pitch := quartile(pitches) // a line's pitch: in a few short paragraphs the gaps between them may be half the pitches
+	var out [][2]int
 	start := 0
 	for k := 1; k <= len(ls); k++ {
-		if k < len(ls) {
-			d := ls[k].Y0 - ls[k-1].Y0
-			wider := pitch > 0 && d > 1.4*pitch
-			indented := ls[k].X0 > left+6 && ls[k-1].X0 <= left+6 && !hyphenated(ls[k-1].Text())
-			page := d < 0 // a new page or column
-			looks := ls[k].bold() != ls[k-1].bold() || math.Abs(ls[k].size()-ls[k-1].size()) > 0.5
-			if !wider && !indented && !page && !looks {
-				continue
-			}
+		if k < len(ls) && !startsPara(ls[k-1], ls[k], left, right, pitch) {
+			continue
 		}
-		out = append(out, paraOf(lineInlines(ls[start:k], look)))
+		out = append(out, [2]int{start, k})
 		start = k
 	}
 	return out
+}
+
+// startsPara reports whether a line starts a paragraph after prev (see
+// paragraphs); left and right are the lines' edges by page.
+func startsPara(prev, l RefLine, left, right map[int]float64, pitch float64) bool {
+	d := l.Y0 - prev.Y0
+	indented := l.X0 > left[l.page]+6 && prev.X0 <= left[prev.page]+6 && !hyphenated(prev.Text())
+	looks := l.bold() != prev.bold() || math.Abs(l.size()-prev.size()) > 0.5
+	switch {
+	case l.page != prev.page: // a new page
+		return indented || looks || !hyphenated(prev.Text()) && endsShort(prev, l, right[prev.page])
+	case d < 0: // a new column
+		return true
+	}
+	return pitch > 0 && d > 1.4*pitch || indented || looks
+}
+
+// endsShort reports whether a line ended short of the measure (right,
+// its column's right edge): the next line's first word, and a space,
+// would have fitted after it.
+func endsShort(prev, next RefLine, right float64) bool {
+	if len(next.Runs) == 0 {
+		return false
+	}
+	r := next.Runs[0]
+	text := strings.TrimSpace(r.Text)
+	n := utf8.RuneCountInString(text)
+	if n == 0 || r.X1 <= r.X0 {
+		return false
+	}
+	char := (r.X1 - r.X0) / float64(n)
+	first, _, _ := strings.Cut(text, " ")
+	return right-prev.X1 > char*float64(utf8.RuneCountInString(first)+1)
 }
 
 var markerRE = regexp.MustCompile(`^\s*(\d{1,3}[.)]|[a-z][.)]|[•‣◦▪●■–\-*])\s+`)
@@ -1023,13 +1150,14 @@ func startsLower(t string) bool {
 
 func joinLines(ls []RefLine) string { return model.PlainText(lineInlines(ls, lookSum{})) }
 
-func median(xs []float64) float64 {
+// quartile is the lower quartile of xs (0 if none).
+func quartile(xs []float64) float64 {
 	if len(xs) == 0 {
 		return 0
 	}
 	s := append([]float64(nil), xs...)
 	sort.Float64s(s)
-	return s[len(s)/2]
+	return s[len(s)/4]
 }
 
 func boxesOf(sls []*Slot) []render.Box {
@@ -1055,6 +1183,29 @@ func union(bs []render.Box) render.Box {
 		u.W, u.H = x1-u.X, y1-u.Y
 	}
 	return u
+}
+
+// own reports PDF text that stands where the sample has its own text:
+// the sample's own (most of its words are the sample's there), or
+// dropped (it says something else, and the sample's text stays).
+func (p *placer) own(page int, text, sample string) {
+	in := map[string]bool{}
+	for _, w := range words(sample) {
+		in[w] = true
+	}
+	ws := words(text)
+	same := 0
+	for _, w := range ws {
+		if in[w] {
+			same++
+		}
+	}
+	if len(ws) == 0 || 5*same >= 3*len(ws) {
+		p.rep.Own = append(p.rep.Own, fmt.Sprintf("page %d: %s", page, preview(text)))
+		return
+	}
+	p.rep.Dropped = append(p.rep.Dropped, fmt.Sprintf("page %d: %s (where the sample's own %q stands)", page, preview(text),
+		preview(sample)))
 }
 
 func (p *placer) where(i int) string {

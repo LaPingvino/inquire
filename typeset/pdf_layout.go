@@ -423,6 +423,9 @@ func (s shifted) GetX() float64      { return s.Drawer.GetX() - s.dx }
 func (s shifted) Rect(x, y, w, h float64, st string) {
 	s.Drawer.Rect(x+s.dx, y, w, h, st)
 }
+func (s shifted) RoundRect(x, y, w, h, r float64, st string) {
+	s.Drawer.RoundRect(x+s.dx, y, w, h, r, st)
+}
 func (s shifted) Link(x, y, w, h float64, link int) { s.Drawer.Link(x+s.dx, y, w, h, link) }
 func (s shifted) LinkString(x, y, w, h float64, url string) {
 	s.Drawer.LinkString(x+s.dx, y, w, h, url)

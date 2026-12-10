@@ -51,9 +51,10 @@ func ink(img *image.RGBA, x0, x1 int) (image.Rectangle, bool) {
 // A character the text's fonts have not got prints in the computer's
 // font for it, in the PDF and in its picture alike: Han from Noto Sans
 // CJK, a face of a collection (.ttc), which the page's painter opens at
-// the face the PDF embeds.
+// the face the PDF embeds (the text's: ranked beside a proportional
+// face, not a monospaced one).
 func TestPNGPaintsSystemFallback(t *testing.T) {
-	sys := canvas.SystemFont('中', false, "")
+	sys := canvas.SystemSansFont('中', false, "")
 	if sys == nil {
 		t.Skip("no font on this computer has Han")
 	}

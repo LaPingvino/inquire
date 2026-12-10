@@ -91,7 +91,7 @@ func patch(b *bundle.Bundle, src []byte, idx *office.Index, out io.Writer) error
 	if content != string(r.content) {
 		p.changed["content.xml"] = []byte(content)
 	}
-	if st := p.patchStyles(); st != nil {
+	if st := p.patchMeta(p.patchStyles()); st != nil {
 		p.changed["styles.xml"] = st
 	}
 	if len(p.newMedia) > 0 {

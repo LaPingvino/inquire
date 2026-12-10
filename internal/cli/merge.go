@@ -228,6 +228,9 @@ func mergeText(res mergeResult, dry bool) string {
 }
 
 func reportText(b *strings.Builder, r *slots.Report) {
+	for _, w := range r.Warnings {
+		fmt.Fprintf(b, "  warning: %s\n", w)
+	}
 	for _, p := range r.Placed {
 		fmt.Fprintf(b, "  %-12s %-9s ← %s (%d words", p.Slot, p.Role, strings.Join(p.From, ", "), p.Words)
 		switch {
@@ -235,6 +238,9 @@ func reportText(b *strings.Builder, r *slots.Report) {
 			fmt.Fprintf(b, "; holds ~%d: too long", p.Capacity)
 		case p.Capacity > 0:
 			fmt.Fprintf(b, "; holds ~%d", p.Capacity)
+		case p.Longer:
+			fmt.Fprintf(b, "; ~%d %s where the sample's took %d: longer than the sample's", p.Lines, plural("line", p.Lines),
+				p.SampleLines)
 		}
 		if p.Appended {
 			b.WriteString("; with content that had no slot of its own")
@@ -260,9 +266,9 @@ func reportText(b *strings.Builder, r *slots.Report) {
 		case f.Kind == "if":
 			fmt.Fprintf(b, "  {{#if %s}} in %s: its text left out\n", f.Name, f.Part)
 		case f.Filled:
-			fmt.Fprintf(b, "  field %s in %s: %q\n", f.Name, f.Part, f.Value)
+			fmt.Fprintf(b, "  field %s%s in %s: %q\n", f.Name, written(f.Text), f.Part, f.Value)
 		default:
-			fmt.Fprintf(b, "  field %s in %s: no value: kept\n", f.Name, f.Part)
+			fmt.Fprintf(b, "  field %s%s in %s: no value: kept\n", f.Name, written(f.Text), f.Part)
 		}
 	}
 	for _, s := range r.Styles {
@@ -272,6 +278,35 @@ func reportText(b *strings.Builder, r *slots.Report) {
 	for _, n := range r.Notes {
 		fmt.Fprintf(b, "  note: %s\n", n)
 	}
+}
+
+// mergeKind is what a translation merged into path is written as: an
+// InQuire bundle in any of its shapes (the same model and package), else
+// a file of path's format; kind "" none.
+func mergeKind(path string) (kind, what string) {
+	if formats.IsBundle(path) {
+		return "bundle", "an InQuire bundle (a folder, .inq, .dj or .md)"
+	}
+	if f, ok := formats.ForPath(path); ok && f.CanRead() && f.CanWrite() {
+		return f.Name, "a " + strings.ToLower(filepath.Ext(path)) + " file"
+	}
+	return "", ""
+}
+
+// plural is s for n of it: "line", "lines".
+func plural(s string, n int) string {
+	if n == 1 {
+		return s
+	}
+	return s + "s"
+}
+
+// written is how a placeholder is written, when not as {{name}}.
+func written(text string) string {
+	if text == "" {
+		return ""
+	}
+	return " (" + text + ")"
 }
 
 func isXLIFF(path string) bool {
@@ -287,10 +322,12 @@ func mergeTranslation(e *Env, c *ctx, j mergeJob) error {
 	if j.data != "" || j.slots != "" || j.by != "role" {
 		return usage("merge FILE.xlf --like SAMPLE: --data, --slots and --by do not apply to a translation")
 	}
-	fi, okIn := formats.ForPath(j.like)
-	fo, okOut := formats.ForPath(j.out)
-	if !okIn || !okOut || fi.Name != fo.Name {
-		return usage("%s: a translation merged into %s is written as a %s too", filepath.Base(j.out), filepath.Base(j.like), filepath.Ext(j.like))
+	in, what := mergeKind(j.like)
+	if in == "" {
+		return usage("%s: a translation is merged into a document InQuire reads and writes back", filepath.Base(j.like))
+	}
+	if out, _ := mergeKind(j.out); in != out {
+		return usage("%s: a translation merged into %s is written as %s too", filepath.Base(j.out), filepath.Base(j.like), what)
 	}
 	raw, err := os.ReadFile(j.content)
 	if err != nil {
@@ -328,6 +365,7 @@ func mergeTranslation(e *Env, c *ctx, j mergeJob) error {
 	}
 	list("not translated, kept in the source language", rep.Untranslated)
 	list("quotations still to get their authorised translation", rep.Quotations)
+	list("targets ignored: a quotation from a published source takes its authorised translation, not a new one", rep.Ignored)
 	list("in the file but not in the document (another version?)", rep.Unknown)
 	list("in the document but not in the file", rep.Missing)
 	return c.ok(e, map[string]any{"out": j.out, "written": !c.dryrun, "report": rep}, t.String())
@@ -342,8 +380,21 @@ func placeText(r *slots.PlaceReport) string {
 	}
 	var b strings.Builder
 	b.WriteString("from the PDF, by place:\n")
+	if u, d, pics := r.Lost(); u+d+pics > 0 {
+		var what []string
+		if u > 0 {
+			what = append(what, fmt.Sprintf("%d %s in no slot", u, plural("line", u)))
+		}
+		if d > 0 {
+			what = append(what, fmt.Sprintf("%d %s dropped where the sample's own text stands", d, plural("line", d)))
+		}
+		if pics > 0 {
+			what = append(what, fmt.Sprintf("%d %s in no slot", pics, plural("picture", pics)))
+		}
+		fmt.Fprintf(&b, "  warning: not in the result: %s (each listed below)\n", strings.Join(what, ", "))
+	}
 	for _, m := range r.Matched {
-		fmt.Fprintf(&b, "  %-12s ← %d lines, %d words (page %s)\n", m.Slot, m.Lines, m.Words, ints(m.Pages))
+		fmt.Fprintf(&b, "  %-12s ← %d %s, %d words (page %s)\n", m.Slot, m.Lines, plural("line", m.Lines), m.Words, ints(m.Pages))
 	}
 	list := func(what string, xs []string) {
 		for _, x := range xs {
@@ -352,6 +403,7 @@ func placeText(r *slots.PlaceReport) string {
 	}
 	list("no PDF text for slot", r.Empty)
 	list("in no slot", r.Unplaced)
+	list("dropped, not in the result", r.Dropped)
 	list("the sample's own text", r.Own)
 	list("running head or foot, not a slot", r.Running)
 	list("note", r.Notes)

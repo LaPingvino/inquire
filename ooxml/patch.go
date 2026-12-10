@@ -228,7 +228,7 @@ func (p *patcher) parts() error {
 			ct = insertString(ct, "</Types>", fmt.Sprintf(`<Default Extension="%s" ContentType="%s"/>`, ext, mediaType(ext)))
 		}
 	}
-	if st := p.patchStyles(); st != nil {
+	if st := p.patchMeta(p.patchStyles()); st != nil {
 		p.changed["word/styles.xml"] = st
 	}
 	p.patchRels("word/_rels/document.xml.rels", p.docRels)

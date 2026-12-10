@@ -42,6 +42,23 @@ func FieldName(s string) string {
 	return "data." + s
 }
 
+// bracketFields are the bracketed placeholders in a paragraph's text
+// that stand among its own text ("Dear [Name],"): fields, filled from
+// a value of their name; a paragraph of nothing but placeholders is a
+// slot instead.
+func bracketFields(text, part string) []Field {
+	if IsPrompt(text) {
+		return nil
+	}
+	var out []Field
+	for _, b := range Brackets(text) {
+		if b.Name != "" {
+			out = append(out, Field{Name: b.Name, Part: part, Kind: "bracket", Text: b.Text})
+		}
+	}
+	return out
+}
+
 // docxFields are the placeholders of a DOCX's body, headers and footers.
 func docxFields(pkg *office.Package) []Field {
 	var out []Field
@@ -68,6 +85,9 @@ func docxFields(pkg *office.Package) []Field {
 			switch {
 			case n.Is(w, "p"):
 				text := sdtText(n)
+				for _, f := range bracketFields(text, part) {
+					add(f)
+				}
 				for _, m := range placeholderRE.FindAllStringSubmatch(text, -1) {
 					name, kind := m[1], "text"
 					if strings.HasPrefix(name, "#if") {

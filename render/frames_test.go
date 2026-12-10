@@ -193,3 +193,66 @@ func TestHeaderFrames(t *testing.T) {
 		}
 	}
 }
+
+// A text frame with no size given (a text box whose file names none)
+// is as wide as its text, at most the column, and as tall: its text
+// on one line, nothing cut.
+func TestFrameWithoutSize(t *testing.T) {
+	b, err := bundle.Parse(`+++
+[[layout.frames]]
+name = "box"
+anchor = "paragraph"
+wrap = "none"
++++
+::: {frame=box}
+Text inside the floating text box.
+:::
+
+After the box.
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	res, err := PDF(b, &buf, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Cut) > 0 {
+		t.Errorf("cut on pages %v", res.Cut)
+	}
+	ts := texts(res.Drawing.Pages[0])
+	in, last, after := find(ts, "Text"), find(ts, "box."), find(ts, "After")
+	if in == nil || last == nil || after == nil {
+		t.Fatalf("texts: %+v", ts)
+	}
+	if last.Y != in.Y {
+		t.Errorf("the frame's text is not on one line: %.0f to %.0f", in.Y, last.Y)
+	}
+	if after.Y <= in.Y {
+		t.Errorf("the text after the frame is not under it: %.0f vs %.0f", after.Y, in.Y)
+	}
+}
+
+// A frame's radius rounds its fill's and border's corners.
+func TestFrameRadius(t *testing.T) {
+	b, err := bundle.Parse("+++\n[[layout.frames]]\nname = \"box\"\nanchor = \"paragraph\"\nw = \"8cm\"\nh = \"3cm\"\n" +
+		"background = \"#fff7d6\"\nborder = \"1pt #c89b3c\"\nradius = \"0.5cm\"\nwrap = \"none\"\n+++\n::: {frame=box}\nRounded.\n:::\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	res, err := PDF(b, &buf, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rounded := 0
+	for _, m := range res.Drawing.Pages[0].Marks {
+		if bx, ok := m.(canvas.Box); ok && bx.Radius > 0 {
+			rounded++
+		}
+	}
+	if rounded != 2 { // its fill and its border
+		t.Errorf("%d rounded boxes", rounded)
+	}
+}

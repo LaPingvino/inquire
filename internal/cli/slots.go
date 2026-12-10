@@ -52,6 +52,10 @@ func slotsText(s *slots.Sample) string {
 		b.WriteString("no filler found\n")
 	}
 	for _, f := range s.Fields {
+		if f.Text != "" {
+			fmt.Fprintf(&b, "field {{%s}} (%s %s in %s)\n", f.Name, f.Kind, f.Text, f.Part)
+			continue
+		}
 		fmt.Fprintf(&b, "field {{%s}} (%s in %s)\n", f.Name, f.Kind, f.Part)
 	}
 	for _, n := range s.Notes {
@@ -69,7 +73,7 @@ func holds(sl slots.Slot) string {
 	case c.Elastic:
 		return fmt.Sprintf("grows, ~%d words a line", c.PerLine)
 	case c.Lines > 0:
-		return fmt.Sprintf("~%d words in %d lines", c.Words, c.Lines)
+		return fmt.Sprintf("~%d words in %d %s", c.Words, c.Lines, plural("line", c.Lines))
 	}
 	return ""
 }

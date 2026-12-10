@@ -1,6 +1,7 @@
 package slots
 
 import (
+	"cmp"
 	"fmt"
 	"path"
 	"sort"
@@ -177,7 +178,7 @@ func (sc *docxScan) block(bl *model.Block, el *office.Node, container, frame, pa
 	case model.List, model.Quote:
 		text := model.BlockText(bl)
 		f := FillerOf(text)
-		if f == "" || !allFiller(bl) {
+		if f == "" || !allFiller(bl) || f == Prompt && blockLinked(bl) {
 			sc.context()
 			return
 		}
@@ -356,11 +357,54 @@ func (sc *docxScan) paragraph(bl *model.Block, el *office.Node, container, frame
 			return
 		}
 	}
-	if c.Filler = FillerOf(text); c.Filler == "" {
-		sc.context()
+	if c.Filler = FillerOf(text); c.Filler == "" || c.Filler == Prompt && hasLink(bl.Inlines) {
+		sc.context() // "Click here to see the plan" linked is a link, not a prompt
 		return
 	}
 	sc.add(c, container, frame)
+}
+
+// blockLinked reports whether a block's paragraphs hold a link.
+func blockLinked(bl *model.Block) bool {
+	found := false
+	model.Walk([]*model.Block{bl}, func(b, _ *model.Block) bool {
+		found = found || hasLink(b.Inlines)
+		return !found
+	})
+	return found
+}
+
+// linkedXML reports whether a paragraph's XML holds a link: a
+// w:hyperlink, a HYPERLINK field.
+func linkedXML(p *office.Node) bool {
+	if p.Find(w, "hyperlink") != nil {
+		return true
+	}
+	found := false
+	var walk func(*office.Node)
+	walk = func(n *office.Node) {
+		for _, k := range n.Elements() {
+			switch {
+			case k.Is(w, "instrText"):
+				found = found || strings.Contains(strings.ToUpper(k.InnerText()), "HYPERLINK")
+			case k.Is(w, "fldSimple"):
+				found = found || strings.Contains(strings.ToUpper(k.Get(w, "instr")), "HYPERLINK")
+			}
+			walk(k)
+		}
+	}
+	walk(p)
+	return found
+}
+
+// hasLink reports whether inlines hold a link.
+func hasLink(ins []model.Inline) bool {
+	for _, in := range ins {
+		if in.Kind == model.Link || hasLink(in.Children) {
+			return true
+		}
+	}
+	return false
 }
 
 // roleIn is a paragraph's role in its container: a text box's body text
@@ -471,7 +515,7 @@ func (sc *docxScan) table(bl *model.Block, el *office.Node, part string) {
 			if cd.Filler == "" {
 				cd.Filler = FillerOf(text)
 			}
-			if cd.Filler == "" {
+			if cd.Filler == "" || cd.Filler == Prompt && hasLink(cell) {
 				continue
 			}
 			found = true
@@ -508,15 +552,8 @@ func (sc *docxScan) gridTable(bl *model.Block, el *office.Node, part string) {
 					}
 				}
 			}
-			if sc.odt && cd.Filler == "" {
-				for _, x := range cell.Children {
-					if t := model.PlainText(x.Inlines); IsPrompt(t) && strings.HasPrefix(strings.TrimSpace(t), "<") {
-						cd.Filler = Placeholder
-					}
-				}
-			}
 			if cd.Filler == "" {
-				cd.Filler = FillerOf(text)
+				cd.Filler = sc.cellFiller(cell, text)
 			}
 			if cd.Filler == "" {
 				continue
@@ -528,6 +565,23 @@ func (sc *docxScan) gridTable(bl *model.Block, el *office.Node, part string) {
 	if !found {
 		sc.context()
 	}
+}
+
+// cellFiller is the filler a grid table's cell holds ("" none): an
+// ODT's "<…>" prompt is its placeholder; a linked prompt is a link.
+func (sc *docxScan) cellFiller(cell *model.Block, text string) string {
+	if sc.odt {
+		for _, x := range cell.Children {
+			if t := model.PlainText(x.Inlines); IsPrompt(t) && strings.HasPrefix(strings.TrimSpace(t), "<") {
+				return Placeholder
+			}
+		}
+	}
+	f := FillerOf(text)
+	if f == Prompt && blockLinked(cell) {
+		return ""
+	}
+	return f
 }
 
 // frame reads a text box's (or a picture frame's) blocks.
@@ -598,6 +652,7 @@ func (sc *docxScan) headerFooter(part string) {
 		container, role = Footer, RoleFooter
 	}
 	base := strings.TrimSuffix(path.Base(part), ".xml")
+	at := sc.regionBlocks(part, container)
 	n := 0
 	var walk func(*office.Node)
 	walk = func(x *office.Node) {
@@ -617,14 +672,138 @@ func (sc *docxScan) headerFooter(part string) {
 				}
 			}
 			if c.Filler == "" {
-				c.Filler = FillerOf(text)
+				if c.Filler = FillerOf(text); c.Filler == Prompt && linkedXML(k) {
+					c.Filler = "" // "Click here to …" linked: a link
+				}
 			}
+			box := at(text)
 			if c.Filler != "" {
+				c.box = box
 				sc.add(c, container, base)
 			}
 		}
 	}
 	walk(t.Root())
+}
+
+// regionBlocks finds, for a header's or footer's paragraph text in
+// order, the block the import made of it (in its header or footer
+// frame: the render's box id), else the frame's id; "" when no frame of
+// the part is drawn (a part no section uses).
+func (sc *docxScan) regionBlocks(part, container string) func(text string) string {
+	region := map[string]string{Header: layout.RegionHeader, Footer: layout.RegionFooter}[container]
+	names := sc.regionFrames()[part]
+	if len(names) == 0 && sc.b.Layout != nil { // not told by the section: any of the region's
+		for _, lf := range sc.b.Layout.AnchoredFrames {
+			if lf.Region == region && lf.Anchor == layout.AnchorPage {
+				names = append(names, lf.Name)
+			}
+		}
+	}
+	var paras []*model.Block // the frames' paragraphs, in order
+	for _, name := range names {
+		if f := byID(sc.b.Doc.Blocks, name); f != nil {
+			model.Walk(f.Children, func(b, _ *model.Block) bool {
+				if b.Kind == model.Para || b.Kind == model.Heading {
+					paras = append(paras, b)
+				}
+				return true
+			})
+		}
+	}
+	norm := func(s string) string { return strings.Join(strings.Fields(s), " ") }
+	cursor := 0
+	return func(text string) string {
+		t := norm(text)
+		for k := cursor; k < len(paras); k++ {
+			if norm(model.PlainText(paras[k].Inlines)) == t {
+				cursor = k + 1
+				return paras[k].ID()
+			}
+		}
+		if len(names) == 1 {
+			return names[0]
+		}
+		return ""
+	}
+}
+
+// regionFrames are the header and footer frames the import made of each
+// part, by part: the last section's references, in the order the
+// import takes them (headers, then footers; a first page's before the
+// rest), paired with the bundle's frames of that region in order.
+func (sc *docxScan) regionFrames() map[string][]string {
+	out := map[string][]string{}
+	if sc.b.Layout == nil {
+		return out
+	}
+	for region, parts := range sc.sectionParts() {
+		var frames []string
+		for _, lf := range sc.b.Layout.AnchoredFrames {
+			if lf.Region == region && lf.Anchor == layout.AnchorPage {
+				frames = append(frames, lf.Name)
+			}
+		}
+		if len(frames) != len(parts) {
+			continue // not paired with certainty: the paragraphs' text decides
+		}
+		for i, p := range parts {
+			out[p] = append(out[p], frames[i])
+		}
+	}
+	return out
+}
+
+// sectionParts are the header and footer parts the last section uses,
+// by region, as the import takes them (a first page's before the rest;
+// a missing or empty part left out).
+func (sc *docxScan) sectionParts() map[string][]string {
+	out := map[string][]string{}
+	d, err := sc.pkg.Read("word/document.xml")
+	if err != nil {
+		return out
+	}
+	t, err := office.Parse(d)
+	if err != nil || t.Root() == nil {
+		return out
+	}
+	sect := t.Root().Path(w, "body", "sectPr")
+	if sect == nil {
+		return out
+	}
+	rels := partRels(sc.pkg, "word/document.xml")
+	uses := []string{"default"}
+	if tp := sect.Child(w, "titlePg"); tp != nil {
+		if v := tp.Get(w, "val"); v == "" || v == "1" || v == "true" || v == "on" {
+			uses = []string{"first", "default"}
+		}
+	}
+	for _, region := range []string{layout.RegionHeader, layout.RegionFooter} {
+		refs := map[string]string{}
+		for _, ref := range sect.Children(w, region+"Reference") {
+			refs[cmp.Or(ref.Get(w, "type"), "default")] = rels[ref.Get(nsR, "id")].target
+		}
+		for _, u := range uses {
+			if p := refs[u]; p != "" && sc.pkg.Has(p) && !emptyPart(sc.pkg, p) {
+				out[region] = append(out[region], p)
+			}
+		}
+	}
+	return out
+}
+
+// emptyPart reports whether a header or footer part holds no text and
+// no drawing (the import makes no frame of it).
+func emptyPart(pkg *office.Package, part string) bool {
+	d, err := pkg.Read(part)
+	if err != nil {
+		return true
+	}
+	t, err := office.Parse(d)
+	if err != nil || t.Root() == nil {
+		return true
+	}
+	return strings.TrimSpace(sdtText(t.Root())) == "" && t.Root().Find(w, "drawing") == nil && t.Root().Find(w, "pict") == nil
 }
 
 // odfRows are an ODF table's rows (header rows too).

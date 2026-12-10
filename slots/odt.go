@@ -135,6 +135,12 @@ func odtFields(pkg *office.Package) []Field {
 			for _, k := range n.Elements() {
 				switch {
 				case k.Is(odf.Text, "p"), k.Is(odf.Text, "h"):
+					for _, f := range bracketFields(k.InnerText(), part) {
+						if !seen[f.Name+part+f.Kind] {
+							seen[f.Name+part+f.Kind] = true
+							out = append(out, f)
+						}
+					}
 					for _, m := range placeholderRE.FindAllStringSubmatch(k.InnerText(), -1) {
 						name, kind := m[1], "text"
 						if strings.HasPrefix(name, "#if") {

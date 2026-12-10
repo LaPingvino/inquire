@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // The kinds of filler (Slot.Filler).
@@ -98,7 +99,9 @@ var prompts = func() []*regexp.Regexp {
 	var out []*regexp.Regexp
 	for _, p := range []string{
 		// English
-		`^(click|tap)( or (click|tap))? (here )?to (enter|add|type|insert|edit|select|replace|choose)\b`,
+		`^(please )?(click|tap)( or (click|tap))? (here )?to (enter|add|type|insert|edit|select|replace|choose)\b`,
+		`^(please )?(click|tap)( or (click|tap))? here( to (continue|start|begin|proceed))?\b[.!]?$`,
+		`^(type|enter|insert|write)( text)? here\.?$`,
 		`^(type|enter|insert|add|write) (your |the |a |an )?[\w ]{0,30} here\b`,
 		`^(click|tap) (the )?icon to (add|insert)\b`, `^choose an item\.?$`, `^your (name|title|text|company|address|email)( here)?\.?$`,
 		// Dutch
@@ -116,15 +119,17 @@ var prompts = func() []*regexp.Regexp {
 		// Italian
 		`^(fare|fai) clic( o (toccare|tocca))? (qui )?per `, `^(toccare|tocca) (qui )?per `, `^(digitare|immettere|inserire) (qui|il|la) `,
 		`^scegliere un elemento\.?$`,
-		// bracketed
-		`^\[(type|enter|insert|add|your|typ|klik|tapez|escriba|digite|geben)[^\]]*\]$`, `^<[^<>]{1,40}>$`,
+		// bracketed: LibreOffice's (Word's are bracketPrompt's)
+		`^<[^<>]{1,40}>$`,
 	} {
 		out = append(out, regexp.MustCompile(`(?i)`+p))
 	}
 	return out
 }()
 
-// IsPrompt reports whether a text is a template's prompt.
+// IsPrompt reports whether a text is a template's prompt: one of the
+// galleries' prompts, or nothing but bracketed placeholders ("[Company
+// Name]", "[First Name] [Last Name]", "[Write your answer here]").
 func IsPrompt(s string) bool {
 	s = strings.TrimSpace(s)
 	if s == "" || len(s) > 160 {
@@ -135,7 +140,138 @@ func IsPrompt(s string) bool {
 			return true
 		}
 	}
-	return false
+	if yourPrompt(s) {
+		return true
+	}
+	bs := Brackets(s)
+	if len(bs) == 0 {
+		return false
+	}
+	rest := s
+	for i := len(bs) - 1; i >= 0; i-- {
+		rest = rest[:bs[i].Start] + rest[bs[i].End:]
+	}
+	return strings.Trim(rest, " \t,;:/|&-–—.") == ""
+}
+
+// yourPromptRE is "Enter your name", "Type your company name": a verb,
+// "your" and one to three words, nothing after.
+var yourPromptRE = regexp.MustCompile(`(?i)^(type|enter|insert|add) your((?: [\p{L}'’-]+){1,3})\.?$`)
+
+// notPromptWords are words that make "Enter your …" an instruction
+// about something else ("Enter your answer below").
+var notPromptWords = set(`below above on in at to from into there then first now again carefully the a an and with by for of`)
+
+func yourPrompt(s string) bool {
+	m := yourPromptRE.FindStringSubmatch(s)
+	if m == nil {
+		return false
+	}
+	for _, w := range strings.Fields(strings.ToLower(m[2])) {
+		if notPromptWords[w] {
+			return false
+		}
+	}
+	return true
+}
+
+// Bracket is a bracketed placeholder in a text: where it stands (bytes)
+// and the field it names ("[Company Name]" data.company_name, "[Date]"
+// date, "[Your Name Here]" data.name; "" when its words name nothing).
+type Bracket struct {
+	Start, End int
+	Text       string
+	Name       string
+}
+
+// bracketRE is a bracketed text with no brackets in it.
+var bracketRE = regexp.MustCompile(`\[([^\[\]\n]{1,60})\]`)
+
+// bracketVerbRE is a bracketed prompt that asks for its text: "[Type
+// the document title]", "[Click here to enter text]", "[Your Name]".
+var bracketVerbRE = regexp.MustCompile(`(?i)^(please )?(type|enter|insert|add|write|click|tap|choose|select|pick|your|typ|klik|tapez|` +
+	`escriba|digite|geben)\b`)
+
+// placeNouns are the things Word's and other galleries' bracketed
+// placeholders name ("[Company Name]", "[Date]", "[Street Address,
+// City, ST ZIP Code]"): a bracket of capitalised words is a placeholder
+// when it names one of them, and a single word only when it is one.
+var placeNouns = set(`name names title subtitle date address company organization organisation email e-mail phone telephone
+	fax mobile number code city state country zip postcode website url signature recipient sender position job department author
+	heading subject amount price total description summary text logo image picture photo caption quote abstract year month day
+	time location venue event school course degree industry product service client customer contact manager role street
+	surname firstname initials birth age`)
+
+// bracketSmall are the small words a placeholder's capitalised words may
+// have between them ("[Name of Recipient]").
+var bracketSmall = set(`of the and or to for a an in on at & /`)
+
+// Brackets are a text's bracketed placeholders, in order: a bracket that
+// asks for text ("[Type …]", "[Click here …]", "[Write …]", "[Your
+// …]") or names a thing in capitalised words ("[Company Name]",
+// "[Date]"). Not: a reference ("[1]", "[12, 13]"), an editor's note
+// ("[sic]", "[citation needed]", "[the river]", "[...]"), a link's text
+// ("[text](url)"), a web or mail address.
+func Brackets(s string) []Bracket {
+	var out []Bracket
+	for _, m := range bracketRE.FindAllStringSubmatchIndex(s, -1) {
+		inner := strings.TrimSpace(s[m[2]:m[3]])
+		if m[1] < len(s) && (s[m[1]] == '(' || s[m[1]] == '[') || m[0] > 0 && s[m[0]-1] == '[' {
+			continue // a link's text, a wiki link
+		}
+		low := strings.ToLower(inner)
+		if strings.Contains(low, "://") || strings.HasPrefix(low, "www.") || strings.Contains(low, "@") {
+			continue
+		}
+		if !bracketVerbRE.MatchString(inner) && !nounBracket(inner) {
+			continue
+		}
+		out = append(out, Bracket{Start: m[0], End: m[1], Text: s[m[0]:m[1]], Name: bracketName(inner)})
+	}
+	return out
+}
+
+// nounBracket reports whether a bracket's text is capitalised words
+// naming a placeholder's thing.
+func nounBracket(inner string) bool {
+	ws := strings.FieldsFunc(inner, func(r rune) bool { return r == ' ' || r == ',' || r == '\t' })
+	if len(ws) == 0 || len(ws) > 8 {
+		return false
+	}
+	noun := false
+	for _, w := range ws {
+		lw := strings.ToLower(strings.Trim(w, ".:'’"))
+		if bracketSmall[lw] {
+			continue
+		}
+		r, _ := utf8.DecodeRuneInString(w)
+		if !unicode.IsUpper(r) && len(ws) > 1 {
+			return false // "[citation needed]", "[the river]"
+		}
+		for _, part := range strings.Split(lw, "/") {
+			noun = noun || placeNouns[part]
+		}
+	}
+	return noun
+}
+
+// bracketNoise are a bracketed prompt's words that name no field.
+var bracketNoise = set(`please type enter insert add write click tap choose select pick here to your the a an or of text`)
+
+// bracketName is the field a bracket names: its words but the prompt's
+// own, lower case, joined by "_" ("Company Name" data.company_name;
+// "Date" date, as {{date}}).
+func bracketName(inner string) string {
+	var ws []string
+	for _, w := range words(inner) {
+		if !bracketNoise[w] {
+			ws = append(ws, w)
+		}
+	}
+	if len(ws) == 0 {
+		return ""
+	}
+	return FieldName(strings.Join(ws, "_"))
 }
 
 // FillerOf is the kind of filler a text is ("" if none: real text).

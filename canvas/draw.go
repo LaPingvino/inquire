@@ -26,6 +26,8 @@ type Drawer interface {
 	Write(h float64, text string)
 	Ln(h float64)
 	Rect(x, y, w, h float64, style string)
+	// RoundRect is Rect with its corners rounded to radius r
+	RoundRect(x, y, w, h, r float64, style string)
 	RegisterImage(name string, img image.Image, data []byte)
 	PlaceImage(name string, x, y, w, h float64)
 
@@ -184,6 +186,7 @@ type Text struct {
 // edges) or both; a cell's border and an underline are boxes too.
 type Box struct {
 	X, Y, W, H  float64
+	Radius      float64 // its corners rounded to it (0: square)
 	Fill        bool
 	FillColor   color.RGBA
 	Stroke      bool

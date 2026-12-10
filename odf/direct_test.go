@@ -77,11 +77,11 @@ func TestDirectFormattingImport(t *testing.T) {
 		"{.Body #p2}\nPlain body text with [small print]{font=Arial size=8pt} in it.",
 		"{#p3}\nThe default style's paragraph.",
 		// the header's first line: its frames where they stand, its tabs
-		"{.Header #Header_Standard-p1 tabs=\"8.5cm center; 16.9cm right\"}\n[]{frame=Crest}\t\t[]{frame=Logo_box}",
+		"{.Header #Header-p1 tabs=\"8.5cm center; 16.9cm right\"}\n[]{frame=Crest}\t\t[]{frame=Logo_box}",
 		// the empty line keeps its span's 11pt
 		"{=raw #Logo_box-p2 kind=text:p font=Arial size=11pt bold=true align=right line-height=150%}",
 		"![](assets/logo.png){width=7.5cm height=1cm anchor=paragraph x=-1.5cm y=0cm}",
-		"{.Header #Header_Standard-p2 size=10pt color=\"#ffffff\"}\nVolume 3\tIssue 2\tMay",
+		"{.Header #Header-p2 size=10pt color=\"#ffffff\"}\nVolume 3\tIssue 2\tMay",
 	} {
 		if !strings.Contains(b.Content, want) {
 			t.Errorf("content lacks\n%s\nin\n%s", want, b.Content)

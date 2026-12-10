@@ -1142,27 +1142,48 @@ func (p Page) Content() Content {
 			}
 			return
 		}
-		n := 0
-		decoded := enc.Decode(s)
+		f := g.Tf.BaseFont()
+		if i := strings.Index(f, "+"); i >= 0 {
+			f = f[i+1:]
+		}
 		simple := g.Tf.V.Key("Subtype").Name() != "Type0"
-		for _, ch := range decoded {
+		// a simple font's codes are a byte each, and one may stand for
+		// more than one character (a ligature "fi" its ToUnicode maps to
+		// two): each code its own glyph, drawn once and advanced once. Counting the
+		// characters as codes gave the next code's width to the second
+		// and set every glyph after a ligature too far on, a word split
+		// there ("justifie d"). The glyph's text is its characters.
+		var codes []string
+		if simple {
+			for k := 0; k < len(s); k++ {
+				codes = append(codes, s[k:k+1])
+			}
+		} else {
+			for _, ch := range enc.Decode(s) {
+				codes = append(codes, string(ch))
+			}
+		}
+		for n, code := range codes {
 			var w0 float64
 			space := false // a simple font's code 32, which word spacing widens
-			if n < len(s) {
+			chars := code
+			if simple {
+				w0 = g.Tf.Width(int(code[0]))
+				space = code[0] == ' '
+				chars = enc.Decode(code)
+			} else if n < len(s) {
 				w0 = g.Tf.Width(int(s[n]))
-				space = simple && s[n] == ' '
-			}
-			n++
-
-			f := g.Tf.BaseFont()
-			if i := strings.Index(f, "+"); i >= 0 {
-				f = f[i+1:]
 			}
 
 			Trm := matrix{{g.Tfs * g.Th, 0, 0}, {0, g.Tfs, 0}, {0, g.Trise, 1}}.mul(g.Tm).mul(g.CTM)
 			if !dup {
-				w := w0 / 1000 * Trm[0][0]
-				text = append(text, Text{Font: f, FontSize: Trm[0][0], X: Trm[2][0], Y: Trm[2][1], W: w, S: unligature(ch), Color: g.fill, Colored: g.colored})
+				var str strings.Builder
+				for _, ch := range chars {
+					str.WriteString(unligature(ch))
+				}
+				if str.Len() > 0 {
+					text = append(text, Text{Font: f, FontSize: Trm[0][0], X: Trm[2][0], Y: Trm[2][1], W: w0 / 1000 * Trm[0][0], S: str.String(), Color: g.fill, Colored: g.colored})
+				}
 			}
 
 			tx := w0/1000*g.Tfs + g.Tc

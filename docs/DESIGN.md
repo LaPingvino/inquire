@@ -111,11 +111,24 @@ changed (meta's `kind` after `convert --to slides`) is the one encoded
 again. Front matter the move cannot follow (keys outside any table, a
 table of no layer) falls back to encoding the values.
 
+A single file's front matter (and a `content.dj`'s own) is written back
+byte for byte while the metadata is what it said when read. When the
+model's metadata changed (a merged translation's title and `lang`), only
+the changed keys' lines are written again where they stand, a trailing
+comment kept; a key it lacked is added at the end of `[meta]` (made when
+there is none, or the whole front matter when there was none); in `---`
+YAML the top-level key's line. A value that spans lines is the one case
+that falls back to encoding the values **[done]**.
+
 `meta` (in front matter, or `[meta]` at the top of `data.toml` in a
 bundle) holds `title`, `author`, `date`, `lang`, `kind` (`document` or
 `slides`), `paper` (`a4`, `letter`, `a5`, or `W×H` with units:
 `16cm×9cm`, `13.333in×7.5in`), and for citations `bibliography` and
-`csl` (§3.5).
+`csl` (§3.5). In front matter these keys may also stand outside any
+table (`title = "…"` before the first table, Hugo's way and the YAML
+twin's): they are metadata all the same, `[meta]`'s value first where
+both are given, and any other key there is a field (`{{data.key}}`), as
+in YAML. They are never dropped unread **[done]**.
 
 ## 3. Layer 1: content (`content.dj`)
 
@@ -212,7 +225,11 @@ The [grant]{.Term #grant-word} runs until 2027.
   `keep-with-next`, `page-break-before`, `frame` (the frame a block goes
   into, §5), `slide` and `notes` (§10), `lang` (§3.5), `source` and
   `source-lang` (on a quote, §3.5), `author`/`date` (on CriticMarkup),
-  `width` (pictures).
+  `width` (pictures), `linked=true` (a picture linked, not embedded:
+  its file stays beside the document; read from a word processor's
+  linked picture, DOCX `r:link`, ODT/ODP `xlink:href` outside the
+  package, PPTX `r:link`, and written back as a link by the formats
+  that can link, though the bundle holds the file's bytes to draw it).
 * **Direct formatting** is the styles.toml keys as attributes, over the
   block's or span's style: on a paragraph `font size bold italic
   underline strike color background align space-before space-after
@@ -304,7 +321,13 @@ Lopes 1950)`; without `csl` the cite package's author-date style after
 Chicago) and the bibliography of the works cited, in a `::: {#refs}`
 div if the document has one, else at its end under a heading in its
 language (`References`, `Referências`, …), each entry a paragraph in the
-`Bibliography` style (a hanging indent). Markdown keeps `[@key]` and `@key` for
+`Bibliography` style (a hanging indent). DOCX keeps them live for Word:
+each bracketed citation is a `CITATION` field over its set text (`\p`
+its page, `\m` each further work, `\n` with the author left out), the
+bibliography a `BIBLIOGRAPHY` field over its entries, and the works a
+`b:Sources` part (Word's Manage Sources), so Word updates them and a
+DOCX read back gives `[@key]` and the `#refs` div again; an `@key` in
+the text has no field of Word's and stays its set text. Markdown keeps `[@key]` and `@key` for
 pandoc (`bibliography:` and `csl:` in its front matter) and adds the
 same bibliography (run through `pandoc --citeproc` it would be listed
 twice: drop one); LaTeX keeps them as `\cite` (an `@key` in the text
@@ -396,7 +419,13 @@ tables (a table without a header row has an empty one in `.md`);
 `{=fmt …}` passthrough lines; `. . .` pauses. `check` warns of a mark
 spelled in the other dialect (`dialect_spelling`): Djot's `{-x-}`,
 `{_x_}` or `{*x*}` in a `.md` where Markdown's marks would do; `**x**`, `__x__` or `~~x~~` in a `.dj`, and there a lone `*x*`
-when the file spells bold the Markdown way (likely meant as italic). A
+when the file spells bold the Markdown way (likely meant as italic). It
+also warns (`list_number`) of an ordered item in a `.dj` whose written
+number Djot does not read: a Djot list goes on across a blank line, so
+`4.` after `1. 2.` and a blank line is item 3, and every format written
+from it says 3; `{% a new list %}` or a paragraph between starts a list
+of its own (the `.dj` writer puts one between two lists that would
+join). A
 Markdown file with slide conventions and no `kind` is a deck, as pandoc
 reads it.
 
@@ -615,6 +644,8 @@ z = 2                  # drawing order; negative is behind the text
 background = "#e4f2f4"
 border = "0.035cm #469fbe"
 padding = "0.15cm"
+radius = "0.3cm"       # rounded corners (DOCX: a rounded rectangle; ODT
+                       # keeps draw:corner-radius, LibreOffice's frames do not draw it)
 margin = "0.2cm"       # the space kept around it when text wraps
 ```
 
@@ -642,7 +673,12 @@ on under it unless `wrap=through` (an empty paragraph keeps its line
 under the picture's top); a box is at least as tall as what is anchored
 in it. A frame placed by `y` is placed by its edge (its margin only
 counts where it follows the text). DOCX reads text boxes once from the DrawingML shape
-(not again from the VML fallback) and an edit is written into both.
+(not again from the VML fallback) and an edit is written into both; a
+VML-only text box (`w:pict`, older Word and other tools) reads as a
+frame too and an edit to its text is written into its `v:textbox`, the
+shape kept. A text box whose file gives no size is as wide as its text,
+at most the column, and grows with it (written anew: the column's
+width), never a zero-wide box.
 * `page-break-before` (or `{.PageBreak}`) moves to the next page;
   `frame-break` to the next frame in the chain.
 
@@ -805,7 +841,7 @@ designed; patching styles.xml designed]**
 | PDF (documents) | out **[done]** | `render`: model + styles + layout lowered into `typeset`'s boxes (blocks with their looks, spans, floats, the frames) → `typeset` lays out the pages → the PDF writer (`canvas`, `pdfw`) |
 | PDF (slides) | out **[done]** | each slide a page of the slide size, frames from the master |
 | PNG | out **[done]** | the PDF's `pdf.Drawing` rasterised (`render --png N`) |
-| PDF in | in **[done]** | `pdfread` on `pdfparse` (the PDF parser, a patched ledongthuc/pdf, moved here from Lexington with its text runs, columns, reading order, right-to-left lines, small capitals, garbled-layer detection and OCR through Tesseract). A tagged PDF (InQuire's own, accessible ones) is read by its structure tree: headings, paragraphs, lists (numbered from their labels), tables, quotations, code (its indents from where its lines stand), figures with their descriptions, captions and picture files (PNG, JPEG as it is), notes, links, sub- and superscripts; artifacts (page numbers, running headers, a master's furniture) left out; a tree that leaves text out is not trusted and the file is read as untagged. An untagged one's structure is guessed from how it looks: headings by size and weight, paragraphs by spacing and indents, lists by their marks, columns rebuilt, page numbers and running heads dropped, pictures where they stand. `pdfread.ReadLayout` gives the geometry (per page its lines in reading order, each with its box, runs and spans with font, size, weight, colour and rise, its structure element) for filling a template from a PDF of the same layout (TEMPLATES.md). The writer helps: a page's furniture (a master's text, page numbers, a header repeated on each page after its first) is drawn as artifacts, a slide's title tagged as its heading, a quotation as a BlockQuote, a picture's stand-in (one on the web, not fetched) as a Figure whose address is a URL associated file (`/AF`), a word broken at a line's end read with a soft hyphen (ActualText). Not read: styles (a PDF's look is read as structure only), speaker notes (never printed), pictures drawn as vectors or not drawn at all (SVGs InQuire cannot draw: no file to give back) |
+| PDF in | in **[done]** | `pdfread` on `pdfparse` (the PDF parser, a patched ledongthuc/pdf, moved here from Lexington with its text runs, columns, reading order, right-to-left lines, small capitals, garbled-layer detection and OCR through Tesseract). A tagged PDF (InQuire's own, accessible ones) is read by its structure tree: headings, paragraphs, lists (numbered from their labels), tables, quotations (a BlockQuote, or a P whose role is a word processor's quote style: LibreOffice tags its Quotations and Word's Quote as P), code (its indents from where its lines stand), figures with their descriptions, captions and picture files (PNG, JPEG as it is), notes, links, sub- and superscripts; artifacts (page numbers, running headers, a master's furniture) left out; a tree that leaves text out is not trusted and the file is read as untagged. An untagged one's structure is guessed from how it looks: headings by size and weight, paragraphs by spacing and indents, lists by their marks, columns rebuilt, page numbers and running heads dropped, pictures where they stand (a quotation is not told from an indented paragraph there: nothing on the page says which). A simple font's code its ToUnicode maps to more than one character (a ligature, fi) is one glyph, so the word it is in reads whole. `pdfread.ReadLayout` gives the geometry (per page its lines in reading order, each with its box, runs and spans with font, size, weight, colour and rise, its structure element) for filling a template from a PDF of the same layout (TEMPLATES.md). The writer helps: a page's furniture (a master's text, page numbers, a header repeated on each page after its first) is drawn as artifacts, a slide's title tagged as its heading, a quotation as a BlockQuote, a picture's stand-in (one on the web, not fetched) as a Figure whose address is a URL associated file (`/AF`), a word broken at a line's end read with a soft hyphen (ActualText). Not read: styles (a PDF's look is read as structure only), speaker notes (never printed), pictures drawn as vectors or not drawn at all (SVGs InQuire cannot draw: no file to give back) |
 | DOCX | in/out **[done]** | own OOXML reader/writer (styles, tracked changes, comments, notes, tables, pictures) |
 | ODT | in/out **[done]** | own ODF reader/writer, same coverage |
 | PPTX | in/out **[done]** | slide per slide, layouts from masters, notes slides; in with passthrough (§9.5) |
@@ -1292,7 +1328,7 @@ prints a unified diff of what would change and exits 0 without writing.
 | `inquire preview DOC [--addr 127.0.0.1:0]` | an HTML preview on localhost that reloads itself on save (server-sent events) |
 | `inquire convert --to slides\|doc IN OUT [--dryrun]` | §10 |
 | `inquire slots SAMPLE [--json]` | a sample's filler (Lorem Ipsum, "Click here…" prompts, content controls, ODF placeholders, slide placeholders, picture placeholders) as slots: id, container, role, capacity, the sample's text around it, its boxes on the page (TEMPLATES.md) |
-| `inquire merge [CONTENT] --like SAMPLE [--data ROWS] [--slots MAP] [--by role\|order\|place] [--dryrun] -o OUT` | the content poured into the sample's slots (or at its `{{content}}`, or as its whole body), its placeholders and MERGEFIELDs filled from the content's metadata and the rows (CSV/TSV/TOML/JSON, `-`): a file a row when OUT holds a `{{field}}`, else one with a page break between rows; the sample's other parts byte for byte; a report of what went where, what is too long, the filler left and the content with nowhere to go (TEMPLATES.md); `--by place`: CONTENT is a filled PDF of the sample's layout, each slot given the PDF's text where it stands; CONTENT an `.xlf` made from the sample: its translation put back by id |
+| `inquire merge [CONTENT] --like SAMPLE [--data ROWS] [--slots MAP] [--by role\|order\|place] [--dryrun] -o OUT` | the content poured into the sample's slots (or at its `{{content}}`, or as its whole body), its placeholders and MERGEFIELDs filled from the content's metadata and the rows (CSV/TSV/TOML/JSON, `-`): a file a row when OUT holds a `{{field}}`, else one with a page break between rows; the sample's other parts byte for byte; a report of what went where, what is too long, the filler left and the content with nowhere to go (TEMPLATES.md); `--by place`: CONTENT is a filled PDF of the sample's layout, each slot given the PDF's text where it stands; CONTENT an `.xlf` made from the sample: its translation put back by id, OUT of the sample's kind (its format, or for a bundle any of its shapes: folder, `.inq`, `.dj`, `.md`) |
 | `inquire convert IN OUT --like SAMPLE` | the same merge without rows |
 
 Exit status: 0 ok, 1 problems found (`check`) or failure, 2 usage.

@@ -100,8 +100,14 @@ func TestMergeWorkbook(t *testing.T) {
 			}
 			// styles.xml, numbering, settings, header, footer, theme: the sample's
 			sameExcept(t, s.Data, out, "word/document.xml", "word/_rels/document.xml.rels", "word/media/inquire*")
-			if rep.Mode != "slots" || len(rep.Placed) != 20 || len(rep.Homeless) != 0 {
+			if rep.Mode != "slots" || len(rep.Placed) != 21 || len(rep.Homeless) != 0 {
 				t.Errorf("mode %s, %d placed, homeless %v", rep.Mode, len(rep.Placed), rep.Homeless)
+			}
+			// the sidebar's head and its text, each in its own spot
+			for _, p := range rep.Placed {
+				if p.Slot == "Sidebar-p1" && p.Words != 3 || p.Slot == "Sidebar-p2" && p.Words != 19 {
+					t.Errorf("the sidebar: %+v", p)
+				}
 			}
 			want := []string{"p15 (label", "p16 (label", "header1/p1 (header"}
 			if len(rep.Left) != len(want) {
@@ -531,6 +537,93 @@ func TestMergeBlockIf(t *testing.T) {
 		}
 		if strings.Contains(d, "A prize for") != (prize != "") || (prize != "" && !strings.Contains(d, prize)) {
 			t.Errorf("%q: the block", prize)
+		}
+	}
+}
+
+// A {slot=ID} or a --slots entry naming no slot is said, and where the
+// content went instead: a block of a slot's run goes to that slot, an
+// unknown id's block by its role, a literal for an unknown id nowhere.
+func TestMergeUnknownSlot(t *testing.T) {
+	s := sample(t, "workbook-sample.docx")
+	dir := t.TempDir()
+	src := "{slot=p99}\nThis text targets a slot that is not there.\n\n## A heading\n\n{slot=p5}\nThis goes where p5 is.\n"
+	if err := os.WriteFile(filepath.Join(dir, "c.dj"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m, err := ReadMap([]byte("[slots]\np98 = \"A label\"\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, rep, err := Merge(s, content(t, filepath.Join(dir, "c.dj")), Options{Map: m})
+	if err != nil {
+		t.Fatal(err)
+	}
+	has := func(xs []string, subs ...string) bool {
+		return slices.ContainsFunc(xs, func(x string) bool {
+			for _, sub := range subs {
+				if !strings.Contains(x, sub) {
+					return false
+				}
+			}
+			return true
+		})
+	}
+	if !has(rep.Warnings, "{slot=p99}", "no slot p99", "by its role, to p4") {
+		t.Errorf("p99 not said: %q", rep.Warnings)
+	}
+	if !has(rep.Warnings, "{slot=p5}", "one of slot p4's blocks") {
+		t.Errorf("p5 not said: %q", rep.Warnings)
+	}
+	if !has(rep.Warnings, "--slots names p98", "not placed") || !has(rep.Homeless, "p98") {
+		t.Errorf("p98 not said: %q %q", rep.Warnings, rep.Homeless)
+	}
+}
+
+// A text clearly longer than the Lorem Ipsum of the flow slot it goes
+// to is said (longer, not too long: the flow grows); one about as long
+// is not, nor one into a prompt.
+func TestMergeLonger(t *testing.T) {
+	s := sample(t, "workbook-sample.docx")
+	body := s.Slot("p4")
+	if body == nil || body.Capacity.PerLine == 0 || body.Capacity.Lines < 2 {
+		t.Fatalf("p4 %+v", body)
+	}
+	dir := t.TempDir()
+	long := strings.TrimSpace(strings.Repeat("The river runs on. ", body.Capacity.PerLine*(body.Capacity.Lines*2+2)/4))
+	short := strings.TrimSpace(strings.Repeat("The river runs on. ", body.Capacity.Words/4))
+	for _, c := range []struct {
+		text string
+		want bool
+	}{{long, true}, {short, false}} {
+		if err := os.WriteFile(filepath.Join(dir, "c.dj"), []byte("{slot=p4}\n"+c.text+"\n\n{slot=p11}\n"+long+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_, rep, err := Merge(s, content(t, filepath.Join(dir, "c.dj")), Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range rep.Placed {
+			switch p.Slot {
+			case "p4":
+				if p.Longer != c.want || p.SampleLines != body.Capacity.Lines || p.Over {
+					t.Errorf("%d words: %+v, want longer %v", p.Words, p, c.want)
+				}
+			case "p11":
+				if p.Longer {
+					t.Errorf("a prompt's slot said longer: %+v", p)
+				}
+			}
+		}
+	}
+	// the workbook's own text is about as long as its filler
+	_, rep, err := Merge(s, content(t, filepath.Join(templates, "workbook-content.dj")), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range rep.Placed {
+		if p.Longer {
+			t.Errorf("the workbook's text said longer: %+v", p)
 		}
 	}
 }

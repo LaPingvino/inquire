@@ -83,6 +83,20 @@ func hostedFrames(p *office.Node) []*office.Node {
 	return out
 }
 
+// anyAttr is an attribute by its local name, unqualified or (as some
+// tools write it) prefixed.
+func anyAttr(n *office.Node, local string) string {
+	if v := n.Get("", local); v != "" || n == nil {
+		return v
+	}
+	for _, a := range n.Attr {
+		if a.Name.Local == local {
+			return a.Value
+		}
+	}
+	return ""
+}
+
 func emu(s string) units.Length {
 	v, _ := strconv.ParseFloat(strings.TrimSpace(s), 64)
 	return units.Length(v / emuPerPt)
@@ -108,10 +122,10 @@ func (r *reader) geometry(d *office.Node, name string) layout.Frame {
 	}
 	lf := layout.Frame{Name: name, Anchor: layout.AnchorParagraph}
 	ext := d.Find(WP, "extent")
-	lf.W, lf.H = emu(ext.Get("", "cx")), emu(ext.Get("", "cy"))
+	lf.W, lf.H = emu(anyAttr(ext, "cx")), emu(anyAttr(ext, "cy"))
 	if lf.W == 0 || lf.H == 0 { // no extent: the shape's own size
 		if x := d.Find(A, "xfrm").Child(A, "ext"); x != nil {
-			lf.W, lf.H = cmpLen(lf.W, emu(x.Get("", "cx"))), cmpLen(lf.H, emu(x.Get("", "cy")))
+			lf.W, lf.H = cmpLen(lf.W, emu(anyAttr(x, "cx"))), cmpLen(lf.H, emu(anyAttr(x, "cy")))
 		}
 	}
 	a := d.Child(WP, "anchor")
@@ -162,12 +176,28 @@ func (r *reader) geometry(d *office.Node, name string) layout.Frame {
 		lf.Margin = strings.Join(m, " ")
 	}
 	shapeLook(&lf, d)
+	if lf.H == 0 { // no height: it grows with its text (no width: the writers and the renderer take the column's)
+		lf.Grow = true
+	}
 	return lf
 }
 
-// shapeLook is a text box's fill, line and growth.
+// shapeLook is a text box's fill, line, corners and growth.
 func shapeLook(lf *layout.Frame, d *office.Node) {
 	if sp := d.Find(WPS, "spPr"); sp != nil {
+		if g := sp.Child(A, "prstGeom"); g.Get("", "prst") == "roundRect" {
+			adj := 16667.0 // Word's: a sixth of the shorter side
+			if gd := g.Child(A, "avLst").Child(A, "gd"); gd != nil {
+				if v, ok := strings.CutPrefix(gd.Get("", "fmla"), "val "); ok {
+					if n, err := strconv.ParseFloat(strings.TrimSpace(v), 64); err == nil {
+						adj = n
+					}
+				}
+			}
+			if short := min(lf.W, lf.H); short > 0 {
+				lf.Radius = units.Length(math.Round(float64(short)*adj/100000*100) / 100)
+			}
+		}
 		if c := sp.Child(A, "solidFill").Child(A, "srgbClr").Get("", "val"); c != "" {
 			lf.Background = "#" + c
 		}
@@ -212,7 +242,6 @@ func (r *reader) frameItem(c *office.Node, nth int) (item, bool) {
 	name := r.frameName(d)
 	lf := r.geometry(d, name)
 	fe := office.FrameEntry{Name: name, Nth: nth}
-	vml := isVMLBox(d)
 	var b *model.Block
 	switch drawingKind(d) {
 	case "picture":
@@ -237,10 +266,7 @@ func (r *reader) frameItem(c *office.Node, nth int) (item, bool) {
 	case r.inFrame: // a text box in a text box: kept in its paragraph, not patched
 		r.unpatched = append(r.unpatched, name)
 		it.opaque = []string{"w:drawing in a text box (an edit is not exported)"}
-	case vml: // a VML text box: written back with its paragraph as it was
-		r.unpatched = append(r.unpatched, name)
-		it.opaque = []string{"w:pict text box (an edit is not exported)"}
-	default:
+	default: // a DrawingML or VML text box: its text patched in place
 		r.idx.Frames = append(r.idx.Frames, fe)
 	}
 	return it, true
@@ -274,7 +300,7 @@ func (r *reader) hostParagraph(e *office.Node, slot int) item {
 		}
 		if it, ok := r.frameItem(c, len(frames)); ok {
 			r.hosted[c] = true
-			if !r.inFrame && !isVMLBox(c) {
+			if !r.inFrame {
 				r.idx.Frames[len(r.idx.Frames)-1].Host = slot
 			}
 			frames = append(frames, it)
@@ -307,8 +333,12 @@ func (w *writer) frameOf(b *model.Block) layout.Frame {
 // text box (wps, Word 2010's shapes) or a picture.
 func (w *writer) freshFrame(b *model.Block) string {
 	f := w.frameOf(b)
+	if f.W <= 0 && b.Kind == model.Div { // no width given: the column's (a zero-wide box sets a letter a line)
+		pw, _, m := office.Page(w.b, w.sheet)
+		f.W = units.Length(pw - m[1] - m[3])
+	}
 	if f.H == 0 {
-		f.H = units.Length(72)
+		f.H, f.Grow = units.Length(72), true
 	}
 	var g string
 	if b.Kind == model.Para {
@@ -427,10 +457,15 @@ func (w *writer) textBoxGraphic(b *model.Block, f layout.Frame) string {
 		fit = `<a:spAutoFit/>`
 	}
 	pad := toEMU(f.Padding)
+	geom := `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>`
+	if short := min(f.W, f.H); f.Radius > 0 && short > 0 { // its corners as a share of the shorter side
+		geom = fmt.Sprintf(`<a:prstGeom prst="roundRect"><a:avLst><a:gd name="adj" fmla="val %d"/></a:avLst></a:prstGeom>`,
+			min(int64(math.Round(float64(f.Radius/short)*100000)), 50000))
+	}
 	return fmt.Sprintf(`<a:graphic><a:graphicData uri="%s"><wps:wsp><wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/>`+
-		`<a:ext cx="%d" cy="%d"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>%s%s</wps:spPr><wps:txbx><w:txbxContent>%s`+
+		`<a:ext cx="%d" cy="%d"/></a:xfrm>%s%s%s</wps:spPr><wps:txbx><w:txbxContent>%s`+
 		`</w:txbxContent></wps:txbx><wps:bodyPr wrap="square" lIns="%d" tIns="%d" rIns="%d" bIns="%d">%s</wps:bodyPr></wps:wsp>`+
-		`</a:graphicData></a:graphic>`, WPS, toEMU(f.W), toEMU(f.H), fill, line, inner.String(), pad, pad, pad, pad, fit)
+		`</a:graphicData></a:graphic>`, WPS, toEMU(f.W), toEMU(f.H), geom, fill, line, inner.String(), pad, pad, pad, pad, fit)
 }
 
 // withPending puts the frames waiting for a paragraph in a run at its

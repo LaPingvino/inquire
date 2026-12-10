@@ -375,3 +375,11 @@ func CloneInlines(ins []Inline) []Inline {
 func cloneAttr(a Attr) Attr {
 	return Attr{Classes: append([]string(nil), a.Classes...), ID: a.ID, KV: append([]KV(nil), a.KV...)}
 }
+
+// Linked reports whether a picture is linked rather than embedded: its
+// file stays beside the document (linked=true, as a word processor's
+// linked picture is read), and a format that can link writes a link to
+// it even when the bundle holds its bytes (to draw it).
+func (in *Inline) Linked() bool {
+	return in.Kind == Image && in.Attr.Get("linked") == "true"
+}

@@ -572,6 +572,9 @@ func (r *reader) pictureOf(d *office.Node) (model.Inline, bool) {
 		return model.Inline{}, false
 	}
 	in := model.Inline{Kind: model.Image, URL: asset}
+	if blip.Get(R, "embed") == "" && !images.IsRemote(asset) {
+		in.Attr.Set("linked", "true") // a file beside the document: kept a link
+	}
 	if dp := d.Find(WP, "docPr"); dp != nil {
 		in.Text, in.Title = dp.Get("", "descr"), dp.Get("", "title")
 	}

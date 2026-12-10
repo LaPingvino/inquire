@@ -93,6 +93,16 @@ A sample may mark where the text goes and what fills in around it:
   sample, its headers and footers — filled from the input's meta and data.
   In Word these are fields or content controls; in ODF fields or
   user fields; in a sample made by hand, the literal text `{{title}}`.
+- A bracketed placeholder among a paragraph's own text ("Dear
+  [Name],", "[Your Name Here] prepared this section") is a field named
+  by its words, the prompt's own left out: `[Name]` is `data.name`,
+  `[Company Name]` `data.company_name`, `[Date]` `date`; a value whose
+  name differs only in case and spacing fills it (a CSV's "First Name"
+  column fills `[First Name]`). `inquire slots` lists it (`bracket
+  [Name]`) in a DOCX or ODT, where a merge fills it (a PPTX's text goes
+  through the same filling, not listed nor tested yet), and a
+  merge with no value for it keeps it and says so. A paragraph of
+  nothing but placeholders is a slot instead (above).
 - Word's own: a `MERGEFIELD name` (simple or complex) is `{{data.name}}`
   — read in as that field (the value it shows, when merged once, kept
   as the document's data; Word's `«name»` is no value) and filled from a
@@ -135,7 +145,13 @@ sample written to a `.docx`, `.odt` or `.pptx` becomes a document.
 
 The report (text, or `--json`) says per output what went where (slot,
 role, the content's blocks, words against the slot's capacity: too long
-when over), what had no slot of its own and went on after the block
+when over a fixed slot's; for an elastic slot of Lorem Ipsum — the
+flow, a table cell — the lines the text takes at the slot's words a
+line against the lines the filler took, *longer than the sample's*
+when it is half again as many and two more at least: a note, not an
+error, since the flow and the cell grow, but the layout was drawn for
+the filler's length; a prompt or control has no length to measure
+against), what had no slot of its own and went on after the block
 before it, the filler left, the content with nowhere to go (a table's
 cells past the sample's table too), every field filled or left, the
 styles mapped, and the parts changed. `--dryrun` shows it and writes
@@ -171,15 +187,31 @@ InQuire turns filler into **slots**:
 
 1. **Find the filler.** Known filler text (Lorem Ipsum and its many
    generators' vocabularies, in any order; the "Click here…/Type your…/
-   Insert…" prompts in the languages templates ship in), and the formats'
+   Insert…" prompts in the languages templates ship in, "Enter your
+   name", "Type here"; a paragraph of nothing but bracketed
+   placeholders: verb-first ones, "[Type the title]", "[Click here…]",
+   "[Write your answer here]", "[Choose …]", "[Your Name]", and the
+   noun-first ones Word's gallery uses, capitalised words naming a
+   placeholder's thing: "[Document Title]", "[Company Name]", "[Date]",
+   "[First Name] [Last Name]"; not a reference "[1]", an editor's
+   "[sic]", "[the river]", "[citation needed]", "[...]", a link's text,
+   nor a linked "Click here to see the plan"), and the formats'
    own placeholder marks: Word content controls showing their placeholder
    (`w:showingPlcHdr`), ODF `text:placeholder`, PowerPoint placeholder
    shapes (`p:ph`) with their prompt text, picture placeholders. Real Latin
    is not filler: detection needs the known vocabulary, not just
    "not the document's language".
-2. **Cut it into slots.** A slot is a run of filler in one container (a
+2. **Cut it into slots.** A slot is a spot of filler in one container (a
    paragraph range in the main flow, a text box or frame, a table cell, a
-   shape) with:
+   shape): Lorem Ipsum paragraphs next to each other in one role are one
+   slot, but a prompt, a content control or a placeholder is a spot of
+   its own, so a run of filler is cut where its kind changes (a
+   subtitle's "Click here…" then a body of Lorem Ipsum are two slots,
+   never one labelled by the first). The slots cut from one run stay a
+   run: content that goes to its first slot is dealt out over it in
+   order, each slot taking as many paragraphs as it has of filler and
+   the last the rest (by role, in order, and by place alike). Each slot
+   has:
    - an **id** (the container's, or a generated stable one);
    - a **role** guessed from its style, size, place and neighbours —
      title, subtitle, heading, body, sidebar, pull quote, caption, name,
@@ -201,7 +233,13 @@ InQuire turns filler into **slots**:
 Built: all of the above for DOCX, ODT and PPTX samples, with
 `{slot=ID}` on a content block, `--slots map.toml` (`[slots]` gives a
 slot a content block, `"#id"`, or a text: a fill-in label, a header)
-and `--by role|order`. A picture control gets the picture fitted into
+and `--by role|order`. An id that names no slot is a warning in the
+report (text and `warnings` in JSON), never a silent landing: a block
+of a slot's run (`p5` in the run p4–p6) goes to that slot; an unknown
+id's block goes by its role (or in order) as if untargeted, the
+warning saying where it went; a `--slots` text for an unknown id is
+not placed and is listed with the content that had nowhere to go. A
+picture control gets the picture fitted into
 its box (proportions kept); a fill-in line keeps its line; a header
 keeps its logo and its page fields. Units with no slot of their own go
 on after the block the content before them went to (in a slide, into
@@ -236,7 +274,10 @@ InQuire does it by place on the page:
    **[done]**: `render.Result.Boxes` holds every block's, frame's and
    table cell's box (`id`, `page`, `x`, `y`, `w`, `h` in points from the
    page's top left; a cell `table/r2c3`), and `inquire slots --json`
-   gives each slot its boxes;
+   gives each slot its boxes (a DOCX header's or footer's slot its
+   paragraph's in the running head or foot, found through the last
+   section's references; a part no section uses is drawn nowhere and
+   gets a note instead);
 2. read the PDF as text with geometry — each line's page, position, font,
    size and colour, with reading order and columns rebuilt, and the PDF's
    own structure tags used when it has them;
@@ -245,7 +286,11 @@ InQuire does it by place on the page:
    joining lines into paragraphs and undoing hyphenation at line ends; a
    slot's style decides where headings and paragraphs split;
 4. report what matched where, slots with no PDF text, and PDF text that
-   landed in no slot.
+   landed in no slot — and, apart from the sample's own text the PDF
+   repeats, the PDF's lines that stand where the sample has its own
+   text but say something else: *dropped*, since the sample's text
+   stays there. Whatever of the PDF is not in the result is counted in
+   a warning at the head of the report, then listed.
 
 ```
 inquire merge reference.pdf --like template.docx --by place -o filled.docx
@@ -261,12 +306,17 @@ the sample's top-level blocks in order, slots and its own text — is
 matched to the PDF's lines left in reading order by a dynamic
 programme, each block a run of lines next to each other, at the least
 cost of text unlike the block's style in size and weight, text standing
-outside the block across the page, a number of lines far from what the
+outside the block across the page, words other than the sample's own
+where it has its own text, a number of lines far from what the
 sample's layout gives, a slot left empty, a line left over. Exact
 coordinates are never needed, so a PDF from another program, with other
 fonts and line and page breaks, fills the same slots. Within a slot,
 lines join into paragraphs where the gap over a line is wide, a line is
-indented or its look changes; a list's marks start its items and are
+indented or its look changes; a paragraph goes on over a page break
+unless the new page's first line starts one (indented, in another look,
+or the line before it ended short of the measure: the first word would
+have fitted on it), so the paragraphs follow the source, not where the
+reference's pages break; a list's marks start its items and are
 left out; a hyphen at a line's end is left out before a lower-case word
 (a compound's own kept, a soft hyphen dropped); text bolder or more
 slanted than its paragraph is strong or emphasis; a fill-in label's
@@ -288,6 +338,7 @@ The filled document is then an ordinary source for translation
 ```
 inquire convert book.docx book.xlf --target-lang nl   # XLIFF 2.1, a unit a place, by id
 inquire merge book.xlf --like book.docx -o boek.docx  # the translation back into the layout
+inquire merge book.xlf --like book/ -o boek/          # or into a bundle (folder, .inq, .dj)
 inquire check book.xlf --glossary terms.toml          # the terms it must use
 ```
 
@@ -303,11 +354,21 @@ pictures travel with the file, so it also reads back on its own
 place keeps its paragraph's look and gets `lang` (the target's; the
 source's where a place was left untranslated, a quotation awaiting its
 authorised translation for one), and the report lists what was left,
-what is still to be put in and what the two sides do not share. Not in
-the file yet: a DOCX's header and footer text (DOCX headers are not
-imported, DESIGN §7) and text inside content controls kept as
-passthrough; a picture in a translated paragraph is related anew
-(`document.xml.rels` changes, the picture is the same).
+what is still to be put in and what the two sides do not share. The
+document's title and language become the translation's: in a `.dj`'s
+front matter, in a DOCX's `docProps/core.xml` and default run language,
+in an ODT's `meta.xml` and default paragraph style (those parts change
+only then). A
+quotation's target is never put in, even when the translator (or a tool
+filling every target) gave one, or took its `translate="no"` off: the
+place stays in the source language, is listed among the quotations
+still to get their authorised translation, and the report says the
+target was ignored and why (`convert book.xlf` notes it the same way,
+and the glossary check does not read it). A DOCX's header and footer
+text travel as units of their own and go back into their parts. Not in
+the file yet: text inside content controls kept as passthrough; a
+picture in a translated paragraph is related anew (`document.xml.rels`
+changes, the picture is the same).
 
 The glossary is per target language, the source term with the target
 terms that may stand for it (a trailing `*` for inflected forms):
@@ -321,7 +382,12 @@ terms that may stand for it (a trailing `*` for inflected forms):
 `check --glossary` warns (`glossary`) of each place whose source uses a
 term and whose translation has none of its target terms, or fewer times;
 an `.xlf` has both sides, a translated document is checked against
-`--source` by place.
+`--source` by place. The translation's language is `--lang`, else the
+one the document declares; when that is still its source's (a
+translation made elsewhere, its metadata unchanged), the one most of
+its places are marked in, and with none `check` says so rather than
+check against the source's terms. A place marked as left in the source
+language is no translation, and is not checked.
 
 PDF reading moves here from Lexington **[done]**: its PDF parser
 (`pdfparse`: filters including LZW, TeX encodings, encrypted files) and

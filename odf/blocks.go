@@ -279,15 +279,16 @@ func clean(r rune) rune {
 func (w *writer) list(u unit, t *tmpl) string {
 	var paras []*office.Node
 	open := ""
+	lv := levelsOf(u.b)
 	if t != nil && t.n.Is(Text, "list") {
 		open, paras = t.startTag(t.n), t.paras
 	} else {
-		open = `<text:list text:style-name="` + w.listStyle(u.b) + `">`
+		open = `<text:list text:style-name="` + w.listStyle(lv) + `">`
 	}
 	w.openLists = append(w.openLists, &openList{reopen: continued(open)})
 	defer func() { w.openLists = w.openLists[:len(w.openLists)-1] }()
 	i := 0
-	return open + w.items(u.b, &i, paras, t, u.id) + "</text:list>"
+	return open + w.items(u.b, lv, 0, &i, paras, t, u.id) + "</text:list>"
 }
 
 // foreignOnly reports whether a list item holds only raw text meant for
@@ -354,7 +355,12 @@ func continued(open string) string {
 	return `<text:list text:continue-numbering="true">`
 }
 
-func (w *writer) items(l *model.Block, i *int, paras []*office.Node, t *tmpl, id string) string {
+// items writes a list's items; lv are the levels of the list style in
+// force, depth the list's level in it. A sublist whose look or first
+// number differs from its level's there (a second sublist "5. 6." after
+// an "e) f)" one) gets a list style of its own, so each keeps its
+// numbering.
+func (w *writer) items(l *model.Block, lv [10]listLevel, depth int, i *int, paras []*office.Node, t *tmpl, id string) string {
 	var s strings.Builder
 	top := w.openLists[len(w.openLists)-1]
 	for _, it := range l.Children {
@@ -366,8 +372,13 @@ func (w *writer) items(l *model.Block, i *int, paras []*office.Node, t *tmpl, id
 		for _, c := range it.Children {
 			switch c.Kind {
 			case model.List:
-				w.openLists = append(w.openLists, &openList{reopen: `<text:list text:continue-numbering="true">`})
-				s.WriteString("<text:list>" + w.items(c, i, paras, t, "") + "</text:list>")
+				open, sub := "<text:list>", lv
+				if own := levelsOf(c); depth+1 < len(lv) && own[0] != lv[depth+1] {
+					copy(sub[depth+1:], own[:])
+					open = `<text:list text:style-name="` + w.listStyle(sub) + `">`
+				}
+				w.openLists = append(w.openLists, &openList{reopen: continued(open)})
+				s.WriteString(open + w.items(c, sub, depth+1, i, paras, t, "") + "</text:list>")
 				w.openLists = w.openLists[:len(w.openLists)-1]
 			case model.Para, model.Heading:
 				if foreignInlines(c.Inlines) {
@@ -434,9 +445,9 @@ var bullets = []string{"•", "◦", "▪"}
 
 // listStyle is an automatic list style for a list: its levels bullets
 // or numbers as its nested lists are.
-func (w *writer) listStyle(l *model.Block) string {
+func (w *writer) listStyle(levels [10]listLevel) string {
 	var b strings.Builder
-	for d, lv := range levelsOf(l) {
+	for d, lv := range levels {
 		indent := fmt.Sprintf(`<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">`+
 			`<style:list-level-label-alignment text:label-followed-by="listtab" text:list-tab-stop-position="%.2fcm" `+
 			`fo:text-indent="-0.635cm" fo:margin-left="%.2fcm"/></style:list-level-properties>`, 1.27*float64(d+1), 1.27*float64(d+1))
