@@ -22,6 +22,7 @@ type item struct {
 	bm      string // the element's own bookmark: its id
 	opaque  []string
 	slot    int
+	frames  []item // the frames a paragraph anchors: blocks before its own
 }
 
 // entry is a top-level block read and the body elements it came from.
@@ -65,7 +66,11 @@ func (r *reader) body(body *office.Node) []*model.Block {
 	items := make([]item, len(els))
 	glueBM := r.glueBookmarks(body)
 	for i, e := range els {
-		items[i] = r.element(e)
+		if e.Is(W, "p") {
+			items[i] = r.hostParagraph(e, i)
+		} else {
+			items[i] = r.element(e)
+		}
 		items[i].slot, items[i].el = i, e
 		if items[i].bm == "" {
 			items[i].bm = glueBM[e]
@@ -422,6 +427,12 @@ func (r *reader) group(items []item) []*model.Block {
 				j++
 			}
 		}
+		for _, it := range items[i:j] {
+			for _, f := range it.frames {
+				f.slot = -1
+				out = append(out, r.top([]item{f}))
+			}
+		}
 		if items[i].kind == "raw" && !r.opt.Passthrough {
 			i = j
 			continue
@@ -460,7 +471,14 @@ func (r *reader) top(items []item) *model.Block {
 		b = items[0].block
 	}
 	e.block = b
-	e.made = r.setID(b, items[0].bm, items[0].slot)
+	if items[0].kind == "frame" {
+		e.made = true // its name, never written as a bookmark
+		if !r.opt.Passthrough {
+			b.Attr.ID = ""
+		}
+	} else {
+		e.made = r.setID(b, items[0].bm, items[0].slot)
+	}
 	r.entries = append(r.entries, e)
 	return b
 }
@@ -478,7 +496,7 @@ func (r *reader) setID(b *model.Block, bm string, slot int) bool {
 	if !r.opt.Passthrough {
 		return false
 	}
-	id := fmt.Sprintf("p%d", slot+1)
+	id := fmt.Sprintf("%sp%d", r.prefix, slot+1)
 	for r.used[id] {
 		id += "x"
 	}
