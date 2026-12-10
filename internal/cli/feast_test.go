@@ -32,6 +32,15 @@ func drawnText(res *render.Result) []string {
 	return pages
 }
 
+func readFile(t *testing.T, p string) string {
+	t.Helper()
+	data, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
 func needStar(t *testing.T) {
 	t.Helper()
 	if canvas.SystemFont('🟙', false, "en") == nil {
@@ -50,6 +59,17 @@ func TestFeastProgram(t *testing.T) {
 	doc := filepath.Join("..", "..", "testdata", "feast", "feast.dj")
 	if out, _, code := run(t, "", "check", doc); code != 0 || out != "ok\n" {
 		t.Errorf("check: %s", out)
+	}
+	// through a bundle and back: the same bytes
+	folder, back := filepath.Join(t.TempDir(), "feast"), filepath.Join(t.TempDir(), "feast.dj")
+	if _, e, code := run(t, "", "convert", doc, folder); code != 0 {
+		t.Fatal(e)
+	}
+	if _, e, code := run(t, "", "convert", folder, back); code != 0 {
+		t.Fatal(e)
+	}
+	if a, b := readFile(t, doc), readFile(t, back); a != b {
+		t.Errorf(".dj → bundle → .dj changed it:\n%s", b)
 	}
 	b, err := bundle.Load(doc)
 	if err != nil {

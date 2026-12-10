@@ -3,6 +3,11 @@
 title = "Festa da Luz — programa"
 lang = "pt-PT"
 
+[data]
+date = "12 de dezembro de 2026"
+time = "18:00"
+place = "Sala do Jardim, Setúbal"
+
 [styles.paragraph.Title]
 based-on = "Normal"
 size = 22
@@ -20,11 +25,6 @@ based-on = "Normal"
 italic = true
 indent-left = "1cm"
 indent-right = "1cm"
-
-[data]
-date = "12 de dezembro de 2026"
-time = "18:00"
-place = "Sala do Jardim, Setúbal"
 +++
 {.Title #title}
 Festa da Luz 🟙
