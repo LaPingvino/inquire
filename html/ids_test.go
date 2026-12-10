@@ -3,6 +3,8 @@ package html
 import (
 	"strings"
 	"testing"
+
+	"github.com/LaPingvino/inquire/sexpr"
 )
 
 func readContent(t *testing.T, s string) string {
@@ -65,5 +67,21 @@ func TestReadLinkToDroppedTitle(t *testing.T) {
 		`<p>First words.</p><p><a href="#title">Back to top</a></p></body></html>`)
 	if strings.Contains(got, "Req\n") || !strings.Contains(got, "{#title}\nFirst words.") || !strings.Contains(got, "[Back to top](#title)") {
 		t.Errorf("the link to the title:\n%s", got)
+	}
+}
+
+// An <li id> is its first block's: Djot has no attributes for an item,
+// so the tree read is the one its Djot reads back (docs/DESIGN.md §3.8).
+func TestReadItemIDOnItsBlock(t *testing.T) {
+	src := `<ol><li id="note-1"><p>One.</p></li><li id="note-2">Two.</li></ol>`
+	b, err := Read(strings.NewReader(src), int64(len(src)), ReadOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := sexpr.TreeDiff(b.Built, b.Doc.Blocks); d != "" {
+		t.Error(d)
+	}
+	if !strings.Contains(b.Content, "{#note-1}") {
+		t.Errorf("the id is lost:\n%s", b.Content)
 	}
 }

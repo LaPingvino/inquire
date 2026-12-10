@@ -18,7 +18,6 @@ import (
 	"golang.org/x/net/html/charset"
 
 	"github.com/LaPingvino/inquire/bundle"
-	"github.com/LaPingvino/inquire/djot"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
 )
@@ -448,8 +447,7 @@ func (im *Importer) Bundle() (*bundle.Bundle, error) {
 	b.Meta = im.Meta
 	b.Meta.Kind = "document"
 	b.Files = im.files
-	b.Content = djot.Write(blocks)
-	b.Reparse()
+	b.SetBlocks(blocks)
 	StylesFromCSS(b.Styles, im.css.String(), im.blockClass, im.spanClass)
 	toml, err := b.Styles.Encode()
 	if err != nil {
@@ -862,6 +860,11 @@ func (im *Importer) block(n *xhtml.Node) []*model.Block {
 			}
 			if c.Type == xhtml.ElementNode && c.DataAtom == atom.Li {
 				it := &model.Block{Kind: model.Item, Attr: im.attrOf(c, false), Children: im.blocks(c)}
+				if len(it.Children) > 0 && it.Children[0].Attr.Empty() {
+					// Djot gives an item no attributes of its own: an
+					// <li id> is its first block's, as Djot reads it back
+					it.Children[0].Attr, it.Attr = it.Attr, model.Attr{}
+				}
 				for k := c.FirstChild; k != nil; k = k.NextSibling {
 					if k.Type == xhtml.ElementNode && k.DataAtom == atom.P {
 						l.Loose = true // <p> in an item: a loose list
