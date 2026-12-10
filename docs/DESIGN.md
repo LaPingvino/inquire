@@ -761,7 +761,10 @@ split (`slides.Join`), at `slide-level = 2` (written in meta):
 * pictures become figures with their media in `assets/` (the
   description is the alt text), tables tables (the first row a header
   when the table says so, merged cells empty);
-* charts, SmartArt, groups, media and OLE objects become passthrough
+* a group's shapes are read as the slide's own (PPTX `p:grpSp`, ODP
+  `draw:g`; patched back inside the group); a picture alone in a link
+  (ODP `draw:a`) is a figure in that link;
+* charts, SmartArt, media and OLE objects become passthrough
   blocks, `{=pptx #s3-x5 kind=chart text="Chart 4"}`; empty
   placeholders, date, footer and slide-number placeholders, connectors
   and shapes without text are not in the text and stay where they are;
@@ -773,6 +776,30 @@ split (`slides.Join`), at `slide-level = 2` (written in meta):
   otherwise its type names it (PPTX `title` Title, `secHead` Section,
   `obj` Content) or its words run together (`Two Content` →
   `TwoContent`). The slide size is the page.
+
+What the writers make for slides, the readers take back:
+
+* a slide's footnotes are a text box named `Footnotes`, each note a
+  paragraph opening with its label in superscript; a reference is its
+  own superscript run raised to 35 % (an ordinary superscript: 30 %,
+  ODF `super`), which is how a reader tells `x²` from a reference.
+  Read back, the box is footnotes again and the raised labels
+  references; notes no slide cites go with the last slide;
+* a picture that stood in text (a paragraph, list item, table cell,
+  title, note) has a box of its own after the text; one the bundle
+  lacks is linked (PPTX `r:link`, ODP `xlink:href` outside the
+  package); an SVG in PPTX has a PNG drawing of it beside the
+  `svgBlip`;
+* PPTX embeds only pictures PowerPoint is known to draw (PNG, JPEG,
+  GIF, BMP, TIFF, EMF, WMF, SVG with its PNG). Any other (SVM, PICT, …)
+  is a light outlined box with its description, named `Picture
+  placeholder: <path>`, read back as the picture; its bytes are kept as
+  a part of their own (an octet stream), named by a relationship of
+  InQuire's type from an `a:ext` of InQuire's URI on the box's
+  `cNvPr`, so PPTX → bundle → PPTX/ODP keeps the original. PowerPoint
+  ignores the extension; Google Slides drops it (the box stays, the
+  original is lost). A metafile renderer will put a PNG drawing in the
+  box, as for SVG. ODP embeds every picture as it is.
 
 Passthrough (§7) is kept per slide and per shape: the index records a
 slide's anchor, its place in the package and its content hash, and for

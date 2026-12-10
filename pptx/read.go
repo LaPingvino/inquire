@@ -463,6 +463,8 @@ func (d *source) textShape(s *slide, sh *rshape) {
 		}
 	case isPh && (typ == "dt" || typ == "ftr" || typ == "sldNum" || typ == "hdr" || typ == "sldImg"):
 		sh.kind = shGlue
+	case !isPh && strings.HasPrefix(cNvPr(sh.n).Get("", "name"), PlaceholderPrefix):
+		sh.kind = shPic // a picture PowerPoint cannot draw, as the writer left it
 	case len(sh.paras) == 0:
 		sh.kind = shGlue
 	case !isPh && cNvPr(sh.n).Get("", "name") == slides.FootnotesName:
@@ -641,6 +643,9 @@ func (d *source) picture(s *slide, sh *rshape) []model.Inline {
 			url = r.Target
 		}
 	}
+	if p, ok := strings.CutPrefix(nv.Get("", "name"), PlaceholderPrefix); ok && sh.n.Is(nsP, "sp") {
+		url = d.original(s, nv, p)
+	}
 	img := model.Inline{Kind: model.Image, Text: alt, URL: url}
 	if h := nv.Child(nsA, "hlinkClick"); h != nil {
 		if r, ok := s.p.rels[h.Get(nsR, "id")]; ok && r.External && r.Target != "" {
@@ -648,6 +653,25 @@ func (d *source) picture(s *slide, sh *rshape) []model.Inline {
 		}
 	}
 	return []model.Inline{img}
+}
+
+// original is a placeholder's picture: the original the writer kept
+// beside it (named from its cNvPr's extension), else the path in its
+// name.
+func (d *source) original(s *slide, nv *office.Node, named string) string {
+	for _, x := range nv.Path(nsA, "extLst").Children(nsA, "ext") {
+		if x.Get("", "uri") != extOriginal {
+			continue
+		}
+		for _, o := range x.Elements() {
+			if r, ok := s.p.rels[o.Get(nsR, "id")]; ok && !r.External {
+				if a := d.asset(r.Target); a != "" {
+					return a
+				}
+			}
+		}
+	}
+	return named
 }
 
 // asset is the bundle path of a media part, read in once.

@@ -1,6 +1,7 @@
 package pptx
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 
@@ -9,9 +10,10 @@ import (
 )
 
 // Every picture gets a picture shape: those in text, links, titles,
-// table cells and notes beside the text, metafiles embedded as they
-// are, an SVG with a PNG drawing of it, pictures the bundle lacks
-// linked; read back, all are pictures again and no description shows as
+// table cells and notes beside the text, EMF and WMF embedded, an SVG
+// with a PNG drawing of it, an SVM (PowerPoint cannot draw it) a
+// placeholder box with the original kept beside it, pictures the bundle
+// lacks linked; read back, all are pictures again and no description shows as
 // text.
 func TestPicturesPlaced(t *testing.T) {
 	b, alts := officetest.PictureDeck(t)
@@ -45,6 +47,16 @@ func TestPicturesPlaced(t *testing.T) {
 	if !strings.Contains(slidesXML, "asvg:svgBlip") {
 		t.Error("no SVG blip")
 	}
+	// PowerPoint cannot draw an SVM: a placeholder box with its
+	// description, the original kept as an octet stream named from an
+	// extension, read back as the picture with its bytes
+	if !strings.Contains(ct, `Extension="svm" ContentType="application/octet-stream"`) || strings.Contains(ct, "image/x-svm") {
+		t.Errorf("the SVM's part type:\n%s", ct)
+	}
+	if !strings.Contains(slidesXML, `name="Picture placeholder: assets/o.svm" descr="svm alt"><a:extLst><a:ext uri="`+extOriginal+`">`) ||
+		!strings.Contains(slidesXML, "<a:t>svm alt</a:t>") || !strings.Contains(rels, `Type="`+relOriginal+`"`) {
+		t.Errorf("no placeholder for the SVM:\n%s", slidesXML)
+	}
 	back, err := Read(data)
 	if err != nil {
 		t.Fatal(err)
@@ -59,6 +71,13 @@ func TestPicturesPlaced(t *testing.T) {
 	})
 	if n != len(alts) {
 		t.Errorf("%d pictures read back, want %d:\n%s", n, len(alts), back.Content)
+	}
+	svm := false
+	for u := range urls {
+		svm = svm || strings.HasSuffix(u, ".svm") && bytes.Equal(back.Files[u], b.Files["assets/o.svm"])
+	}
+	if !svm {
+		t.Errorf("the SVM's bytes not read back: %v", urls)
 	}
 	for _, u := range []string{"https://example.org/r.png", "images/gone.png", "https://img.example.org/badge.svg"} {
 		if !urls[u] {

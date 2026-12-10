@@ -241,12 +241,27 @@ func (w *writer) run(run slides.Run, r *rels, size float64) string {
 	return `<a:r>` + a.String() + `<a:t>` + esc(run.Text) + `</a:t></a:r>`
 }
 
-// imageTypes are the content types of the pictures PPTX embeds by
-// extension; others are embedded as they are, as octet streams (an
-// application that cannot draw one shows its description in its box).
-var imageTypes = map[string]string{"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "gif": "image/gif",
-	"bmp": "image/bmp", "tif": "image/tiff", "tiff": "image/tiff", "emf": "image/x-emf", "wmf": "image/x-wmf",
-	"pict": "image/pict", "pct": "image/pict", "svg": "image/svg+xml", "webp": "image/webp", "svm": "image/x-svm"}
+// imageTypes are the content types of the pictures PPTX embeds, those
+// PowerPoint is known to draw (an SVG only with its PNG drawing beside
+// it); another picture is a placeholder shape (placeholder).
+var imageTypes = map[string]string{"png": "image/png", "jpeg": "image/jpeg", "gif": "image/gif",
+	"bmp": "image/bmp", "tif": "image/tiff", "tiff": "image/tiff", "emf": "image/x-emf", "wmf": "image/x-wmf", "svg": "image/svg+xml"}
+
+// The original of a picture PowerPoint cannot draw is kept beside its
+// placeholder: a part of its own (an octet stream), named by a
+// relationship of InQuire's type from an a:ext of InQuire's URI on the
+// placeholder's cNvPr, which PowerPoint ignores (Google Slides drops
+// it; the placeholder stays).
+const (
+	relOriginal = "https://github.com/LaPingvino/inquire/relationships/original-picture"
+	extOriginal = "{6F1C0D2A-9B4E-4C7A-8E3D-1A5B2C9F7E40}" // InQuire: the original picture
+	nsInquire   = "https://github.com/LaPingvino/inquire/pptx"
+)
+
+// PlaceholderPrefix starts the name of the shape that stands for a
+// picture PowerPoint cannot draw (SVM, PICT, …): the picture's path
+// follows, and the reader takes the shape back as that picture.
+const PlaceholderPrefix = "Picture placeholder: "
 
 // embed adds a picture's bytes as a media part once, its relationship
 // on the slide, and gives the relationship's id.
@@ -256,11 +271,7 @@ func (s *slideW) embed(key string, data []byte, ext string) string {
 		media = fmt.Sprintf("ppt/media/%s%d.%s", s.mediaBase, len(s.media)+1, ext)
 		s.media[key] = media
 		s.p.add(media, data, "")
-		ct := imageTypes[ext]
-		if ct == "" {
-			ct = "application/octet-stream"
-		}
-		s.p.defaults[ext] = ct
+		s.p.defaults[ext] = imageTypes[ext]
 	}
 	return s.r.add(relImage, "../media/"+path.Base(media))
 }
@@ -282,7 +293,12 @@ func (s *slideW) picture(rg slides.Region) {
 			ext = "jpeg"
 		}
 		box = slides.Fit(box, data, ext)
-		if png, ok := svgPNG(data, ext); ok {
+		png, drawn := svgPNG(data, ext)
+		if imageTypes[ext] == "" || ext == "svg" && !drawn {
+			s.placeholder(id, pic, box)
+			return
+		}
+		if drawn {
 			blip = `<a:blip r:embed="` + s.embed(pic.URL+"#png", png, "png") + `"><a:extLst><a:ext uri="{96DAC541-7B7A-43D3-8B79-37D633B846F1}">` +
 				`<asvg:svgBlip xmlns:asvg="http://schemas.microsoft.com/office/drawing/2016/SVG/main" r:embed="` + s.embed(pic.URL, data, ext) + `"/></a:ext></a:extLst></a:blip>`
 		} else {
@@ -298,6 +314,46 @@ func (s *slideW) picture(rg slides.Region) {
 	fmt.Fprintf(&s.x, `<p:pic><p:nvPicPr><p:cNvPr id="%d" name="Picture %d" descr="%s">%s</p:cNvPr><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>`+
 		`<p:blipFill>%s<a:stretch><a:fillRect/></a:stretch></p:blipFill>`+
 		`<p:spPr>%s<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`, id, id, esc(pic.Text), click, blip, xfrm(box))
+}
+
+// placeholder is a light outlined box with a picture's description (its
+// path if it has none), named for the reader to take it back as the
+// picture, the original's bytes kept beside it (original): for pictures
+// PowerPoint cannot draw.
+func (s *slideW) placeholder(id int, pic model.Inline, box slides.Box) {
+	alt := pic.Text
+	if alt == "" {
+		alt = path.Base(pic.URL)
+	}
+	var r rels
+	fmt.Fprintf(&s.x, `<p:sp><p:nvSpPr><p:cNvPr id="%d" name="%s" descr="%s">%s</p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr>`+
+		`<p:spPr>%s<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln w="9525"><a:solidFill><a:srgbClr val="BFBFBF"/></a:solidFill></a:ln></p:spPr>`+
+		`<p:txBody><a:bodyPr anchor="ctr"><a:normAutofit/></a:bodyPr><a:lstStyle/>%s</p:txBody></p:sp>`,
+		id, esc(PlaceholderPrefix+pic.URL), esc(pic.Text), s.original(pic.URL), xfrm(box), s.para(slides.Para{Inlines: []model.Inline{model.T(alt)}}, &r, 0, "ctr"))
+}
+
+// original keeps a picture's bytes as a part of its own, not an image
+// to PowerPoint, and is the cNvPr extension that names it ("" when the
+// bundle lacks it).
+func (s *slideW) original(url string) string {
+	data, ext, ok := slides.PictureData(s.b, url)
+	if !ok {
+		return ""
+	}
+	if ext == "" || imageTypes[ext] != "" {
+		ext = "bin"
+	}
+	media, ok := s.media[url]
+	if !ok {
+		media = fmt.Sprintf("ppt/media/%s%d.%s", s.mediaBase, len(s.media)+1, ext)
+		s.media[url] = media
+		s.p.add(media, data, "")
+		if s.p.defaults[ext] == "" {
+			s.p.defaults[ext] = "application/octet-stream"
+		}
+	}
+	rid := s.r.add(relOriginal, "../media/"+path.Base(media))
+	return `<a:extLst><a:ext uri="` + extOriginal + `"><inq:original xmlns:inq="` + nsInquire + `" r:id="` + rid + `"/></a:ext></a:extLst>`
 }
 
 // svgPNG is an SVG picture drawn as PNG (ok false for other pictures,
