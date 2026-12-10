@@ -157,3 +157,14 @@ func TestDirectionCommands(t *testing.T) {
 		t.Errorf("content:\n%s", b.Content)
 	}
 }
+
+// Indented frames are frames.
+func TestIndentedFrames(t *testing.T) {
+	b, err := Import("\\documentclass{beamer}\n\\begin{document}\n\t% Intro\n\t\\begin{frame}{One}\n\t\tText\n\t\\end{frame}\n\\end{document}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.Content, "## One") || !strings.Contains(b.Content, "\nText\n") {
+		t.Errorf("content:\n%s", b.Content)
+	}
+}

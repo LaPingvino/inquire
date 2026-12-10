@@ -118,6 +118,11 @@ func (r *reader) document(s string) []*model.Block {
 	i := 0
 	for i < len(s) {
 		c := s[i]
+		if c == ' ' || c == '\t' || c == '\n' || c == '\r' {
+			raw.WriteByte(c) // indentation: what follows decides
+			i++
+			continue
+		}
 		if c != '\\' {
 			end := lineEnd(s, i)
 			if c == '%' || strings.TrimSpace(s[i:end]) != "" {

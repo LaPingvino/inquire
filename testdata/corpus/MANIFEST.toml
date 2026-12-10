@@ -492,7 +492,6 @@ stresses = ["rtl-arabic"]
 sha256 = "b81146f8e9f54c687961a4edb6b533889561b04f9ba5c56e0cc0cd52a3fe1c5a"
 size = 1727
 notes = "Arabic (vowelled) via polyglossia + bidi, \\LR{} embedded Latin; starts with a UTF-8 BOM; self-contained, needs the Amiri font"
-known.markdown = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 
 [[file]]
 name = "md/pandoc-academic.md"
@@ -762,7 +761,6 @@ stresses = ["cover", "nav", "images-svg", "images-png", "images-jpeg", "epub3", 
 sha256 = "ed6b1b9e99245ac7747ced1a2f90bad1acab558280cffc7daed3e54ee48e49bb"
 size = 687362
 notes = "fixed layout with SVG spine items and page-spread-* properties; licence: https://github.com/IDPF/epub3-samples/blob/main/README.md#licensing (CC-BY-SA 3.0 unless the sample table says otherwise; table checked http://idpf.github.io/epub3-samples/30/samples.html)"
-known.read = "spine items are SVG documents (fixed layout): the EPUB reader reads XHTML spine items only"
 
 [[file]]
 name = "epub/epubjs-alice.epub"
@@ -931,7 +929,6 @@ stresses = ["math", "footnotes", "hyperlinks", "tables"]
 sha256 = "d6922c4a8615b3d0cae302cb4b3a30c97477af383043e33f10f357be68ee7eb2"
 size = 132379
 notes = "MathML + SVG fallback images; Wikipedia REST /api/rest_v1/page/html/<title>/<revid>: identical sha256 on two fetches 2026-12-10, but old revisions are re-rendered with current templates/Parsoid so bytes may drift later; images are remote URLs; licence https://creativecommons.org/licenses/by-sa/4.0/"
-known.check = "pictures are protocol-relative URLs (//upload.wikimedia.org/…): check (and the readers) take them for missing local files"
 known.markdown = "Markdown writer writes a superscript link as ^[...](...)^, which reads back as pandoc's inline-note syntax ^[...]: the link is lost"
 
 [[file]]
@@ -960,7 +957,6 @@ stresses = ["emoji", "cjk", "tables", "footnotes", "large"]
 sha256 = "add02b3d37914e9b17a6d605624f70f0e64332c6af24303f60b791bb68d6bcb9"
 size = 844287
 notes = "Wikipedia REST /api/rest_v1/page/html/<title>/<revid>: identical sha256 on two fetches 2026-12-10, but old revisions are re-rendered with current templates/Parsoid so bytes may drift later; images are remote URLs; licence https://creativecommons.org/licenses/by-sa/4.0/"
-known.check = "pictures are protocol-relative URLs (//upload.wikimedia.org/…): check (and the readers) take them for missing local files"
 known.markdown = "Markdown writer writes a superscript link as ^[...](...)^, which reads back as pandoc's inline-note syntax ^[...]: the link is lost"
 known.rtf = "a span whose text starts with a superscript is written [^x^]{.Style}, which djot reads back as a footnote reference (djot writer ambiguity, seen through RTF)"
 
@@ -1003,7 +999,6 @@ stresses = ["cjk", "tables", "footnotes", "large"]
 sha256 = "0a90538a75d3f284c1ac0621f84d675197612eb2a4665f0ba210bf6af1b3d6a2"
 size = 802440
 notes = "zh variant conversion not applied (raw mixed-script source); Wikipedia REST /api/rest_v1/page/html/<title>/<revid>: identical sha256 on two fetches 2026-12-10, but old revisions are re-rendered with current templates/Parsoid so bytes may drift later; images are remote URLs; licence https://creativecommons.org/licenses/by-sa/4.0/"
-known.check = "pictures are protocol-relative URLs (//upload.wikimedia.org/…): check (and the readers) take them for missing local files"
 
 [[file]]
 name = "html/wp-ja-haiku.html"
@@ -1029,7 +1024,6 @@ stresses = ["devanagari", "tables", "footnotes", "large"]
 sha256 = "333ef3cbe73b2e42da07f67158d4f5a4ba2eddc52222c5850876215a8e8687c8"
 size = 593311
 notes = "Wikipedia REST /api/rest_v1/page/html/<title>/<revid>: identical sha256 on two fetches 2026-12-10, but old revisions are re-rendered with current templates/Parsoid so bytes may drift later; images are remote URLs; licence https://creativecommons.org/licenses/by-sa/4.0/"
-known.check = "pictures are protocol-relative URLs (//upload.wikimedia.org/…): check (and the readers) take them for missing local files"
 
 [[file]]
 name = "html/w3c-ilreq.html"
@@ -1503,7 +1497,6 @@ stresses = ["images-svg", "images-png", "toc", "numbering", "nested-lists", "fie
 sha256 = "71890ab32a9fc3aec74c40bbf059f2b09da6d11a443051489608d4ce83a8e2e4"
 size = 60272
 notes = "bug attachment tdf157131; German template-style doc with SVG logo and PNG fallback"
-known.check = "DOCX reader drops bookmarks (w:bookmarkStart): TOC links to #_Toc… dangle"
 known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 
 [[file]]
@@ -1760,7 +1753,6 @@ stresses = ["images-emf", "large"]
 sha256 = "98c43e4364197125640bdfff5ca8bf56a7bdec42cfd0e8883632bca583345a8e"
 size = 1234084
 notes = "1.2 MB; 14 embedded \\object items with EMF and WMF previews (fetch-only for size)"
-known.check = "the content is embedded objects (\\object): the RTF reader skips them, nothing is left"
 
 [[file]]
 name = "rtf/lo-tracked-changes.rtf"
@@ -1785,7 +1777,6 @@ stresses = ["math"]
 sha256 = "b39793c042d3eb99160d0a799570b88994434137aaddc2f104097a6eca42b935"
 size = 3752
 notes = "OMML-in-RTF (\\moMath) equation array"
-known.check = "the document is one equation (\\mmath): the RTF reader skips math, nothing is left"
 
 [[file]]
 name = "rtf/lo-hebrew-cp1255.rtf"
@@ -1798,7 +1789,6 @@ stresses = ["rtl-hebrew"]
 sha256 = "023879ee5a6cc9e001e053afba1c431bff7acf478d3dad59ebe117e553947fa9"
 size = 201
 notes = "bug fdo56512; raw cp1255 Hebrew (\\ansicpg1255) in a drawing-object textbox, tiny"
-known.check = "the Hebrew text is in a drawing-object text box (\\do…\\dptxbxtext): the RTF reader skips it"
 
 [[file]]
 name = "rtf/lo-merged-cells.rtf"
@@ -1978,4 +1968,3 @@ stresses = ["columns", "sections", "footnotes"]
 sha256 = "f8c6d10e2ca0ba661192e92fe0c469602dff4c2582b747aca76c869a71144c45"
 size = 10799
 notes = "bug attachment tdf54465; footnotes in multi-column sections"
-known.check = "ODT reader skips text inside <text:section>: 47 paragraphs, empty document"
