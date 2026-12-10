@@ -383,6 +383,41 @@ first slide defaults to `Title`, the rest to `Content`.
 DOCX has one flow per section: extra frames export as text boxes
 (`wp:anchor`) **[designed]**; columns as `w:cols` **[designed]**.
 
+### 5.3 Overflow, the page report and fitting **[done]**
+
+A document's text going on to the next page, or to the next frame of its
+flow, is not overflow: that is how a document flows. `check` reports
+overflow only where text does not fit a place that cannot grow: a slide's
+body frame (the rest goes on to a page of its own, `slide N`), and a
+fixed-text frame (a master's running head or foot) whose text runs past
+its foot (`page N`).
+
+`render` says how many pages and words the document has. `--report`
+adds a line a page: the top-level block that starts first on it (by
+address), the block it continues from the page before when it does not
+start with one of its own, and the height its text takes and leaves
+free at its foot, in points and in lines of body text (a slide deck:
+the page each slide starts on, and which overflow). `--json` always has
+these (`page_report`: `page`, `first`, `continues`, `used_pt`,
+`free_pt`).
+
+`--fit N` is a check, not a shrink: the PDF is written either way, and
+when the document takes more than N pages (a deck: more than N slides,
+or a slide overflowing) render exits 1 and says by how much: the height
+of the text on the pages past the Nth, the room free at the feet of the
+first N, and so about how many body lines to cut (at least the
+difference, at most all of it, since keeps may stop text moving into the
+free room): `does not fit on 1 page: it takes 2; the 1 page past it
+holds 84pt ≈ 5.9 lines of text, the first 1 page has 40pt ≈ 2.8 lines
+free; cut about 4–6 lines to fit`. In `--json` as `fit`: `want`,
+`pages`, `fits`, `over_pt`, `free_pt`, `over_lines`, `free_lines`,
+`cut_lines_min`, `cut_lines_max`, `message`.
+
+A paragraph kept with the next block (`keep-with-next`) starts where
+its first line and two more fit, and its last two lines go to the next
+page with the next block's first line rather than leave it alone there.
+A heading keeps its line and two lines of what follows.
+
 ## 6. Data (`data.toml`)
 
 Plain TOML. `{{data.client}}` reads `client`; `{{data.team.lead}}`
@@ -791,9 +826,9 @@ prints a unified diff of what would change and exits 0 without writing.
 | `inquire accept DOC ID...` / `--all` | accepts tracked changes by id; comments are removed (§3.2) |
 | `inquire reject DOC ID...` / `--all` | rejects tracked changes by id; comments are removed |
 | `inquire styles DOC` | the resolved styles (after based-on), with where each is used |
-| `inquire check DOC` | problems: duplicate ids, unknown styles, missing assets, unknown fields, broken `#links`, footnotes without text, slides that overflow |
+| `inquire check DOC` | problems: duplicate ids, unknown styles, missing assets, unknown fields, broken `#links`, footnotes without text, overflow (§5.3) |
 | `inquire diff A B` | block-level diff keyed by id: moved, changed, added, removed |
-| `inquire render DOC [-o out.pdf]` | PDF |
+| `inquire render DOC [-o out.pdf] [--report] [--fit N]` | PDF; the pages and words, `--report` what each page holds, `--fit N` a page budget (§5.3) |
 | `inquire render DOC --png N [-o page.png] [--scale 1.5]` | one page (or slide) as a picture, so a model can see the layout |
 | `inquire convert IN OUT [--show-changes]` | by extension, through the format registry (§14.1; `inquire help formats` lists them) |
 | `inquire convert --to slides\|doc IN OUT [--dryrun]` | §10 |

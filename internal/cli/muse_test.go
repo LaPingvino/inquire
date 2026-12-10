@@ -150,3 +150,81 @@ func TestInsertReportsAddresses(t *testing.T) {
 		t.Errorf("apply --json: %s", out)
 	}
 }
+
+// longText is n paragraphs of flowing text.
+func longText(n int) string {
+	var b strings.Builder
+	for i := range n {
+		b.WriteString("## Section " + strings.Repeat("I", i%5+1) + "\n\n")
+		b.WriteString(strings.Repeat("Plain flowing text that goes on and on, page after page. ", 47) + "\n\n")
+	}
+	return b.String()
+}
+
+func TestCheckNoOverflowForPagination(t *testing.T) {
+	doc := writeDJ(t, "long.dj", "# Long\n\n"+longText(40))
+	out, _, code := run(t, "", "check", doc)
+	if code != 0 || strings.Contains(out, "overflow") {
+		t.Errorf("a long flowing document: %s", out)
+	}
+	// frames of a flow chained page after page are not overflow either
+	framed := "+++\n[layout.master.Two]\nframes = [\n" +
+		"  { name = \"left\", x = \"2cm\", y = \"2cm\", w = \"8cm\", h = \"25cm\", flow = \"main\" },\n" +
+		"  { name = \"right\", x = \"11cm\", y = \"2cm\", w = \"8cm\", h = \"25cm\", flow = \"main\" },\n" +
+		"  { name = \"foot\", x = \"2cm\", y = \"28cm\", w = \"17cm\", h = \"1cm\", text = \"{{title}} {{page}}/{{pages}}\" },\n]\n" +
+		"[[layout.sequence]]\nmaster = \"Two\"\n+++\n# Framed\n\n" + longText(20)
+	doc = writeDJ(t, "framed.dj", framed)
+	if out, _, _ := run(t, "", "check", doc); strings.Contains(out, "overflow") {
+		t.Errorf("frames in a flow: %s", out)
+	}
+	// a running foot longer than its frame is overflow
+	cut := strings.Replace(framed, "{{title}} {{page}}/{{pages}}", strings.Repeat("A running foot far too long for its frame. ", 12), 1)
+	doc = writeDJ(t, "cut.dj", cut)
+	if out, _, _ := run(t, "", "check", doc); !strings.Contains(out, "warning overflow page 1: the text of a fixed frame") {
+		t.Errorf("a fixed frame too small: %s", out)
+	}
+	// a slide too full is overflow
+	slides := "+++\n[meta]\nkind = \"slides\"\n+++\n# Deck\n\n## Full\n\n" + strings.Repeat("- a point that takes its line on the slide\n", 30)
+	doc = writeDJ(t, "deck.dj", slides)
+	if out, _, _ := run(t, "", "check", doc); !strings.Contains(out, "warning overflow slide 2") {
+		t.Errorf("a full slide: %s", out)
+	}
+}
+
+func TestRenderReportAndFit(t *testing.T) {
+	doc := writeDJ(t, "long.dj", "# Long {#top}\n\n"+longText(12))
+	pdf := filepath.Join(t.TempDir(), "o.pdf")
+	out, _, code := run(t, "", "render", doc, "-o", pdf, "--report")
+	if code != 0 || !strings.Contains(out, "page 1   starts #top") || !strings.Contains(out, "continues #section-") {
+		t.Errorf("--report:\n%s", out)
+	}
+	out, _, code = run(t, "", "render", doc, "-o", pdf, "--fit", "1", "--json")
+	var res struct {
+		Result struct {
+			Pages      int
+			Words      int
+			PageReport []struct {
+				Page  int
+				First string
+			} `json:"page_report"`
+			Fit struct {
+				Fits    bool
+				Over    float64 `json:"over_pt"`
+				CutMin  int     `json:"cut_lines_min"`
+				CutMax  int     `json:"cut_lines_max"`
+				Message string
+			}
+		}
+	}
+	if err := json.Unmarshal([]byte(out), &res); err != nil {
+		t.Fatal(err, out)
+	}
+	r := res.Result
+	if code != 1 || r.Fit.Fits || r.Fit.Over <= 0 || r.Fit.CutMin < 1 || r.Fit.CutMax < r.Fit.CutMin || r.Pages < 2 ||
+		len(r.PageReport) != r.Pages || r.PageReport[0].First != "#top" || r.Words < 1000 {
+		t.Errorf("--fit 1: code %d %s", code, out)
+	}
+	if _, _, code = run(t, "", "render", doc, "-o", pdf, "--fit", "20"); code != 0 {
+		t.Errorf("--fit 20 failed")
+	}
+}

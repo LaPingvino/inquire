@@ -57,7 +57,7 @@ func init() {
 		{"styles", "DOC [NAME]", "the resolved styles and where they are used", cmdStyles},
 		{"check", "DOC", "problems: ids, styles, assets, fields, links, notes, overflow", cmdCheck},
 		{"diff", "A B", "block-level differences, keyed by id", cmdDiff},
-		{"render", "DOC [-o out.pdf] [--png N] [--scale S]", "PDF, or one page as PNG", cmdRender},
+		{"render", "DOC [-o out.pdf] [--png N] [--scale S] [--report] [--fit N]", "PDF, or one page as PNG; a page report; fail past N pages", cmdRender},
 		{"convert", "IN OUT [--to slides|doc]", "between formats, by extension (inquire help formats)", cmdConvert},
 	}
 }

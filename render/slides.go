@@ -75,6 +75,7 @@ func slidesPDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
 		cont = true
 		res.Overflow = append(res.Overflow, n)
 	}
+	doc.Layout.Cut = func(n int) { res.Cut = append(res.Cut, n) }
 	doc.Layout.Under = func(n int) []prose.Placed { return r.under(masterOfPage[n], pw, ph) }
 	doc.Layout.Over = func(n, pages int) []prose.Placed { return r.over(masterOfPage[n], n, pages) }
 	d, err := doc.WritePDF(w, notosans.Fonts())

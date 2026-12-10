@@ -290,6 +290,9 @@ func (d *Doc) WritePDF(w io.Writer, f PDFFonts) (canvas.Drawing, error) {
 		p.block(b, 0, false, i == 0)
 	}
 	p.finished = true
+	if d.Layout != nil {
+		p.filled()
+	}
 	if d.NotesAt == NotesAtPageFoot {
 		for len(p.carry) > 0 { // a long note's rest, on pages of their own
 			p.newPage()
@@ -359,6 +362,14 @@ type pdfWriter struct {
 	// pageFresh: nothing of the flowing text is on the page yet; fixed:
 	// laying out placed blocks, which never go on to another frame
 	pageFresh, fixed bool
+	// mark is the Mark of the block whose first line is still to come;
+	// usedPage the height filled in the page's frames before this one;
+	// tailKeep, for a paragraph kept with the next block, the room that
+	// block's first line needs (its last two lines go with it); cutTold:
+	// the page a fixed frame's overflow was told for
+	mark               string
+	usedPage, tailKeep float64
+	cutTold            int
 	// origin is the text's left edge where the block being laid out
 	// started: a line that moved on to a frame further left or right is
 	// drawn shifted by the difference
@@ -672,6 +683,16 @@ func (p *pdfWriter) emit(h float64, refs []*note, draw func(y float64)) {
 	} else if p.y+h+p.notesRoom(news) > p.limit()+0.01 && !p.atTop && !p.fixed {
 		p.advance(false)
 	}
+	if l := p.doc.Layout; l != nil {
+		if p.fixed && p.y+h > p.bottom+0.01 && l.Cut != nil && p.cutTold != p.d.PageNo() {
+			p.cutTold = p.d.PageNo()
+			l.Cut(p.cutTold)
+		}
+		if p.mark != "" && !p.fixed && l.Started != nil {
+			l.Started(p.mark, p.d.PageNo(), p.atTop && p.frame == 0)
+			p.mark = ""
+		}
+	}
 	if dx := p.left - p.origin; dx != 0 && !p.fixed && p.doc.Layout != nil {
 		d := p.d
 		p.d = shifted{d, dx}
@@ -686,6 +707,15 @@ func (p *pdfWriter) emit(h float64, refs []*note, draw func(y float64)) {
 		p.pageFresh = false
 	}
 	p.placeNotes(news)
+}
+
+// markStart sets the mark told with the next line laid out; a mark not
+// told yet (its block had no lines) is told on the page it is on.
+func (p *pdfWriter) markStart(m string) {
+	if l := p.doc.Layout; p.mark != "" && l != nil && l.Started != nil {
+		l.Started(p.mark, p.d.PageNo(), p.pageFresh)
+	}
+	p.mark = m
 }
 
 // newNotes are the notes of refs to put at the page's foot, not put yet,
@@ -1518,7 +1548,13 @@ func (p *pdfWriter) flowHanging(spans []Span, base style, left, right, hang floa
 		left, right = p.left+p.right-right, p.left+p.right-left
 	}
 	defer func(was bool) { p.lineRTL = was }(p.lineRTL)
-	for i, line := range p.hangingLines(ps, right-left, right-left-hang) {
+	lines := p.hangingLines(ps, right-left, right-left-hang)
+	tail := p.tailKeep
+	p.tailKeep = 0
+	for i, line := range lines {
+		if tail > 0 && len(lines) > 3 && i == len(lines)-2 { // the last two lines with what follows
+			p.keep(2*lh + tail)
+		}
 		x := left
 		if i > 0 && !rtl {
 			x += hang
@@ -1746,6 +1782,10 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 	body := style{size: textSize, italic: quoted}
 	look := b.Look
 	p.breakBefore(look)
+	if b.Mark != "" && p.collect == nil && !p.fixed {
+		p.markStart(b.Mark)
+		defer p.markStart("") // a block without lines (a picture) starts where it was
+	}
 	left := p.left + indent // (after the break: it may move it)
 	defer func(was float64) { p.origin = was }(p.origin)
 	p.origin = p.left
@@ -1768,6 +1808,8 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 		st := looked(body, look)
 		if look != nil && look.KeepWithNext {
 			p.keep(st.lineHeight() + 2*textSize*leading)
+			p.tailKeep = textSize * leading
+			defer func() { p.tailKeep = 0 }()
 		}
 		p.flowHanging(b.Spans, st, l+firstLine, r, -firstLine, alignOf(look), nil)
 	case Heading:

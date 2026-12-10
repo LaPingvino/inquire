@@ -61,6 +61,9 @@ type Block struct {
 	// ID is a heading's anchor (Markdown's, as [text](#id) links to it;
 	// "" if none)
 	ID string
+	// Mark names the block to a Layout's Started (InQuire's address);
+	// it is not printed.
+	Mark string
 	// Look is how the block prints in a PDF over the default (nil: the
 	// default; pdf_layout.go)
 	Look *Look
