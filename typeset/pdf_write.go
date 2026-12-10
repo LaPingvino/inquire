@@ -2682,7 +2682,11 @@ func (p *pdfWriter) table(b *Block, left float64) {
 			}
 			ps := p.pieces(spans, st)
 			cells[c], cellRTL[c] = p.lines(ps, widths[c]-2*pad), rtlPieces(ps)
-			h = max(h, float64(len(cells[c]))*lh)
+			ch := 0.0
+			for _, line := range cells[c] {
+				ch += lineHeight(line, lh) // a picture's line as tall as the picture
+			}
+			h = max(h, ch)
 			for _, line := range cells[c] {
 				for _, n := range refs(line) {
 					if !slices.Contains(notes, n) {
@@ -2732,8 +2736,9 @@ func (p *pdfWriter) table(b *Block, left float64) {
 					if cellRTL[c] { // set from the right
 						at = x + widths[c] - pad - lineWidth(line)
 					}
-					p.drawLine(line, at, y, lh)
-					y += lh
+					tall := lineHeight(line, lh)
+					p.drawLine(line, at, y+tall-lh, lh)
+					y += tall
 				}
 				p.tag.SetStruct(was)
 				if !rtl {
