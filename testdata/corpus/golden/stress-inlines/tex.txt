@@ -1,0 +1,25 @@
+Every kind of inline
+InQuire corpus · 2026-12-10
+Emphasis
+Plain, emphasis, strong, strong with emphasis inside, emphasis with strong inside, code with <angle> & ampersand, H2O, E = mc2, struck through and Markdown strike.
+Links and pictures
+An outside link, an inside link, a link with emphasis in it and an autolink-like address https://example.org left as text.
+A PNG picture:
+A JPEG picture with a width:
+An SVG picture:
+Spans
+A defined term and a key name, a span with an id only and a span with a property.
+Fields
+Prepared for Acme & Co (1 200 euro), led by Ana Souza; Every kind of inline by InQuire corpus, 2026-12-10, page {{page}} of {{pages}}.
+Tracked changes and comments
+Some inserted text and some ; twelve people take part. The budget line holds.
+Breaks
+A line ends here\
+and the next starts on a new line, while a soft break joins these lines.
+Raw inline
+Raw HTML and raw TeX inline.
+Notes
+A note reference. Text after it.
+Escapes
+Characters with meaning: *not strong*, _not emphasis_, [not a link], a backslash \ and a literal {{ written as text: {{not a field}}.
+The note's text with a link and emphasis.

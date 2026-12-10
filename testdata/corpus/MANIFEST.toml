@@ -1,0 +1,89 @@
+[[file]]
+name = "docx/pydocx-test.docx"
+url = "https://raw.githubusercontent.com/python-openxml/python-docx/e45454602b53e8e572b179ccf1c91093ec9f4ed7/tests/test_files/test.docx"
+source = "python-docx test files (https://github.com/python-openxml/python-docx)"
+licence = "MIT"
+attribution = "Copyright (c) 2013 Steve Canny"
+stresses = ["styles", "tables", "lists"]
+sha256 = "fba1c76b66ff30982e5281941ca1111eaeaeb092abb6dfbe1730bed3774f40b6"
+size = 31773
+known.tex = "Beamer writer drops the first heading (taken for the deck title; the title slide shows meta's title instead)"
+
+[[file]]
+name = "docx/pydocx-having-images.docx"
+url = "https://raw.githubusercontent.com/python-openxml/python-docx/e45454602b53e8e572b179ccf1c91093ec9f4ed7/tests/test_files/having-images.docx"
+source = "python-docx test files (https://github.com/python-openxml/python-docx)"
+licence = "MIT"
+attribution = "Copyright (c) 2013 Steve Canny"
+stresses = ["images"]
+sha256 = "72f40baa1b89e4849e817121dbbf148ed78e51be9bf04d8e6f4bc1494aa517b7"
+size = 132875
+
+[[file]]
+name = "docx/pydocx-comments-rich-para.docx"
+url = "https://raw.githubusercontent.com/python-openxml/python-docx/e45454602b53e8e572b179ccf1c91093ec9f4ed7/features/steps/test_files/comments-rich-para.docx"
+source = "python-docx test files (https://github.com/python-openxml/python-docx)"
+licence = "MIT"
+attribution = "Copyright (c) 2013 Steve Canny"
+stresses = ["comments"]
+sha256 = "8ee6b9bd84c59169bc7e5838003806edefb2c51920f40035b7879d4a3414deed"
+size = 20023
+known.epub = "DOCX reader keeps paragraphs with comment ranges as opaque passthrough (raw w:p); their text survives only in DOCX output"
+known.fb2 = "DOCX reader keeps paragraphs with comment ranges as opaque passthrough (raw w:p); their text survives only in DOCX output"
+known.html = "DOCX reader keeps paragraphs with comment ranges as opaque passthrough (raw w:p); their text survives only in DOCX output"
+known.odt = "DOCX reader keeps paragraphs with comment ranges as opaque passthrough (raw w:p); their text survives only in DOCX output"
+known.tex = "DOCX reader keeps paragraphs with comment ranges as opaque passthrough (raw w:p); their text survives only in DOCX output"
+
+[[file]]
+name = "dj/stress-blocks.dj"
+source = "InQuire corpus, hand-made"
+licence = "InQuire"
+stresses = ["headings", "nested-lists", "numbering", "tables", "footnotes", "code", "quotes", "divs", "raw"]
+sha256 = "e1c7108dc8b580e9d711d7523dbcdabc12298ef3f39591d4202743a13509b3f7"
+size = 2487
+notes = "synthetic: every feature of its kind, for golden tests"
+known.docx = "DOCX/ODT writers write ```=html and ```=latex raw blocks as visible code paragraphs instead of leaving them out"
+known.odt = "DOCX/ODT writers write ```=html and ```=latex raw blocks as visible code paragraphs instead of leaving them out"
+known.tex = "Beamer writer drops the first heading (taken for the deck title; the title slide shows meta's title instead); the ```=latex block comes back as text"
+
+[[file]]
+name = "dj/stress-inlines.dj"
+source = "InQuire corpus, hand-made"
+licence = "InQuire"
+stresses = ["emphasis", "hyperlinks", "images-png", "images-jpeg", "images-svg", "fields", "tracked-changes", "comments", "character-styles"]
+sha256 = "437eff33a3f5958a34ed7d292558ea37e223804873a7d5e24259a73348604d2c"
+size = 2076
+notes = "synthetic: every feature of its kind, for golden tests"
+
+[[file]]
+name = "dj/stress-scripts.dj"
+source = "InQuire corpus, hand-made"
+licence = "InQuire"
+stresses = ["rtl-arabic", "rtl-hebrew", "cjk", "devanagari", "emoji", "combining"]
+sha256 = "80caeb743f0cecb589a06f68dcb2fe9cbbf4257e7f5010a1004aca1d1c97756e"
+size = 2863
+notes = "synthetic: every feature of its kind, for golden tests"
+known.tex = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))), so UTF-8 comes back as mojibake; Beamer writer drops the first heading (taken for the deck title; the title slide shows meta's title instead)"
+
+[[file]]
+name = "dj/stress-layout.dj"
+source = "InQuire corpus, hand-made"
+licence = "InQuire"
+stresses = ["styles", "layout", "masters", "columns", "page-breaks", "fields", "tables"]
+sha256 = "f26ed1f6fc052a0f716696c775b9f3e77a4d94fa4d6b4b9f26993545659c7996"
+size = 3688
+notes = "synthetic: every feature of its kind, for golden tests"
+known.tex = "Beamer writer drops the first heading (taken for the deck title; the title slide shows meta's title instead)"
+
+[[file]]
+name = "dj/stress-slides.dj"
+source = "InQuire corpus, hand-made"
+licence = "InQuire"
+stresses = ["masters", "notes", "incremental", "columns", "slide-tables", "pictures", "sections"]
+sha256 = "78570fd62f864ebc7c15cf027a1cf5e69a57a5131c73315334a699efc4865b8a"
+size = 2204
+notes = "synthetic: every feature of its kind, for golden tests"
+known.tex = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))), so UTF-8 comes back as mojibake"
+known.epub = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"
+known.fb2 = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"
+known.html = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"

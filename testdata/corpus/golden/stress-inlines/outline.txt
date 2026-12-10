@@ -1,0 +1,23 @@
+#top                     heading1           Every kind of inline
+  #emphasis                heading2           Emphasis
+    #emphasis/1              para               Plain, emphasis, strong, strong with emphasis inside, emphasis …
+  #links                   heading2           Links and pictures
+    #links/1                 para               An outside link, an inside link, a link …
+    #links/2                 para               A PNG picture: a gradient
+    #links/3                 para               A JPEG picture with a width: a photo
+    #links/4                 para               An SVG picture: a diagram
+  #spans                   heading2           Spans
+    #spans/1                 para               A defined term and a key name, a …
+  #fields                  heading2           Fields
+    #fields/1                para               Prepared for {{data.client}} ({{data.amount}} euro), led by {{data.team.lead}}; …
+  #changes                 heading2           Tracked changes and comments
+    #changes/1               para               Some inserted text and some ; twelve people …
+  #breaks                  heading2           Breaks
+    #breaks/1                para               A line ends here and the next starts …
+  #raw                     heading2           Raw inline
+    #raw/1                   para               Raw HTML and raw TeX inline.
+  #notes                   heading2           Notes
+    #notes/1                 para               A note reference. Text after it.
+    #notes/2                 footnote           [^n1] The note's text with a link and emphasis.
+  #escapes                 heading2           Escapes
+    #escapes/1               para               Characters with meaning: *not strong*, _not emphasis_, [not …

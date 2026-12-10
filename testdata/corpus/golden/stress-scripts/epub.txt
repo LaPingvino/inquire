@@ -1,0 +1,33 @@
+Scripts and directions
+Text in many writing systems, each in a paragraph with its language, and some mixed inside one line. The sentences are written for this corpus.
+Arabic
+هذه فقرة باللغة العربية تُكتب من اليمين إلى اليسار، وفيها أرقام مثل ١٢٣ و 456 وكلمة English في وسطها.
+البند الأول البند الثاني
+Hebrew
+זוהי פסקה בעברית הנכתבת מימין לשמאל, עם המספר 2026 ועם מילה באנגלית: InQuire.
+שם ערך אחד 1 שניים 2
+Persian and Urdu
+این یک جمله فارسی است.
+یہ اردو کا ایک جملہ ہے۔
+Mixed direction
+The word سلام means peace, as does שלום; the phrase "مرحبا بالعالم" sits inside an English sentence.
+Chinese
+这是一个简体中文段落，没有空格分隔词语，排版程序必须在字与字之间断行。标点符号，例如“引号”和（括号），也要处理好。
+這是一個繁體中文段落。
+Japanese
+これは日本語の段落です。ひらがな、カタカナ、漢字が混ざっています。「かぎ括弧」も使います。
+Korean
+이것은 한국어 문단입니다. 한글은 띄어쓰기를 합니다.
+Devanagari
+यह हिन्दी में एक अनुच्छेद है। संयुक्ताक्षर जैसे क्ष, त्र, ज्ञ और श्र सही जुड़ने चाहिए।
+सर्वे भवन्तु सुखिनः।
+Other scripts
+นี่คือย่อหน้าภาษาไทย ซึ่งไม่มีการเว้นวรรคระหว่างคำ
+Αυτή είναι μια παράγραφος στα ελληνικά.
+Это абзац на русском языке.
+Ĉi tio estas alineo en Esperanto, kun ĉapelitaj literoj: ĉ ĝ ĥ ĵ ŝ ŭ.
+Đây là một đoạn văn tiếng Việt với nhiều dấu.
+Emoji
+Simple 😀 🎉 ✅, with skin tones 👍🏽 👋🏿, joined sequences 👩‍💻 👨‍👩‍👧‍👦 🏳️‍🌈, flags 🇧🇷 🇳🇱 🇯🇵 and keycaps 1️⃣ #️⃣.
+Combining marks
+Decomposed (e and a combining acute): café; precomposed: café. Zalgo-like stacking: ạ̈̃ and a zero-width joiner between letters: a‍b.

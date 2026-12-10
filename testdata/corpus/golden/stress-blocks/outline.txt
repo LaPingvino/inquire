@@ -1,0 +1,41 @@
+#top                     heading1           Every kind of block
+  #top/1                   para               A paragraph of plain prose that runs long …
+  #levels                  heading2           Headings at every level
+    #third-level             heading3           Third level
+      #fourth-level            heading4           Fourth level
+        #fifth-level             heading5           Fifth level
+          #sixth-level             heading6           Sixth level
+            #sixth-level/1           para               A paragraph under the sixth level.
+  #lists                   heading2           Lists
+    #lists/1                 list               3 items: a bullet item a bullet item with a …
+    #lists/2                 list               3 items: a numbered list that starts at three four, …
+    #lists/3                 list               2 items: parenthesised numbers a second one
+    #lists/4                 list               2 items: an asterisk list with a second paragraph in …
+    #lists/5                 list               2 items: a plus list with two items
+  #quote                   heading2           Quote
+    #quote/1                 quote              A quoted paragraph. A quote inside the quote. …
+  #code                    heading2           Code
+    #code/1                  code               go package main import "fmt" func main() { fmt.Println("tabs …
+    #code/2                  code                no language, <b>markup</b> & entities stay literal
+  #tables                  heading2           Tables
+    #prices                  table              4×4: Item Count Price Note Apples 3 1.20 left, …
+    #tables/2                table              1×2: Only Header
+    #tables/3                table              3×1: A one-column table row one row two
+  #break                   heading2           Thematic break
+    #break/1                 para               Before the break.
+    #break/2                 break              
+    #break/3                 para               After the break.
+  #divs                    heading2           Divs
+    #divs/1                  div .Warning       A paragraph inside a named div, which is …
+    #divs/2                  div .Aside         A div nested in a div.
+  #raw                     heading2           Passthrough
+    #raw/1                   code               =html <aside class="raw">raw HTML kept for HTML output</aside>
+    #raw/2                   code               =latex \begin{center}raw \LaTeX{} kept for TeX output\end{center}
+    #raw/3                   para               A passthrough block as an import leaves it …
+    #sdt1                    raw                =raw w:sdt 
+  #notes                   heading2           Footnotes
+    #notes/1                 para               A sentence with a footnote. Another with a …
+    #notes/2                 footnote           [^plain] A short footnote.
+    #notes/3                 footnote           [^long] A footnote with two paragraphs. Its second paragraph, …
+  #end                     heading2           The end
+    #end/1                   para               The last paragraph links back to the top …

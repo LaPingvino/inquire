@@ -6,3 +6,5 @@
 *.png binary
 *.pptx binary
 *.odp binary
+# The corpus is hashed byte for byte (testdata/corpus/MANIFEST.toml): never convert its line endings
+testdata/corpus/** -text

@@ -1,0 +1,23 @@
+Every kind of slide
+InQuire corpus · December 2026
+Part one: text
+Bullets and builds
+revealed one at a time the second step a nested point the third step
+Pauses
+Before the pause.
+After the pause.
+an incremental div with two items
+Columns
+Left column text with a link. right column a list
+Part two: things
+A table
+Format In Out PPTX soon yes ODP soon yes Beamer yes yes
+A picture
+Code and maths-like text
+def area(r): return 3.14159 * r ** 2
+E = mc2 and H2O.
+A slide made by a break, without a title.
+Scripts on a slide
+مرحبا · שלום · 你好 · नमस्ते · 👋🏽
+The end
+Thank you.

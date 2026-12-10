@@ -1,0 +1,120 @@
++++
+[meta]
+title = "Every kind of slide"
+author = "InQuire corpus"
+date = "2026-12-10"
+lang = "en"
+kind = "slides"
+slide-level = 2
+
+[styles.paragraph.SlideTitle]
+size = 32
+bold = true
+color = "#1d3557"
+
+[layout.page]
+paper = "13.333in×7.5in"
+
+[layout.master.Title]
+background = "#f1faee"
+frames = [
+  { name = "title", x = "1in", y = "2.6in", w = "11.333in", h = "1.4in", style = "SlideTitle" },
+  { name = "body",  x = "1in", y = "4.1in", w = "11.333in", h = "1.2in", style = "Subtitle" },
+]
+
+[layout.master.Section]
+background = "#1d3557"
+frames = [
+  { name = "title", x = "1in", y = "3in", w = "11.333in", h = "1.4in", style = "SlideTitle" },
+]
+
+[layout.master.Content]
+frames = [
+  { name = "title", x = "0.6in", y = "0.4in", w = "12.1in", h = "1.1in", style = "SlideTitle" },
+  { name = "body",  x = "0.6in", y = "1.6in", w = "12.1in", h = "5.4in" },
+  { name = "foot",  x = "0.6in", y = "7in", w = "12.1in", h = "0.3in", text = "{{title}} · {{page}}" },
+]
++++
+# Every kind of slide {master=Title}
+
+InQuire corpus · December 2026
+
+# Part one: text
+
+## Bullets and builds {#bullets}
+
+{.incremental}
+- revealed one at a time
+- the second step
+  - a nested point
+- the third step
+
+::: notes
+Speaker notes for the bullets slide, with *strong* words.
+
+A second paragraph of notes.
+:::
+
+## Pauses {#pauses}
+
+Before the pause.
+
+. . .
+
+After the pause.
+
+::: incremental
+- an incremental div
+- with two items
+:::
+
+## Columns {#columns}
+
+::: columns
+::: column {width=40%}
+Left column text with a [link](https://example.org).
+:::
+::: column {width=60%}
+- right column
+- a list
+:::
+:::
+
+# Part two: things
+
+## A table {#table}
+
+| Format | In | Out |
+|---|:-:|:-:|
+| PPTX | soon | yes |
+| ODP | soon | yes |
+| Beamer | yes | yes |
+
+## A picture {#picture}
+
+![a gradient](assets/gradient.png)
+
+::: notes
+The picture is a PNG from the corpus assets.
+:::
+
+## Code and maths-like text {#code}
+
+```python
+def area(r):
+    return 3.14159 * r ** 2
+```
+
+E = mc^2^ and H~2~O.
+
+---
+
+A slide made by a break, without a title.
+
+## Scripts on a slide {#scripts}
+
+[مرحبا]{lang=ar} · [שלום]{lang=he} · [你好]{lang=zh} · [नमस्ते]{lang=hi} · 👋🏽
+
+## The end {#end master=Section}
+
+Thank you.
