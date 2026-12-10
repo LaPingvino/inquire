@@ -155,9 +155,9 @@ func ByMIME(mime string) (Format, bool) {
 // ForPath is the format of a file by its extension.
 func ForPath(path string) (Format, bool) { return ByExtension(filepath.Ext(path)) }
 
-// isBundle reports whether a path is an InQuire bundle: a folder (or a
+// IsBundle reports whether a path is an InQuire bundle: a folder (or a
 // path without an extension), a .inq zip, or a .dj or .md file.
-func isBundle(path string) bool {
+func IsBundle(path string) bool {
 	if st, err := os.Stat(path); err == nil && st.IsDir() {
 		return true
 	}
@@ -172,7 +172,7 @@ func isBundle(path string) bool {
 // folder, .inq or .dj) is loaded as one. Pictures the file names are
 // read from its folder unless opt.ReadAsset is set.
 func ReadFile(path string, opt Options) (*bundle.Bundle, error) {
-	if isBundle(path) {
+	if IsBundle(path) {
 		return bundle.Load(path)
 	}
 	f, ok := ForPath(path)
@@ -193,7 +193,7 @@ func ReadFile(path string, opt Options) (*bundle.Bundle, error) {
 // it is made; a folder, .inq or .dj path saves a bundle. Pictures the
 // output names go beside it unless opt.WriteAsset is set.
 func WriteFile(b *bundle.Bundle, path string, opt Options) error {
-	if isBundle(path) && (!opt.Portable || bundle.DialectOf(path) != bundle.Markdown) {
+	if IsBundle(path) && (!opt.Portable || bundle.DialectOf(path) != bundle.Markdown) {
 		if st, err := os.Stat(path); err == nil && !st.IsDir() && filepath.Ext(path) == "" {
 			return fmt.Errorf("%s is a file, not a bundle folder", path)
 		}
@@ -268,7 +268,7 @@ func handOut(b *bundle.Bundle, opt Options) (*bundle.Bundle, error) {
 
 // CanWritePath reports whether WriteFile can write path.
 func CanWritePath(path string) bool {
-	if isBundle(path) {
+	if IsBundle(path) {
 		return true
 	}
 	f, ok := ForPath(path)

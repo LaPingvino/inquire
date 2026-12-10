@@ -288,6 +288,7 @@ The filled document is then an ordinary source for translation
 ```
 inquire convert book.docx book.xlf --target-lang nl   # XLIFF 2.1, a unit a place, by id
 inquire merge book.xlf --like book.docx -o boek.docx  # the translation back into the layout
+inquire merge book.xlf --like book/ -o boek/          # or into a bundle (folder, .inq, .dj)
 inquire check book.xlf --glossary terms.toml          # the terms it must use
 ```
 

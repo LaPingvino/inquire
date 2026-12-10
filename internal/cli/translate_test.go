@@ -226,3 +226,63 @@ func TestTranslateQuotationRefused(t *testing.T) {
 		t.Errorf("the quotation translated anew:\n%s", got)
 	}
 }
+
+// TestTranslateIntoFolder: a folder bundle is a merge target like a .dj:
+// the translation is written as a folder (or zipped, or as one file),
+// its other files as they were; a target of another kind is refused
+// with both kinds named.
+func TestTranslateIntoFolder(t *testing.T) {
+	dir := t.TempDir()
+	single := filepath.Join(dir, "doc.dj")
+	if err := os.WriteFile(single, []byte(river), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// split: [meta] in data.toml; and kept in content.dj's front matter
+	split := filepath.Join(dir, "fb")
+	if _, e, code := run(t, "", "convert", single, split); code != 0 {
+		t.Fatalf("split: %s", e)
+	}
+	if err := os.MkdirAll(filepath.Join(split, "assets"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(split, "assets", "keep.txt"), []byte("kept"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	front := filepath.Join(dir, "fc")
+	if err := os.MkdirAll(front, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(front, "content.dj"), []byte(river), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ like, out, meta string }{
+		{split, filepath.Join(dir, "fb-pt"), "data.toml"},
+		{front, filepath.Join(dir, "fc-pt"), "content.dj"},
+		{split, filepath.Join(dir, "fb-pt.inq"), ""},
+	} {
+		if o, code := translateInto(t, c.like, c.out, riverPT); code != 0 || !strings.Contains(o, "places translated into pt") {
+			t.Fatalf("merge into %s (%d): %s", c.out, code, o)
+		}
+		if c.meta == "" {
+			if _, err := os.Stat(c.out); err != nil {
+				t.Error(err)
+			}
+			continue
+		}
+		meta, _ := os.ReadFile(filepath.Join(c.out, c.meta))
+		if !strings.Contains(string(meta), `title = "Um passeio junto ao rio"`) || !strings.Contains(string(meta), `lang = "pt"`) {
+			t.Errorf("%s:\n%s", c.meta, meta)
+		}
+		body, _ := os.ReadFile(filepath.Join(c.out, "content.dj"))
+		if !strings.Contains(string(body), "O ribeiro está calmo hoje.") {
+			t.Errorf("content:\n%s", body)
+		}
+	}
+	if kept, _ := os.ReadFile(filepath.Join(dir, "fb-pt", "assets", "keep.txt")); string(kept) != "kept" {
+		t.Errorf("the bundle's other files: %q", kept)
+	}
+	o, code := translateInto(t, split, filepath.Join(dir, "fb-pt.docx"), riverPT)
+	if code == 0 || !strings.Contains(o, "fb-pt.docx: a translation merged into fb is written as an InQuire bundle (a folder, .inq, .dj or .md) too") {
+		t.Errorf("refused (%d): %s", code, o)
+	}
+}
