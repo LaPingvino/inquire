@@ -122,9 +122,11 @@ func TestMergeWorkbook(t *testing.T) {
 					t.Errorf("%q missing", w)
 				}
 			}
-			// what filler is left is what the report says is left
+			// what filler is left is what the report says is left: the
+			// labels, and the header (read since DOCX headers are)
 			for _, l := range strings.Split(text, "\n") {
-				if FillerOf(l) != "" && !strings.HasPrefix(strings.TrimSpace(l), "Lorem ipsum:") {
+				l = strings.TrimSpace(l)
+				if FillerOf(l) != "" && !strings.HasPrefix(l, "Lorem ipsum:") && l != "Lorem ipsum dolor sit amet" {
 					t.Errorf("filler left unsaid: %q", l)
 				}
 			}

@@ -535,6 +535,9 @@ func (sc *docxScan) frame(bl *model.Block, name, part string) {
 	sc.context()
 	container := Frame
 	if lf, ok := sc.b.Layout.Anchored(name); ok {
+		if lf.Region != "" && lf.Anchor == layout.AnchorPage {
+			return // a header or footer part: headerFooter reads it, in its own part
+		}
 		switch lf.Region {
 		case "header":
 			container = Header

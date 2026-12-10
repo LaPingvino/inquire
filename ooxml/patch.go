@@ -88,6 +88,16 @@ func patch(b *bundle.Bundle, src []byte, idx *office.Index, out io.Writer) error
 		}
 		p.hostedFramesXML()
 	}
+	var sect *office.Node
+	if s := body.Elements(); len(s) > 0 && s[len(s)-1].Is(W, "sectPr") {
+		sect = s[len(s)-1]
+	}
+	if hasRegions(b) {
+		if p.hostedNames == nil {
+			r.body(body) // the ids the import took, as it took them
+		}
+		p.patchRegions(sect)
+	}
 	text := p.body()
 	if text != string(r.docData) {
 		p.changed["word/document.xml"] = []byte(text)

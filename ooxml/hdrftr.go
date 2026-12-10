@@ -5,6 +5,7 @@ import (
 	"path"
 	"strings"
 
+	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/internal/office"
 	"github.com/LaPingvino/inquire/layout"
 	"github.com/LaPingvino/inquire/model"
@@ -43,10 +44,11 @@ func (r *reader) headerFooters(sect *office.Node) []*model.Block {
 			uses = []use{{"first", 1, ""}, {"default", 1, "after"}}
 		}
 		for _, u := range uses {
-			els, rels, ok := r.hfPart(refs[u.typ])
+			src, ok := r.hfPart(refs[u.typ])
 			if !ok {
 				continue
 			}
+			els, rels := src.els, src.rels
 			name := r.uniqueName(layout.FrameName(strings.ToUpper(region[:1]) + region[1:] + map[string]string{"first": " First", "default": ""}[u.typ]))
 			lf := layout.Frame{Name: name, Anchor: layout.AnchorPage, Page: u.page, Pages: u.pages, Region: region,
 				X: pt(m, "left"), W: pw - pt(m, "left") - pt(m, "right"), Grow: true, Wrap: layout.WrapNone}
@@ -62,29 +64,39 @@ func (r *reader) headerFooters(sect *office.Node) []*model.Block {
 			r.rels = saved
 			b.Attr.ID = name
 			b.Attr.Set("frame", name)
+			r.regionSrc[name] = src
 			r.layout.AnchoredFrames = append(r.layout.AnchoredFrames, lf)
-			out = append(out, r.top([]item{{kind: "frame", block: b, slot: -1,
-				opaque: []string{"w:" + region + " (kept in its own part: an edit is not exported)"}}}))
+			out = append(out, r.top([]item{{kind: "frame", block: b, slot: -1}}))
 		}
 	}
 	return out
 }
 
-// hfPart is a header or footer part's body elements and relationships;
-// false when it is missing or holds nothing but a master's background.
-func (r *reader) hfPart(rid string) ([]*office.Node, *rels, bool) {
+// regionPart is a header or footer part as read: its name, bytes, body
+// elements and relationships (targets relative to word/, as the
+// reader takes them).
+type regionPart struct {
+	part string
+	data []byte
+	els  []*office.Node
+	rels *rels
+}
+
+// hfPart is a header or footer part; false when it is missing or holds
+// nothing but a master's background.
+func (r *reader) hfPart(rid string) (regionPart, bool) {
 	target, external := r.rels.target(rid)
 	if rid == "" || target == "" || external {
-		return nil, nil, false
+		return regionPart{}, false
 	}
 	part := path.Clean(path.Join("word", target))
 	data, err := r.pkg.Read(part)
 	if err != nil {
-		return nil, nil, false
+		return regionPart{}, false
 	}
 	t, err := office.Parse(data)
 	if err != nil || t.Root() == nil {
-		return nil, nil, false
+		return regionPart{}, false
 	}
 	hrels := newRels("rId")
 	if d, err := r.pkg.Read(path.Join(path.Dir(part), "_rels", path.Base(part)+".rels")); err == nil {
@@ -104,7 +116,47 @@ func (r *reader) hfPart(rid string) ([]*office.Node, *rels, bool) {
 			empty = false
 		}
 	}
-	return els, hrels, !empty
+	return regionPart{part: part, data: data, els: els, rels: hrels}, !empty
+}
+
+// patchRegions writes the header and footer frames' edits into their
+// parts, as the body's are patched: an unchanged paragraph as it was.
+func (p *patcher) patchRegions(sect *office.Node) {
+	if sect == nil {
+		return
+	}
+	p.r.headerFooters(sect)
+	if len(p.r.regionSrc) == 0 {
+		return
+	}
+	for _, top := range p.b.Doc.Blocks {
+		if top.Kind != model.Div || !isFrame(top) {
+			continue
+		}
+		name := layout.FrameOf(top)
+		src, ok := p.r.regionSrc[name]
+		if !ok || p.frameOf(top).Region == "" || p.changed[src.part] != nil {
+			continue
+		}
+		relsPart := path.Join(path.Dir(src.part), "_rels", path.Base(src.part)+".rels")
+		saved, savedRels, savedHold := p.cur, p.r.rels, p.holdFrames
+		p.cur, p.r.rels, p.holdFrames = readRels(p.read(relsPart), "rIdInq"), src.rels, false
+		text := office.Reassemble(office.CutBody(src.data, src.els), p.idx.Sub(office.FrameBody(name), len(src.els)), top.Children, unitsOf,
+			func(u unit) string { return key(u, p.b) },
+			func(u unit, slot int) string {
+				if slot < 0 {
+					return p.unitXML(u, nil)
+				}
+				t := p.tmplFor(src.els[slot])
+				t.src = src.data
+				return p.unitXML(u, t)
+			})
+		if text != string(src.data) {
+			p.changed[src.part] = []byte(text)
+			p.patchRels(relsPart, p.cur)
+		}
+		p.cur, p.r.rels, p.holdFrames = saved, savedRels, savedHold
+	}
 }
 
 // hasOwnDrawing reports whether an element holds a drawing that is not a
@@ -128,6 +180,19 @@ func hasOwnDrawing(e *office.Node) bool {
 // background (masterHeader's): not a frame or picture of the text.
 func isMasterDrawing(d *office.Node) bool {
 	return strings.HasPrefix(d.Find(WP, "docPr").Get("", "name"), masterPrefix)
+}
+
+// hasRegions reports whether a bundle has header or footer frames.
+func hasRegions(b *bundle.Bundle) bool {
+	if b.Layout == nil {
+		return false
+	}
+	for _, lf := range b.Layout.AnchoredFrames {
+		if lf.Region != "" && lf.Anchor == layout.AnchorPage {
+			return true
+		}
+	}
+	return false
 }
 
 func cmpOr(a, b string) string {

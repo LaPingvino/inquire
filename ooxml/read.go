@@ -60,11 +60,13 @@ type reader struct {
 	files    map[string][]byte
 	assetOf  map[string]string // media part → asset path
 	used     map[string]bool   // ids taken
-	linked   map[string]bool   // bookmark names a link or reference field points to
-	sheet    *style.Sheet
-	idx      *office.Index
-	page     map[string]any
-	entries  []entry
+	// regionSrc: the header and footer frames' parts, by frame name
+	regionSrc map[string]regionPart
+	linked    map[string]bool // bookmark names a link or reference field points to
+	sheet     *style.Sheet
+	idx       *office.Index
+	page      map[string]any
+	entries   []entry
 	// glueNames are the bookmarks at body level that name a block
 	glueNames []string
 	// anchored frames (frames.go): their layout, the entries of each text
@@ -118,7 +120,7 @@ func Read(data []byte, opt Options) (*bundle.Bundle, error) {
 func newReader(pkg *office.Package, opt Options) *reader {
 	return &reader{opt: opt, pkg: pkg, styles: map[string]*styleInfo{}, notes: map[string]*office.Node{},
 		comments: map[string]*office.Node{}, noteLbl: map[string]string{}, data: map[string]string{},
-		files: map[string][]byte{}, assetOf: map[string]string{}, used: map[string]bool{}, linked: map[string]bool{}, page: map[string]any{},
+		files: map[string][]byte{}, assetOf: map[string]string{}, used: map[string]bool{}, regionSrc: map[string]regionPart{}, linked: map[string]bool{}, page: map[string]any{},
 		layout: &layout.Layout{Masters: map[string]*layout.Master{}}, frameEntries: map[string][]entry{},
 		hosted: map[*office.Node]bool{}, frameNodes: map[string]*office.Node{},
 		idx: &office.Index{Format: "docx", Styles: map[string]string{}, Notes: map[string]office.Note{}, Data: map[string]string{}}}

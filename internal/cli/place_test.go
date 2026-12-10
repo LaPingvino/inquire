@@ -39,11 +39,11 @@ func TestMergeByPlace(t *testing.T) {
 			}
 		}
 	}
-	// LibreOffice's PDF has the running head the header slot takes;
-	// InQuire's has none (DOCX headers are not imported yet), and says so
+	// both PDFs have the running head the header slot takes (InQuire's
+	// since it reads DOCX headers)
 	rep, _, _ := run(t, "", "merge", tdir+"workbook-filled.inquire.pdf", "--like", tdir+"workbook-sample.docx", "--by", "place", "-o",
 		filepath.Join(dir, "x.docx"))
-	if !strings.Contains(rep, "no PDF text for slot: header1/p1") {
-		t.Errorf("the header without text not said:\n%s", rep)
+	if !strings.Contains(rep, "header1/p1   ← 1 lines") {
+		t.Errorf("the header not filled from InQuire's PDF:\n%s", rep)
 	}
 }

@@ -416,4 +416,44 @@ func TestMuseHeadersFooters(t *testing.T) {
 			t.Error("docx: no titlePg")
 		}
 	}
+	// imported with passthrough: an edit to a header goes into its part,
+	// the others stay as they were; so does a translation through XLIFF
+	bdir := filepath.Join(dir, "hf")
+	if _, e, code := run(t, "", "convert", in, bdir); code != 0 {
+		t.Fatal(e)
+	}
+	content := filepath.Join(bdir, "content.dj")
+	c, _ := os.ReadFile(content)
+	if err := os.WriteFile(content, []byte(strings.Replace(string(c), "Cover header", "Cover header, edited", 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "edited.docx")
+	if _, e, code := run(t, "", "convert", bdir, out); code != 0 {
+		t.Fatal(e)
+	}
+	if h := part(t, out, "word/header2.xml"); !strings.Contains(h, "Cover header, edited") {
+		t.Errorf("the edit is not in the header part:\n%s", h)
+	}
+	for _, name := range []string{"word/document.xml", "word/header1.xml", "word/footer1.xml"} {
+		if part(t, out, name) != part(t, in, name) {
+			t.Errorf("%s changed", name)
+		}
+	}
+	xlf := filepath.Join(dir, "hf.xlf")
+	if _, e, code := run(t, "", "convert", in, xlf, "--target-lang", "nl"); code != 0 {
+		t.Fatal(e)
+	}
+	x, _ := os.ReadFile(xlf)
+	tr := strings.Replace(string(x), `<source xml:space="preserve">Footer text</source>`,
+		`<source xml:space="preserve">Footer text</source><target>Voettekst</target>`, 1)
+	if err := os.WriteFile(xlf, []byte(tr), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	nl := filepath.Join(dir, "nl.docx")
+	if _, e, code := run(t, "", "merge", xlf, "--like", in, "-o", nl); code != 0 {
+		t.Fatal(e)
+	}
+	if f := part(t, nl, "word/footer1.xml"); !strings.Contains(f, "Voettekst") {
+		t.Errorf("the translated footer is not in its part:\n%s\n%s", f, x)
+	}
 }
