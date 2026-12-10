@@ -135,9 +135,16 @@ func (p *inlineParser) run() {
 					continue
 				}
 			}
-			if strings.HasPrefix(s[i:], "{_") { // Djot's {_x_}: emphasis inside a word
+			if strings.HasPrefix(s[i:], "{_") { // Djot's {_x_}: emphasis inside a word, or with spaces at its edges
 				if end := strings.Index(s[i+2:], "_}"); end > 0 {
 					p.emit(model.Inline{Kind: model.Emph, Children: parseInlines(s[i+2 : i+2+end])})
+					i = p.attrsAfter(i + 2 + end + 2)
+					continue
+				}
+			}
+			if strings.HasPrefix(s[i:], "{*") { // {*x*}: the same for strong
+				if end := strings.Index(s[i+2:], "*}"); end > 0 {
+					p.emit(model.Inline{Kind: model.Strong, Children: parseInlines(s[i+2 : i+2+end])})
 					i = p.attrsAfter(i + 2 + end + 2)
 					continue
 				}
