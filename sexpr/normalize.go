@@ -22,17 +22,30 @@ import (
 //     are trimmed, an empty one is no paragraph);
 //  4. a table's alignment that leaves every column as it is, is none;
 //  5. a list with an item of more than one block is loose (Djot's
-//     definition: the blocks are apart, so the list is).
+//     definition: the blocks are apart, so the list is);
+//  6. a line break in a heading or a table cell is a space (they are one
+//     line in Djot);
+//  7. a list with no items is none (Djot has no empty list);
+//  8. a code or raw block's text ends with one line end, its trailing
+//     blank lines none (a fence closes on its own line).
 //
 // The source range (Src) and a heading's automatic id (AutoID) are
 // derived, not written, so they need no rule.
 func Normalize(bs []*model.Block) []*model.Block {
 	out := dropEmpty(model.CloneBlocks(bs))
 	model.Walk(out, func(b, _ *model.Block) bool {
+		if b.Kind == model.Heading {
+			b.Inlines = oneLine(b.Inlines)
+		}
 		b.Inlines = edges(mergeText(b.Inlines))
 		for _, r := range b.Rows {
 			for i := range r {
-				r[i] = edges(mergeText(r[i]))
+				r[i] = edges(mergeText(oneLine(r[i])))
+			}
+		}
+		if b.Kind == model.Code || b.Kind == model.Raw {
+			if b.Text = strings.TrimRight(b.Text, " \t\r\n"); b.Text != "" {
+				b.Text += "\n"
 			}
 		}
 		if strings.Join(b.Align, "") == "" {
@@ -54,13 +67,25 @@ func Normalize(bs []*model.Block) []*model.Block {
 func dropEmpty(bs []*model.Block) []*model.Block {
 	var out []*model.Block
 	for _, b := range bs {
-		if b.Kind == model.Para && b.Attr.Empty() && len(edges(mergeText(b.Inlines))) == 0 {
+		if b.Kind == model.Para && b.Attr.Empty() && len(edges(mergeText(b.Inlines))) == 0 ||
+			b.Kind == model.List && len(b.Children) == 0 {
 			continue
 		}
 		b.Children = dropEmpty(b.Children)
 		out = append(out, b)
 	}
 	return out
+}
+
+// oneLine makes line breaks spaces, at any depth.
+func oneLine(ins []model.Inline) []model.Inline {
+	for i := range ins {
+		if ins[i].Kind == model.HardBreak || ins[i].Kind == model.SoftBreak {
+			ins[i] = model.T(" ")
+		}
+		ins[i].Children = oneLine(ins[i].Children)
+	}
+	return ins
 }
 
 func plain(in model.Inline) bool {
