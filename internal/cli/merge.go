@@ -293,6 +293,14 @@ func mergeKind(path string) (kind, what string) {
 	return "", ""
 }
 
+// plural is s for n of it: "line", "lines".
+func plural(s string, n int) string {
+	if n == 1 {
+		return s
+	}
+	return s + "s"
+}
+
 // written is how a placeholder is written, when not as {{name}}.
 func written(text string) string {
 	if text == "" {

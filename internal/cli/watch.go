@@ -155,13 +155,6 @@ func watchReport(path, out string, png int) string {
 	return line
 }
 
-func plural(s string, n int) string {
-	if n == 1 {
-		return s
-	}
-	return s + "s"
-}
-
 func cmdWatch(e *Env, c *ctx) error {
 	png := c.flags.Int("png", 0, "write page (or slide) N as a PNG instead of the PDF")
 	every := c.flags.Duration("every", 300*time.Millisecond, "how often to look at the file")
