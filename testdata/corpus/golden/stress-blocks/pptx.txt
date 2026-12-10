@@ -1,0 +1,39 @@
+Every kind of block
+A paragraph of plain prose that runs long enough to wrap on any page width, so the writers have to break a line inside it and keep the words together as one paragraph.
+Headings at every level
+Third level
+Fourth level
+Fifth level
+Sixth level
+A paragraph under the sixth level.
+Lists
+a bullet item a bullet item with a nested list nested once nested twice nested three times back to twice back to once a last bullet
+a numbered list that starts at three four, with a nested bullet list inside four also inside four five parenthesised numbers a second one
+an asterisk list with a second paragraph in its item (a loose list) and a second item a plus list with two items
+Quote
+A quoted paragraph.
+A quote inside the quote.
+a list inside the quote its second item
+Code
+package main import "fmt" func main() { fmt.Println("tabs and spaces stay as they are") }
+no language, <b>markup</b> & entities stay literal
+Tables
+Item Count Price Note Apples 3 1.20 left, centre, right, none Pears 12 0.95 emphasis in a cell Plums 100 10.00 a link in a cell
+Only Header
+A one-column table row one row two
+Thematic break
+Before the break.
+After the break.
+Divs
+A paragraph inside a named div, which is its style.
+A second paragraph inside it.
+A div nested in a div.
+Passthrough
+A passthrough block as an import leaves it (here without its source, so exports drop it and check warns):
+Footnotes
+A sentence with a footnote.plain Another with a longer one.long The same note cited twice.plain
+plain A short footnote.
+long A footnote with two paragraphs.
+Its second paragraph, indented to continue it, with strong text.
+The end
+The last paragraph links back to the top and to the table.

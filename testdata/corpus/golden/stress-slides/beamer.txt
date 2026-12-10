@@ -1,4 +1,4 @@
-InQuire corpus Â· December 2026
+InQuire corpus · December 2026
 Part one: text
 Bullets and builds
 revealed one at a time the second step a nested point the third step
@@ -19,6 +19,6 @@ def area(r): return 3.14159 * r ** 2
 E = mc2 and H2O.
 A slide made by a break, without a title.
 Scripts on a slide
-Ù Ø±Ø­Ø¨Ø§ Â· ×©××× Â· ä½ å¥½ Â· à¤¨à¤®à¤¸à¥à¤¤à¥ Â· ðð½
+مرحبا · שלום · 你好 · नमस्ते · 👋🏽
 The end
 Thank you.
