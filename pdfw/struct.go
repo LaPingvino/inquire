@@ -138,6 +138,22 @@ func (t *StructTree) write(w *writer, root int, pages []*Page) {
 			parent = e.parent.obj
 		}
 		fmt.Fprintf(&b, "<< /Type /StructElem /S %s /P %s", name(e.Type), ref(parent))
+		// the page most of its marked content is on is the element's /Pg:
+		// those kids are then their bare MCIDs, not a dictionary each (a
+		// long book's tree was most of its PDF's bytes)
+		var home *Page
+		count := map[*Page]int{}
+		for _, k := range e.kids {
+			if k.page != nil && written[k.page] {
+				count[k.page]++
+				if home == nil || count[k.page] > count[home] {
+					home = k.page
+				}
+			}
+		}
+		if home != nil {
+			fmt.Fprintf(&b, " /Pg %s", ref(home.obj))
+		}
 		var kids []string
 		for _, k := range e.kids {
 			switch {
@@ -147,6 +163,8 @@ func (t *StructTree) write(w *writer, root int, pages []*Page) {
 				if k.annot.obj != 0 {
 					kids = append(kids, fmt.Sprintf("<< /Type /OBJR /Obj %s >>", ref(k.annot.obj)))
 				}
+			case k.page != nil && k.page == home:
+				kids = append(kids, strconv.Itoa(k.mcid))
 			case k.page != nil && written[k.page]:
 				kids = append(kids, fmt.Sprintf("<< /Type /MCR /Pg %s /MCID %d >>", ref(k.page.obj), k.mcid))
 			}
