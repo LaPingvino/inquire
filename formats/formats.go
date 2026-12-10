@@ -34,6 +34,11 @@ type Options struct {
 	// ShowChanges shows tracked changes and comments in the output
 	// instead of accepting the changes and leaving comments out.
 	ShowChanges bool
+	// Portable writes Markdown for other tools (GitHub, pandoc)
+	// instead of the twin of .dj: changes accepted (unless ShowChanges),
+	// styles and ids left out, fields filled in, the bibliography
+	// listed, the metadata as YAML.
+	Portable bool
 	// ReadAsset gives a file the input names by a relative path (the
 	// pictures of Markdown, HTML, LaTeX); nil: none are read.
 	ReadAsset func(name string) ([]byte, bool)
@@ -142,13 +147,13 @@ func ByMIME(mime string) (Format, bool) {
 func ForPath(path string) (Format, bool) { return ByExtension(filepath.Ext(path)) }
 
 // isBundle reports whether a path is an InQuire bundle: a folder (or a
-// path without an extension), a .inq zip or a .dj file.
+// path without an extension), a .inq zip, or a .dj or .md file.
 func isBundle(path string) bool {
 	if st, err := os.Stat(path); err == nil && st.IsDir() {
 		return true
 	}
 	switch strings.ToLower(filepath.Ext(path)) {
-	case "", ".dj", ".inq":
+	case "", ".dj", ".inq", ".md", ".markdown": // .md: the twin of .dj
 		return true
 	}
 	return false
@@ -179,7 +184,7 @@ func ReadFile(path string, opt Options) (*bundle.Bundle, error) {
 // it is made; a folder, .inq or .dj path saves a bundle. Pictures the
 // output names go beside it unless opt.WriteAsset is set.
 func WriteFile(b *bundle.Bundle, path string, opt Options) error {
-	if isBundle(path) {
+	if isBundle(path) && !(opt.Portable && bundle.DialectOf(path) == bundle.Markdown) {
 		if st, err := os.Stat(path); err == nil && !st.IsDir() && filepath.Ext(path) == "" {
 			return fmt.Errorf("%s is a file, not a bundle folder", path)
 		}
@@ -217,8 +222,14 @@ func handOut(b *bundle.Bundle, opt Options) (*bundle.Bundle, error) {
 		return b, nil
 	}
 	var names []string
+	named := map[string]bool{} // pictures a .md or .dj names beside it
+	model.WalkInlines(b.Doc.Blocks, func(in *model.Inline) {
+		if in.Kind == model.Image {
+			named[in.URL] = true
+		}
+	})
 	for name := range b.Files {
-		if strings.HasPrefix(name, "assets/") {
+		if strings.HasPrefix(name, "assets/") || named[name] && bundle.Inside(name) {
 			names = append(names, name)
 		}
 	}

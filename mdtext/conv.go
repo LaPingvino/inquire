@@ -151,7 +151,22 @@ func (c *conv) paragraph(n ast.Node) []*model.Block {
 // heading is a heading, its attributes ({#id .class}) at its end.
 func (c *conv) heading(n *ast.Heading) *model.Block {
 	b := &model.Block{Kind: model.Heading, Level: n.Level}
-	raw := strings.Join(c.rawLines(n), "\n")
+	lines := c.rawLines(n)
+	var lead model.Attr // attribute lines over a setext heading's text
+	for len(lines) > 1 {
+		t := strings.TrimSpace(lines[0])
+		x, format, m, ok := djot.ParseAttr(t)
+		if !ok || format != "" || m != len(t) {
+			break
+		}
+		lead = mergeAttr(lead, x)
+		lines = lines[1:]
+	}
+	defer func() { b.Attr = mergeAttr(lead, b.Attr) }()
+	raw := strings.Join(lines, "\n")
+	if len(lines) != n.Lines().Len() {
+		b.Inlines = oneLine(c.parseInlines(raw))
+	}
 	if am := headingAttr.FindStringSubmatchIndex(raw); am != nil {
 		if a, format, k, ok := djot.ParseAttr(raw[am[2]:am[3]]); ok && format == "" && k == am[3]-am[2] {
 			b.Attr = a
@@ -159,7 +174,9 @@ func (c *conv) heading(n *ast.Heading) *model.Block {
 			return b
 		}
 	}
-	b.Inlines = oneLine(c.inlines(n))
+	if b.Inlines == nil {
+		b.Inlines = oneLine(c.inlines(n))
+	}
 	return b
 }
 

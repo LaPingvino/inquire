@@ -264,6 +264,7 @@ func (p *prepared) convert(src string, slides bool) []*model.Block {
 		}
 		return off
 	}
+	var prev ast.Node
 	visit := func(n ast.Node) {
 		if m, ok := p.markerOf(n, prep); ok {
 			bounds = append(bounds, m.start)
@@ -293,8 +294,20 @@ func (p *prepared) convert(src string, slides bool) []*model.Block {
 			return
 		}
 		start := lineStart(p.srcAt(max(firstPos(n), 0)))
-		bounds = append(bounds, start)
-		add(start, c.block(n)...)
+		if _, ok := n.(*east.Table); ok && prev != nil && prev.Kind() == ast.KindParagraph && firstPos(prev) == firstPos(n) {
+			// a table under a paragraph's lines: it starts after them
+			ls := prev.Lines()
+			start = lineStart(p.srcAt(ls.At(ls.Len()-1).Stop - 1))
+			if i := strings.IndexByte(src[start:], '\n'); i >= 0 {
+				start += i + 1
+			}
+		}
+		prev = n
+		bs := c.block(n)
+		if len(bs) == 0 {
+			bounds = append(bounds, start) // nothing came of it: it ends the block before
+		}
+		add(start, bs...)
 	}
 	for n := doc.FirstChild(); n != nil; n = n.NextSibling() {
 		if fl, ok := n.(*east.FootnoteList); ok {
@@ -309,6 +322,9 @@ func (p *prepared) convert(src string, slides bool) []*model.Block {
 		closeDiv(len(src))
 	}
 	sort.SliceStable(tops, func(i, j int) bool { return tops[i].start < tops[j].start })
+	for _, t := range tops {
+		bounds = append(bounds, t.start)
+	}
 	sort.Ints(bounds)
 	out := make([]*model.Block, len(tops))
 	for i, t := range tops {
@@ -353,11 +369,14 @@ func blockEnd(src string, start, next int) int {
 
 // firstPos is where a node starts in the text parsed (-1: unknown).
 func firstPos(n ast.Node) int {
-	if p := n.Pos(); p >= 0 {
-		return p
+	p := n.Pos()
+	if n.Type() == ast.TypeBlock && n.Lines().Len() > 0 { // a setext heading's Pos is its underline
+		if l := n.Lines().At(0).Start; p < 0 || l < p {
+			p = l
+		}
 	}
-	if n.Type() == ast.TypeBlock && n.Lines().Len() > 0 {
-		return n.Lines().At(0).Start
+	if p >= 0 {
+		return p
 	}
 	if t, ok := n.(*ast.Text); ok {
 		return t.Segment.Start

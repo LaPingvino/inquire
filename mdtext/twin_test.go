@@ -186,3 +186,46 @@ func TestTwinFixture(t *testing.T) {
 		t.Errorf("dj → md → dj %s", firstDiff(string(dj), back))
 	}
 }
+
+// Top-level blocks' source ranges cover the file in order: between
+// them only blank lines (and link reference definitions); each range
+// read alone gives its block again.
+func TestSourceRanges(t *testing.T) {
+	fx := mdFixtures(t)
+	dj, _ := os.ReadFile("testdata/twin.md")
+	fx["twin.md"] = string(dj)
+	for name, src := range fx {
+		t.Run(filepath.Base(name), func(t *testing.T) {
+			bs := Parse(src, Options{}).Blocks
+			refs := false // reference links: a block read alone lacks their targets
+			for _, l := range strings.Split(src, "\n") {
+				refs = refs || refDefRE.MatchString(l)
+			}
+			at := 0
+			for i, b := range bs {
+				r := b.Src
+				if r.Start < at || r.End < r.Start || r.End > len(src) {
+					t.Fatalf("block %d (%s): range %v after %d", i, b.Kind, r, at)
+				}
+				for _, l := range strings.Split(src[at:r.Start], "\n") {
+					if strings.TrimSpace(l) != "" && !refDefRE.MatchString(l) && !strings.HasPrefix(strings.TrimSpace(l), "[") {
+						t.Fatalf("block %d (%s): text between blocks: %q", i, b.Kind, l)
+					}
+				}
+				if strings.TrimSpace(src[r.Start:r.End]) == "" {
+					t.Fatalf("block %d (%s): empty range", i, b.Kind)
+				}
+				if b.Kind != model.Footnote {
+					alone := Parse(src[r.Start:r.End], Options{}).Blocks
+					if len(alone) == 1 {
+						alone[0].AutoID = b.AutoID // made unique in the whole document
+					}
+					if len(alone) != 1 || norm(alone[:1]) != norm([]*model.Block{b}) && !refs {
+						t.Errorf("block %d (%s) read alone differs:\n%s", i, b.Kind, src[r.Start:r.End])
+					}
+				}
+				at = r.End
+			}
+		})
+	}
+}

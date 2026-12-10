@@ -147,6 +147,7 @@ func Run(b *bundle.Bundle) []Problem {
 		}
 	}
 	ps = append(ps, passthroughLoss(b)...)
+	ps = append(ps, spelling(b, addrs)...)
 	for _, p := range biblio.Problems(b) {
 		sev := Warning
 		if p.Error {

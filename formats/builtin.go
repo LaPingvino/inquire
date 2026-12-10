@@ -31,7 +31,7 @@ import (
 func init() {
 	Register(Format{Name: "inquire", Title: "InQuire single file", Extensions: []string{".dj"}, MIME: "text/x-inquire", Read: readDj, Write: writeDj})
 	Register(Format{Name: "inq", Title: "InQuire bundle, zipped", Extensions: []string{".inq"}, MIME: "application/x-inquire+zip", Read: readInq, Write: writeInq})
-	Register(Format{Name: "markdown", Title: "Markdown (CommonMark, pandoc and Marp conventions)", Extensions: []string{".md", ".markdown"}, MIME: "text/markdown", Read: readMarkdown, Write: viewed(biblio.Keep, false, writeMarkdown), Lossy: lossyMarkdown})
+	Register(Format{Name: "markdown", Title: "Markdown: the twin of .dj (CommonMark, pandoc's extensions)", Extensions: []string{".md", ".markdown"}, MIME: "text/markdown", Read: readMarkdown, Write: writeMarkdown})
 	Register(Format{Name: "html", Title: "HTML (one XHTML5 file)", Extensions: []string{".html", ".htm", ".xhtml"}, MIME: "text/html", Read: readHTML, Write: viewed(biblio.Resolve, false, writeHTML)})
 	Register(Format{Name: "epub", Title: "EPUB 3 (reads EPUB 2)", Extensions: []string{".epub"}, MIME: "application/epub+zip", Read: readEPUB, Write: viewed(biblio.Resolve, false, writeEPUB)})
 	Register(Format{Name: "fb2", Title: "FictionBook 2", Extensions: []string{".fb2"}, MIME: "application/x-fictionbook+xml", Read: readFB2, Write: viewed(biblio.Resolve, false, writeFB2)})
@@ -68,7 +68,7 @@ func readDj(r io.ReaderAt, size int64, _ Options) (*bundle.Bundle, error) {
 }
 
 func writeDj(b *bundle.Bundle, w io.Writer, _ Options) error {
-	_, err := io.WriteString(w, b.Text())
+	_, err := io.WriteString(w, b.TextIn(bundle.Djot))
 	return err
 }
 
@@ -78,22 +78,43 @@ func readInq(r io.ReaderAt, size int64, _ Options) (*bundle.Bundle, error) {
 
 func writeInq(b *bundle.Bundle, w io.Writer, _ Options) error { return b.WriteZip(w) }
 
-var lossyMarkdown = []string{"paragraph and character styles", "layout", "passthrough (office parts kept for export)"}
-
-func readMarkdown(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
-	data, err := all(r, size)
-	if err != nil {
-		return nil, err
-	}
-	return markdown.ImportWith(string(data), opt.ReadAsset)
-}
-
-func writeMarkdown(b *bundle.Bundle, w io.Writer, opt Options) error {
+func writePortable(b *bundle.Bundle, w io.Writer, opt Options) error {
 	b, err := handOut(b, opt)
 	if err != nil {
 		return err
 	}
 	return markdown.Write(b, w, markdown.WriteOptions{ShowChanges: opt.ShowChanges})
+}
+
+// readMarkdown reads a .md file: the Markdown twin of a .dj, pictures
+// it names read through opt.ReadAsset (by the name it gives them).
+func readMarkdown(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
+	data, err := all(r, size)
+	if err != nil {
+		return nil, err
+	}
+	b, err := bundle.ParseAs(string(data), bundle.Markdown)
+	if err != nil {
+		return nil, err
+	}
+	if opt.ReadAsset != nil {
+		b.ReadAssets(opt.ReadAsset)
+	}
+	return b, nil
+}
+
+// writeMarkdown writes the Markdown twin: everything a .dj would say;
+// with opt.Portable, Markdown for other tools.
+func writeMarkdown(b *bundle.Bundle, w io.Writer, opt Options) error {
+	if opt.Portable {
+		return viewed(biblio.Keep, false, writePortable)(b, w, opt)
+	}
+	b, err := handOut(b, opt)
+	if err != nil {
+		return err
+	}
+	_, err = io.WriteString(w, b.TextIn(bundle.Markdown))
+	return err
 }
 
 func readHTML(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
