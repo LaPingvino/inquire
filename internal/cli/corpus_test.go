@@ -78,7 +78,20 @@ func TestCorpus(t *testing.T) {
 		}
 	}
 	rows := corpus.Run(t, es, paths, corpusFormats())
-	t.Log("committed corpus:\n" + corpus.Summary(rows))
+	report(t, "committed", rows)
+}
+
+// report logs the table, and writes it to $INQUIRE_CORPUS_REPORT-<part>.txt
+// when that is set.
+func report(t *testing.T, part string, rows []*corpus.Row) {
+	t.Helper()
+	s := corpus.Summary(rows)
+	t.Log(part + " corpus:\n" + s)
+	if out := os.Getenv("INQUIRE_CORPUS_REPORT"); out != "" {
+		if err := os.WriteFile(out+"-"+part+".txt", []byte(s), 0o644); err != nil {
+			t.Error(err)
+		}
+	}
 }
 
 // TestCorpusFetched runs the fetched part of the corpus, when it is in
@@ -118,10 +131,7 @@ func TestCorpusFetched(t *testing.T) {
 		t.Logf("%d fetched files are not in %s; go run ./internal/corpus/fetch gets them", missing, cache)
 	}
 	rows := corpus.Run(t, es, paths, corpusFormats())
-	t.Log("fetched corpus:\n" + corpus.Summary(rows))
-	if out := os.Getenv("INQUIRE_CORPUS_REPORT"); out != "" {
-		_ = os.WriteFile(out, []byte(corpus.Summary(rows)), 0o644)
-	}
+	report(t, "fetched", rows)
 }
 
 var update = flag.Bool("update", false, "rewrite the corpus golden files")
