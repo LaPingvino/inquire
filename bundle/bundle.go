@@ -80,6 +80,9 @@ type Bundle struct {
 	// Front is a single file's front matter as written (without the +++
 	// lines), kept byte for byte.
 	Front string
+	// contentFront: a folder's or zip's content.dj carries that front
+	// matter itself (and is written back with it)
+	contentFront bool
 
 	Meta   Meta
 	Data   map[string]any
@@ -176,6 +179,9 @@ func (b *Bundle) loadFolder(dir string) error {
 	if err != nil {
 		return err
 	}
+	if err := b.frontInContent(); err != nil {
+		return err
+	}
 	return b.parseLayers()
 }
 
@@ -218,6 +224,9 @@ func (b *Bundle) loadZipFiles(files []*zip.File) error {
 			return err
 		}
 		b.setFile(f.Name, data)
+	}
+	if err := b.frontInContent(); err != nil {
+		return err
 	}
 	return b.parseLayers()
 }
@@ -301,19 +310,43 @@ type frontMatter struct {
 	Layout toml.Primitive `toml:"layout"`
 }
 
-func (b *Bundle) loadSingle(text string) error {
-	b.Content = text
-	if strings.HasPrefix(text, "+++\n") || strings.HasPrefix(text, "+++\r\n") {
-		rest := text[strings.IndexByte(text, '\n')+1:]
-		end := strings.Index(rest, "\n+++")
-		if end < 0 {
-			return fmt.Errorf("front matter: no closing +++")
-		}
-		b.Front = rest[:end+1]
-		after := rest[end+4:]
-		after = strings.TrimPrefix(strings.TrimPrefix(after, "\r"), "\n")
-		b.Content = after
+// cutFront splits a content text's +++ front matter from its body
+// (front "" when it has none).
+func cutFront(text string) (front, body string, err error) {
+	if !strings.HasPrefix(text, "+++\n") && !strings.HasPrefix(text, "+++\r\n") {
+		return "", text, nil
 	}
+	rest := text[strings.IndexByte(text, '\n')+1:]
+	end := strings.Index(rest, "\n+++")
+	if end < 0 {
+		return "", text, fmt.Errorf("front matter: no closing +++")
+	}
+	after := rest[end+4:]
+	return rest[:end+1], strings.TrimPrefix(strings.TrimPrefix(after, "\r"), "\n"), nil
+}
+
+// frontInContent takes a folder's or zip's content.dj front matter as a
+// single file's (a bundle written by hand that way), when the layers have
+// no files of their own; with both, which one counts is unclear.
+func (b *Bundle) frontInContent() error {
+	front, body, err := cutFront(b.Content)
+	if err != nil || front == "" {
+		return err
+	}
+	if b.StylesTOML != "" || b.LayoutTOML != "" || b.DataTOML != "" {
+		return fmt.Errorf("%s has front matter, and the bundle has %s, %s or %s as well: keep the tables in one place",
+			ContentFile, StylesFile, LayoutFile, DataFile)
+	}
+	b.Front, b.Content, b.contentFront = front, body, true
+	return nil
+}
+
+func (b *Bundle) loadSingle(text string) error {
+	front, body, err := cutFront(text)
+	if err != nil {
+		return err
+	}
+	b.Front, b.Content = front, body
 	if err := b.parseLayers(); err != nil {
 		return err
 	}
@@ -325,7 +358,7 @@ func (b *Bundle) loadSingle(text string) error {
 func (b *Bundle) parseLayers() error {
 	var err error
 	b.Data = map[string]any{}
-	if b.Form == Single && b.Front != "" {
+	if (b.Form == Single || b.contentFront) && b.Front != "" {
 		var fm frontMatter
 		md, ferr := toml.Decode(b.Front, &fm)
 		if ferr != nil {
@@ -470,6 +503,13 @@ func (b *Bundle) dataTOML() string {
 
 // files are the bundle's files as a folder holds them.
 func (b *Bundle) files() map[string][]byte {
+	if b.contentFront { // the tables stay where they were written
+		out := map[string][]byte{ContentFile: []byte("+++\n" + b.Front + "+++\n" + b.Content)}
+		for k, v := range b.Files {
+			out[k] = v
+		}
+		return out
+	}
 	out := map[string][]byte{ContentFile: []byte(b.Content)}
 	if b.StylesTOML != "" {
 		out[StylesFile] = []byte(b.StylesTOML)

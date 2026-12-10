@@ -285,3 +285,27 @@ func TestFreshDeckChecksOK(t *testing.T) {
 		t.Errorf("a fresh deck: %s", out)
 	}
 }
+
+// render -o x.pdf --png N wrote PNG bytes to x.pdf; it refuses that now,
+// and -o x.png still works.
+func TestRenderPNGNamedPDF(t *testing.T) {
+	dir := t.TempDir()
+	doc := filepath.Join(dir, "d.dj")
+	if err := os.WriteFile(doc, []byte("# Title\n\nText.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	pdf := filepath.Join(dir, "out.pdf")
+	if _, stderr, code := run(t, "", "render", doc, "-o", pdf, "--png", "1"); code == 0 || !strings.Contains(stderr, ".png") {
+		t.Errorf("-o .pdf with --png: code %d, %q", code, stderr)
+	}
+	if _, err := os.Stat(pdf); err == nil {
+		t.Errorf("%s written", pdf)
+	}
+	png := filepath.Join(dir, "out.png")
+	if _, stderr, code := run(t, "", "render", doc, "-o", png, "--png", "1"); code != 0 {
+		t.Fatalf("-o .png: %d %s", code, stderr)
+	}
+	if b, _ := os.ReadFile(png); len(b) < 8 || string(b[1:4]) != "PNG" {
+		t.Errorf("not a PNG")
+	}
+}
