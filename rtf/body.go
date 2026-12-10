@@ -126,6 +126,18 @@ func (em *emitter) group(g *node, st *state) {
 			}
 		}
 		return
+	case "mmath": // Office Math: as LaTeX
+		if tex := em.rd.math(g); tex != "" {
+			em.special(model.Inline{Kind: model.RawInline, URL: "latex", Text: "$" + tex + "$"}, st)
+		}
+		return
+	case "do": // an old-style drawing object: a text box's text
+		for _, k := range g.kids {
+			if n, _ := k.destination(); k.kind == group && n == "dptxbxtext" {
+				em.walk(k, st)
+			}
+		}
+		return
 	case "shppict", "fldrslt", "result", "shprslt", "upr", "ud":
 	default:
 		if skipped[name] || starred {
