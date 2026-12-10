@@ -300,14 +300,14 @@ with a source (`source=`, or a quote followed by its attribution line)
 is `translate="no"` with the note to use its authorised translation:
 a published text is not translated anew. The document's settings and
 pictures travel with the file, so it also reads back on its own
-(`inquire convert book.xlf book.dj`). Merged back, the document's title and
-language become the translation's (in a `.dj`'s front matter; in a DOCX's
-`docProps/core.xml` and default run language, those parts changing only
-then), each translated
+(`inquire convert book.xlf book.dj`). Merged back, each translated
 place keeps its paragraph's look and gets `lang` (the target's; the
 source's where a place was left untranslated, a quotation awaiting its
 authorised translation for one), and the report lists what was left,
-what is still to be put in and what the two sides do not share. A
+what is still to be put in and what the two sides do not share. The
+document's title and language become the translation's: in a `.dj`'s
+front matter, in a DOCX's `docProps/core.xml` and default run language
+(those parts change only then). A
 quotation's target is never put in, even when the translator (or a tool
 filling every target) gave one, or took its `translate="no"` off: the
 place stays in the source language, is listed among the quotations
@@ -331,7 +331,12 @@ terms that may stand for it (a trailing `*` for inflected forms):
 `check --glossary` warns (`glossary`) of each place whose source uses a
 term and whose translation has none of its target terms, or fewer times;
 an `.xlf` has both sides, a translated document is checked against
-`--source` by place.
+`--source` by place. The translation's language is `--lang`, else the
+one the document declares; when that is still its source's (a
+translation made elsewhere, its metadata unchanged), the one most of
+its places are marked in, and with none `check` says so rather than
+check against the source's terms. A place marked as left in the source
+language is no translation, and is not checked.
 
 PDF reading moves here from Lexington **[done]**: its PDF parser
 (`pdfparse`: filters including LZW, TeX encodings, encrypted files) and

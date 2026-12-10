@@ -181,8 +181,8 @@ func TestTranslateDjotTitle(t *testing.T) {
 		t.Fatal(err)
 	}
 	o, e, _ := run(t, "", "check", out, "--glossary", gl, "--source", doc)
-	if !strings.Contains(o, "glossary #b2") || strings.Contains(o+e, "no terms") {
-		t.Errorf("check --glossary:\n%s%s", o, e)
+	if !strings.Contains(o, "glossary #b2") || strings.Contains(o, "#b4") || strings.Contains(o+e, "no terms") {
+		t.Errorf("check --glossary (the paragraph left in English not read as a translation):\n%s%s", o, e)
 	}
 }
 
@@ -320,5 +320,40 @@ func TestTranslateDocxCheck(t *testing.T) {
 	}
 	if x, _ := os.ReadFile(back); !strings.Contains(string(x), `srcLang="pt"`) || !strings.Contains(string(x), "Um passeio junto ao rio") {
 		t.Errorf("the merged file read again:\n%.600s", x)
+	}
+}
+
+// TestGlossaryLanguageFromPlaces: a translation whose metadata still
+// says the source's language is checked in the language most of its
+// places are marked in; a place marked as left in the source language
+// is not read as a translation; with nothing to go by, check says so
+// rather than check it against the source's terms.
+func TestGlossaryLanguageFromPlaces(t *testing.T) {
+	dir := t.TempDir()
+	src, gl := filepath.Join(dir, "doc.dj"), filepath.Join(dir, "terms.toml")
+	if err := os.WriteFile(src, []byte(river), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(gl, []byte("[pt]\n\"river\" = \"rio\"\n[en]\n\"river\" = \"river\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	stale := strings.NewReplacer("# A Walk by the River", "# Um passeio junto ao rio {lang=pt}",
+		"The river is calm today.", "{lang=pt}\nO ribeiro está calmo hoje.",
+		"Left alone by the river.", "{lang=en}\nLeft alone by the river.").Replace(river)
+	trg := filepath.Join(dir, "doc-pt.dj")
+	if err := os.WriteFile(trg, []byte(stale), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	o, e, _ := run(t, "", "check", trg, "--glossary", gl, "--source", src)
+	if !strings.Contains(o, "glossary #b2") || strings.Contains(o, "#b4") || strings.Contains(o+e, "no terms") {
+		t.Errorf("check --glossary:\n%s%s", o, e)
+	}
+	unmarked := strings.ReplaceAll(strings.ReplaceAll(stale, "{lang=pt}", ""), "{lang=en}\n", "")
+	if err := os.WriteFile(trg, []byte(unmarked), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	o, e, _ = run(t, "", "check", trg, "--glossary", gl, "--source", src)
+	if !strings.Contains(o, `the translation says it is in "en", the language of its source`) || strings.Contains(o, "glossary #") {
+		t.Errorf("check --glossary, nothing to go by:\n%s%s", o, e)
 	}
 }

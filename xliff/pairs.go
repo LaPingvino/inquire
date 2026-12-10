@@ -46,6 +46,18 @@ func DocPairs(src, trg *model.Doc) []Pair {
 	return out
 }
 
+// PlaceLangs are the languages a document's translatable places are
+// marked in (their own lang), by place id; places with none are left out.
+func PlaceLangs(d *model.Doc) map[string]string {
+	out := map[string]string{}
+	leaves(d, func(n node) {
+		if l := n.block.Attr.Get("lang"); l != "" && !n.cell && !n.source {
+			out[n.id] = l
+		}
+	})
+	return out
+}
+
 // text is the place's plain text.
 func (n node) text() string {
 	switch {
