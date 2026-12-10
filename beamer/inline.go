@@ -221,9 +221,20 @@ func (p *inl) command(s string, i int) int {
 		if name == "hyperlink" {
 			target, m, ok = group(s, n)
 		}
+		// a frame's target may name an overlay: algorithm<1>
+		if k := strings.IndexByte(target, '<'); k > 0 && strings.HasSuffix(target, ">") {
+			target = target[:k]
+		}
 		if arg, next, ok2 := group(s, m); ok && ok2 && strings.TrimSpace(target) != "" {
 			p.add(model.Inline{Kind: model.Link, URL: "#" + strings.TrimSpace(target), Children: inlines(arg, p.r)})
 			return next
+		}
+	case "hypertarget": // \hypertarget{name}{text}: a place links go to
+		if name, m, ok := group(s, n); ok && strings.TrimSpace(name) != "" {
+			if arg, next, ok := group(s, m); ok {
+				p.add(model.Inline{Kind: model.Span, Attr: model.Attr{ID: strings.TrimSpace(name)}, Children: inlines(arg, p.r)})
+				return next
+			}
 		}
 	case "url":
 		if url, next, ok := group(s, n); ok {

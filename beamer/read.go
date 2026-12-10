@@ -247,6 +247,9 @@ func (r *reader) frame(s string) []*model.Block {
 		case "<+->", "<+-| alert@+>":
 			incremental = true
 		default:
+			if l, ok := strings.CutPrefix(o, "label="); ok && strings.TrimSpace(l) != "" {
+				attr.ID = strings.TrimSpace(l) // \hyperlink's target; the option stays for the writer
+			}
 			keep = append(keep, o)
 		}
 	}

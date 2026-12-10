@@ -228,3 +228,18 @@ func TestRoundTripKeepsText(t *testing.T) {
 		t.Errorf("title page with a note:\n%s", back.Content)
 	}
 }
+
+// A frame's label and \hypertarget are what \hyperlink goes to, with or
+// without an overlay.
+func TestLinkTargets(t *testing.T) {
+	b, err := Import("\\documentclass{beamer}\n\\begin{document}\n\\begin{frame}{A}\n\\hypertarget{back}{}\\hyperlink{algo<1>}{Go}\n\\end{frame}\n" +
+		"\\begin{frame}[label=algo]{B}\n\\hyperlink{back}{Return}\n\\end{frame}\n\\end{document}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"[Go](#algo)", "[]{#back}", "## B {#algo", "[Return](#back)"} {
+		if !strings.Contains(b.Content, want) {
+			t.Errorf("missing %q in\n%s", want, b.Content)
+		}
+	}
+}
