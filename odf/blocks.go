@@ -92,6 +92,13 @@ func (w *writer) unitXML(u unit, t *tmpl) string {
 		return w.list(u, t)
 	case model.Raw, model.Pause:
 		return ""
+	case model.Code:
+		if f, ok := strings.CutPrefix(u.b.Lang, "="); ok {
+			if f == "odt" || f == "opendocument" {
+				return u.b.Text // ODF the document asked for, as it is
+			}
+			return "" // raw content for another format: never shown as text
+		}
 	case model.Break:
 		w.useStyle(style.Paragraph, "HorizontalLine")
 		return `<text:p text:style-name="HorizontalLine"/>`
