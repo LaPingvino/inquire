@@ -48,21 +48,22 @@ func TestPassthroughLoss(t *testing.T) {
 	}
 }
 
-// A read that had to keep something as a passthrough block says so: a
-// table it could not map is left out by every other format. An empty
-// paragraph or a section's end kept that way holds nothing to lose.
+// A read that had to keep something as a passthrough block says so,
+// once: one with text as raw_text, one without as raw_block (a table it
+// could not map is left out by every other format). An empty paragraph
+// or a section's end kept that way holds nothing to lose.
 func TestRawBlockWarned(t *testing.T) {
 	b := bundle.New("document")
-	b.Content = "{=raw #p1 kind=w:tbl text=\"Outer top left Inner A\"}\n\n{=raw #p2 kind=w:p}\n\n{=raw #p3 kind=w:sectPr}\n\nText.\n"
+	b.Content = "{=raw #p1 kind=w:tbl text=\"Outer top left Inner A\"}\n\n{=raw #p2 kind=w:p}\n\n{=raw #p3 kind=w:sectPr}\n\n{=raw #p4 kind=w:tbl}\n\nText.\n"
 	b.Files["passthrough/source.docx"] = []byte("PK")
 	b.Reparse()
 	var got []string
 	for _, p := range Run(b) {
-		if p.Code == "raw_block" {
-			got = append(got, p.Address+" "+p.Message)
+		if p.Code == "raw_block" || p.Code == "raw_text" {
+			got = append(got, p.Code+" "+p.Address)
 		}
 	}
-	if len(got) != 1 || !strings.Contains(got[0], "#p1 ") || !strings.Contains(got[0], "w:tbl: Outer top left") {
+	if strings.Join(got, ", ") != "raw_text #p1, raw_block #p4" {
 		t.Errorf("raw blocks warned: %q", got)
 	}
 }
