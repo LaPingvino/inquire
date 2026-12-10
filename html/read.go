@@ -63,6 +63,11 @@ type Importer struct {
 	used       map[string]bool         // ids given out
 	firstID    map[string]string       // a page → the key of its first block's id
 	first      map[string]*model.Block // a page → its first block
+	// atStart are the keys of ids inside a title block left out (it
+	// repeats the metadata), by page: a link to one goes to where the
+	// page's content starts
+	atStart map[string]string
+	top     map[string]*model.Block // a page → the first block read from it or after it
 	outside    []string                // notes cited from a file not read
 	blockClass map[string]bool
 	spanClass  map[string]bool
@@ -79,7 +84,7 @@ func NewImporter(opt ReadOptions) *Importer {
 	return &Importer{opt: opt, isPage: map[string]bool{}, files: map[string][]byte{}, assetOf: map[string]string{},
 		notes: map[string]string{}, noteRefs: map[string]bool{}, noteSeen: map[string]bool{}, ids: map[string]string{},
 		used: map[string]bool{}, firstID: map[string]string{}, first: map[string]*model.Block{},
-		blockClass: map[string]bool{}, spanClass: map[string]bool{}}
+		atStart: map[string]string{}, top: map[string]*model.Block{}, blockClass: map[string]bool{}, spanClass: map[string]bool{}}
 }
 
 // Add reads a page; name is its path (in an EPUB, in the zip), against
@@ -423,6 +428,10 @@ func (im *Importer) Bundle() (*bundle.Bundle, error) {
 			// a link to a page with nothing read (a title page) goes to
 			// what follows it
 			for _, name := range empty {
+				im.top[name] = bs[0]
+				if name == p.name {
+					continue
+				}
 				im.first[name] = bs[0]
 				if id := blockID(bs[0]); id != "" {
 					im.firstID[name] = id
@@ -546,6 +555,13 @@ func (im *Importer) resolveLinks(bs []*model.Block) {
 			}
 			im.firstID[k] = b.Attr.ID
 			in.URL = "#" + b.Attr.ID
+		} else if pg, ok := im.atStart[k]; ok && im.top[pg] != nil { // the title block left out: the page's start
+			b := im.top[pg]
+			if blockID(b) == "" {
+				b.Attr.ID = im.freshID(strings.TrimPrefix(k[len(pg):], "#"))
+			}
+			im.ids[k] = blockID(b)
+			in.URL = "#" + blockID(b)
 		} else if _, frag, ok := strings.Cut(k, "#"); ok {
 			in.URL = "#" + frag
 		} else {
@@ -660,14 +676,34 @@ func (im *Importer) skip(n *xhtml.Node) bool {
 	if n.Type != xhtml.ElementNode {
 		return false
 	}
-	if skipped[n.DataAtom] || attr(n, "id") == "title-block-header" ||
-		hasWord(attr(n, "epub:type"), "titlepage") || im.repeatsMeta(n) || repeatsAlt(n) {
+	if attr(n, "id") == "title-block-header" || hasWord(attr(n, "epub:type"), "titlepage") || im.repeatsMeta(n) {
+		im.idsAtStart(n)
+		return true
+	}
+	if skipped[n.DataAtom] || repeatsAlt(n) {
 		return true
 	}
 	if id := attr(n, "id"); id != "" && im.notes[im.cur+"#"+id] != "" {
 		return true
 	}
 	return false
+}
+
+// idsAtStart records the ids in a title block left out, so links to
+// them go to the start of the page's content.
+func (im *Importer) idsAtStart(n *xhtml.Node) {
+	var walk func(n *xhtml.Node)
+	walk = func(n *xhtml.Node) {
+		if n.Type == xhtml.ElementNode {
+			if id := attr(n, "id"); id != "" {
+				im.atStart[im.cur+"#"+id] = im.cur
+			}
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	walk(n)
 }
 
 // repeatsMeta reports whether an element is a title page's title,

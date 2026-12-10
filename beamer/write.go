@@ -118,8 +118,6 @@ func (w *writer) preamble(ss []slides.Slide) string {
 		for _, bl := range ss[0].Body {
 			if bl.Kind == model.Para && bl.Attr.HasClass("Subtitle") && subtitle == "" {
 				subtitle = model.PlainText(bl.Inlines)
-			} else if bl.Kind == model.Para && author == "" {
-				author = model.PlainText(bl.Inlines)
 			}
 		}
 	}
@@ -187,7 +185,8 @@ func (w *writer) isTitleSlide(s slides.Slide) bool {
 }
 
 // titleFrame is the title page; body blocks that are not the subtitle
-// or the author line follow it in an untitled frame of their own (a
+// or the byline (a paragraph that only repeats the metadata's author
+// and date) follow it in an untitled frame of their own (a
 // frame with more than \titlepage is no title page to a reader, and
 // Beamer draws the title page over them).
 func (w *writer) titleFrame(s slides.Slide) {
@@ -198,7 +197,7 @@ func (w *writer) titleFrame(s slides.Slide) {
 	for _, bl := range s.Body {
 		switch {
 		case bl.Kind == model.Para && bl.Attr.HasClass("Subtitle"):
-		case bl.Kind == model.Para && first && (m.Author == "" || model.PlainText(bl.Inlines) == byline):
+		case bl.Kind == model.Para && first && byline != "" && isByline(bl, m.Author, byline):
 			first = false
 		default:
 			rest = append(rest, bl)
@@ -215,6 +214,18 @@ func (w *writer) titleFrame(s slides.Slide) {
 		w.notesOf(s)
 		w.sb.WriteString("\\end{frame}\n\n")
 	}
+}
+
+// isByline reports whether a paragraph is only the title page's author
+// line: the author, or author and date, as plain text.
+func isByline(bl *model.Block, author, byline string) bool {
+	for _, in := range bl.Inlines {
+		if in.Kind != model.Text && in.Kind != model.SoftBreak {
+			return false
+		}
+	}
+	t := strings.Join(strings.Fields(model.PlainText(bl.Inlines)), " ")
+	return t == byline || author != "" && t == author
 }
 
 func nonEmpty(ss ...string) []string {

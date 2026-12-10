@@ -57,3 +57,13 @@ func TestReadIDsInCode(t *testing.T) {
 		t.Errorf("content:\n%s", got)
 	}
 }
+
+// A link to the title block the reader leaves out (it repeats the
+// metadata's title) goes to the start of the content.
+func TestReadLinkToDroppedTitle(t *testing.T) {
+	got := readContent(t, `<html><head><title>Req</title></head><body><div class="head"><h1 class="title" id="title">Req</h1></div>`+
+		`<p>First words.</p><p><a href="#title">Back to top</a></p></body></html>`)
+	if strings.Contains(got, "Req\n") || !strings.Contains(got, "{#title}\nFirst words.") || !strings.Contains(got, "[Back to top](#title)") {
+		t.Errorf("the link to the title:\n%s", got)
+	}
+}

@@ -214,11 +214,11 @@ func TestRoundTripKeepsText(t *testing.T) {
 	// slide
 	b, _ = bundle.Parse("+++\n[meta]\nkind = \"slides\"\n+++\n# Deck\n\nAna\n\nMore words.\n\n::: notes\nWelcome.\n:::\n\n# Next\n\nText.\n")
 	out = Write(b)
-	if !strings.Contains(out, "\\begin{frame}\n\\titlepage\n\\end{frame}\n\n\\begin{frame}\nMore words.\n\n\\note{Welcome.}\n\\end{frame}") {
+	if !strings.Contains(out, "\\begin{frame}\n\\titlepage\n\\end{frame}\n\n\\begin{frame}\nAna\n\nMore words.\n\n\\note{Welcome.}\n\\end{frame}") {
 		t.Errorf("title frame:\n%s", out)
 	}
 	back, _ = Import(out)
-	for _, want := range []string{"# Deck {master=Title}", "More words.", "Welcome."} {
+	for _, want := range []string{"# Deck {master=Title}", "Ana", "More words.", "Welcome."} {
 		if !strings.Contains(back.Content, want) {
 			t.Errorf("lost %q:\n%s", want, back.Content)
 		}
@@ -226,6 +226,24 @@ func TestRoundTripKeepsText(t *testing.T) {
 	back, _ = Import("\\begin{document}\n\\begin{frame}\n\\titlepage\n\\note{Hi.}\n\\end{frame}\n\\end{document}\n")
 	if !strings.Contains(back.Content, "{master=Title}") || !strings.Contains(back.Content, "::: notes\nHi.\n:::") {
 		t.Errorf("title page with a note:\n%s", back.Content)
+	}
+}
+
+// Only the metadata's author goes into \author: a title slide's first
+// paragraph without one (badges, a lead) stays content, pictures and all.
+func TestTitleSlideParagraphIsNotAuthor(t *testing.T) {
+	b, _ := bundle.Parse("+++\n[meta]\nkind = \"slides\"\n+++\n# Deck\n\n[![Build](https://example.org/b.svg)](https://ci.example.org) Lead words.\n\n# Next\n\nText.\n")
+	out := Write(b)
+	if !strings.Contains(out, "\\author{}") {
+		t.Errorf("an author without metadata:\n%s", out)
+	}
+	if !strings.Contains(out, "Lead words.") || !strings.Contains(out, "https://example.org/b.svg") {
+		t.Errorf("the paragraph is lost:\n%s", out)
+	}
+	b, _ = bundle.Parse("+++\n[meta]\nkind = \"slides\"\nauthor = \"Ana\"\ndate = \"2026\"\n+++\n# Deck\n\nAna · 2026\n\n# Next\n\nText.\n")
+	out = Write(b)
+	if !strings.Contains(out, "\\author{Ana}") || strings.Contains(out, "Ana ·") {
+		t.Errorf("the byline is the metadata's:\n%s", out)
 	}
 }
 
