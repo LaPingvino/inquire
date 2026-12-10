@@ -269,7 +269,8 @@ func escapeText(s string) string { return textEscaper.Replace(s) }
 // escapeStart escapes what would make a paragraph another block.
 func escapeStart(s string) string {
 	first, _, _ := strings.Cut(s, "\n")
-	if !startsBlock(first) && !strings.HasPrefix(first, "|") && !footnoteRE.MatchString(first) && !isAttrLine(first) {
+	opens := startsBlock(first) || listRE.MatchString(first) || strings.HasPrefix(first, "|") // any number starts a list here
+	if !opens && !footnoteRE.MatchString(first) && !isAttrLine(first) {
 		return s
 	}
 	if m := listRE.FindStringSubmatch(first); m != nil && isDigit(m[2][0]) {

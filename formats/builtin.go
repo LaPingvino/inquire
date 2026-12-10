@@ -1,6 +1,7 @@
 package formats
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"regexp"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/LaPingvino/inquire/beamer"
 	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/doc"
 	"github.com/LaPingvino/inquire/epub"
 	"github.com/LaPingvino/inquire/fb2"
 	"github.com/LaPingvino/inquire/html"
@@ -39,6 +41,7 @@ func init() {
 	Register(Format{Name: "latex", Title: "LaTeX (Beamer for slides)", Extensions: []string{".tex", ".latex"}, MIME: "application/x-tex", Read: readLaTeX, Write: writeLaTeX})
 	Register(Format{Name: "beamer", Title: "Beamer slides (LaTeX)", Read: readBeamer, Write: writeBeamer})
 	Register(Format{Name: "rtf", Title: "Rich Text Format", Extensions: []string{".rtf"}, MIME: "application/rtf", Read: readRTF, Write: writeRTF, Lossy: lossyRTF})
+	Register(Format{Name: "doc", Title: "Word 97–2003 (read only)", Extensions: []string{".doc"}, MIME: "application/msword", Read: readDoc, Lossy: lossyDoc})
 	Register(Format{Name: "pdf", Title: "PDF", Extensions: []string{".pdf"}, MIME: "application/pdf", Write: writePDF})
 }
 
@@ -192,6 +195,21 @@ func readRTF(r io.ReaderAt, size int64, _ Options) (*bundle.Bundle, error) { ret
 
 func writeRTF(b *bundle.Bundle, w io.Writer, opt Options) error {
 	return rtf.Write(b, w, rtf.Options{ShowChanges: opt.ShowChanges})
+}
+
+var lossyDoc = []string{"pictures", "headers and footers", "comments", "text boxes", "tracked changes", "fonts and colours"}
+
+// readDoc reads a Word 97–2003 file; one that is really RTF or DOCX
+// (Word saves both under .doc) goes to that reader.
+func readDoc(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
+	b, err := doc.Read(r, size)
+	switch {
+	case errors.Is(err, doc.ErrRTF):
+		return readRTF(r, size, opt)
+	case errors.Is(err, doc.ErrDOCX):
+		return readDOCX(r, size, opt)
+	}
+	return b, err
 }
 
 func writePDF(b *bundle.Bundle, w io.Writer, opt Options) error {

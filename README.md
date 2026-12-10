@@ -154,17 +154,32 @@ inquire diff report.dj report-again.dj                    # nothing, if nothing 
 
 ## Other formats
 
-`inquire convert IN OUT` picks the formats by extension:
+`inquire convert IN OUT` picks the formats by extension (`inquire help
+formats` lists them; `--show-changes` keeps tracked changes and comments
+visible instead of accepting them):
 
 | Format | In | Out |
 |---|---|---|
 | `.dj`, bundle folder, `.inq` | yes | yes |
 | `.docx`, `.odt` | yes, keeping what does not map (passthrough) | yes |
 | `.pptx`, `.odp` | — | yes |
-| `.tex` (Beamer) | yes | yes |
-| `.md` | yes | — |
+| `.tex` | Beamer | Beamer for slides, else an article |
+| `.md` | yes | yes (CommonMark with pandoc's extensions) |
+| `.rtf` | yes | yes |
+| `.doc` (Word 97–2003) | yes | — |
 | `.epub`, `.fb2`, `.html` | yes | yes |
 | `.pdf`, `.png` (render) | — | yes |
+
+The same table is a Go package, `formats`, for programs that would
+otherwise run pandoc or Calibre:
+
+```go
+b, err := formats.ReadFile("client.doc", formats.Options{})
+err = formats.WriteFile(b, "client.md", formats.Options{}) // pictures beside it
+
+f, _ := formats.Lookup("rtf") // by name, extension or MIME type
+err = f.Write(b, w, formats.Options{WriteAsset: save})
+```
 
 A DOCX or ODT imported and exported again without edits comes back with
 every part byte for byte the same; an edited paragraph changes that
@@ -184,10 +199,11 @@ inquire convert work/ client-edited.docx
 
 A first version: the format, the commands, PDF/PNG, DOCX/ODT both ways
 with passthrough, slides (PPTX/ODP/Beamer/PDF out, Markdown/Beamer in),
-documents↔slides, EPUB/FB2/HTML both ways. DESIGN.md's
+documents↔slides, EPUB/FB2/HTML/RTF/Markdown both ways, LaTeX out,
+Word `.doc` in, and the format registry as a Go API. DESIGN.md's
 **[done]**/**[designed]** markers say what is built and what is not yet
-(PPTX/ODP import, RTF, `.doc`, AZW3/MOBI, the format registry as a Go
-API, real updatable data fields). PPTX/ODP output is checked
+(PPTX/ODP import, LaTeX articles in, AZW3/MOBI, real updatable data
+fields). PPTX/ODP output is checked
 structurally and by its own tests; no office suite was available to
 open it.
 

@@ -245,3 +245,24 @@ func djotOf(b *bundle.Bundle) string {
 	model.WalkInlines(b.Doc.Blocks, func(in *model.Inline) { sb.WriteString("(" + in.URL + ")") })
 	return sb.String()
 }
+
+// Word saves RTF and DOCX under .doc too: they are read as what they
+// are.
+func TestDocHandOff(t *testing.T) {
+	f, _ := Lookup("doc")
+	rtfText := `{\rtf1\ansi Hello {\b bold}.\par}`
+	b, err := f.Read(strings.NewReader(rtfText), int64(len(rtfText)), Options{})
+	if err != nil || !strings.Contains(b.Content, "Hello *bold*.") {
+		t.Errorf("rtf as .doc: %v %v", err, b)
+	}
+	src, _ := bundle.Parse(sample)
+	var buf bytes.Buffer
+	dx, _ := Lookup("docx")
+	if err := dx.Write(src, &buf, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	b, err = f.Read(bytes.NewReader(buf.Bytes()), int64(buf.Len()), Options{})
+	if err != nil || !strings.Contains(b.Content, "two") {
+		t.Errorf("docx as .doc: %v", err)
+	}
+}
