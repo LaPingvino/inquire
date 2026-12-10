@@ -19,7 +19,8 @@ import (
 var slideLevelFlag, maxWordsFlag *int
 
 func init() {
-	converters[".pptx"] = pptx.WriteFile
+	converters[".pptx"] = pptx.ExportFile
+	importers[".pptx"] = pptx.ImportFile
 	converters[".odp"] = odp.WriteFile
 	converters[".tex"] = beamer.WriteFile
 	importers[".md"] = markdown.ImportFile

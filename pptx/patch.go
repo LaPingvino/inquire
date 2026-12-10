@@ -819,20 +819,24 @@ func (s *slideW) runLike(run slides.Run, data []byte, rPr *office.Node) string {
 			a.WriteString(f.attr)
 		}
 	}
-	a.WriteString(`>`)
+	var kids strings.Builder
 	for _, k := range rPr.Elements() {
 		if k.Is(nsA, "hlinkClick") || run.Code && (k.Is(nsA, "latin") || k.Is(nsA, "cs")) {
 			continue
 		}
-		a.Write(data[k.Start:k.End])
+		kids.Write(data[k.Start:k.End])
 	}
 	if run.Code {
-		a.WriteString(`<a:latin typeface="Courier New"/><a:cs typeface="Courier New"/>`)
+		kids.WriteString(`<a:latin typeface="Courier New"/><a:cs typeface="Courier New"/>`)
 	}
 	if run.URL != "" {
-		a.WriteString(`<a:hlinkClick r:id="` + s.r.external(relLink, run.URL) + `"/>`)
+		kids.WriteString(`<a:hlinkClick r:id="` + s.r.external(relLink, run.URL) + `"/>`)
 	}
-	a.WriteString(`</a:rPr>`)
+	if kids.Len() == 0 {
+		a.WriteString(`/>`)
+	} else {
+		a.WriteString(`>` + kids.String() + `</a:rPr>`)
+	}
 	switch {
 	case run.Break:
 		return `<a:br>` + a.String() + `</a:br>`

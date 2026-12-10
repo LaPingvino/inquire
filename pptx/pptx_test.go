@@ -89,13 +89,16 @@ func build(t *testing.T) map[string][]byte {
 	return unzip(t, data)
 }
 
+// anyOrder: packages other writers made may put any part first
+var anyOrder = false
+
 func unzip(t *testing.T, data []byte) map[string][]byte {
 	t.Helper()
 	z, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if z.File[0].Name != "[Content_Types].xml" {
+	if z.File[0].Name != "[Content_Types].xml" && !anyOrder {
 		t.Errorf("first part %s", z.File[0].Name)
 	}
 	parts := map[string][]byte{}
