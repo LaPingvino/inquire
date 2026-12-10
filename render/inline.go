@@ -1,7 +1,7 @@
 package render
 
 import (
-	"github.com/LaPingvino/inquire/prose"
+	"github.com/LaPingvino/inquire/typeset"
 
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
@@ -12,11 +12,11 @@ import (
 type fmtState struct {
 	bold, italic, code, strike bool
 	link                       string
-	look                       *prose.SpanLook
+	look                       *typeset.SpanLook
 }
 
-func (r *renderer) spans(ins []model.Inline) []prose.Span {
-	var out []prose.Span
+func (r *renderer) spans(ins []model.Inline) []typeset.Span {
+	var out []typeset.Span
 	r.inlines(&out, ins, fmtState{})
 	return out
 }
@@ -27,8 +27,8 @@ var (
 	commentColor = [3]int{110, 90, 20}
 )
 
-func withLook(f fmtState, change func(l *prose.SpanLook)) fmtState {
-	l := prose.SpanLook{}
+func withLook(f fmtState, change func(l *typeset.SpanLook)) fmtState {
+	l := typeset.SpanLook{}
 	if f.look != nil {
 		l = *f.look
 	}
@@ -38,9 +38,9 @@ func withLook(f fmtState, change func(l *prose.SpanLook)) fmtState {
 }
 
 //nolint:gocyclo,funlen // one case a kind of inline
-func (r *renderer) inlines(out *[]prose.Span, ins []model.Inline, f fmtState) {
+func (r *renderer) inlines(out *[]typeset.Span, ins []model.Inline, f fmtState) {
 	text := func(s string, f fmtState) {
-		*out = append(*out, prose.Span{Text: s, Bold: f.bold, Italic: f.italic, Code: f.code, Strike: f.strike,
+		*out = append(*out, typeset.Span{Text: s, Bold: f.bold, Italic: f.italic, Code: f.code, Strike: f.strike,
 			Link: f.link, Look: f.look})
 	}
 	for _, in := range ins {
@@ -50,7 +50,7 @@ func (r *renderer) inlines(out *[]prose.Span, ins []model.Inline, f fmtState) {
 		case model.SoftBreak:
 			text(" ", f)
 		case model.HardBreak:
-			*out = append(*out, prose.Span{Break: true})
+			*out = append(*out, typeset.Span{Break: true})
 		case model.CodeSpan:
 			g := f
 			g.code = true
@@ -73,7 +73,7 @@ func (r *renderer) inlines(out *[]prose.Span, ins []model.Inline, f fmtState) {
 			if in.Kind == model.Sub {
 				rise = -0.15
 			}
-			r.inlines(out, in.Children, withLook(f, func(l *prose.SpanLook) { l.Rise = rise }))
+			r.inlines(out, in.Children, withLook(f, func(l *typeset.SpanLook) { l.Rise = rise }))
 		case model.Link:
 			g := f
 			g.link = in.URL
@@ -86,11 +86,11 @@ func (r *renderer) inlines(out *[]prose.Span, ins []model.Inline, f fmtState) {
 				img.Anchored, img.X, img.Y = true, signedLen(in.Attr, "x"), signedLen(in.Attr, "y")
 				img.Through = in.Attr.Get("wrap") == "through"
 			}
-			*out = append(*out, prose.Span{Text: in.Text, Link: f.link, Image: img})
+			*out = append(*out, typeset.Span{Text: in.Text, Link: f.link, Image: img})
 		case model.Span:
 			if name := in.Attr.Get("frame"); name != "" && len(in.Children) == 0 {
 				if box := r.box(name); box != nil {
-					*out = append(*out, prose.Span{Box: box, Look: f.look})
+					*out = append(*out, typeset.Span{Box: box, Look: f.look})
 				}
 				continue
 			}
@@ -104,7 +104,7 @@ func (r *renderer) inlines(out *[]prose.Span, ins []model.Inline, f fmtState) {
 			r.inlines(out, in.Children, g)
 		case model.NoteRef:
 			if n := r.notes[in.Text]; n != nil {
-				*out = append(*out, prose.Span{Note: r.blocks(n.Children, "FootnoteText")})
+				*out = append(*out, typeset.Span{Note: r.blocks(n.Children, "FootnoteText")})
 			} else {
 				text("[^"+in.Text+"]", f)
 			}
@@ -115,7 +115,7 @@ func (r *renderer) inlines(out *[]prose.Span, ins []model.Inline, f fmtState) {
 				r.inlines(out, in.Children, f)
 				continue
 			}
-			r.inlines(out, in.Children, withLook(f, func(l *prose.SpanLook) {
+			r.inlines(out, in.Children, withLook(f, func(l *typeset.SpanLook) {
 				c := insertColor
 				l.Color, l.Underline = &c, true
 			}))
@@ -123,7 +123,7 @@ func (r *renderer) inlines(out *[]prose.Span, ins []model.Inline, f fmtState) {
 			if r.o.Final {
 				continue
 			}
-			g := withLook(f, func(l *prose.SpanLook) { c := deleteColor; l.Color = &c })
+			g := withLook(f, func(l *typeset.SpanLook) { c := deleteColor; l.Color = &c })
 			g.strike = true
 			r.inlines(out, in.Children, g)
 		case model.Mark:
@@ -136,7 +136,7 @@ func (r *renderer) inlines(out *[]prose.Span, ins []model.Inline, f fmtState) {
 			if who != "" {
 				who += ": "
 			}
-			g := withLook(f, func(l *prose.SpanLook) { c := commentColor; l.Color = &c })
+			g := withLook(f, func(l *typeset.SpanLook) { c := commentColor; l.Color = &c })
 			g.italic = true
 			text(" ["+who+in.Text+"]", g)
 		}
@@ -163,7 +163,7 @@ func (r *renderer) withProps(f fmtState, p style.Props) fmtState {
 	if p.Strike != nil && *p.Strike {
 		f.strike = true
 	}
-	return withLook(f, func(l *prose.SpanLook) {
+	return withLook(f, func(l *typeset.SpanLook) {
 		if p.Color != nil {
 			l.Color = rgb(*p.Color)
 		}

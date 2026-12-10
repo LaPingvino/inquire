@@ -13,7 +13,7 @@
 // Readers and writers share the model, so they stay together. Accolade
 // writes its Markdown documents with it; so does lexington notes.md
 // notes.pdf (cli, mddoc).
-package prose
+package typeset
 
 import (
 	"fmt"

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT OR GPL-3.0-or-later
 
-package prose
+package typeset
 
 import (
 	"io"

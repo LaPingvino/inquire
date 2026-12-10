@@ -3,8 +3,8 @@ package render
 import (
 	"io"
 
-	"github.com/LaPingvino/inquire/prose"
-	"github.com/LaPingvino/inquire/prose/notosans"
+	"github.com/LaPingvino/inquire/typeset"
+	"github.com/LaPingvino/inquire/typeset/notosans"
 
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/layout"
@@ -29,15 +29,15 @@ func slidesPDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
 	ss := slides.Split(b)
 	pw, ph := slides.Size(b)
 
-	var blocks []*prose.Block
+	var blocks []*typeset.Block
 	for _, s := range ss {
 		master := slides.MasterOf(lay, s.Master)
 		titleFrame, hasTitle := lay.Frame(master, "title")
 		bodyFrame, _ := lay.Frame(master, "body")
 		titleStyle := orStyle(titleFrame.Style, "SlideTitle")
 		bodyStyle := orStyle(bodyFrame.Style, "SlideBody")
-		title := &prose.Block{Kind: prose.Para, Look: Look(view.Styles, titleStyle)}
-		title.Look.Break = prose.BreakPage
+		title := &typeset.Block{Kind: typeset.Para, Look: Look(view.Styles, titleStyle)}
+		title.Look.Break = typeset.BreakPage
 		if s.Title != nil {
 			title.Spans = r.spans(s.Title)
 		}
@@ -47,9 +47,9 @@ func slidesPDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
 		r.listStyle = ""
 		if len(body) > 0 && hasTitle {
 			if body[0].Look == nil {
-				body[0].Look = &prose.Look{}
+				body[0].Look = &typeset.Look{}
 			}
-			body[0].Look.Break = prose.BreakFrame
+			body[0].Look.Break = typeset.BreakFrame
 		}
 		blocks = append(blocks, body...)
 	}
@@ -57,8 +57,8 @@ func slidesPDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
 	res := &Result{}
 	slide, cont := -1, false
 	masterOfPage := map[int]string{}
-	doc := &prose.Doc{Title: b.Meta.Title, Lang: b.Meta.Lang, Blocks: blocks, Layout: &prose.Layout{W: pw, H: ph}}
-	doc.Layout.Frames = func(n int) []prose.Frame {
+	doc := &typeset.Doc{Title: b.Meta.Title, Lang: b.Meta.Lang, Blocks: blocks, Layout: &typeset.Layout{W: pw, H: ph}}
+	doc.Layout.Frames = func(n int) []typeset.Frame {
 		if !cont || slide < 0 {
 			slide++
 			res.Slides = append(res.Slides, n)
@@ -76,8 +76,8 @@ func slidesPDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
 		res.Overflow = append(res.Overflow, n)
 	}
 	doc.Layout.Cut = func(n int) { res.Cut = append(res.Cut, n) }
-	doc.Layout.Under = func(n int) []prose.Placed { return r.under(masterOfPage[n], pw, ph) }
-	doc.Layout.Over = func(n, pages int) []prose.Placed { return r.over(masterOfPage[n], n, pages) }
+	doc.Layout.Under = func(n int) []typeset.Placed { return r.under(masterOfPage[n], pw, ph) }
+	doc.Layout.Over = func(n, pages int) []typeset.Placed { return r.over(masterOfPage[n], n, pages) }
 	d, err := doc.WritePDF(w, notosans.Fonts())
 	if err != nil {
 		return nil, err
@@ -95,15 +95,15 @@ func orStyle(s, def string) string {
 
 // slideFrames are a master's title and body frames, in that order (the
 // whole slide inside a margin when it has neither).
-func slideFrames(lay *layout.Layout, master string, w, h float64) []prose.Frame {
-	var fs []prose.Frame
+func slideFrames(lay *layout.Layout, master string, w, h float64) []typeset.Frame {
+	var fs []typeset.Frame
 	for _, name := range []string{"title", "body"} {
 		if f, ok := lay.Frame(master, name); ok {
 			fs = append(fs, frameOf(f))
 		}
 	}
 	if len(fs) == 0 {
-		fs = []prose.Frame{{X: 0.06 * w, Y: 0.08 * h, W: 0.88 * w, H: 0.84 * h}}
+		fs = []typeset.Frame{{X: 0.06 * w, Y: 0.08 * h, W: 0.88 * w, H: 0.84 * h}}
 	}
 	return fs
 }

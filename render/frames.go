@@ -5,7 +5,7 @@ import (
 
 	"github.com/LaPingvino/inquire/layout"
 	"github.com/LaPingvino/inquire/model"
-	"github.com/LaPingvino/inquire/prose"
+	"github.com/LaPingvino/inquire/typeset"
 	"github.com/LaPingvino/inquire/units"
 )
 
@@ -15,12 +15,12 @@ import (
 // it stands in the text (before the paragraph that anchors it), the
 // text going around it as its wrap says.
 
-var wraps = map[string]prose.Wrap{layout.WrapNone: prose.WrapNone, layout.WrapLeft: prose.WrapLeft,
-	layout.WrapRight: prose.WrapRight, layout.WrapAround: prose.WrapAround, layout.WrapThrough: prose.WrapThrough}
+var wraps = map[string]typeset.Wrap{layout.WrapNone: typeset.WrapNone, layout.WrapLeft: typeset.WrapLeft,
+	layout.WrapRight: typeset.WrapRight, layout.WrapAround: typeset.WrapAround, layout.WrapThrough: typeset.WrapThrough}
 
 // float is a frame's block as a float, with its frame's layout (ok false
 // when layout.toml does not place it: it flows with the text).
-func (r *renderer) float(b *model.Block) (*prose.Float, layout.Frame, bool) {
+func (r *renderer) float(b *model.Block) (*typeset.Float, layout.Frame, bool) {
 	name := layout.FrameOf(b)
 	if name == "" || r.b.Layout == nil {
 		return nil, layout.Frame{}, false
@@ -29,12 +29,12 @@ func (r *renderer) float(b *model.Block) (*prose.Float, layout.Frame, bool) {
 	if !ok {
 		return nil, layout.Frame{}, false
 	}
-	f := &prose.Float{Frame: prose.Frame{X: lf.X.Pt(), Y: lf.Y.Pt(), W: lf.W.Pt(), H: lf.H.Pt()},
+	f := &typeset.Float{Frame: typeset.Frame{X: lf.X.Pt(), Y: lf.Y.Pt(), W: lf.W.Pt(), H: lf.H.Pt()},
 		HPos: lf.HPos, VPos: lf.VPos, HRel: lf.HRel, VRel: lf.VRel, Grow: lf.Grow, FitWidth: lf.FitWidth,
 		Wrap: wraps[lf.Wrap], Z: lf.Z, Fill: rgb(lf.Background),
 		Padding: lf.Padding.Pt()}
 	if lf.Anchor == layout.AnchorChar {
-		f.Wrap, f.Inline = prose.WrapNone, true
+		f.Wrap, f.Inline = typeset.WrapNone, true
 	}
 	if lf.Margin != nil {
 		if box, err := units.ParseBox(lf.Margin); err == nil {
@@ -103,7 +103,7 @@ func (r *renderer) collectFrames(bs []*model.Block) {
 
 // box is the frame a paragraph sets in its line, as a float (nil: none
 // to set).
-func (r *renderer) box(name string) *prose.Float {
+func (r *renderer) box(name string) *typeset.Float {
 	b := r.frameBlocks[name]
 	if b == nil || !r.inLine(b) {
 		return nil
@@ -118,7 +118,7 @@ func (r *renderer) box(name string) *prose.Float {
 
 // pageFloat is a float on every page from page from on.
 type pageFloat struct {
-	f    *prose.Float
+	f    *typeset.Float
 	from int
 }
 
@@ -155,14 +155,14 @@ func border(s string) (float64, [3]int) {
 
 // framed lowers a top-level block that is an anchored frame: a page's
 // float is kept for its page (nil), a paragraph's is a block in the flow.
-func (r *renderer) framed(b *model.Block) ([]*prose.Block, bool) {
+func (r *renderer) framed(b *model.Block) ([]*typeset.Block, bool) {
 	f, lf, ok := r.float(b)
 	if !ok {
 		return nil, false
 	}
 	if lf.Anchor == layout.AnchorPage {
 		if r.pageFloats == nil {
-			r.pageFloats = map[int][]*prose.Float{}
+			r.pageFloats = map[int][]*typeset.Float{}
 		}
 		n := max(lf.Page, 1)
 		switch lf.Pages {
@@ -175,18 +175,18 @@ func (r *renderer) framed(b *model.Block) ([]*prose.Block, bool) {
 		}
 		return nil, true
 	}
-	return []*prose.Block{{Kind: prose.Para, Float: f}}, true
+	return []*typeset.Block{{Kind: typeset.Para, Float: f}}, true
 }
 
 // columns are the text area cut into n columns gap apart.
-func columns(n int, gap float64, area prose.Frame) []prose.Frame {
+func columns(n int, gap float64, area typeset.Frame) []typeset.Frame {
 	if n < 2 {
-		return []prose.Frame{area}
+		return []typeset.Frame{area}
 	}
 	w := (area.W - gap*float64(n-1)) / float64(n)
-	var out []prose.Frame
+	var out []typeset.Frame
 	for i := range n {
-		out = append(out, prose.Frame{X: area.X + float64(i)*(w+gap), Y: area.Y, W: w, H: area.H})
+		out = append(out, typeset.Frame{X: area.X + float64(i)*(w+gap), Y: area.Y, W: w, H: area.H})
 	}
 	return out
 }
