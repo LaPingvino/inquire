@@ -11,6 +11,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"slices"
 )
 
 // Dict operators (two-byte ones are 1200 + the second byte).
@@ -87,12 +88,20 @@ func NumGlyphs(cff []byte) (int, error) {
 // The result is for a PDF's FontFile3 /Subtype /CIDFontType0C under a
 // CIDFontType0 font whose content codes (CIDs) are the original glyph
 // IDs.
-func Subset(cff []byte, keep func(gid int) bool) ([]byte, error) {
-	return subset(cff, keep, true)
+//
+// aliases are further CIDs, each a copy of a kept glyph (CID to glyph
+// ID): a PDF shows one glyph under several codes when it stands for
+// several texts (the ToUnicode map gives a code one). An alias may be
+// past the font's glyphs (CIDCount grows to hold it) or the number of a
+// glyph not kept; not 0.
+func Subset(cff []byte, keep func(gid int) bool, aliases map[int]int) ([]byte, error) {
+	return subset(cff, keep, aliases, true)
 }
 
 // subset is Subset, its charstrings flattened only if flatten.
-func subset(cff []byte, keep func(gid int) bool, flatten bool) ([]byte, error) {
+//
+//nolint:gocyclo // the glyphs kept, then the aliases merged in by CID
+func subset(cff []byte, keep func(gid int) bool, aliases map[int]int, flatten bool) ([]byte, error) {
 	f, err := parse(cff)
 	if err != nil {
 		return nil, err
@@ -114,6 +123,47 @@ func subset(cff []byte, keep func(gid int) bool, flatten bool) ([]byte, error) {
 			f.cids = append(f.cids, i)
 			if f.fdSelect != nil {
 				sel = append(sel, f.fdSelect[i])
+			}
+		}
+	}
+	if len(aliases) > 0 {
+		type glyph struct {
+			cid int
+			cs  []byte
+			fd  uint8
+		}
+		gs := make([]glyph, 0, len(cs)+len(aliases))
+		for i, c := range cs {
+			g := glyph{cid: f.cids[i], cs: c}
+			if sel != nil {
+				g.fd = sel[i]
+			}
+			gs = append(gs, g)
+		}
+		for cid, gid := range aliases {
+			if cid <= 0 || cid > 0xFFFF || gid < 0 || gid >= len(f.charstrings) || gid != 0 && (keep == nil || !keep(gid)) {
+				return nil, fmt.Errorf("cff: alias CID %d of glyph %d", cid, gid)
+			}
+			if gid != cid && cid < len(f.charstrings) && keep != nil && keep(cid) {
+				return nil, fmt.Errorf("cff: alias CID %d is a kept glyph's", cid)
+			}
+			g := glyph{cid: cid, cs: f.charstrings[gid]}
+			if f.fdSelect != nil {
+				g.fd = f.fdSelect[gid]
+			}
+			gs = append(gs, g)
+			f.cidCount = max(f.cidCount, cid+1)
+		}
+		slices.SortFunc(gs, func(a, b glyph) int { return a.cid - b.cid })
+		cs, f.cids = cs[:0:0], f.cids[:0]
+		if sel != nil {
+			sel = sel[:0:0]
+		}
+		for _, g := range gs {
+			cs = append(cs, g.cs)
+			f.cids = append(f.cids, g.cid)
+			if sel != nil {
+				sel = append(sel, g.fd)
 			}
 		}
 	}
