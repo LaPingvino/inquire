@@ -107,6 +107,10 @@ func (w *writer) freshFrame(b *model.Block) string {
 	if f.VPos == "" {
 		s.WriteString(` svg:y="` + l(f.Y) + `"`)
 	}
+	if f.W <= 0 { // no width given: the text's
+		pw, _, m := office.Page(w.b, w.sheet)
+		f.W = units.Length(pw - m[1] - m[3])
+	}
 	if f.FitWidth && !picture {
 		s.WriteString(` fo:min-width="` + l(f.W) + `"`) // as wide as its text
 	} else {

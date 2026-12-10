@@ -457,3 +457,38 @@ func TestMuseHeadersFooters(t *testing.T) {
 		t.Errorf("the translated footer is not in its part:\n%s\n%s", f, x)
 	}
 }
+
+// A DrawingML text box without a wp:extent takes its shape's size, and
+// a frame without a width goes to ODT as wide as the text area, never 0pt.
+func TestMuseBoxWidth(t *testing.T) {
+	box := `<w:p><w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">` +
+		`<wp:docPr id="1" name="Box"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">` +
+		`<a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">` +
+		`<wps:wsp xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:spPr><a:xfrm><a:off x="0" y="0"/>` +
+		`<a:ext cx="1828800" cy="457200"/></a:xfrm></wps:spPr><wps:txbx><w:txbxContent><w:p><w:r><w:t>Boxed words.</w:t></w:r></w:p>` +
+		`</w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`
+	dir := t.TempDir()
+	in := filepath.Join(dir, "box.docx")
+	if err := os.WriteFile(in, minimalDocx(t, box), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dj := filepath.Join(dir, "box.dj")
+	if _, e, code := run(t, "", "convert", in, dj); code != 0 {
+		t.Fatal(e)
+	}
+	got, _ := os.ReadFile(dj)
+	if !strings.Contains(string(got), `w = "5.08cm"`) || !strings.Contains(string(got), "Boxed words.") {
+		t.Errorf("the box's size:\n%s", got)
+	}
+	src := filepath.Join(dir, "nowidth.dj")
+	if err := os.WriteFile(src, []byte("+++\n[[layout.frames]]\nname = \"Note\"\nanchor = \"paragraph\"\n+++\n::: {frame=Note}\nA note.\n:::\n\nText.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	odt := filepath.Join(dir, "nowidth.odt")
+	if _, e, code := run(t, "", "convert", src, odt); code != 0 {
+		t.Fatal(e)
+	}
+	if c := part(t, odt, "content.xml"); strings.Contains(c, `svg:width="0pt"`) || !strings.Contains(c, `svg:width="451.28pt"`) {
+		t.Errorf("a frame without a width:\n%s", c)
+	}
+}

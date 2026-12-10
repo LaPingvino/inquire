@@ -91,6 +91,14 @@ func emu(s string) units.Length {
 var relIn = map[string]string{"page": "page", "margin": "margin", "leftMargin": "page", "rightMargin": "page",
 	"topMargin": "page", "bottomMargin": "page", "insideMargin": "page", "outsideMargin": "page"}
 
+// cmpLen is a, or b when a is zero.
+func cmpLen(a, b units.Length) units.Length {
+	if a != 0 {
+		return a
+	}
+	return b
+}
+
 // geometry is an anchored drawing's place, size and look.
 func (r *reader) geometry(d *office.Node, name string) layout.Frame {
 	if isVMLBox(d) {
@@ -99,6 +107,11 @@ func (r *reader) geometry(d *office.Node, name string) layout.Frame {
 	lf := layout.Frame{Name: name, Anchor: layout.AnchorParagraph}
 	ext := d.Find(WP, "extent")
 	lf.W, lf.H = emu(ext.Get("", "cx")), emu(ext.Get("", "cy"))
+	if lf.W == 0 || lf.H == 0 { // no extent: the shape's own size
+		if x := d.Find(A, "xfrm").Child(A, "ext"); x != nil {
+			lf.W, lf.H = cmpLen(lf.W, emu(x.Get("", "cx"))), cmpLen(lf.H, emu(x.Get("", "cy")))
+		}
+	}
 	a := d.Child(WP, "anchor")
 	if a == nil { // an inline text box: in its line
 		lf.Anchor = layout.AnchorChar
