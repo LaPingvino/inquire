@@ -46,6 +46,8 @@ stresses = ["emphasis", "hyperlinks", "images-png", "images-jpeg", "images-svg",
 sha256 = "437eff33a3f5958a34ed7d292558ea37e223804873a7d5e24259a73348604d2c"
 size = 2076
 notes = "synthetic: every feature of its kind, for golden tests"
+known.odp = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
+known.pptx = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
 
 [[file]]
 name = "dj/stress-scripts.dj"
@@ -55,7 +57,6 @@ stresses = ["rtl-arabic", "rtl-hebrew", "cjk", "devanagari", "emoji", "combining
 sha256 = "80caeb743f0cecb589a06f68dcb2fe9cbbf4257e7f5010a1004aca1d1c97756e"
 size = 2863
 notes = "synthetic: every feature of its kind, for golden tests"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))), so UTF-8 comes back as mojibake"
 
 [[file]]
 name = "dj/stress-layout.dj"
@@ -74,7 +75,6 @@ stresses = ["masters", "notes", "incremental", "columns", "slide-tables", "pictu
 sha256 = "78570fd62f864ebc7c15cf027a1cf5e69a57a5131c73315334a699efc4865b8a"
 size = 2204
 notes = "synthetic: every feature of its kind, for golden tests"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))), so UTF-8 comes back as mojibake"
 known.epub = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"
 known.fb2 = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"
 known.html = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"
@@ -88,6 +88,8 @@ stresses = ["masters", "layouts"]
 sha256 = "6f2a9083194f537179b582ba962c9fc324bba76fd18f50e8446e7760ffb5d7eb"
 size = 21528
 notes = "2 slide masters, 2 layouts, zero slides (edge case: deck without slides)"
+known.check = "the deck has masters and layouts but no slides: nothing to read (edge case on purpose)"
+known.markdown = "markdown: the deck's title and author come back as a title slide (pandoc's convention for slides' metadata)"
 
 [[file]]
 name = "pptx/pptxlib-notes.pptx"
@@ -99,6 +101,10 @@ stresses = ["notes", "pictures", "images-png"]
 sha256 = "664dc13965c7ea24688256d1ecd869936ca51a2e94d2aefe0f614bb8554976ea"
 size = 86792
 notes = "1 slide with notes slide + notes master"
+known.epub = "writer: EPUB/FB2/HTML writers leave speaker notes out"
+known.fb2 = "writer: EPUB/FB2/HTML writers leave speaker notes out"
+known.html = "writer: EPUB/FB2/HTML writers leave speaker notes out"
+known.markdown = "markdown: the deck's title and author come back as a title slide (pandoc's convention for slides' metadata)"
 
 [[file]]
 name = "pptx/pptxlib-pictures.pptx"
@@ -110,6 +116,7 @@ stresses = ["pictures", "images-png"]
 sha256 = "20b6295563e217804af81f8b5fee5e5cef9e766ac401d825d536ffe6d674edd0"
 size = 91730
 notes = "2 slides, 4 p:pic shapes over 2 PNGs"
+known.markdown = "markdown: the deck's title and author come back as a title slide (pandoc's convention for slides' metadata)"
 
 [[file]]
 name = "pptx/pptxlib-chart.pptx"
@@ -121,6 +128,7 @@ stresses = ["charts"]
 sha256 = "fce05dd2945e8566865a62b48e122e4d2be51f7ca55b124f9bd6821a50819218"
 size = 77751
 notes = "1 slide with a chart part + embedded xlsx workbook"
+known.markdown = "markdown: the deck's title and author come back as a title slide (pandoc's convention for slides' metadata)"
 
 [[file]]
 name = "pptx/poi-layouts.pptx"
@@ -177,6 +185,7 @@ stresses = ["group-shapes", "slide-tables", "pictures", "images-jpeg", "hyperlin
 sha256 = "e8d4cd55569be22849a584bff949d07e8c16abbd00b59feedc43f17c33b4061f"
 size = 59888
 notes = "2 slides, 5 (nested) group shapes, WordArt, table, hyperlink"
+known.markdown = "markdown: the deck's title and author come back as a title slide (pandoc's convention for slides' metadata)"
 
 [[file]]
 name = "pptx/shapecrawler-svg.pptx"
@@ -188,6 +197,7 @@ stresses = ["pictures", "images-svg", "images-png"]
 sha256 = "23c7b52deb92ecf2688fff8ab00aaddea0c199af3c84a8b6ceb57f87960f3933"
 size = 40784
 notes = "SVG picture via asvg:svgBlip extension with PNG fallback"
+known.markdown = "markdown: the deck's title and author come back as a title slide (pandoc's convention for slides' metadata)"
 
 [[file]]
 name = "pptx/oxsdk-zh-traditional.pptx"
@@ -199,6 +209,7 @@ stresses = ["cjk", "notes"]
 sha256 = "8a885c758b1ca9a1b81b4250df3a171a4d71b6e83ca5eee4add15f31e0d469cf"
 size = 53655
 notes = "5 slides, Traditional Chinese (lang zh-TW) text in slides and notes"
+known.markdown = "markdown: the deck's title and author come back as a title slide (pandoc's convention for slides' metadata)"
 
 [[file]]
 name = "pptx/oxsdk-table-large.pptx"
@@ -210,6 +221,9 @@ stresses = ["slide-tables", "notes"]
 sha256 = "07aa3b2665961a001e4a05e0de6348babd67080de38387e780768ac5fbb8eb06"
 size = 76194
 notes = "1 slide with one big table (63 cells), notes slide"
+known.epub = "writer: EPUB/FB2/HTML writers leave speaker notes out"
+known.fb2 = "writer: EPUB/FB2/HTML writers leave speaker notes out"
+known.html = "writer: EPUB/FB2/HTML writers leave speaker notes out"
 
 [[file]]
 name = "pptx/oxsdk-strict-vertical.pptx"
@@ -221,6 +235,7 @@ stresses = ["styles", "strict-ooxml"]
 sha256 = "a8164fcd11ea7f9723ee3e1d1090ad337a4e1e1eb00835d00e032ec94c35a50c"
 size = 34159
 notes = "ISO/IEC 29500 Strict namespaces (purl.oclc.org/ooxml) instead of Transitional; vert=\"eaVert\" vertical text"
+known.markdown = "markdown: the deck's title and author come back as a title slide (pandoc's convention for slides' metadata)"
 
 [[file]]
 name = "pptx/oxsdk-typical-o12.pptx"
@@ -245,6 +260,11 @@ stresses = ["images-emf", "pictures", "images-png", "images-jpeg", "group-shapes
 sha256 = "7b24556c2bc71b59f2e25574a25e416a99f20f99e0a62b676ea5bf061def805f"
 size = 1517471
 notes = "11 slides upgraded from Office 2000: 2 EMF + 6 WMF + PNG/JPEG, OLE objects (.bin), WAV, 7 groups, table; 1.5 MB"
+known.epub = "writer: EPUB/FB2/HTML writers leave speaker notes out"
+known.fb2 = "writer: EPUB/FB2/HTML writers leave speaker notes out"
+known.html = "writer: EPUB/FB2/HTML writers leave speaker notes out"
+known.odp = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
+known.pptx = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
 
 [[file]]
 name = "pptx/pandoc-equations.pptx"
@@ -269,6 +289,8 @@ sha256 = "33a34765258a24d1f7ce454d96b8a3bee756ff8e47840fefc2fe5f4b6ef07398"
 size = 19027
 notes = "3 pages, 2 embedded chart sub-documents (Object N/ with own content.xml) + replacement images"
 known.rtf = "writer: the picture is a StarView metafile (SVM: an object's replacement picture), which RTF has no picture type for and nothing here can draw"
+known.odp = "writer: PPTX/ODP writers write a picture they cannot embed (WMF, EMF, PICT, SVM, …) as its description or path"
+known.pptx = "writer: PPTX/ODP writers write a picture they cannot embed (WMF, EMF, PICT, SVM, …) as its description or path"
 
 [[file]]
 name = "odp/odftoolkit-100-tables.odp"
@@ -303,6 +325,9 @@ stresses = ["large", "charts", "cjk", "slide-tables", "pictures", "images-jpeg",
 sha256 = "417d2eeebb2ad96864c9e28b936d87571a409173019465f0a9cc22742161d6e0"
 size = 506928
 notes = "100 pages (Lotus Symphony), 15 embedded charts, 45 image frames, Chinese text, 2 masters; 507 KB"
+known.odp = "writer: PPTX/ODP writers write a picture they cannot embed (WMF, EMF, PICT, SVM, …) as its description or path"
+known.pptx = "writer: PPTX/ODP writers write a picture they cannot embed (WMF, EMF, PICT, SVM, …) as its description or path"
+known.rtf = "writer: RTF writer leaves out picture types RTF has no keyword for (SVM, GIF, SVG, …)"
 
 [[file]]
 name = "odp/odfdo-cjk-image.odp"
@@ -325,7 +350,6 @@ stresses = ["slide-tables", "pictures", "images-png"]
 sha256 = "f9c294924fb1ac35e5dc0c27723d058c63a07a825b05529859398196ea29c4d4"
 size = 25480
 notes = "4 pages: title, table, nested lists, image (PNG + SVM metafile)"
-known.rtf = "writer: the picture is a StarView metafile (SVM: an object's replacement picture), which RTF has no picture type for and nothing here can draw"
 
 [[file]]
 name = "odp/lo-math.odp"
@@ -338,6 +362,8 @@ sha256 = "b26e237edd0cf2b2a3f39efa91b7a136e405b99144203569084dcd42124472a0"
 size = 12269
 notes = "embedded Math (MathML formula) object with replacement image"
 known.rtf = "writer: the picture is a StarView metafile (SVM: an object's replacement picture), which RTF has no picture type for and nothing here can draw"
+known.odp = "writer: PPTX/ODP writers write a picture they cannot embed (WMF, EMF, PICT, SVM, …) as its description or path"
+known.pptx = "writer: PPTX/ODP writers write a picture they cannot embed (WMF, EMF, PICT, SVM, …) as its description or path"
 
 [[file]]
 name = "odp/lo-svg-image.odp"
@@ -349,6 +375,7 @@ stresses = ["pictures", "images-svg", "images-png"]
 sha256 = "28e5ce7843f25f9ed8979b70aed0365730e29b912ffe04f653cdafc4c8fc1bbd"
 size = 15922
 notes = "SVG image with PNG fallback in one draw:frame"
+known.pptx = "writer: PPTX/ODP writers write a note reference as its number glued to the word (slides have no footnotes); writer: PPTX/ODP writers write a picture they cannot embed (WMF, EMF, PICT, SVM, …) as its description or path"
 
 [[file]]
 name = "odp/lo-multi-master.odp"
@@ -360,6 +387,10 @@ stresses = ["masters", "pictures", "images-svg", "images-png"]
 sha256 = "d8114486b7825ac93a6cf0381d75930e351cf04c0795444b199f2e1f7035d976"
 size = 109149
 notes = "5-page real deck (Collabora Online), 8 master pages, header/footer fields, SVG+PNG"
+known.epub = "writer: EPUB/FB2/HTML writers leave speaker notes out"
+known.fb2 = "writer: EPUB/FB2/HTML writers leave speaker notes out"
+known.html = "writer: EPUB/FB2/HTML writers leave speaker notes out"
+known.pptx = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
 
 [[file]]
 name = "odp/lo-cjk-vertical.odp"
@@ -371,6 +402,7 @@ stresses = ["cjk"]
 sha256 = "6b46ea3c712e2a66336004f824cf10cd1d74fb708d1208470f485f1fe20dd527"
 size = 13234
 notes = "Japanese text in tb-rl90 vertical writing mode"
+known.markdown = "markdown: the deck's title and author come back as a title slide (pandoc's convention for slides' metadata)"
 
 [[file]]
 name = "odp/lo-notes.odp"
@@ -382,6 +414,9 @@ stresses = ["notes"]
 sha256 = "d76b50633e908514d3fec7b22af6ed9455f0483b8d71c893db1e65dc80eb2c21"
 size = 12018
 notes = "speaker notes with text (curly quotes)"
+known.epub = "writer: EPUB/FB2/HTML writers leave speaker notes out"
+known.fb2 = "writer: EPUB/FB2/HTML writers leave speaker notes out"
+known.html = "writer: EPUB/FB2/HTML writers leave speaker notes out"
 
 [[file]]
 name = "tex/beamer-conference-talk.tex"
@@ -440,7 +475,6 @@ stresses = ["cjk", "math", "columns", "blocks", "overlays", "slide-tables"]
 sha256 = "dbcdbe196553b61e7fbe445d344ed5a8188533073f3d675703b0489ebb05b559"
 size = 9426
 notes = "15 frames, Chinese via xeCJK (SimHei font), <0-> overlays, algorithm2e, listings; NOT self-contained: needs beamercolorthemesustech.sty, figures/sustech.pdf, HOSVD.py (\\lstinputlisting)"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 
 [[file]]
 name = "tex/ruc-zh.tex"
@@ -452,9 +486,6 @@ stresses = ["cjk", "math", "columns", "blocks", "incremental", "slide-tables"]
 sha256 = "d769cc4bd59954d032efb959351cde47ef77213f2f4ce69bde9561e80ec5764b"
 size = 12609
 notes = "17 frames, Chinese via ctex, equation/align, exampleblocks, \\pause; NOT self-contained: needs RenminUniv.sty, pic/*.pdf|eps, ref.bib"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
-known.docx = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
-known.odt = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
 
 [[file]]
 name = "tex/persian-xepersian.tex"
@@ -466,7 +497,7 @@ stresses = ["rtl-arabic", "blocks"]
 sha256 = "6abb9905197673526d5c0ef20dd39df8dac7c093bc8a4274d6da073d012943bb"
 size = 2429
 notes = "Persian (Arabic script, RTL) via xepersian, sections/TOC, block+alertblock, ZWNJ characters; self-contained but needs Yas + Times New Roman fonts"
-known.markdown = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+known.markdown = "markdown: the deck's title and author come back as a title slide (pandoc's convention for slides' metadata)"
 
 [[file]]
 name = "tex/arabic-polyglossia.tex"
@@ -538,6 +569,8 @@ known.check = "the Markdown names pictures beside it that are not part of the co
 known.epub = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"
 known.fb2 = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"
 known.html = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"
+known.odp = "the Markdown names pictures it does not include: writers put their description in as text instead (a sensible fallback; the harness sees added words)"
+known.pptx = "the Markdown names pictures it does not include: writers put their description in as text instead (a sensible fallback; the harness sees added words)"
 
 [[file]]
 name = "md/slidev-starter.md"
@@ -563,6 +596,8 @@ sha256 = "661768cad3ee7d0273f906c8fd3351a62f2e007c6fe928e1f45d658ab13b6fd9"
 size = 398
 notes = "reveal.js external markdown: slides split by blank-line separators configured in the HTML (data-separator), \"Note:\" speaker notes, $$ math, remote image"
 known.fb2 = "writer: FB2 holds pictures only as binaries in the file: one named by URL is written as a link with its description, so the picture count drops"
+known.odp = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
+known.pptx = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
 
 [[file]]
 name = "pptx/lo-rtl-hebrew.pptx"
@@ -574,6 +609,7 @@ stresses = ["rtl-hebrew"]
 sha256 = "e9cad5e8b3a0bcabb47488800dafc43fd6722bdfc3d7160a044448b8a96701fa"
 size = 32601
 notes = "a:pPr rtl=\"1\" algn=\"r\" paragraph with Hebrew list-style text (only a few Hebrew characters); RTL paragraph direction"
+known.markdown = "markdown: the deck's title and author come back as a title slide (pandoc's convention for slides' metadata)"
 
 [[file]]
 name = "pptx/lo-ole-emf.pptx"
@@ -622,6 +658,8 @@ stresses = ["cover", "nav", "toc", "rtl-arabic", "images-jpeg", "epub3", "prose"
 sha256 = "5d10bf6a73f461b7b23294b6e34b72f2a1184c9543a424b4a0f737ed33967e96"
 size = 110694
 notes = "Arabic text, no embedded fonts; NCX alongside nav; licence: https://github.com/IDPF/epub3-samples/blob/main/README.md#licensing (CC-BY-SA 3.0 unless the sample table says otherwise; table checked http://idpf.github.io/epub3-samples/30/samples.html)"
+known.odp = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
+known.pptx = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
 
 [[file]]
 name = "epub/idpf-wasteland.epub"
@@ -658,6 +696,8 @@ stresses = ["cover", "nav", "toc", "rtl-hebrew", "images-jpeg", "images-png", "e
 sha256 = "10c397036d2eb54db172d05c9e3cda4382d04e8e9ce3ddd8741ba7058c3dcd4a"
 size = 1358190
 notes = "Hebrew, BIDI, page-progression-direction rtl; OPF dc:rights says CC-BY-SA 2.5; licence: https://github.com/IDPF/epub3-samples/blob/main/README.md#licensing (CC-BY-SA 3.0 unless the sample table says otherwise; table checked http://idpf.github.io/epub3-samples/30/samples.html)"
+known.odp = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
+known.pptx = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
 
 [[file]]
 name = "epub/idpf-kusamakura-preview.epub"
@@ -670,6 +710,8 @@ stresses = ["nav", "toc", "cjk", "cjk-vertical", "images-jpeg", "images-png", "e
 sha256 = "805582bc9680a92deef0bcfef218f5ed91b93c9a686db68c8b7431d97fc37a3b"
 size = 9995446
 notes = "Natsume Soseki Kusamakura preview: vertical-rl (css/vertical.css), ruby, emphasis dots, media overlays (mp3+smil), non-ASCII file names, page-progression rtl, embedded font; licence: https://github.com/IDPF/epub3-samples/blob/main/README.md#licensing (CC-BY-SA 3.0 unless the sample table says otherwise; table checked http://idpf.github.io/epub3-samples/30/samples.html)"
+known.odp = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
+known.pptx = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
 
 [[file]]
 name = "epub/idpf-mahabharata.epub"
@@ -694,7 +736,8 @@ stresses = ["cover", "nav", "toc", "notes", "images-jpeg", "styles", "epub3", "l
 sha256 = "81bc079841a38e91a02a7776d04786a2fc311cfd300064e9fc533ce7c54cf7b4"
 size = 1628868
 notes = "one spine item per chapter, embedded OpenType fonts, epub:type semantics; licence: https://github.com/IDPF/epub3-samples/blob/main/README.md#licensing (CC-BY-SA 3.0 unless the sample table says otherwise; table checked http://idpf.github.io/epub3-samples/30/samples.html)"
-known.check = "EPUB reader turns links to another spine document without a fragment into '#'"
+known.odp = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
+known.pptx = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
 
 [[file]]
 name = "epub/idpf-epub30-spec.epub"
@@ -707,7 +750,6 @@ stresses = ["cover", "nav", "toc", "tables", "footnotes", "code", "hyperlinks", 
 sha256 = "def6a7a1d2302689c77d7c04585f9eb2da825a7ef546888cfe2f5fbba92d51ce"
 size = 227821
 notes = "the EPUB 3.0 spec as EPUB: many tables, cross links, code samples; licence: https://github.com/IDPF/epub3-samples/blob/main/README.md#licensing (CC-BY-SA 3.0 unless the sample table says otherwise; table checked http://idpf.github.io/epub3-samples/30/samples.html)"
-known.check = "EPUB reader: links to ids in other spine documents (and ids on inline elements) dangle"
 
 [[file]]
 name = "epub/idpf-linear-algebra.epub"
@@ -732,6 +774,8 @@ stresses = ["cover", "nav", "images-svg", "images-png", "images-jpeg", "epub3", 
 sha256 = "ed6b1b9e99245ac7747ced1a2f90bad1acab558280cffc7daed3e54ee48e49bb"
 size = 687362
 notes = "fixed layout with SVG spine items and page-spread-* properties; licence: https://github.com/IDPF/epub3-samples/blob/main/README.md#licensing (CC-BY-SA 3.0 unless the sample table says otherwise; table checked http://idpf.github.io/epub3-samples/30/samples.html)"
+known.pptx = "writer: PPTX/ODP writers write a note reference as its number glued to the word (slides have no footnotes); writer: PPTX/ODP writers write a picture they cannot embed (WMF, EMF, PICT, SVM, …) as its description or path"
+known.rtf = "writer: RTF writer leaves out picture types RTF has no keyword for (SVM, GIF, SVG, …)"
 
 [[file]]
 name = "epub/epubjs-alice.epub"
@@ -756,6 +800,8 @@ stresses = ["cover", "toc", "images-png", "epub2", "large", "prose"]
 sha256 = "e5a610f4b242b3aad0f097915c6917d7fb7b24ce265d61fbdd77a0c9a85c97fd"
 size = 3142284
 notes = "real-world EPUB 2.0 (Feedbooks 2013 edition, NCX only): Chateaubriand, Memoires d outre-tombe (French, 1850); text PD; repo licence BSD-3-Clause https://github.com/readium/go-toolkit/blob/develop/LICENSE"
+known.odp = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
+known.pptx = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
 
 [[file]]
 name = "epub/tika-testepub.epub"
@@ -767,6 +813,8 @@ stresses = ["cover", "toc", "tables", "images-jpeg", "epub2"]
 sha256 = "a4cc54d0311911edab12911168ce9277d8a20d45f3445f93eac61d0e5fd88d2e"
 size = 30552
 notes = "EPUB 2.0 written for Tika (An ePub for Tika, 2009), HTML TOC page plus NCX; licence https://github.com/apache/tika/blob/main/LICENSE.txt"
+known.odp = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
+known.pptx = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
 
 [[file]]
 name = "epub/versone-typical-epub2.epub"
@@ -895,9 +943,9 @@ stresses = ["math", "footnotes", "hyperlinks", "tables"]
 sha256 = "d6922c4a8615b3d0cae302cb4b3a30c97477af383043e33f10f357be68ee7eb2"
 size = 132379
 notes = "MathML + SVG fallback images; Wikipedia REST /api/rest_v1/page/html/<title>/<revid>: identical sha256 on two fetches 2026-12-10, but old revisions are re-rendered with current templates/Parsoid so bytes may drift later; images are remote URLs; licence https://creativecommons.org/licenses/by-sa/4.0/"
-known.check = "pictures are protocol-relative URLs (//upload.wikimedia.org/…): check (and the readers) take them for missing local files"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
-known.markdown = "Markdown writer writes a superscript link as ^[...](...)^, which reads back as pandoc's inline-note syntax ^[...]: the link is lost"
+known.fb2 = "writer: the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+known.odp = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
+known.pptx = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
 
 [[file]]
 name = "html/wp-en-periodic-table.html"
@@ -910,10 +958,9 @@ stresses = ["tables", "footnotes", "hyperlinks", "large"]
 sha256 = "e16f5fc41b4e2d44ae0ce4b9d5018a982506469c4f2f9f0cdb5d6680b557b396"
 size = 1972219
 notes = "huge colour-coded tables; Wikipedia REST /api/rest_v1/page/html/<title>/<revid>: identical sha256 on two fetches 2026-12-10, but old revisions are re-rendered with current templates/Parsoid so bytes may drift later; images are remote URLs; licence https://creativecommons.org/licenses/by-sa/4.0/"
-known.check = "pictures are protocol-relative URLs (//upload.wikimedia.org/…): check (and the readers) take them for missing local files"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
-known.markdown = "Markdown writer writes a superscript link as ^[...](...)^, which reads back as pandoc's inline-note syntax ^[...]: the link is lost"
-known.rtf = "a span whose text starts with a superscript is written [^x^]{.Style}, which djot reads back as a footnote reference (djot writer ambiguity, seen through RTF)"
+known.fb2 = "writer: the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+known.odp = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
+known.pptx = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
 
 [[file]]
 name = "html/wp-en-emoji.html"
@@ -926,10 +973,9 @@ stresses = ["emoji", "cjk", "tables", "footnotes", "large"]
 sha256 = "add02b3d37914e9b17a6d605624f70f0e64332c6af24303f60b791bb68d6bcb9"
 size = 844287
 notes = "Wikipedia REST /api/rest_v1/page/html/<title>/<revid>: identical sha256 on two fetches 2026-12-10, but old revisions are re-rendered with current templates/Parsoid so bytes may drift later; images are remote URLs; licence https://creativecommons.org/licenses/by-sa/4.0/"
-known.check = "pictures are protocol-relative URLs (//upload.wikimedia.org/…): check (and the readers) take them for missing local files"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
-known.markdown = "Markdown writer writes a superscript link as ^[...](...)^, which reads back as pandoc's inline-note syntax ^[...]: the link is lost"
-known.rtf = "a span whose text starts with a superscript is written [^x^]{.Style}, which djot reads back as a footnote reference (djot writer ambiguity, seen through RTF)"
+known.fb2 = "writer: the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+known.odp = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
+known.pptx = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
 
 [[file]]
 name = "html/wp-ar-arabic-language.html"
@@ -942,10 +988,9 @@ stresses = ["rtl-arabic", "tables", "footnotes", "large"]
 sha256 = "13aed0581f19857bd1dbfde756db74c3bc39c7329c3cefaf15c25ff6a909a540"
 size = 1079309
 notes = "Wikipedia REST /api/rest_v1/page/html/<title>/<revid>: identical sha256 on two fetches 2026-12-10, but old revisions are re-rendered with current templates/Parsoid so bytes may drift later; images are remote URLs; licence https://creativecommons.org/licenses/by-sa/4.0/"
-known.check = "pictures are protocol-relative URLs (//upload.wikimedia.org/…): check (and the readers) take them for missing local files"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
-known.markdown = "Markdown writer writes a superscript link as ^[...](...)^, which reads back as pandoc's inline-note syntax ^[...]: the link is lost"
-known.rtf = "a span whose text starts with a superscript is written [^x^]{.Style}, which djot reads back as a footnote reference (djot writer ambiguity, seen through RTF)"
+known.fb2 = "writer: FB2 holds pictures only as binaries in the file: one named by URL is written as a link with its description, so the picture count drops and its URL words are added"
+known.odp = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
+known.pptx = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
 
 [[file]]
 name = "html/wp-he-hebrew-language.html"
@@ -958,7 +1003,9 @@ stresses = ["rtl-hebrew", "tables", "footnotes", "large"]
 sha256 = "8c927221adb0edf1cd661c3757a0fd101d674be8e013adfffb3c0255dcec26ca"
 size = 302953
 notes = "Wikipedia REST /api/rest_v1/page/html/<title>/<revid>: identical sha256 on two fetches 2026-12-10, but old revisions are re-rendered with current templates/Parsoid so bytes may drift later; images are remote URLs; licence https://creativecommons.org/licenses/by-sa/4.0/"
-known.check = "pictures are protocol-relative URLs (//upload.wikimedia.org/…): check (and the readers) take them for missing local files"
+known.fb2 = "writer: the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+known.odp = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
+known.pptx = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
 
 [[file]]
 name = "html/wp-zh-chinese-characters.html"
@@ -971,6 +1018,9 @@ stresses = ["cjk", "tables", "footnotes", "large"]
 sha256 = "0a90538a75d3f284c1ac0621f84d675197612eb2a4665f0ba210bf6af1b3d6a2"
 size = 802440
 notes = "zh variant conversion not applied (raw mixed-script source); Wikipedia REST /api/rest_v1/page/html/<title>/<revid>: identical sha256 on two fetches 2026-12-10, but old revisions are re-rendered with current templates/Parsoid so bytes may drift later; images are remote URLs; licence https://creativecommons.org/licenses/by-sa/4.0/"
+known.fb2 = "writer: the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+known.odp = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
+known.pptx = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
 
 [[file]]
 name = "html/wp-ja-haiku.html"
@@ -983,7 +1033,9 @@ stresses = ["cjk", "poetry", "tables", "footnotes", "large"]
 sha256 = "6d966a21833a3c987a0433af0216f054a43b9a13ea686064ac22fcfbe63e12ae"
 size = 264929
 notes = "Wikipedia REST /api/rest_v1/page/html/<title>/<revid>: identical sha256 on two fetches 2026-12-10, but old revisions are re-rendered with current templates/Parsoid so bytes may drift later; images are remote URLs; licence https://creativecommons.org/licenses/by-sa/4.0/"
-known.check = "pictures are protocol-relative URLs (//upload.wikimedia.org/…): check (and the readers) take them for missing local files"
+known.fb2 = "writer: the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+known.odp = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
+known.pptx = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
 
 [[file]]
 name = "html/wp-hi-hindi.html"
@@ -996,6 +1048,9 @@ stresses = ["devanagari", "tables", "footnotes", "large"]
 sha256 = "333ef3cbe73b2e42da07f67158d4f5a4ba2eddc52222c5850876215a8e8687c8"
 size = 593311
 notes = "Wikipedia REST /api/rest_v1/page/html/<title>/<revid>: identical sha256 on two fetches 2026-12-10, but old revisions are re-rendered with current templates/Parsoid so bytes may drift later; images are remote URLs; licence https://creativecommons.org/licenses/by-sa/4.0/"
+known.fb2 = "writer: the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+known.odp = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
+known.pptx = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
 
 [[file]]
 name = "html/w3c-ilreq.html"
@@ -1008,11 +1063,9 @@ sha256 = "eb5ba20674118a3ae47530b5bb7b96063ea124e9dcd2bf5ae6f1fac71cdc43ea"
 size = 91379
 notes = "relative images not included; licence W3C Software and Document Notice and License 2015 https://www.w3.org/Consortium/Legal/2015/copyright-software-and-document"
 known.check = "the page names pictures beside it (images/…) that are not part of the corpus"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 known.fb2 = "writer: FB2 holds pictures only as binaries in the file: one named by URL is written as a link with its description, so the picture count drops"
-known.docx = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
-known.odt = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
-known.rtf = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+known.odp = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
+known.pptx = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
 
 [[file]]
 name = "html/w3c-jlreq.html"
@@ -1025,9 +1078,10 @@ stresses = ["cjk", "tables", "images-png", "footnotes", "hyperlinks", "large"]
 sha256 = "cfb1def5bf1594d59080a26d8d03c2670bb3116490ab57ef6e131b166a7c832f"
 size = 2318308
 notes = "bilingual ja/en with its-locale-filter-list; licence W3C Software and Document Notice and License 2015 https://www.w3.org/Consortium/Legal/2015/copyright-software-and-document"
-known.check = "HTML reader drops ids on table rows (<tr id=term.composition>): links to them dangle"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+known.check = "the page names pictures beside it (images/…) that are not part of the corpus; its back-to-top link names #title, the title block the reader leaves out as the metadata's title"
 known.fb2 = "writer: FB2 holds pictures only as binaries in the file: one named by URL is written as a link with its description, so the picture count drops"
+known.odp = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
+known.pptx = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
 
 [[file]]
 name = "html/w3c-alreq.html"
@@ -1041,8 +1095,9 @@ sha256 = "69493c88b73588fee1521c1715cc0252cb49345918a0fd1a90228ac168c19db9"
 size = 380214
 notes = "Arabic + Persian examples, 769 dir=rtl; licence W3C Software and Document License 2023 https://www.w3.org/copyright/software-license-2023/ (same terms as W3C-20150513; no SPDX id of its own)"
 known.check = "the page names pictures beside it (images/…) that are not part of the corpus"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 known.fb2 = "writer: FB2 holds pictures only as binaries in the file: one named by URL is written as a link with its description, so the picture count drops"
+known.odp = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
+known.pptx = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
 
 [[file]]
 name = "html/w3c-mathml-core.html"
@@ -1057,6 +1112,8 @@ size = 1127295
 notes = "licence W3C Software and Document License 2023 https://www.w3.org/copyright/software-license-2023/ (same terms as W3C-20150513; no SPDX id of its own)"
 known.check = "the page names pictures beside it (examples/…) that are not part of the corpus"
 known.fb2 = "writer: FB2 holds pictures only as binaries in the file: one named by URL is written as a link with its description, so the picture count drops"
+known.odp = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
+known.pptx = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
 
 [[file]]
 name = "html/usgov-constitution.html"
@@ -1102,7 +1159,6 @@ stresses = ["endnotes", "hyperlinks"]
 sha256 = "d409d3105c3bea92dc421deffce1f0753a403d5489d9570f049be0799b33f386"
 size = 22253
 notes = "endnote list with backlinks into poetry.xhtml; Standard Ebooks source XHTML (EPUB content document; external CSS not included), saved as .html (cross-links between poetry and endnotes still point at the original .xhtml names); Standard Ebooks .epub downloads not used because standardebooks.org robots.txt disallows /ebooks/*/downloads/* for claude-user; licence https://github.com/standardebooks/t-s-eliot_poetry/blob/master/LICENSE.md"
-known.odt = "the page is an endnotes list whose references are in another file: the HTML reader makes uncited footnotes, which every writer drops"
 
 [[file]]
 name = "md/jsalgo-readme-ar.md"
@@ -1115,8 +1171,10 @@ sha256 = "f93561c0793995efc8fb46d9848c9d6635cc0da2bb6839a09dc5fe7a15bbdedb"
 size = 25701
 notes = "translated README; long nested link lists, tables, inline HTML; images referenced by URL/relative path (not present); licence https://github.com/trekhleb/javascript-algorithms/blob/master/LICENSE"
 known.check = "the Markdown names pictures beside it that are not part of the corpus"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+known.beamer = "writer: Beamer title: the paragraph under the first heading becomes \\author as plain text, so its pictures (badges) are dropped"
 known.fb2 = "writer: FB2 holds pictures only as binaries in the file: one named by URL is written as a link with its description, so the picture count drops"
+known.odp = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
+known.pptx = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
 
 [[file]]
 name = "md/jsalgo-readme-he.md"
@@ -1129,8 +1187,10 @@ sha256 = "103cee854fd6b7c7aee89c7e86993f2d0f1c5d83ea0c0c6392ea96042bd60670"
 size = 29515
 notes = "translated README; long nested link lists, tables, inline HTML; images referenced by URL/relative path (not present); licence https://github.com/trekhleb/javascript-algorithms/blob/master/LICENSE"
 known.check = "the Markdown names pictures beside it that are not part of the corpus"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+known.beamer = "writer: Beamer title: the paragraph under the first heading becomes \\author as plain text, so its pictures (badges) are dropped"
 known.fb2 = "writer: FB2 holds pictures only as binaries in the file: one named by URL is written as a link with its description, so the picture count drops"
+known.odp = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
+known.pptx = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
 
 [[file]]
 name = "md/jsalgo-readme-ja.md"
@@ -1143,8 +1203,10 @@ sha256 = "bfff9814ce73e13e500463b117d921fb9e9b525174b37c70ffd5c3ba2e6fa462"
 size = 23340
 notes = "translated README; long nested link lists, tables, inline HTML; images referenced by URL/relative path (not present); licence https://github.com/trekhleb/javascript-algorithms/blob/master/LICENSE"
 known.check = "the Markdown names pictures beside it that are not part of the corpus"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+known.beamer = "writer: Beamer title: the paragraph under the first heading becomes \\author as plain text, so its pictures (badges) are dropped"
 known.fb2 = "writer: FB2 holds pictures only as binaries in the file: one named by URL is written as a link with its description, so the picture count drops"
+known.odp = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
+known.pptx = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
 
 [[file]]
 name = "md/jsalgo-readme-zh.md"
@@ -1157,8 +1219,10 @@ sha256 = "e383d1878339f8423851a19fa19546d7c47911c081734c4b5d2cae8c2d3702e1"
 size = 18910
 notes = "translated README; long nested link lists, tables, inline HTML; images referenced by URL/relative path (not present); licence https://github.com/trekhleb/javascript-algorithms/blob/master/LICENSE"
 known.check = "the Markdown names pictures beside it that are not part of the corpus"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+known.beamer = "writer: Beamer title: the paragraph under the first heading becomes \\author as plain text, so its pictures (badges) are dropped"
 known.fb2 = "writer: FB2 holds pictures only as binaries in the file: one named by URL is written as a link with its description, so the picture count drops"
+known.odp = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
+known.pptx = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
 
 [[file]]
 name = "md/ghdocs-math.md"
@@ -1175,6 +1239,8 @@ known.docx = "the Markdown names pictures it does not include: writers put their
 known.fb2 = "the Markdown names pictures it does not include: writers put their description in as text instead (a sensible fallback; the harness sees added words)"
 known.odt = "the Markdown names pictures it does not include: writers put their description in as text instead (a sensible fallback; the harness sees added words)"
 known.rtf = "the Markdown names pictures it does not include: writers put their description in as text instead (a sensible fallback; the harness sees added words)"
+known.odp = "the Markdown names pictures it does not include: writers put their description in as text instead (a sensible fallback; the harness sees added words)"
+known.pptx = "the Markdown names pictures it does not include: writers put their description in as text instead (a sensible fallback; the harness sees added words)"
 
 [[file]]
 name = "md/ghdocs-basic-syntax.md"
@@ -1191,6 +1257,8 @@ known.docx = "the Markdown names pictures it does not include: writers put their
 known.fb2 = "the Markdown names pictures it does not include: writers put their description in as text instead (a sensible fallback; the harness sees added words)"
 known.odt = "the Markdown names pictures it does not include: writers put their description in as text instead (a sensible fallback; the harness sees added words)"
 known.rtf = "the Markdown names pictures it does not include: writers put their description in as text instead (a sensible fallback; the harness sees added words)"
+known.odp = "the Markdown names pictures it does not include: writers put their description in as text instead (a sensible fallback; the harness sees added words)"
+known.pptx = "the Markdown names pictures it does not include: writers put their description in as text instead (a sensible fallback; the harness sees added words)"
 
 [[file]]
 name = "md/ghdocs-tables.md"
@@ -1207,6 +1275,8 @@ known.docx = "the Markdown names pictures it does not include: writers put their
 known.fb2 = "the Markdown names pictures it does not include: writers put their description in as text instead (a sensible fallback; the harness sees added words)"
 known.odt = "the Markdown names pictures it does not include: writers put their description in as text instead (a sensible fallback; the harness sees added words)"
 known.rtf = "the Markdown names pictures it does not include: writers put their description in as text instead (a sensible fallback; the harness sees added words)"
+known.odp = "the Markdown names pictures it does not include: writers put their description in as text instead (a sensible fallback; the harness sees added words)"
+known.pptx = "the Markdown names pictures it does not include: writers put their description in as text instead (a sensible fallback; the harness sees added words)"
 
 [[file]]
 name = "md/awesome-readme.md"
@@ -1229,7 +1299,6 @@ sha256 = "b2eb724ef8cf17f25b347c62d80252a92206a0ac6e78bec2056d877f27b75e91"
 size = 51553
 notes = "machine-assisted Hindi translation; formulas are images (no $ math); relative images (webp/png) not present; licence https://github.com/microsoft/Data-Science-For-Beginners/blob/main/LICENSE"
 known.check = "the Markdown names pictures beside it that are not part of the corpus"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 
 [[file]]
 name = "md/commonmark-spec.md"
@@ -1289,6 +1358,8 @@ stresses = ["images-png", "images-jpeg", "images-emf"]
 sha256 = "c1eecbca7de9f99e21c677e1d5b045eaa1d5a442eff4c82f0cbe9af93726a070"
 size = 103677
 notes = "word/media holds EMF, WMF, JPEG and PNG"
+known.odp = "writer: PPTX/ODP writers write a picture they cannot embed (WMF, EMF, PICT, SVM, …) as its description or path"
+known.pptx = "writer: PPTX/ODP writers write a picture they cannot embed (WMF, EMF, PICT, SVM, …) as its description or path"
 
 [[file]]
 name = "docx/tika-endnote-table.docx"
@@ -1311,8 +1382,6 @@ stresses = ["fields", "bookmarks", "hyperlinks"]
 sha256 = "9bebf723b3c9f8ee4c7bbaf2670c287d7419f4393eacca96e793e7a45a4bd6cf"
 size = 1261
 notes = "minimal package (document.xml only); REF/PAGEREF/SEQ/HYPERLINK \\l complex fields, fldSimple, nested and unclosed field variants"
-known.check = "DOCX reader drops bookmarks (w:bookmarkStart): REF/hyperlink anchors #_Ref… dangle"
-known.beamer = "Beamer round trip loses heading text: the writer takes the first heading for the deck title and drops it (verified); other losses not localised yet"
 
 [[file]]
 name = "docx/tika-comments-tracked.docx"
@@ -1430,6 +1499,8 @@ stresses = ["numbering", "footnotes", "endnotes", "headers-footers", "fields"]
 sha256 = "e76c807a4720c03febd0ea50ab29c43cf5d3bbc935fd87c6dda2f2dc8dded46e"
 size = 20367
 notes = "bug attachment tdf141231; Arabic abjad and Hebrew letter numbering for lists, footnotes, endnotes, page numbers (little running RTL text)"
+known.odp = "writer: PPTX/ODP writers write a note reference as its number glued to the word (slides have no footnotes)"
+known.pptx = "writer: PPTX/ODP writers write a note reference as its number glued to the word (slides have no footnotes)"
 
 [[file]]
 name = "docx/lo-svg-toc.docx"
@@ -1442,8 +1513,6 @@ stresses = ["images-svg", "images-png", "toc", "numbering", "nested-lists", "fie
 sha256 = "71890ab32a9fc3aec74c40bbf059f2b09da6d11a443051489608d4ce83a8e2e4"
 size = 60272
 notes = "bug attachment tdf157131; German template-style doc with SVG logo and PNG fallback"
-known.check = "DOCX reader drops bookmarks (w:bookmarkStart): TOC links to #_Toc… dangle"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 
 [[file]]
 name = "docx/lo-persian-prose-footnotes.docx"
@@ -1479,6 +1548,8 @@ stresses = ["footnotes", "endnotes", "comments"]
 sha256 = "81a18ac63010789ca08c28de107658a308c758a3cfc667a6edf11ffe888d3e13"
 size = 9728
 notes = "tiny; strings TestFootnote/TestComment/TestEndnote; saved by LibreOffice"
+known.odp = "writer: PPTX/ODP writers write a note reference as its number glued to the word (slides have no footnotes)"
+known.pptx = "writer: PPTX/ODP writers write a note reference as its number glued to the word (slides have no footnotes)"
 
 [[file]]
 name = "doc/poi-lists.doc"
@@ -1607,6 +1678,8 @@ stresses = ["endnotes", "columns", "sections"]
 sha256 = "0fdd579afa0848f40c6c2e53ce83944d08e174fe94ce39d8c1bf24e32b051207"
 size = 9728
 notes = "endnotes collected inline in a multi-column section (per LO test name)"
+known.odp = "writer: PPTX/ODP writers write a note reference as its number glued to the word (slides have no footnotes)"
+known.pptx = "writer: PPTX/ODP writers write a note reference as its number glued to the word (slides have no footnotes)"
 
 [[file]]
 name = "doc/lo-redline-malformed.doc"
@@ -1675,6 +1748,8 @@ stresses = ["images-jpeg", "images-emf"]
 sha256 = "72e21862e0d72073f6c0678edb7af8a9b82d4b1e785705a3f6ba589fb1961152"
 size = 172843
 notes = "\\jpegblip and \\wmetafile (WMF) pictures"
+known.odp = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
+known.pptx = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
 
 [[file]]
 name = "rtf/tika-comment.rtf"
@@ -1760,6 +1835,8 @@ stresses = ["endnotes", "sections"]
 sha256 = "ab7d93f3ec4d363e835a3a5e9a3415c19d39768ee71410c062d241bcc55c4402"
 size = 253
 notes = "\\ftnalt endnote collected at section end"
+known.odp = "writer: PPTX/ODP writers write a note reference as its number glued to the word (slides have no footnotes)"
+known.pptx = "writer: PPTX/ODP writers write a note reference as its number glued to the word (slides have no footnotes)"
 
 [[file]]
 name = "rtf/pandoc-writer.rtf"
@@ -1772,6 +1849,8 @@ stresses = ["prose", "footnotes", "hyperlinks", "numbering", "nested-lists", "fi
 sha256 = "0deb1c73c5dd7ce64cf44b1947d9bef2cc52be0ccb24a32e621efc2ab426053c"
 size = 76166
 notes = "pandoc test-suite document rendered by pandoc's RTF writer"
+known.odp = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
+known.pptx = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
 
 [[file]]
 name = "odt/tika-ooo3-features.odt"
@@ -1784,6 +1863,8 @@ sha256 = "b6cd74b570a98fcb6d838dd85ab869604e0711812d9533d5ecde0000b24ba7ef"
 size = 24286
 notes = "OOo 3 file with an embedded ODF formula object (MathML) and an embedded spreadsheet object"
 known.rtf = "writer: the pictures are StarView metafiles (SVM: an object's replacement picture), which RTF has no picture type for and nothing here can draw"
+known.odp = "writer: PPTX/ODP writers write a note reference as its number glued to the word (slides have no footnotes); writer: PPTX/ODP writers write a picture they cannot embed (WMF, EMF, PICT, SVM, …) as its description or path"
+known.pptx = "writer: PPTX/ODP writers write a note reference as its number glued to the word (slides have no footnotes); writer: PPTX/ODP writers write a picture they cannot embed (WMF, EMF, PICT, SVM, …) as its description or path"
 
 [[file]]
 name = "odt/odftoolkit-noaa-merged-table.odt"
@@ -1817,6 +1898,8 @@ stresses = ["images-png"]
 sha256 = "c474449e9347d06f2232e375529442f3c6a0fe4c7cb16ba70737780b77ca5219"
 size = 95768
 notes = "image alignment and wrap variants; PNG and GIF"
+known.odp = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
+known.pptx = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
 
 [[file]]
 name = "odt/odftoolkit-footnote-endnote.odt"
@@ -1828,6 +1911,8 @@ stresses = ["footnotes", "endnotes"]
 sha256 = "65a3ee27ac1da3b0eb8bc26c7953d4744bcbe58256a8423e718316b3cd6fe1eb"
 size = 8775
 notes = "one footnote, one endnote"
+known.odp = "writer: PPTX/ODP writers write a note reference as its number glued to the word (slides have no footnotes)"
+known.pptx = "writer: PPTX/ODP writers write a note reference as its number glued to the word (slides have no footnotes)"
 
 [[file]]
 name = "odt/odftoolkit-ooo-spec.odt"
@@ -1841,6 +1926,8 @@ sha256 = "796241c4c1448b42df9c4e8901b983237bda2d00069e0cff3ef0fb9921f83a86"
 size = 474500
 notes = "474 KB OpenOffice.org specification document; embedded objects, SVM images (fetch-only for size)"
 known.rtf = "writer: the pictures are StarView metafiles (SVM: an object's replacement picture), which RTF has no picture type for and nothing here can draw"
+known.odp = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
+known.pptx = "writer: PPTX/ODP writers leave out pictures that stand in a paragraph's text or a link, and pictures named by URL"
 
 [[file]]
 name = "odt/lo-hebrew-book.odt"
@@ -1914,3 +2001,5 @@ stresses = ["columns", "sections", "footnotes"]
 sha256 = "f8c6d10e2ca0ba661192e92fe0c469602dff4c2582b747aca76c869a71144c45"
 size = 10799
 notes = "bug attachment tdf54465; footnotes in multi-column sections"
+known.odp = "writer: PPTX/ODP writers write a note reference as its number glued to the word (slides have no footnotes)"
+known.pptx = "writer: PPTX/ODP writers write a note reference as its number glued to the word (slides have no footnotes)"
