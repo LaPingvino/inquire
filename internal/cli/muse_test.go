@@ -38,3 +38,34 @@ func TestOutlineJSONFullText(t *testing.T) {
 		t.Errorf("the text outline is no longer short: %s", out)
 	}
 }
+
+func TestNewWritesStylesAndTemplate(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "doc")
+	if _, e, code := run(t, "", "new", dir); code != 0 {
+		t.Fatalf("new: %s", e)
+	}
+	st, err := os.ReadFile(filepath.Join(dir, "styles.toml"))
+	if err != nil || !strings.Contains(string(st), "# [paragraph.Lead]") {
+		t.Fatalf("styles.toml: %q %v", st, err)
+	}
+	if out, _, code := run(t, "", "check", dir); code != 0 || out != "ok\n" {
+		t.Errorf("check of a fresh bundle: %s", out)
+	}
+	for _, p := range []string{filepath.Join(t.TempDir(), "tpl"), filepath.Join(t.TempDir(), "tpl.dj")} {
+		if _, e, code := run(t, "", "new", "--template", p); code != 0 {
+			t.Fatalf("new --template %s: %s", p, e)
+		}
+		if out, _, code := run(t, "", "check", p); code != 0 || out != "ok\n" {
+			t.Errorf("check of the template %s: %s", p, out)
+		}
+		out, _, _ := run(t, "", "outline", p)
+		for _, want := range []string{".Lead", "quote", "footnote"} {
+			if !strings.Contains(out, want) {
+				t.Errorf("template %s has no %s:\n%s", p, want, out)
+			}
+		}
+		if _, e, code := run(t, "", "render", p, "-o", filepath.Join(t.TempDir(), "t.pdf")); code != 0 {
+			t.Errorf("render of the template: %s", e)
+		}
+	}
+}

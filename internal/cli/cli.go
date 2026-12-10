@@ -44,7 +44,7 @@ var commands []command
 
 func init() {
 	commands = []command{
-		{"new", "[--slides] PATH", "make a fresh document (folder, .inq or .dj)", cmdNew},
+		{"new", "[--slides|--template] PATH", "make a fresh document (folder, .inq or .dj)", cmdNew},
 		{"outline", "DOC [ADDRESS]", "every block with its address, kind, style and first words", cmdOutline},
 		{"get", "DOC ADDRESS", "a block's source text", cmdGet},
 		{"set", "DOC ADDRESS < text", "replace a block with stdin (its id kept)", cmdSet},
@@ -270,8 +270,12 @@ func load(path string) (*bundle.Bundle, error) { return bundle.Load(path) }
 
 func cmdNew(e *Env, c *ctx) error {
 	slides := c.flags.Bool("slides", false, "a presentation")
+	template := c.flags.Bool("template", false, "a richer starter: a lead paragraph, a footnote, a field, a quote with its source")
 	if err := c.parse(1, 1); err != nil {
 		return err
+	}
+	if *slides && *template {
+		return usage("--template is for documents")
 	}
 	path := c.args[0]
 	if _, err := os.Stat(path); err == nil {
@@ -285,13 +289,81 @@ func cmdNew(e *Env, c *ctx) error {
 	}
 	b := bundle.New(kind)
 	b.Meta.Title = "Title"
+	form := bundle.FormOf(path)
+	if form != bundle.Single { // a single file starts bare; its front matter can take [styles.…] tables
+		b.StylesTOML = starterStyles
+	}
+	if *template {
+		content = templateContent
+		b.StylesTOML = templateStyles
+		b.Data = map[string]any{"audience": "the team"}
+	}
 	b.Content = content
 	b.Reparse()
-	if err := b.SaveAs(path, bundle.FormOf(path)); err != nil {
+	if err := b.SaveAs(path, form); err != nil {
 		return err
 	}
 	return c.ok(e, map[string]string{"path": path}, "")
 }
+
+// starterStyles is a new bundle's styles.toml: nothing set, the common
+// changes shown commented.
+const starterStyles = `# Styles: InQuire's defaults apply (inquire styles DOC --all lists them);
+# a table here overrides one or adds a new style. A block takes a
+# paragraph style with {.Name} on the line above it, a span with
+# [text]{.Name}. Lengths: pt, cm, mm, in; colours #rrggbb.
+
+# [page]
+# paper = "a4"
+# margins = "2.5cm"
+
+# [paragraph.Body]
+# size = 11
+# leading = 1.3
+# space-after = "6pt"
+
+# [paragraph.Lead]
+# based-on = "Body"
+# size = 13
+# italic = true
+
+# [paragraph.Quote]
+# indent-left = "1cm"
+# italic = true
+
+# [character.Term]
+# italic = true
+# color = "#225588"
+`
+
+// templateStyles go with --template's content.
+const templateStyles = `# Styles: InQuire's defaults apply (inquire styles DOC --all lists them);
+# a table here overrides one or adds a new style.
+
+[paragraph.Lead]
+based-on = "Body"
+size = 13
+italic = true
+color = "#334455"
+`
+
+// templateContent is --template's starter text.
+const templateContent = `# Title {#title}
+
+{.Lead}
+A lead paragraph: a sentence or two that says what this document is
+about and who it is for.
+
+## First section {#first}
+
+Body text. A footnote is marked like this,[^note] and a field takes its
+value from the data: this copy is for {{data.audience}}.
+
+{#first-quote source="A. Writer, An Example Book, p. 12"}
+> A quotation, with its source kept beside it.
+
+[^note]: The footnote's text, printed at the foot of the page.
+`
 
 func cmdOutline(e *Env, c *ctx) error {
 	words := c.flags.Int("words", 10, "words of text shown per block (0: all)")
