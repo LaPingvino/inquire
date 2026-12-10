@@ -50,6 +50,8 @@ type reader struct {
 	styles   map[string]*styleInfo
 	defPara  string
 	nums     numDefs
+	counts   map[string]*[9]int      // list items counted so far, by numbering
+	listNo   map[*office.Node]int    // a list paragraph's number
 	notes    map[string]*office.Node // footnotes by id
 	comments map[string]*office.Node
 	noteLbl  map[string]string // footnote id → label

@@ -16,11 +16,11 @@ type item struct {
 	el      *office.Node // the body element
 	kind    string       // p, h, li, quote, code, table, break, raw
 	block   *model.Block
-	level   int // a list item's depth
-	ordered bool
-	start   int
-	paren   bool
-	bm      string // the element's own bookmark: its id
+	level   int       // a list item's depth
+	ordered bool      // a list item's: numbered
+	start   int       // its number
+	num     numFormat // its level's look
+	bm      string    // the element's own bookmark: its id
 	opaque  []string
 	slot    int
 	frames  []item // the frames a paragraph anchors: blocks before its own
@@ -326,7 +326,7 @@ func (r *reader) paragraph(e *office.Node) item {
 	switch {
 	case numID != "" && numID != "0":
 		f := r.nums[numID][lvl]
-		it.kind, it.level, it.ordered, it.start, it.paren = "li", lvl, f.ordered, max(f.start, 1), f.paren
+		it.kind, it.level, it.ordered, it.start, it.num = "li", lvl, f.ordered, r.listNumber(e, f, lvl), f
 	case r.headingOf(sid) > 0:
 		it.kind = "h"
 		it.block.Kind, it.block.Level = model.Heading, r.headingOf(sid)
@@ -463,7 +463,7 @@ func (r *reader) group(items []item) []*model.Block {
 		j := i + 1
 		switch items[i].kind {
 		case "li":
-			for j < len(items) && (items[j].kind == "li" && (items[j].level > 0 || items[j].ordered == items[i].ordered) ||
+			for j < len(items) && (items[j].kind == "li" && (items[j].level > 0 || sameList(items[j], items[i])) ||
 				items[j].kind == "p" && items[j].indented) {
 				j++
 			}
@@ -565,15 +565,62 @@ func (r *reader) validID(s string) bool {
 	return true
 }
 
+// listNumber is a list paragraph's number: its level's count so far in
+// the document (lists of one numbering continue each other across what
+// stands between them), from the level's start; a higher level's item
+// restarts the levels under it.
+func (r *reader) listNumber(e *office.Node, f numFormat, lvl int) int {
+	if n, ok := r.listNo[e]; ok {
+		return n
+	}
+	if r.counts == nil {
+		r.counts = map[string]*[9]int{}
+	}
+	c := r.counts[f.counter]
+	if c == nil {
+		c = &[9]int{}
+		r.counts[f.counter] = c
+	}
+	lvl = min(max(lvl, 0), 8)
+	c[lvl]++
+	for d := lvl + 1; d < len(c); d++ {
+		c[d] = 0
+	}
+	n := max(f.start, 1) + c[lvl] - 1
+	if r.listNo == nil {
+		r.listNo = map[*office.Node]int{}
+	}
+	r.listNo[e] = n
+	return n
+}
+
+// sameList reports whether a top-level list item goes on the list
+// another started: both numbered or not, numbered alike, counted
+// together.
+func sameList(a, b item) bool {
+	return a.ordered == b.ordered && a.num.number == b.num.number && a.num.marker == b.num.marker &&
+		a.num.bullet == b.num.bullet && (!a.ordered || a.num.counter == b.num.counter)
+}
+
+// setBullet gives a bullet list the bullet its level has, if not a usual
+// one: bullet="➢" (and bullet-font= when the glyph is only the font's).
+func setBullet(l *model.Block, f numFormat) {
+	if f.bullet != "" {
+		l.Attr.Set("bullet", f.bullet)
+		if f.font != "" {
+			l.Attr.Set("bullet-font", f.font)
+		}
+	}
+}
+
 // listOf nests list items by their level.
 func listOf(items []item) *model.Block {
 	newList := func(it item) *model.Block {
 		l := &model.Block{Kind: model.List, Ordered: it.ordered, Marker: "-"}
 		if it.ordered {
-			l.Start, l.Marker = it.start, "."
-			if it.paren {
-				l.Marker = ")"
-			}
+			l.Start, l.Marker, l.Number = it.start, it.num.marker, it.num.number
+		} else {
+			setBullet(l, it.num)
 		}
 		return l
 	}
