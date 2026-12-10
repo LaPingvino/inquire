@@ -396,7 +396,13 @@ tables (a table without a header row has an empty one in `.md`);
 `{=fmt …}` passthrough lines; `. . .` pauses. `check` warns of a mark
 spelled in the other dialect (`dialect_spelling`): Djot's `{-x-}`,
 `{_x_}` or `{*x*}` in a `.md` where Markdown's marks would do; `**x**`, `__x__` or `~~x~~` in a `.dj`, and there a lone `*x*`
-when the file spells bold the Markdown way (likely meant as italic). A
+when the file spells bold the Markdown way (likely meant as italic). It
+also warns (`list_number`) of an ordered item in a `.dj` whose written
+number Djot does not read: a Djot list goes on across a blank line, so
+`4.` after `1. 2.` and a blank line is item 3, and every format written
+from it says 3; `{% a new list %}` or a paragraph between starts a list
+of its own (the `.dj` writer puts one between two lists that would
+join). A
 Markdown file with slide conventions and no `kind` is a deck, as pandoc
 reads it.
 

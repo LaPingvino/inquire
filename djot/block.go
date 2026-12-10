@@ -575,3 +575,36 @@ func isAttrLine(s string) bool {
 	_, _, n, ok := ParseAttr(t)
 	return ok && n == len(t)
 }
+
+// Renumbered are the items of a top-level ordered list, as the text
+// src[l.Src] writes them, whose written number is not the one Djot
+// reads (a list goes on across a blank line, its numbers after the
+// first ignored): "4." written after "1. 2." and a blank line reads as
+// "3.". An item repeating its previous number ("1. 1. 1.") is that way
+// of writing a list, not a number lost. Each is [written, read].
+func Renumbered(src string, l *model.Block) [][2]string {
+	if l.Kind != model.List || !l.Ordered || l.Src.End > len(src) || l.Src.Start >= l.Src.End {
+		return nil
+	}
+	var out [][2]string
+	base, n, prev := -1, 0, ""
+	for _, s := range strings.Split(src[l.Src.Start:l.Src.End], "\n") {
+		m := listRE.FindStringSubmatch(s)
+		if m == nil || base >= 0 && len(m[1]) != base {
+			continue
+		}
+		if base < 0 {
+			base = len(m[1])
+		}
+		read := listMark(l, n)
+		if n > 0 && m[2] != read && m[2] != prev {
+			out = append(out, [2]string{m[2], read})
+		}
+		prev = m[2]
+		n++
+		if n >= len(l.Children) {
+			break
+		}
+	}
+	return out
+}
