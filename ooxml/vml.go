@@ -50,6 +50,7 @@ func vmlGeometry(pict *office.Node, name string) layout.Frame {
 		return units.Length(pt)
 	}
 	lf.X, lf.Y, lf.W, lf.H = l("margin-left"), l("margin-top"), l("width"), l("height")
+	lf.Grow = lf.H == 0 || strings.Contains(sh.Find(VML, "textbox").Get("", "style"), "mso-fit-shape-to-text:t")
 	rel := map[string]string{"page": "page", "margin": "margin"}
 	lf.HRel, lf.VRel = rel[css["mso-position-horizontal-relative"]], rel[css["mso-position-vertical-relative"]]
 	if css["position"] != "absolute" { // in the line

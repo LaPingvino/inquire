@@ -365,9 +365,12 @@ func (p *pdfWriter) columnOf() Frame {
 }
 
 // floatWidth is a float's width: W, or its blocks' widest line,
-// unwrapped, when it fits its width to them (and that is wider).
+// unwrapped, when it fits its width to them (and that is wider). A
+// float with text and no width given (a text box whose file names no
+// size) is as wide as its text, at most its column.
 func (p *pdfWriter) floatWidth(f *Float) float64 {
-	if !f.FitWidth || len(f.Blocks) == 0 {
+	auto := f.W <= 0 && len(f.Blocks) > 0
+	if !auto && (!f.FitWidth || len(f.Blocks) == 0) {
 		return f.W
 	}
 	if w, ok := p.fitW[f]; ok {
@@ -375,6 +378,9 @@ func (p *pdfWriter) floatWidth(f *Float) float64 {
 	}
 	_, nat := p.naturalWidth(f.Blocks)
 	w := max(f.W, nat+2*f.Padding+2*f.Border)
+	if auto {
+		w = min(w, p.columnOf().W)
+	}
 	if p.fitW == nil {
 		p.fitW = map[*Float]float64{}
 	}
@@ -416,7 +422,7 @@ func (p *pdfWriter) naturalWidth(bs []*Block) (lines int, w float64) {
 // floatHeight is a float's height: H, or what its blocks take when it
 // grows.
 func (p *pdfWriter) floatHeight(f *Float) float64 {
-	if !f.Grow || len(f.Blocks) == 0 {
+	if (!f.Grow && f.H > 0) || len(f.Blocks) == 0 { // no height given: its text's
 		return f.H
 	}
 	_, used := p.floatLines(f)

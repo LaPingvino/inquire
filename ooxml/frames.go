@@ -83,6 +83,20 @@ func hostedFrames(p *office.Node) []*office.Node {
 	return out
 }
 
+// anyAttr is an attribute by its local name, unqualified or (as some
+// tools write it) prefixed.
+func anyAttr(n *office.Node, local string) string {
+	if v := n.Get("", local); v != "" || n == nil {
+		return v
+	}
+	for _, a := range n.Attr {
+		if a.Name.Local == local {
+			return a.Value
+		}
+	}
+	return ""
+}
+
 func emu(s string) units.Length {
 	v, _ := strconv.ParseFloat(strings.TrimSpace(s), 64)
 	return units.Length(v / emuPerPt)
@@ -108,10 +122,10 @@ func (r *reader) geometry(d *office.Node, name string) layout.Frame {
 	}
 	lf := layout.Frame{Name: name, Anchor: layout.AnchorParagraph}
 	ext := d.Find(WP, "extent")
-	lf.W, lf.H = emu(ext.Get("", "cx")), emu(ext.Get("", "cy"))
+	lf.W, lf.H = emu(anyAttr(ext, "cx")), emu(anyAttr(ext, "cy"))
 	if lf.W == 0 || lf.H == 0 { // no extent: the shape's own size
 		if x := d.Find(A, "xfrm").Child(A, "ext"); x != nil {
-			lf.W, lf.H = cmpLen(lf.W, emu(x.Get("", "cx"))), cmpLen(lf.H, emu(x.Get("", "cy")))
+			lf.W, lf.H = cmpLen(lf.W, emu(anyAttr(x, "cx"))), cmpLen(lf.H, emu(anyAttr(x, "cy")))
 		}
 	}
 	a := d.Child(WP, "anchor")
@@ -162,6 +176,9 @@ func (r *reader) geometry(d *office.Node, name string) layout.Frame {
 		lf.Margin = strings.Join(m, " ")
 	}
 	shapeLook(&lf, d)
+	if lf.H == 0 { // no height: it grows with its text (no width: the writers and the renderer take the column's)
+		lf.Grow = true
+	}
 	return lf
 }
 
@@ -307,8 +324,12 @@ func (w *writer) frameOf(b *model.Block) layout.Frame {
 // text box (wps, Word 2010's shapes) or a picture.
 func (w *writer) freshFrame(b *model.Block) string {
 	f := w.frameOf(b)
+	if f.W <= 0 && b.Kind == model.Div { // no width given: the column's (a zero-wide box sets a letter a line)
+		pw, _, m := office.Page(w.b, w.sheet)
+		f.W = units.Length(pw - m[1] - m[3])
+	}
 	if f.H == 0 {
-		f.H = units.Length(72)
+		f.H, f.Grow = units.Length(72), true
 	}
 	var g string
 	if b.Kind == model.Para {

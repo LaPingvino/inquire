@@ -155,3 +155,35 @@ func TestDocxFramesFresh(t *testing.T) {
 		t.Errorf("Sidebar back: %+v", side)
 	}
 }
+
+// A text box whose file gives no size (no wp:extent, no a:xfrm) reads
+// as a frame that grows, with no width; written anew it is as wide as
+// the column, never a zero-wide box.
+func TestDocxFrameWithoutSize(t *testing.T) {
+	body := `<w:p><w:r><w:t>Before.</w:t></w:r></w:p><w:p><w:r><w:drawing xmlns:wp="` + WP + `" xmlns:a="` + A + `" xmlns:wps="` + WPS + `">` +
+		`<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="2" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1">` +
+		`<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset></wp:positionH>` +
+		`<wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:wrapTopAndBottom/><wp:docPr id="1" name=""/>` +
+		`<a:graphic><a:graphicData uri="` + WPS + `"><wps:wsp><wps:spPr/><wps:txbx><w:txbxContent><w:p><w:r><w:t>Boxed text.</w:t></w:r></w:p>` +
+		`</w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r></w:p>`
+	b, err := Read(docxOf(t, body, W, R), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, ok := b.Layout.Anchored("frame1")
+	if !ok || f.W != 0 || !f.Grow {
+		t.Fatalf("frame: %+v\n%s", f, b.Content)
+	}
+	var out bytes.Buffer
+	if err := Export(b, &out); err != nil {
+		t.Fatal(err)
+	}
+	pkg, err := office.OpenPackage(out.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, _ := pkg.Read("word/document.xml")
+	if bytes.Contains(doc, []byte(`<wp:extent cx="0"`)) || !bytes.Contains(doc, []byte("<a:spAutoFit/>")) {
+		t.Errorf("written:\n%s", doc)
+	}
+}
