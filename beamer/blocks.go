@@ -55,6 +55,12 @@ func (r *reader) blocks(s string) []*model.Block {
 		case c == '%':
 			i = lineEnd(s, i) + 1 // a comment inside a paragraph is dropped
 			continue
+		case c == '$':
+			// math is the paragraph's, whatever environments it holds
+			end := mathEnd(s, i)
+			para.WriteString(s[i:end])
+			i = end
+			continue
 		case c != '\\':
 			para.WriteByte(c)
 			i++
@@ -292,4 +298,22 @@ func table(body string, r *reader) *model.Block {
 		return nil
 	}
 	return t
+}
+
+// mathEnd is the index after the math that starts with $ (or $$) at
+// s[i], or after that $ when it is not closed.
+func mathEnd(s string, i int) int {
+	delim := "$"
+	if strings.HasPrefix(s[i:], "$$") {
+		delim = "$$"
+	}
+	for k := i + len(delim); k < len(s); k++ {
+		switch {
+		case s[k] == '\\':
+			k++
+		case strings.HasPrefix(s[k:], delim):
+			return k + len(delim)
+		}
+	}
+	return i + 1
 }

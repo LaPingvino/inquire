@@ -133,3 +133,15 @@ func TestArgumentEdgeSpace(t *testing.T) {
 		t.Errorf("content:\n%s", b.Content)
 	}
 }
+
+// Math holding an environment stays one piece of the paragraph.
+func TestMathWithEnvironment(t *testing.T) {
+	m := `$y=\left\{\begin{matrix}0\\1\end{matrix}\right.$`
+	b, err := Import("\\documentclass{beamer}\n\\begin{document}\n\\begin{frame}\n" + m + "\n\\end{frame}\n\\end{document}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.Content, "`"+m+"`{=latex}") || strings.Contains(b.Content, "```") {
+		t.Errorf("content:\n%s", b.Content)
+	}
+}
