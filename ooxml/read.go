@@ -49,7 +49,7 @@ type reader struct {
 	rels     *rels
 	styles   map[string]*styleInfo
 	defPara  string
-	defLang  string // the language of docDefaults' runs
+	defLang  string            // the language of docDefaults' runs
 	props    map[string]string // the custom document properties
 	nums     numDefs
 	notes    map[string]*office.Node // footnotes by id
@@ -101,6 +101,9 @@ func Read(data []byte, opt Options) (*bundle.Bundle, error) {
 	body := doc.Root().Child(W, "body")
 	if body == nil {
 		return nil, fmt.Errorf("docx: no body")
+	}
+	if s := body.Elements(); len(s) > 0 && s[len(s)-1].Is(W, "sectPr") {
+		r.readMaster(doc.Root(), s[len(s)-1])
 	}
 	blocks := r.body(body)
 	return r.finish(blocks, data)

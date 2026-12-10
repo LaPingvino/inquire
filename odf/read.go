@@ -51,18 +51,18 @@ type reader struct {
 	stdNormal bool
 	// defLang is the language of the default paragraph style
 	defLang string
-	props   map[string]string // the custom document properties
-	lists     map[string]*office.Node // list styles by name
-	regions   map[string]region
-	notes     []*model.Block // footnotes in order
-	data      map[string]string
-	files     map[string][]byte
-	assetOf   map[string]string
-	used      map[string]bool
-	sheet     *style.Sheet
-	idx       *office.Index
-	page      map[string]any
-	entries   []entry
+	props   map[string]string       // the custom document properties
+	lists   map[string]*office.Node // list styles by name
+	regions map[string]region
+	notes   []*model.Block // footnotes in order
+	data    map[string]string
+	files   map[string][]byte
+	assetOf map[string]string
+	used    map[string]bool
+	sheet   *style.Sheet
+	idx     *office.Index
+	page    map[string]any
+	entries []entry
 	// anchored frames: their layout, the entries of the blocks in each
 	// text frame, whether a frame's text is being read and the prefix of
 	// the ids made there
@@ -178,6 +178,11 @@ func (r *reader) styles(root *office.Node) {
 		r.pageLayouts[k.Get(Style, "name")] = k
 	}
 	r.masterStyles = root.Child(Office, "master-styles")
+	if pl := root.Path(Office, "automatic-styles").Child(Style, "page-layout"); pl != nil {
+		if pp := pl.Child(Style, "page-layout-properties"); pp != nil {
+			r.readPageBackground(pp)
+		}
+	}
 	r.stdNormal = r.named["paragraph/Standard"] != nil && r.named["paragraph/Normal"] == nil
 	base := officeBase()
 	for _, d := range root.Path(Office, "styles").Children(Style, "default-style") {

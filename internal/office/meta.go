@@ -44,6 +44,11 @@ func Props(b *bundle.Bundle) []Prop {
 		top = strconv.FormatBool(l.Page.SpaceAtTop)
 	}
 	ps = append(ps, Prop{PropPrefix + "page-numbers", pn}, Prop{PropPrefix + "space-at-top", top})
+	if l := b.Layout; l != nil { // the name of page 1's master, when it has a background to carry
+		if n := l.MasterOf(1); n != "" && n != "Default" && l.Masters[n] != nil && (l.Masters[n].Image != "" || l.Masters[n].Background != "") {
+			add("master", n)
+		}
+	}
 	model.Walk(b.Doc.Blocks, func(bl, _ *model.Block) bool { // a frame's id is not its name
 		if f := bl.Attr.Get("frame"); f != "" && bl.Attr.ID != "" && (bl.Kind == model.Div || bl.Kind == model.Para) {
 			ps = append(ps, Prop{FrameIDProp(f), bl.Attr.ID})

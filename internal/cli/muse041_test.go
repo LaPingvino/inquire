@@ -231,3 +231,55 @@ func TestMusePageSettings(t *testing.T) {
 		}
 	}
 }
+
+// A layout master's background picture and colour, and layout.toml's
+// page size and margins, reach DOCX (sectPr, a behind-text picture in
+// the header, the document's background) and ODT (the page layout) and
+// come back as the master.
+func TestMuseLayoutMaster(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "bun")
+	pngFile(t, filepath.Join(dir, "assets", "bg.png"))
+	write := func(name, s string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("content.dj", "# Report\n\nBody text.\n")
+	write("layout.toml", "[page]\npaper = \"a5\"\nmargins = \"2cm\"\n\n[master.Default]\nimage = \"assets/bg.png\"\nbackground = \"#E4F2F4\"\n")
+	for ext, want := range map[string][]string{
+		".docx": {"word/document.xml", `<w:pgSz w:w="8391" w:h="11906"/>`, `w:top="1134"`, `<w:headerReference w:type="default"`,
+			`<w:background w:color="E4F2F4"/>`, "word/header1.xml", `behindDoc="1"`, `name="inquire:master:Default"`},
+		".odt": {"styles.xml", `fo:page-width="419.53pt"`, `fo:margin-top="56.69pt"`, `fo:background-color="#E4F2F4"`,
+			`<style:background-image xlink:href="Pictures/bg.png"`},
+	} {
+		dj, pkg := officeTrip(t, dir, ext)
+		p := ""
+		for _, w := range want {
+			if strings.HasSuffix(w, ".xml") {
+				p = part(t, pkg, w)
+				continue
+			}
+			if !strings.Contains(p, w) {
+				t.Errorf("%s: no %s", ext, w)
+			}
+		}
+		for _, w := range []string{`paper = "a5"`, `margins = "2cm"`, `background = "#E4F2F4"`, `image = "assets/bg.png"`} {
+			if !strings.Contains(dj, w) {
+				t.Errorf("%s: %s did not come back:\n%s", ext, w, dj)
+			}
+		}
+	}
+}
+
+// A master not named Default comes back under its name, as page 1's.
+func TestMuseNamedMaster(t *testing.T) {
+	doc := writeDJ(t, "named.dj", "+++\n[layout.master.Cover]\nbackground = \"#112233\"\n\n[[layout.sequence]]\nmaster = \"Cover\"\n+++\n# Report\n")
+	for _, ext := range []string{".docx", ".odt"} {
+		dj, _ := officeTrip(t, doc, ext)
+		for _, w := range []string{`[layout.master."Cover"]`, `background = "#112233"`, `master = "Cover"`} {
+			if !strings.Contains(dj, w) {
+				t.Errorf("%s: no %s:\n%s", ext, w, dj)
+			}
+		}
+	}
+}

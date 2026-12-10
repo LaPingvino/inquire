@@ -203,33 +203,24 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 	return z.Close()
 }
 
-// pageLayout is the page: size and margins from styles.toml's [page] or
-// the document's paper.
+// pageLayout is the page: its size and margins (office.Page: layout.toml's
+// [page], styles.toml's, the document's paper), its columns and the
+// master's background.
 func (w *writer) pageLayout() string {
-	paper, _ := w.sheet.Page["paper"].(string)
-	if paper == "" {
-		paper = w.b.Meta.Paper
-	}
-	pw, ph, err := units.Paper(paper)
-	if err != nil {
-		pw, ph, _ = units.Paper("a4")
-	}
-	m := units.Box{72, 72, 72, 72}
-	if v, ok := w.sheet.Page["margins"]; ok {
-		if bx, err := units.ParseBox(v); err == nil {
-			m = bx
-		}
-	}
+	pw, ph, m := office.Page(w.b, w.sheet)
 	l := func(f float64) string { x := units.Length(f); return ptLen(&x) }
-	cols := "/>"
+	bgAttrs, inner := w.pageBackground()
 	if lay := w.b.Layout; lay != nil && lay.Page.Columns > 1 {
 		gap := lay.Page.ColumnGap
-		cols = fmt.Sprintf(`><style:columns fo:column-count="%d" fo:column-gap="%s"/></style:page-layout-properties>`,
-			lay.Page.Columns, ptLen(&gap))
+		inner += fmt.Sprintf(`<style:columns fo:column-count="%d" fo:column-gap="%s"/>`, lay.Page.Columns, ptLen(&gap))
+	}
+	end := "/>"
+	if inner != "" {
+		end = ">" + inner + "</style:page-layout-properties>"
 	}
 	return fmt.Sprintf(`<style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="%s" fo:page-height="%s" `+
-		`fo:margin-top="%s" fo:margin-right="%s" fo:margin-bottom="%s" fo:margin-left="%s"%s</style:page-layout>`,
-		l(pw), l(ph), l(m[0]), l(m[1]), l(m[2]), l(m[3]), cols)
+		`fo:margin-top="%s" fo:margin-right="%s" fo:margin-bottom="%s" fo:margin-left="%s"%s%s</style:page-layout>`,
+		l(pw), l(ph), l(m[0]), l(m[1]), l(m[2]), l(m[3]), bgAttrs, end)
 }
 
 // unit is what one body element holds: a paragraph, heading, code

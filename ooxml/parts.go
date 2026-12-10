@@ -155,14 +155,15 @@ func readRels(data []byte, prefix string) *rels {
 func contentTypes(parts []string) []byte {
 	defaults := map[string]string{"rels": "application/vnd.openxmlformats-package.relationships+xml", "xml": "application/xml"}
 	over := map[string]string{
-		"/word/document.xml":  "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml",
-		"/word/styles.xml":    "application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml",
-		"/word/numbering.xml": "application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml",
-		"/word/footnotes.xml": "application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml",
-		"/word/comments.xml":  "application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml",
-		"/word/settings.xml":  "application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml",
-		"/docProps/core.xml":  "application/vnd.openxmlformats-package.core-properties+xml",
-		"/docProps/app.xml":   "application/vnd.openxmlformats-officedocument.extended-properties+xml",
+		"/word/document.xml":   "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml",
+		"/word/styles.xml":     "application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml",
+		"/word/numbering.xml":  "application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml",
+		"/word/footnotes.xml":  "application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml",
+		"/word/comments.xml":   "application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml",
+		"/word/settings.xml":   "application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml",
+		"/word/header1.xml":    "application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml",
+		"/docProps/core.xml":   "application/vnd.openxmlformats-package.core-properties+xml",
+		"/docProps/app.xml":    "application/vnd.openxmlformats-officedocument.extended-properties+xml",
 		"/docProps/custom.xml": "application/vnd.openxmlformats-officedocument.custom-properties+xml",
 	}
 	var b strings.Builder
@@ -204,12 +205,16 @@ func mediaType(ext string) string {
 
 // settingsXML is a fresh settings.xml; lang (meta's) is the language
 // Word's theme fonts are chosen for.
-func settingsXML(lang string) []byte {
+func settingsXML(lang string, background bool) []byte {
 	themeLang := ""
 	if lang != "" {
 		themeLang = `<w:themeFontLang w:val="` + office.Attr(lang) + `"/>`
 	}
-	return []byte(xmlHeader + `<w:settings xmlns:w="` + W + `"><w:footnotePr><w:footnote w:id="-1"/><w:footnote w:id="0"/>` +
+	bg := ""
+	if background { // Word shows the document's background colour
+		bg = `<w:displayBackgroundShape/>`
+	}
+	return []byte(xmlHeader + `<w:settings xmlns:w="` + W + `">` + bg + `<w:footnotePr><w:footnote w:id="-1"/><w:footnote w:id="0"/>` +
 		`</w:footnotePr><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" ` +
 		`w:val="15"/></w:compat>` + themeLang + `</w:settings>`)
 }
