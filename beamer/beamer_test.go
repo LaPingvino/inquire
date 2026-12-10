@@ -122,3 +122,14 @@ func TestNonASCII(t *testing.T) {
 		}
 	}
 }
+
+// Space at the edge of a command's argument stays between the words.
+func TestArgumentEdgeSpace(t *testing.T) {
+	b, err := Import("\\documentclass{beamer}\n\\begin{document}\n\\begin{frame}{T}\nThe Toolkit\\sout{ further provides} a \\textbf{home }for tools.\n\\end{frame}\n\\end{document}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.Content, "The Toolkit {-further provides-} a *home* for tools.") {
+		t.Errorf("content:\n%s", b.Content)
+	}
+}

@@ -26,6 +26,13 @@ func (p *inl) text(s string) {
 
 func (p *inl) add(in model.Inline) { p.out = append(p.out, in) }
 
+// endsInSpace reports whether the text so far ends in a space (or
+// nothing is there yet).
+func (p *inl) endsInSpace() bool {
+	n := len(p.out)
+	return n == 0 || p.out[n-1].Kind == model.Text && strings.HasSuffix(p.out[n-1].Text, " ")
+}
+
 func (p *inl) raw(s string) {
 	if n := len(p.out); n > 0 && p.out[n-1].Kind == model.RawInline && p.out[n-1].URL == "latex" {
 		p.out[n-1].Text += s
@@ -158,7 +165,14 @@ func (p *inl) command(s string, i int) int {
 	}
 	if k, ok := wrapKinds[name]; ok {
 		if arg, next, ok := group(s, n); ok {
+			// space at the argument's edges is the text's: it stands outside
+			if t := strings.TrimLeft(arg, " \t\n"); len(t) < len(arg) && !p.endsInSpace() {
+				p.text(" ")
+			}
 			p.add(model.Inline{Kind: k, Children: inlines(arg, p.r)})
+			if t := strings.TrimRight(arg, " \t\n"); len(t) < len(arg) && strings.TrimSpace(arg) != "" {
+				p.text(" ")
+			}
 			return next
 		}
 	}
