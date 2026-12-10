@@ -5,7 +5,7 @@ Links and pictures
 An outside link, an inside link, a link with emphasis in it and an autolink-like address https://example.org left as text.
 A PNG picture:
 A JPEG picture with a width:
-An SVG picture: a diagram
+An SVG picture:
 Spans
 A defined term and a key name, a span with an id only and a span with a property.
 Fields

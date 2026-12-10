@@ -3,7 +3,7 @@ InQuire corpus · 2026-12-10
 Emphasis
 Plain, emphasis, strong, strong with emphasis inside, emphasis with strong inside, code with <angle> & ampersand, H2O, E = mc2, struck through and Markdown strike.
 Links and pictures
-An outside link, an , a link with emphasis in it and an autolink-like address https://example.org left as text.
+An outside link, an inside link, a link with emphasis in it and an autolink-like address https://example.org left as text.
 A PNG picture:
 A JPEG picture with a width:
 An SVG picture:

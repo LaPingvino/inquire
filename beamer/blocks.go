@@ -9,10 +9,10 @@ import (
 
 // inlineCommands are the commands that stay inside a paragraph.
 var inlineCommands = map[string]bool{
-	"textbf": true, "emph": true, "textit": true, "texttt": true, "href": true, "url": true, "footnote": true,
+	"textbf": true, "emph": true, "textit": true, "texttt": true, "href": true, "hyperref": true, "url": true, "footnote": true,
 	"includegraphics": true, "alert": true, "textsuperscript": true, "textsubscript": true, "sout": true,
 	"ldots": true, "dots": true, "\\": true, "textcolor": true, "structure": true, "underline": true, "uline": true,
-	"LaTeX": true, "TeX": true, "today": true, "cite": true, "ref": true, "label": true, "hyperlink": true, "hyperref": true,
+	"LaTeX": true, "TeX": true, "today": true, "cite": true, "ref": true, "label": true, "hyperlink": true,
 	"textsc": true, "textrm": true, "textsf": true, "mbox": true, "bf": true, "it": true, "em": true, "tt": true,
 	"S": true, "P": true, "&": true, "%": true, "$": true, "#": true, "_": true, "{": true, "}": true, " ": true,
 	"LR": true, "RL": true, "textLR": true, "textRL": true, "textbackslash": true, "textasciitilde": true, "textasciicircum": true, ",": true, "-": true, "quad": true,

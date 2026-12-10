@@ -92,6 +92,13 @@ func (w *writer) unitXML(u unit, t *tmpl) string {
 		return w.list(u, t)
 	case model.Raw, model.Pause:
 		return ""
+	case model.Code:
+		if f, ok := strings.CutPrefix(u.b.Lang, "="); ok {
+			if f == "odt" || f == "opendocument" {
+				return u.b.Text // ODF the document asked for, as it is
+			}
+			return "" // raw content for another format: never shown as text
+		}
 	case model.Break:
 		w.useStyle(style.Paragraph, "HorizontalLine")
 		return `<text:p text:style-name="HorizontalLine"/>`
@@ -202,26 +209,125 @@ func (w *writer) list(u unit, t *tmpl) string {
 	} else {
 		open = `<text:list text:style-name="` + w.listStyle(u.b) + `">`
 	}
+	w.openLists = append(w.openLists, &openList{reopen: continued(open)})
+	defer func() { w.openLists = w.openLists[:len(w.openLists)-1] }()
 	i := 0
 	return open + w.items(u.b, &i, paras, t, u.id) + "</text:list>"
 }
 
+// foreignOnly reports whether a list item holds only raw text meant for
+// another format, which ODT leaves out.
+func foreignOnly(it *model.Block) bool {
+	if len(it.Children) == 0 {
+		return false
+	}
+	for _, c := range it.Children {
+		switch c.Kind {
+		case model.Code:
+			f, ok := strings.CutPrefix(c.Lang, "=")
+			if !ok || f == "odt" || f == "opendocument" {
+				return false
+			}
+		case model.Para:
+			if !foreignInlines(c.Inlines) {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// foreignInlines reports whether inlines are only raw text for another
+// format, perhaps inside emphasis or spans.
+func foreignInlines(ins []model.Inline) bool {
+	if len(ins) == 0 {
+		return false
+	}
+	for _, in := range ins {
+		switch in.Kind {
+		case model.RawInline:
+			if in.URL == "odt" || in.URL == "opendocument" {
+				return false
+			}
+		case model.Emph, model.Strong, model.Span, model.Sup, model.Sub, model.Strike:
+			if !foreignInlines(in.Children) {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// openList is a text:list being written: how to open it again after a
+// table, and whether its current item is a list-item or the list-header
+// that continues one.
+type openList struct {
+	reopen string
+	item   string
+}
+
+// continued is a list's start tag to go on with it after a break: its
+// style, numbering continued.
+func continued(open string) string {
+	if st := styleNameRE.FindString(open); st != "" {
+		return "<text:list " + st + ` text:continue-numbering="true">`
+	}
+	return `<text:list text:continue-numbering="true">`
+}
+
 func (w *writer) items(l *model.Block, i *int, paras []*office.Node, t *tmpl, id string) string {
 	var s strings.Builder
+	top := w.openLists[len(w.openLists)-1]
 	for _, it := range l.Children {
+		if foreignOnly(it) {
+			continue // nothing of it shows in ODT: no empty item
+		}
+		top.item = "text:list-item"
 		s.WriteString("<text:list-item>")
 		for _, c := range it.Children {
 			switch c.Kind {
 			case model.List:
+				w.openLists = append(w.openLists, &openList{reopen: `<text:list text:continue-numbering="true">`})
 				s.WriteString("<text:list>" + w.items(c, i, paras, t, "") + "</text:list>")
+				w.openLists = w.openLists[:len(w.openLists)-1]
 			case model.Para, model.Heading:
+				if foreignInlines(c.Inlines) {
+					continue // raw text for another format: no empty paragraph
+				}
 				s.WriteString(w.itemPara(l, c, i, paras, t, id))
 				id = ""
-			default:
-				s.WriteString(w.unitXML(unit{b: c}, nil))
+			default: // a quote, div, table, code block in the item: its units
+				for _, u := range unitsOf(c) {
+					if u.b.Kind == model.Table {
+						s.WriteString(w.tableInList(u))
+					} else {
+						s.WriteString(w.unitXML(u, nil))
+					}
+				}
 			}
 		}
-		s.WriteString("</text:list-item>")
+		s.WriteString("</" + top.item + ">")
+	}
+	return s.String()
+}
+
+// tableInList writes a table that stands in a list item: ODF has no
+// table in a list item, so the lists open around it close, the table
+// follows, and they open again (list-headers, numbering continued) for
+// the rest of the item, as LibreOffice does.
+func (w *writer) tableInList(u unit) string {
+	var s strings.Builder
+	for k := len(w.openLists) - 1; k >= 0; k-- {
+		s.WriteString("</" + w.openLists[k].item + "></text:list>")
+	}
+	s.WriteString(w.table(u, nil))
+	for _, l := range w.openLists {
+		l.item = "text:list-header"
+		s.WriteString(l.reopen + "<text:list-header>")
 	}
 	return s.String()
 }

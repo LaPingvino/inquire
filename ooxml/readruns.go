@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/LaPingvino/inquire/images"
 	"github.com/LaPingvino/inquire/internal/office"
 	"github.com/LaPingvino/inquire/model"
 )
@@ -467,13 +468,18 @@ func commentHash(in *model.Inline) string {
 func (ps *pstate) drawing(d *office.Node, marks []office.Mark) {
 	blip := d.Find(A, "blip")
 	pic := d.Find(PIC, "pic")
-	if blip == nil || pic == nil || blip.Get(R, "embed") == "" {
+	if blip == nil || pic == nil || blip.Get(R, "embed") == "" && blip.Get(R, "link") == "" {
 		ps.skip("w:drawing")
 		ps.content = true
 		return
 	}
-	target, _ := ps.r.rels.target(blip.Get(R, "embed"))
-	asset, ok := ps.r.asset(target)
+	asset, ok := "", false
+	if id := blip.Get(R, "embed"); id != "" {
+		target, _ := ps.r.rels.target(id)
+		asset, ok = ps.r.asset(target)
+	} else if target, external := ps.r.rels.target(blip.Get(R, "link")); external && images.IsRemote(target) {
+		asset, ok = target, true // a picture linked by its address
+	}
 	if !ok {
 		ps.skip("w:drawing")
 		ps.content = true

@@ -455,6 +455,7 @@ func (p *pdfWriter) setup() {
 	for _, sf := range scriptFaces {
 		p.has[sf.name] = glyphs(sf.regular)
 	}
+	p.prefetchSystemFonts()
 	d.SetAutoPageBreak(false, 0)
 	d.SetCellMargin(0)
 	p.pageW, p.pageH = d.GetPageSize()
@@ -466,6 +467,34 @@ func (p *pdfWriter) setup() {
 	d.SetMargins(p.left, p.top, p.pageW-p.right)
 	d.SetFont(faceText, "", textSize)
 	p.origin = p.left
+}
+
+// prefetchSystemFonts asks the computer for the fonts of the characters
+// none of the PDF's faces has, all at once (a script's at a time): the
+// fallback (canvas.SystemFallback) asked for them one by one as the text
+// was measured, a long page of Han thousands of times.
+func (p *pdfWriter) prefetchSystemFonts() {
+	seen := map[rune]bool{}
+	var missing []rune
+	for _, r := range p.doc.Plain() + strings.Join(p.doc.TitlePage, "\n") {
+		if seen[r] || unicode.IsSpace(r) || unicode.IsControl(r) {
+			continue
+		}
+		seen[r] = true
+		covered := false
+		for _, has := range p.has {
+			if has(r) {
+				covered = true
+				break
+			}
+		}
+		if !covered {
+			missing = append(missing, r)
+		}
+	}
+	if len(missing) > 0 {
+		canvas.PrefetchSystemFonts(missing, p.doc.Lang)
+	}
 }
 
 // chapterLevel is the level of the headings that start chapters, 0 for

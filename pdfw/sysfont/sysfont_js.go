@@ -15,3 +15,5 @@ func SplitFace(face string) (string, int) { return face, 0 }
 
 // Trace writes the fonts looked in (none here).
 var Trace bool
+
+func Prefetch([]rune, string) {}

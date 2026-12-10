@@ -21,6 +21,7 @@ import (
 
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/html"
+	"github.com/LaPingvino/inquire/images"
 	"github.com/LaPingvino/inquire/model"
 )
 
@@ -48,6 +49,7 @@ type writer struct {
 	num   map[string]int
 	order []string
 	bins  map[string]string // an asset → its binary's id
+	inA   bool              // writing a link's text
 }
 
 // section is a heading and what it holds.
@@ -471,12 +473,24 @@ func (wr *writer) inlines(ins []model.Inline) {
 			}
 		case model.Link:
 			s.WriteString(`<a l:href="` + esc(in.URL) + `">`)
+			saved := wr.inA
+			wr.inA = true
 			wr.inlines(in.Children)
+			wr.inA = saved
 			s.WriteString("</a>")
 		case model.Image:
-			if wr.bins[in.URL] != "" {
+			switch {
+			case wr.bins[in.URL] != "":
 				wr.image(in, "")
-			} else {
+			case images.IsRemote(in.URL) && !wr.inA:
+				// FB2 holds its pictures as binaries: one named by its
+				// address is a link to it, its description the text
+				text := in.Text
+				if text == "" {
+					text = in.URL
+				}
+				s.WriteString(`<a l:href="` + esc(in.URL) + `">` + esc(text) + "</a>")
+			default:
 				s.WriteString(esc(in.Text))
 			}
 		case model.NoteRef:

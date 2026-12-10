@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/LaPingvino/inquire/images"
 	"github.com/LaPingvino/inquire/internal/office"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
@@ -294,16 +295,22 @@ const emuPerPt = 12700
 // picture is an inline picture from the bundle's assets.
 func (w *writer) picture(in *model.Inline) string {
 	data, ok := w.b.Files[in.URL]
-	if !ok {
+	blip := "r:embed"
+	var rid string
+	switch {
+	case ok:
+		part, ok := w.media[in.URL]
+		if !ok {
+			part = w.mediaName(in.URL)
+			w.media[in.URL] = part
+			w.mediaParts = append(w.mediaParts, office.Part{Name: part, Data: data})
+		}
+		rid = w.cur.id(relImage, strings.TrimPrefix(part, "word/"), false)
+	case images.IsRemote(in.URL): // linked, not embedded: Word fetches it
+		blip, rid = "r:link", w.cur.id(relImage, in.URL, true)
+	default:
 		return "<w:r>" + textXML(in.Text, false) + "</w:r>"
 	}
-	part, ok := w.media[in.URL]
-	if !ok {
-		part = w.mediaName(in.URL)
-		w.media[in.URL] = part
-		w.mediaParts = append(w.mediaParts, office.Part{Name: part, Data: data})
-	}
-	rid := w.cur.id(relImage, strings.TrimPrefix(part, "word/"), false)
 	cx, cy := pictureSize(data, in.Attr.Get("width"))
 	id := w.docPr
 	w.docPr++
@@ -314,10 +321,10 @@ func (w *writer) picture(in *model.Inline) string {
 	name := office.Attr(path.Base(in.URL))
 	return fmt.Sprintf(`<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="%d" cy="%d"/>`+
 		`<wp:docPr id="%d" name="Picture %d" descr="%s"%s/><a:graphic><a:graphicData uri="`+PIC+`"><pic:pic><pic:nvPicPr>`+
-		`<pic:cNvPr id="0" name="%s"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="%s"/><a:stretch><a:fillRect/>`+
+		`<pic:cNvPr id="0" name="%s"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip %s="%s"/><a:stretch><a:fillRect/>`+
 		`</a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="%d" cy="%d"/></a:xfrm><a:prstGeom prst="rect">`+
 		`<a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`,
-		cx, cy, id, id, office.Attr(in.Text), title, name, rid, cx, cy)
+		cx, cy, id, id, office.Attr(in.Text), title, name, blip, rid, cx, cy)
 }
 
 // mediaName is a free part name in word/media for an asset.

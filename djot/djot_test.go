@@ -130,3 +130,20 @@ func TestTablePipeInCode(t *testing.T) {
 		t.Errorf("%+v", c)
 	}
 }
+
+// A span or link that starts with a superscript is no footnote
+// reference: [^x^]{.Style} round-trips.
+func TestSpanStartingWithSup(t *testing.T) {
+	ins := []model.Inline{
+		{Kind: model.Span, Attr: model.Attr{Classes: []string{"Style"}}, Children: []model.Inline{{Kind: model.Sup, Children: []model.Inline{model.T("x")}}, model.T(" y")}},
+		model.T(" and "),
+		{Kind: model.Link, URL: "u", Children: []model.Inline{{Kind: model.Sup, Children: []model.Inline{model.T("3")}}}},
+		model.T(" and "),
+		{Kind: model.NoteRef, Text: "n1"},
+	}
+	src := WriteInlines(ins)
+	back := ParseInlines(src)
+	if again := WriteInlines(back); again != src || len(back) != len(ins) || back[0].Kind != model.Span || back[2].Kind != model.Link || back[4].Kind != model.NoteRef {
+		t.Errorf("%q read back as %+v (%q)", src, back, again)
+	}
+}

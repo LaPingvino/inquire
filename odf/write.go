@@ -37,6 +37,8 @@ type writer struct {
 	used     map[string]bool // styles used, "family/name"
 	quietIDs map[string]bool
 	existing map[string]bool
+	// openLists are the lists being written, outermost first
+	openLists []*openList
 }
 
 func newWriter(b *bundle.Bundle) *writer {
@@ -183,6 +185,10 @@ func unitsOf(top *model.Block) []unit {
 			}
 		case model.Footnote, model.Pause:
 		case model.Code:
+			if strings.HasPrefix(b.Lang, "=") { // raw content: one unit, written or left out whole
+				out = append(out, unit{b: b, top: top, quote: quote, id: b.Attr.ID})
+				return
+			}
 			for i, l := range codeLines(b.Text) {
 				u := unit{b: b, top: top, quote: quote, code: &l}
 				if i == 0 {

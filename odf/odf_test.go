@@ -344,3 +344,52 @@ func TestEdgeImport(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A list item holding a quote, a div, a table and a code block keeps all
+// of it: the blocks' text is written (it was an empty paragraph), and a
+// table, which ODF allows in no list item, closes the lists around it
+// and they go on after it, so the reader reads the list instead of
+// keeping it as an opaque block.
+func TestListItemBlocks(t *testing.T) {
+	b, err := bundle.Parse("1. first item\n\n   > quoted in the item\n\n   ::: Note\n   a div in the item\n   :::\n\n" +
+		"   - nested\n\n     | a | b |\n     |---|---|\n     | cell1 | cell2 |\n\n     after the table\n\n" +
+		"   ```\n   code line\n   ```\n\n2. second item[^n]\n\n[^n]: - in a note\n\n        | x |\n        |---|\n        | notecell |\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := export(t, b)
+	_, parts := officetest.Parts(t, data)
+	content := string(parts["content.xml"])
+	// a note's body stands apart: its lists open and close inside it
+	noteBody := regexp.MustCompile(`<text:note-body>.*?</text:note-body>`)
+	for _, nb := range noteBody.FindAllString(content, -1) {
+		if strings.Count(nb, "<text:list-item>")+strings.Count(nb, "<text:list-header>") !=
+			strings.Count(nb, "</text:list-item>")+strings.Count(nb, "</text:list-header>") || !strings.Contains(nb, "notecell") {
+			t.Errorf("a note's body closes lists outside it: %s", nb)
+		}
+	}
+	content = noteBody.ReplaceAllString(content, "")
+	depth := 0
+	for _, m := range regexp.MustCompile(`<(/?)(text:list-item|text:list-header|table:table)[ >]`).FindAllStringSubmatch(content, -1) {
+		switch {
+		case m[2] == "table:table" && m[1] == "" && depth > 0:
+			t.Errorf("a table inside a list item:\n%s", content)
+		case m[2] != "table:table" && m[1] == "":
+			depth++
+		case m[2] != "table:table":
+			depth--
+		}
+	}
+	back, err := Read(data, Options{Passthrough: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"first item", "quoted in the item", "a div in the item", "nested", "| cell1 | cell2 |", "after the table", "code line", "second item"} {
+		if !strings.Contains(back.Content, want) {
+			t.Errorf("lost %q:\n%s", want, back.Content)
+		}
+	}
+	if strings.Contains(back.Content, "{=raw") {
+		t.Errorf("an opaque block:\n%s", back.Content)
+	}
+}

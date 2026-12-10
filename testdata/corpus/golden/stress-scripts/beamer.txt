@@ -1,3 +1,5 @@
+Scripts and directions
+InQuire corpus · 2026-12-10
 Text in many writing systems, each in a paragraph with its language, and some mixed inside one line. The sentences are written for this corpus.
 Arabic
 هذه فقرة باللغة العربية تُكتب من اليمين إلى اليسار، وفيها أرقام مثل ١٢٣ و 456 وكلمة English في وسطها.

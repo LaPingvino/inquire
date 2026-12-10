@@ -40,6 +40,13 @@ func (w *writer) unitXML(u unit, t *tmpl) string {
 		return w.table(u, t)
 	case model.Raw:
 		return ""
+	case model.Code:
+		if f, ok := strings.CutPrefix(u.b.Lang, "="); ok {
+			if f == "openxml" || f == "docx" {
+				return u.b.Text // WordprocessingML the document asked for, as it is
+			}
+			return "" // raw content for another format: never shown as text
+		}
 	}
 	saved := w.tmplRun
 	defer func() { w.tmplRun = saved }()

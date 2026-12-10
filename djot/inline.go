@@ -152,7 +152,9 @@ func (p *inlineParser) run() {
 			}
 		case c == '[':
 			if strings.HasPrefix(s[i:], "[^") {
-				if end := strings.IndexByte(s[i:], ']'); end > 2 && !strings.ContainsAny(s[i+2:i+end], " \n[") {
+				// a label holds no ^: [^x^]{.Style} is a span that starts
+				// with a superscript
+				if end := strings.IndexByte(s[i:], ']'); end > 2 && !strings.ContainsAny(s[i+2:i+end], " \n[^") {
 					p.emit(model.Inline{Kind: model.NoteRef, Text: s[i+2 : i+end]})
 					i = i + end + 1
 					continue
