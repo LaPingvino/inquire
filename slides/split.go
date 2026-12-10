@@ -128,7 +128,8 @@ func IsNotes(bl *model.Block) bool {
 // Split breaks a document into slides (DESIGN.md §9.1, §10.1 rule 6):
 //
 //   - a thematic break ends a slide; a break with an id starts one,
-//     kept even when it stays empty (an imported untitled slide);
+//     kept even when it stays empty (an imported untitled slide), and a
+//     heading right after it is that slide's title;
 //   - a heading at the slide level starts one, a heading above it starts
 //     a section slide, headings below it stay in the slide's body;
 //   - `::: notes` divs and blocks with notes=true are the speaker notes;
@@ -207,6 +208,17 @@ func SplitDoc(d *model.Doc, level int) []Slide {
 			closeSlide()
 			pendingMaster = bl.Attr.Get("master")
 			content = true
+			continue
+		case bl.Kind == model.Heading && bl.Level <= level && slide != "same" && cur != nil && cur.Anchor != nil &&
+			cur.Heading == nil && len(cur.Body) == 0 && len(cur.Notes) == 0:
+			// a title given to an untitled slide: the heading right after its
+			// anchoring break
+			cur.Heading, cur.Title = bl, bl.Inlines
+			cur.Section = bl.Level < level
+			cur.Source = append(cur.Source, addr)
+			if m := bl.Attr.Get("master"); m != "" {
+				cur.Master = m
+			}
 			continue
 		case bl.Kind == model.Heading && bl.Level <= level && slide != "same":
 			start(bl, addr, "")

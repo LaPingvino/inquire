@@ -48,7 +48,11 @@ const grp = `<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:n
 // break, a slide number field, a link, a chart, a group with text, a
 // connector, a date placeholder, and notes with the slide image and
 // number placeholders.
-func foreignDeck(t *testing.T) []byte {
+func foreignDeck(t *testing.T) []byte { return foreignDeckWith(t, "") }
+
+// foreignDeckWith is foreignDeck with more shapes at the end of the
+// content slide's tree.
+func foreignDeckWith(t *testing.T, extra string) []byte {
 	t.Helper()
 	parts := map[string]string{}
 	parts["[Content_Types].xml"] = xmlHead + `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>` +
@@ -101,7 +105,7 @@ func foreignDeck(t *testing.T) []byte {
 		`<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="rId4"/></a:graphicData></a:graphic></p:graphicFrame>` +
 		`<p:grpSp><p:nvGrpSpPr><p:cNvPr id="6" name="Group 5"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>` +
 		`<p:sp><p:nvSpPr><p:cNvPr id="7" name="Box"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:p><a:r><a:t>In a group</a:t></a:r></a:p></p:txBody></p:sp></p:grpSp>` +
-		`<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="8" name="Connector 7"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr><p:spPr/></p:cxnSp>` +
+		`<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="8" name="Connector 7"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr><p:spPr/></p:cxnSp>` + extra +
 		`</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`
 	parts["ppt/slides/_rels/slide1.xml.rels"] = fRels("rId1", "slideLayout", "../slideLayouts/slideLayout2.xml", "rId2", "notesSlide", "../notesSlides/notesSlide1.xml",
 		"rId3", "hyperlink", "https://example.org/", "rId4", "chart", "../charts/chart1.xml")
@@ -272,5 +276,36 @@ func TestReadPandoc(t *testing.T) {
 	})
 	if lists < 2 {
 		t.Errorf("lists flattened:\n%s", nb.Content)
+	}
+}
+
+// Shapes with no id (alternate content) and shapes that share one (copied
+// shapes) each keep their own place: an edit elsewhere on the slide
+// leaves them all.
+func TestForeignShapeKeys(t *testing.T) {
+	alt := func(n string) string {
+		return `<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="p14"><p:sp><p:txBody><a:p><a:r><a:t>` +
+			n + `</a:t></a:r></a:p></p:txBody></p:sp></mc:Choice></mc:AlternateContent>`
+	}
+	dup := func(n string) string {
+		return `<p:grpSp><p:nvGrpSpPr><p:cNvPr id="6" name="Copy"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/><p:sp><p:txBody><a:p><a:r><a:t>` +
+			n + `</a:t></a:r></a:p></p:txBody></p:sp></p:grpSp>`
+	}
+	src := foreignDeckWith(t, alt("Alt one")+alt("Alt two")+dup("Copied group"))
+	b, err := Read(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Alt one", "Alt two", "Copied group", "In a group"} {
+		if strings.Count(b.Content, want) != 1 {
+			t.Errorf("%q not once in\n%s", want, b.Content)
+		}
+	}
+	edited(t, b, "A plain line", "An edited line")
+	x := string(unzip(t, export(t, b))["ppt/slides/slide1.xml"])
+	for _, keep := range []string{"Alt one", "Alt two", "Copied group", "In a group", "An edited line"} {
+		if !strings.Contains(x, keep) {
+			t.Errorf("lost %q", keep)
+		}
 	}
 }

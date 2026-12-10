@@ -287,3 +287,51 @@ func TestPassthroughSlides(t *testing.T) {
 		t.Errorf("content types: %s", ct)
 	}
 }
+
+// A master changed on a slide moves it to that layout; a title given to
+// an untitled slide (a heading right after its break) keeps the slide.
+func TestPassthroughMasterAndTitle(t *testing.T) {
+	b, src := imported(t)
+	edited(t, b, "## Budget {#s4}", "## Budget {#s4 master=Section}")
+	edited(t, b, "{#s6}\n* * *\n", "{#s6}\n* * *\n\n## Now titled\n")
+	out := export(t, b)
+	sameAsContent(t, b, out)
+	d := strings.Join(diffParts(t, src, out), " ")
+	if d != "~ppt/slides/_rels/slide4.xml.rels ~ppt/slides/slide6.xml" {
+		t.Errorf("changed %s", d)
+	}
+	rels := string(unzip(t, out)["ppt/slides/_rels/slide4.xml.rels"])
+	if !strings.Contains(rels, "slideLayout2.xml") || strings.Contains(rels, "slideLayout3.xml") {
+		t.Errorf("slide 4's layout: %s", rels)
+	}
+}
+
+// The writer's whole test deck (columns, builds, a footnote) reads back
+// without error, slide for slide, and exports unedited as it was.
+func TestReadFullDeck(t *testing.T) {
+	b, err := bundle.Parse(deck)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Files["assets/cost.png"] = pngBytes(t)
+	data, err := Write(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nb, err := Read(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, c := slides.Split(b), slides.Split(nb)
+	if len(a) != len(c) {
+		t.Fatalf("%d slides, want %d", len(c), len(a))
+	}
+	for i := range a {
+		if a[i].TitleText() != c[i].TitleText() {
+			t.Errorf("slide %d: %q, want %q", i+1, c[i].TitleText(), a[i].TitleText())
+		}
+	}
+	if d := diffParts(t, data, export(t, nb)); len(d) > 0 {
+		t.Errorf("unedited export changed %v", d)
+	}
+}

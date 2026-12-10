@@ -229,10 +229,10 @@ func cutIn(src []byte, n *office.Node, els []*office.Node) office.Body {
 // slideID is the id that anchors a slide.
 func slideID(s slides.Slide) string {
 	switch {
+	case s.Anchor != nil: // an anchoring break wins over a title given later
+		return s.Anchor.ID()
 	case s.Heading != nil:
 		return s.Heading.ID()
-	case s.Anchor != nil:
-		return s.Anchor.ID()
 	}
 	return ""
 }

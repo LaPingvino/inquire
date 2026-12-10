@@ -1,7 +1,6 @@
 package cli
 
 import (
-
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/slides"
 )

@@ -240,13 +240,13 @@ func (p *patcher) hasPrefix(prefix string) bool {
 	return false
 }
 
-// anchor is the block a slide is known by: its heading, or the break
-// that started it.
+// anchor is the block a slide is known by: the break that started it
+// (which wins over a title given to it later), else its heading.
 func anchor(s slides.Slide) *model.Block {
-	if s.Heading != nil {
-		return s.Heading
+	if s.Anchor != nil {
+		return s.Anchor
 	}
-	return s.Anchor
+	return s.Heading
 }
 
 // replaceList is presentation.xml with its slide list's content
@@ -409,6 +409,15 @@ func (e *relsEdit) bytes() []byte {
 //nolint:gocyclo,funlen // one case a kind of shape
 func (p *patcher) patchSlide(src *slide, s slides.Slide) error {
 	sr := p.relsFor(src.p)
+	if m := slides.MasterOf(p.l, s.Master); m != src.master && p.layout[m] != "" {
+		// master=… changed: the slide moves to that layout
+		for _, x := range sr.list {
+			if x[1] == relLayout {
+				sr.drop(x[0])
+			}
+		}
+		sr.add(relLayout, "../slideLayouts/"+path.Base(p.layout[m]))
+	}
 	sw := &slideW{writer: p.writer, builds: map[int][]target{}}
 	sw.r = sr.rels
 	for _, m := range cNvPrID.FindAllSubmatch(src.p.data, -1) {

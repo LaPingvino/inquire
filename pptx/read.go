@@ -371,12 +371,20 @@ func cNvPr(sh *office.Node) *office.Node {
 // content; the notes slide's body placeholder is the notes.
 func (d *source) readShapes(s *slide) {
 	tree := s.p.root.Path(nsP, "cSld", "spTree")
+	seen := map[string]bool{}
 	for _, n := range tree.Elements() {
 		switch n.Name.Local {
 		case "nvGrpSpPr", "grpSpPr", "extLst":
 			continue
 		}
-		sh := &rshape{n: n, key: cNvPr(n).Get("", "id")}
+		// the key is the shape's id, unless it has none or shares it (copied
+		// shapes): then its place in the tree
+		key := cNvPr(n).Get("", "id")
+		if key == "" || seen[key] {
+			key = fmt.Sprintf("at%d", len(s.shapes)+1)
+		}
+		seen[key] = true
+		sh := &rshape{n: n, key: key}
 		s.shapes = append(s.shapes, sh)
 		switch {
 		case n.Is(nsP, "sp"):

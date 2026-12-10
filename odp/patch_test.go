@@ -10,6 +10,7 @@ import (
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/edit"
 	"github.com/LaPingvino/inquire/internal/office"
+	"github.com/LaPingvino/inquire/slides"
 )
 
 // unzip is a package's parts.
@@ -404,4 +405,28 @@ func TestNotesIntoPlaceholder(t *testing.T) {
 	if !strings.Contains(nb.Content, "::: notes\nOpening words.\n:::") {
 		t.Errorf("read back:\n%s", nb.Content)
 	}
+}
+
+// The writer's whole test deck (columns, builds, a footnote) reads back
+// slide for slide and exports unedited as it was.
+func TestReadFullDeck(t *testing.T) {
+	data := build(t)
+	b, err := bundle.Parse(testDeck)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nb, err := Read(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, c := slides.Split(b), slides.Split(nb)
+	if len(a) != len(c) {
+		t.Fatalf("%d slides, want %d", len(c), len(a))
+	}
+	for i := range a {
+		if a[i].TitleText() != c[i].TitleText() {
+			t.Errorf("slide %d: %q, want %q", i+1, c[i].TitleText(), a[i].TitleText())
+		}
+	}
+	samePartsBut(t, unzip(t, data), unzip(t, export(t, nb)))
 }
