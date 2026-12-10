@@ -298,3 +298,69 @@ func TestMuseColourCase(t *testing.T) {
 		}
 	}
 }
+
+// minimalDocx is a DOCX around a body.
+func minimalDocx(t *testing.T, body string) []byte {
+	t.Helper()
+	const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+	doc := `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` + "\n" + `<w:document xmlns:w="` + w +
+		`" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>` + body + `</w:body></w:document>`
+	ct := `<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
+		`<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>` +
+		`<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`
+	rels := `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+		`<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`
+	var buf bytes.Buffer
+	z := zip.NewWriter(&buf)
+	for _, p := range [][2]string{{"[Content_Types].xml", ct}, {"_rels/.rels", rels}, {"word/document.xml", doc}} {
+		f, err := z.Create(p[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = f.Write([]byte(p[1]))
+	}
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+// What a read cannot model is never dropped in silence: its text stays
+// in the .dj as a plain paragraph (unmapped=), and convert and check say
+// what was kept so or left out (a table of contents, an object without
+// text).
+func TestMuseNothingDroppedSilently(t *testing.T) {
+	body := `<w:p><w:r><w:t>Opening.</w:t></w:r></w:p>` +
+		`<w:sdt><w:sdtPr><w:docPartObj><w:docPartGallery w:val="Table of Contents"/></w:docPartObj></w:sdtPr><w:sdtContent>` +
+		`<w:p><w:r><w:t>Contents</w:t></w:r></w:p></w:sdtContent></w:sdt>` +
+		`<w:customXml w:element="note"><w:p><w:r><w:t>Text in a custom element.</w:t></w:r></w:p></w:customXml>` +
+		`<w:p><w:r><w:object w:dxaOrig="100" w:dyaOrig="100"/></w:r></w:p>` +
+		`<w:p><w:r><w:t>Closing.</w:t></w:r></w:p>`
+	dir := t.TempDir()
+	in := filepath.Join(dir, "foreign.docx")
+	if err := os.WriteFile(in, minimalDocx(t, body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "foreign.dj")
+	_, stderr, code := run(t, "", "convert", in, out)
+	if code != 0 {
+		t.Fatalf("convert: %s", stderr)
+	}
+	dj, _ := os.ReadFile(out)
+	if !strings.Contains(string(dj), "{unmapped=w:customXml}\nText in a custom element.") {
+		t.Errorf("the custom element's text is not in the .dj:\n%s", dj)
+	}
+	for _, want := range []string{"table of contents", "w:customXml", "embedded object"} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("convert does not say %q:\n%s", want, stderr)
+		}
+	}
+	chk, _, _ := run(t, "", "check", out)
+	if !strings.Contains(chk, "unmapped") {
+		t.Errorf("check of the .dj: %s", chk)
+	}
+	chk, _, _ = run(t, "", "check", in)
+	if !strings.Contains(chk, "raw_text") {
+		t.Errorf("check of the .docx: %s", chk)
+	}
+}

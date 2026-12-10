@@ -79,6 +79,7 @@ type reader struct {
 	pageLayouts  map[string]*office.Node
 	region       bool
 	unpatched    []string // the frames in frames, written with their host
+	losses       []string // what the read could not keep (bundle.Notes)
 }
 
 // entry is a top-level block read and the body elements it came from.
@@ -325,6 +326,7 @@ func (r *reader) readRegions(tc *office.Node) {
 func (r *reader) finish(blocks []*model.Block, src []byte) (*bundle.Bundle, error) {
 	blocks = append(blocks, r.notes...)
 	b := bundle.New("")
+	b.Notes = r.losses
 	b.Content = djot.Write(blocks)
 	b.Reparse()
 	b.Meta.Lang = r.defLang

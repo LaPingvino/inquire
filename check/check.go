@@ -111,7 +111,14 @@ func Run(b *bundle.Bundle) []Problem {
 				}
 				notes[bl.Label] = true
 			}
+			if u := bl.Attr.Get("unmapped"); u != "" {
+				add(Warning, "unmapped", at, "the text of a %s InQuire does not model, kept as a plain paragraph", u)
+			}
 			if bl.Kind == model.Raw && bl.Lang == "raw" {
+				if bl.Text != "" {
+					add(Warning, "raw_text", at, "a %s holding text (%q) shown only as a passthrough block: "+
+						"exported to its own format as it was, its text lost to any other", bl.Attr.Get("kind"), bl.Text)
+				}
 				if !hasPassthrough(b) {
 					add(Warning, "passthrough_missing", at, "passthrough block (%s) but the bundle has no passthrough/ source: it is dropped on export",
 						bl.Attr.Get("kind"))

@@ -208,7 +208,7 @@ func rawItem(e *office.Node) item {
 	if e.Name.Space == W {
 		kind = "w:" + kind
 	}
-	b := &model.Block{Kind: model.Raw, Lang: "raw", Text: preview(e.InnerText())}
+	b := &model.Block{Kind: model.Raw, Lang: "raw", Text: preview(wText(e))}
 	b.Attr.Set("kind", kind)
 	return item{kind: "raw", block: b}
 }
@@ -478,6 +478,9 @@ func (r *reader) group(items []item) []*model.Block {
 			}
 		}
 		if items[i].kind == "raw" && !r.opt.Passthrough {
+			if sb := r.standIn(items[i]); sb != nil {
+				out = append(out, sb)
+			}
 			i = j
 			continue
 		}
@@ -485,6 +488,46 @@ func (r *reader) group(items []item) []*model.Block {
 		i = j
 	}
 	return out
+}
+
+// standIn is what a raw element becomes without passthrough: its text
+// as a plain paragraph, or nothing; what is lost is noted.
+func (r *reader) standIn(it item) *model.Block {
+	kind, e := it.block.Attr.Get("kind"), it.el
+	switch {
+	case e == nil || kind == "w:sectPr":
+		return nil
+	case e.Is(W, "sdt") && isTOC(e):
+		r.losses = append(r.losses, "Word's table of contents (made from the headings) left out")
+		return nil
+	}
+	if len(it.frames) > 0 { // its text is its frames'
+		return nil
+	}
+	if sb := office.StandIn(kind, wText(e)); sb != nil {
+		r.losses = append(r.losses, fmt.Sprintf("a %s InQuire does not model kept as plain text: %q", kind, preview(model.PlainText(sb.Inlines))))
+		return sb
+	}
+	if what := unmodelled(e); what != "" {
+		r.losses = append(r.losses, what+" left out")
+	}
+	return nil
+}
+
+// unmodelled names what a paragraph without text holds that InQuire
+// does not model ("" for nothing: an empty paragraph).
+func unmodelled(e *office.Node) string {
+	switch {
+	case e.Find(W, "object") != nil:
+		return "an embedded object (w:object)"
+	case e.Find(A, "graphicData") != nil:
+		return "a drawing (" + e.Find(A, "graphicData").Get("", "uri") + ")"
+	case e.Find(W, "pict") != nil:
+		return "a VML drawing (w:pict)"
+	case e.Find(MC, "AlternateContent") != nil:
+		return "a drawing (mc:AlternateContent)"
+	}
+	return ""
 }
 
 // top is the top-level block of a group of items, with its id.

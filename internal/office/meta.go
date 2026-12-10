@@ -73,6 +73,20 @@ func PageFlags(props map[string]string) (pageNumbers *bool, spaceAtTop, ok bool)
 	return pageNumbers, props[PropPrefix+"space-at-top"] == "true", true
 }
 
+// StandIn is the block an element InQuire does not model becomes when
+// its package is not kept (docs/DESIGN.md §1.7, a visual stand-in): its
+// text as a paragraph, unmapped=kind saying what it was; nil when it
+// has no text.
+func StandIn(kind, text string) *model.Block {
+	text = strings.Join(strings.Fields(text), " ")
+	if text == "" {
+		return nil
+	}
+	b := &model.Block{Kind: model.Para, Inlines: []model.Inline{model.T(text)}}
+	b.Attr.Set("unmapped", kind)
+	return b
+}
+
 // FrameIDProp is the custom property that keeps the id of the block of
 // the anchored frame named name.
 func FrameIDProp(name string) string { return PropPrefix + "frame-id:" + name }

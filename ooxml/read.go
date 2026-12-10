@@ -78,6 +78,7 @@ type reader struct {
 	hosted       map[*office.Node]bool
 	frameNodes   map[string]*office.Node
 	unpatched    []string // the text boxes in text boxes, written with their host
+	losses       []string // what the read could not keep (bundle.Notes)
 }
 
 // Read reads DOCX bytes into a bundle.
@@ -254,6 +255,7 @@ func (r *reader) finish(blocks []*model.Block, src []byte) (*bundle.Bundle, erro
 		blocks = append(blocks, fb)
 	}
 	b := bundle.New("")
+	b.Notes = r.losses
 	b.Content = djot.Write(blocks)
 	b.Reparse()
 	b.Meta.Lang = r.defLang

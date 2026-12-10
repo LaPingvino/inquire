@@ -267,6 +267,9 @@ func (r *reader) hostParagraph(e *office.Node, slot int) item {
 	}
 	it := r.paragraph(e)
 	it.frames = frames
+	if it.kind == "raw" && len(frames) > 0 {
+		it.block.Text = "" // its text is its frames'
+	}
 	return it
 }
 

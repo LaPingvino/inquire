@@ -120,6 +120,10 @@ type Bundle struct {
 	Styles *style.Sheet
 	Layout *layout.Layout
 
+	// Notes are what a read could not keep as it was, said (convert
+	// reports them; they are not saved)
+	Notes []string
+
 	// Files are the bundle's other files (assets/…, passthrough/…), by
 	// their path in it with / separators.
 	Files map[string][]byte
