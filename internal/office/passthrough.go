@@ -38,6 +38,17 @@ type Index struct {
 	Comments []Note `toml:"comment,omitempty"`
 	// Data is the field values the source shows, by field name.
 	Data map[string]string `toml:"data,omitempty"`
+	// Slides are an imported deck's slides (PPTX, ODP), in order.
+	Slides []SlideEntry `toml:"slide,omitempty"`
+}
+
+// SlideEntry is a slide of an imported deck: the id of the block that
+// anchors it in content.dj, where it is in the package and its content
+// hashed (an unchanged slide is copied as it was).
+type SlideEntry struct {
+	ID   string `toml:"id"`
+	Part string `toml:"part"`
+	Hash string `toml:"hash"`
 }
 
 // Entry is one top-level block of content.dj and the body elements it
@@ -56,6 +67,9 @@ type Entry struct {
 	// Source is the block's canonical text, hashed (Key), when it has
 	// opaque pieces: check warns when an edit is about to drop them.
 	Source string `toml:"source,omitempty"`
+	// Body names the body the slots are in when a package has several
+	// (a deck's slide and shape: "s3/4"); "" is the document's body.
+	Body string `toml:"body,omitempty"`
 	// Made is set when the import made the id up (p12): it is not
 	// written into the document as a bookmark.
 	Made bool `toml:"made,omitempty"`
