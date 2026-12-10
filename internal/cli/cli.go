@@ -18,6 +18,7 @@ import (
 	"github.com/LaPingvino/inquire/formats"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
+	"github.com/LaPingvino/inquire/xliff"
 )
 
 // Env is where a command reads and writes.
@@ -701,6 +702,10 @@ func cmdStyles(e *Env, c *ctx) error {
 }
 
 func cmdCheck(e *Env, c *ctx) error {
+	glossary := c.flags.String("glossary", "", "a translation's terms (TOML: [lang] \"source term\" = \"target term\" or a list): "+
+		"warn where it does not use them")
+	source := c.flags.String("source", "", "with --glossary: the document DOC is a translation of (an .xlf has both)")
+	lang := c.flags.String("lang", "", "with --glossary: the translation's language (default: the file's)")
 	if err := c.parse(1, 1); err != nil {
 		return err
 	}
@@ -710,6 +715,13 @@ func cmdCheck(e *Env, c *ctx) error {
 	}
 	ps := check.Run(b)
 	ps = append(ps, renderProblems(b)...)
+	if *glossary != "" {
+		gps, err := glossaryProblems(c.args[0], b, *glossary, *source, *lang)
+		if err != nil {
+			return err
+		}
+		ps = append(ps, gps...)
+	}
 	var text strings.Builder
 	bad := false
 	for _, p := range ps {
@@ -893,4 +905,52 @@ func settle(e *Env, c *ctx, accept bool) error {
 		return err
 	}
 	return c.saveWith(e, b, map[string]any{"settled": done})
+}
+
+// glossaryProblems checks a translation against a glossary: an XLIFF
+// file's units, or a document against its --source by place.
+func glossaryProblems(path string, b *bundle.Bundle, glossary, source, lang string) ([]check.Problem, error) {
+	data, err := os.ReadFile(glossary)
+	if err != nil {
+		return nil, err
+	}
+	g, err := check.ParseGlossary(data)
+	if err != nil {
+		return nil, err
+	}
+	var pairs []xliff.Pair
+	switch ext := strings.ToLower(filepath.Ext(path)); {
+	case ext == ".xlf" || ext == ".xliff":
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		f, err := xliff.Parse(raw)
+		if err != nil {
+			return nil, err
+		}
+		pairs = f.Pairs()
+		if lang == "" {
+			lang = f.TrgLang
+		}
+	case source != "":
+		src, err := load(source)
+		if err != nil {
+			return nil, err
+		}
+		pairs = xliff.DocPairs(src.Doc, b.Doc)
+		if lang == "" {
+			lang = b.Meta.Lang
+		}
+	default:
+		return nil, usage("check --glossary: give the document it translates with --source (an .xlf file has both)")
+	}
+	if lang == "" {
+		return nil, usage("check --glossary: the translation's language is not known: give --lang")
+	}
+	cps := make([]check.Pair, len(pairs))
+	for i, p := range pairs {
+		cps[i] = check.Pair(p)
+	}
+	return check.GlossaryProblems(g, lang, cps), nil
 }

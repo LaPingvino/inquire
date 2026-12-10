@@ -11,6 +11,7 @@ import (
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/formats"
 	"github.com/LaPingvino/inquire/slots"
+	"github.com/LaPingvino/inquire/xliff"
 )
 
 // cmdMerge is inquire merge [CONTENT] --like SAMPLE [--data ROWS]
@@ -64,6 +65,9 @@ func runMerge(e *Env, c *ctx, j mergeJob) error {
 		return usage("%s", slots.ErrByPlace.Error())
 	case j.by != "role" && j.by != "order":
 		return usage("--by %s: role, order or place", j.by)
+	}
+	if isXLIFF(j.content) {
+		return mergeTranslation(e, c, j)
 	}
 	s, err := readSample(j.like)
 	if err != nil {
@@ -256,4 +260,63 @@ func reportText(b *strings.Builder, r *slots.Report) {
 	for _, n := range r.Notes {
 		fmt.Fprintf(b, "  note: %s\n", n)
 	}
+}
+
+func isXLIFF(path string) bool {
+	ext := strings.ToLower(filepath.Ext(path))
+	return ext == ".xlf" || ext == ".xliff"
+}
+
+// mergeTranslation is merge book.xlf --like book.docx: the XLIFF file's
+// translations put back by id into the document it was made from, read
+// the same way (with its package), so everything but the translated
+// text stays the sample's.
+func mergeTranslation(e *Env, c *ctx, j mergeJob) error {
+	if j.data != "" || j.slots != "" || j.by != "role" {
+		return usage("merge FILE.xlf --like SAMPLE: --data, --slots and --by do not apply to a translation")
+	}
+	fi, okIn := formats.ForPath(j.like)
+	fo, okOut := formats.ForPath(j.out)
+	if !okIn || !okOut || fi.Name != fo.Name {
+		return usage("%s: a translation merged into %s is written as a %s too", filepath.Base(j.out), filepath.Base(j.like), filepath.Ext(j.like))
+	}
+	raw, err := os.ReadFile(j.content)
+	if err != nil {
+		return err
+	}
+	f, err := xliff.Parse(raw)
+	if err != nil {
+		return err
+	}
+	opt := formats.Options{Passthrough: true}
+	b, err := formats.ReadFile(j.like, opt)
+	if err != nil {
+		return err
+	}
+	rep := xliff.Apply(b, f)
+	if !c.dryrun {
+		if err := formats.WriteFile(b, j.out, opt); err != nil {
+			return err
+		}
+	}
+	var t strings.Builder
+	verb := "wrote"
+	if c.dryrun {
+		verb = "would write"
+	}
+	fmt.Fprintf(&t, "%s %s: %d places translated", verb, j.out, len(rep.Translated))
+	if rep.TrgLang != "" {
+		fmt.Fprintf(&t, " into %s", rep.TrgLang)
+	}
+	t.WriteString("\n")
+	list := func(what string, ids []string) {
+		if len(ids) > 0 {
+			fmt.Fprintf(&t, "  %s (%d): %s\n", what, len(ids), strings.Join(ids, " "))
+		}
+	}
+	list("not translated, kept in the source language", rep.Untranslated)
+	list("quotations still to get their authorised translation", rep.Quotations)
+	list("in the file but not in the document (another version?)", rep.Unknown)
+	list("in the document but not in the file", rep.Missing)
+	return c.ok(e, map[string]any{"out": j.out, "written": !c.dryrun, "report": rep}, t.String())
 }

@@ -40,6 +40,9 @@ type Options struct {
 	// styles and ids left out, fields filled in, the bibliography
 	// listed, the metadata as YAML.
 	Portable bool
+	// TargetLang is the language a translation goes into (XLIFF out:
+	// its trgLang); "" leaves it to the translator's tool.
+	TargetLang string
 	// ReadAsset gives a file the input names by a relative path (the
 	// pictures of Markdown, HTML, LaTeX); nil: none are read.
 	ReadAsset func(name string) ([]byte, bool)
