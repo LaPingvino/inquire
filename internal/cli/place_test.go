@@ -176,3 +176,41 @@ func TestMergeByPlaceOverPages(t *testing.T) {
 		}
 	}
 }
+
+// A run of filler cut into a prompt's slot and a body's takes the PDF's
+// paragraphs in order: the first to the prompt, the rest to the body.
+func TestMergeByPlaceRun(t *testing.T) {
+	dir := t.TempDir()
+	sample := filepath.Join(dir, "sample.docx")
+	lorem := "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua."
+	bodyDocx(t, sample, [2]string{"Heading1", "Exercise 1"}, [2]string{"", "Click here to enter a subtitle."}, [2]string{"", lorem},
+		[2]string{"", lorem}, [2]string{"Heading1", "The end"})
+	one := "A line about rivers."
+	two := "Every river starts small, high in the hills, where the rain gathers in tiny streams that run downhill together."
+	three := "By the time the water reaches the valley it has become a river wide enough for boats and bridges."
+	filled := filepath.Join(dir, "filled.dj")
+	if err := os.WriteFile(filled, []byte("# Exercise 1\n\n"+one+"\n\n"+two+"\n\n"+three+"\n\n# The end\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	pdf := filepath.Join(dir, "filled.pdf")
+	if _, e, code := run(t, "", "convert", filled, pdf); code != 0 {
+		t.Fatal(e)
+	}
+	out := filepath.Join(dir, "out.docx")
+	rep, e, code := run(t, "", "merge", pdf, "--like", sample, "--by", "place", "-o", out)
+	if code != 0 {
+		t.Fatal(e)
+	}
+	for _, w := range []string{"p2           ← 1 line, 4 words", "p3           body      ← body \"Every river"} {
+		if !strings.Contains(rep, w) {
+			t.Errorf("no %q in the report:\n%s", w, rep)
+		}
+	}
+	txt := filepath.Join(dir, "out.txt")
+	if _, e, code := run(t, "", "convert", out, txt); code != 0 {
+		t.Fatal(e)
+	}
+	if got, _ := os.ReadFile(txt); !strings.Contains(string(got), one+"\n\n"+two+"\n\n"+three) || strings.Contains(string(got), "Lorem") {
+		t.Errorf("the run's text:\n%s\nreport:\n%s", got, rep)
+	}
+}

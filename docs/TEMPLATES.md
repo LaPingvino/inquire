@@ -200,9 +200,17 @@ InQuire turns filler into **slots**:
    shapes (`p:ph`) with their prompt text, picture placeholders. Real Latin
    is not filler: detection needs the known vocabulary, not just
    "not the document's language".
-2. **Cut it into slots.** A slot is a run of filler in one container (a
+2. **Cut it into slots.** A slot is a spot of filler in one container (a
    paragraph range in the main flow, a text box or frame, a table cell, a
-   shape) with:
+   shape): Lorem Ipsum paragraphs next to each other in one role are one
+   slot, but a prompt, a content control or a placeholder is a spot of
+   its own, so a run of filler is cut where its kind changes (a
+   subtitle's "Click here…" then a body of Lorem Ipsum are two slots,
+   never one labelled by the first). The slots cut from one run stay a
+   run: content that goes to its first slot is dealt out over it in
+   order, each slot taking as many paragraphs as it has of filler and
+   the last the rest (by role, in order, and by place alike). Each slot
+   has:
    - an **id** (the container's, or a generated stable one);
    - a **role** guessed from its style, size, place and neighbours —
      title, subtitle, heading, body, sidebar, pull quote, caption, name,

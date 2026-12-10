@@ -100,8 +100,14 @@ func TestMergeWorkbook(t *testing.T) {
 			}
 			// styles.xml, numbering, settings, header, footer, theme: the sample's
 			sameExcept(t, s.Data, out, "word/document.xml", "word/_rels/document.xml.rels", "word/media/inquire*")
-			if rep.Mode != "slots" || len(rep.Placed) != 20 || len(rep.Homeless) != 0 {
+			if rep.Mode != "slots" || len(rep.Placed) != 21 || len(rep.Homeless) != 0 {
 				t.Errorf("mode %s, %d placed, homeless %v", rep.Mode, len(rep.Placed), rep.Homeless)
+			}
+			// the sidebar's head and its text, each in its own spot
+			for _, p := range rep.Placed {
+				if p.Slot == "Sidebar-p1" && p.Words != 3 || p.Slot == "Sidebar-p2" && p.Words != 19 {
+					t.Errorf("the sidebar: %+v", p)
+				}
 			}
 			want := []string{"p15 (label", "p16 (label", "header1/p1 (header"}
 			if len(rep.Left) != len(want) {

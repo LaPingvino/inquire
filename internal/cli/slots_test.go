@@ -26,7 +26,7 @@ func TestSlotsCommand(t *testing.T) {
 			Slots []struct{ ID, Role string }
 		}
 	}
-	if err := json.Unmarshal([]byte(out), &got); err != nil || len(got.Result.Slots) != 23 {
+	if err := json.Unmarshal([]byte(out), &got); err != nil || len(got.Result.Slots) != 24 {
 		t.Fatalf("json: %v %d", err, len(got.Result.Slots))
 	}
 	if sl := got.Result.Slots[0]; sl.ID != "p1" || sl.Role != "title" {

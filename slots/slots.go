@@ -65,6 +65,10 @@ type Slot struct {
 	// box is the id of the render's box a slot with no blocks of the
 	// bundle's is drawn in (a DOCX header's paragraph: its frame's block)
 	box string
+	// run is the run of filler a slot was cut from with its neighbours
+	// (0: alone): a run of one container and role, cut where the filler
+	// changes; content going into its first slot is dealt out over it
+	run int
 }
 
 // locator is the element a merge fills a slot through: a content
@@ -194,25 +198,68 @@ type candidate struct {
 	group string // units of one group and role join into one slot
 }
 
-// cut joins candidates into slots: neighbours in one container of a
-// joining role (body, list, quote, sidebar) make one slot; context are
-// the non-filler texts by block id, in order, for Before and After.
+// cut joins candidates into slots: Lorem Ipsum paragraphs next to each
+// other in one container and of a joining role (body, list, quote,
+// sidebar) make one slot; a prompt, a control, a placeholder is a spot
+// of its own ("[Company Name]" then "[Street Address]", a subtitle's
+// prompt then a body of Lorem Ipsum are two). The slots a run of one
+// container and role is cut into share a run, so a merge deals the
+// content that goes to the first over them in order.
 func cut(cands []candidate) []Slot {
 	var out []Slot
 	joins := map[string]bool{RoleBody: true, RoleList: true, RoleQuote: true, RoleSidebar: true}
 	var lastGroup string
+	runs := 0
 	for i, c := range cands {
-		if n := len(out); n > 0 && i > 0 && c.group != "" && c.group == lastGroup && !c.Partial && !out[n-1].Partial &&
-			joins[c.Role] && out[n-1].Role == c.Role && out[n-1].Filler != Picture && c.Filler != Picture {
+		n := len(out)
+		inRun := n > 0 && i > 0 && c.group != "" && c.group == lastGroup && !c.Partial && !out[n-1].Partial &&
+			joins[c.Role] && out[n-1].Role == c.Role && out[n-1].Filler != Picture && c.Filler != Picture
+		lastGroup = c.group
+		switch {
+		case inRun && c.Filler == Lorem && out[n-1].Filler == Lorem:
 			prev := &out[n-1]
 			prev.Text += "\n" + c.Text
 			prev.Blocks = append(prev.Blocks, c.Blocks...)
 			prev.After = c.After
-			lastGroup = c.group
 			continue
+		case inRun:
+			if out[n-1].run == 0 {
+				runs++
+				out[n-1].run = runs
+			}
+			c.run = out[n-1].run
 		}
 		out = append(out, c.Slot)
-		lastGroup = c.group
+	}
+	return out
+}
+
+// Run are the slots of a slot's run, from it on, in order: the slot
+// alone when it was cut from none.
+func (s *Sample) Run(id string) []*Slot {
+	for i := range s.Slots {
+		if s.Slots[i].ID != id {
+			continue
+		}
+		out := []*Slot{&s.Slots[i]}
+		for k := i + 1; s.Slots[i].run != 0 && k < len(s.Slots) && s.Slots[k].run == s.Slots[i].run; k++ {
+			out = append(out, &s.Slots[k])
+		}
+		return out
+	}
+	return nil
+}
+
+// deal deals blocks out over a run's slots in order: each as many as it
+// has blocks of filler, the last the rest.
+func deal[T any](sls []*Slot, bs []T) [][]T {
+	out := make([][]T, len(sls))
+	for k, sl := range sls {
+		n := max(len(sl.Blocks), 1)
+		if k == len(sls)-1 || n > len(bs) {
+			n = len(bs)
+		}
+		out[k], bs = bs[:n], bs[n:]
 	}
 	return out
 }

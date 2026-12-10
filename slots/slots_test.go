@@ -2,6 +2,7 @@ package slots
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -56,7 +57,7 @@ func check(t *testing.T, s *Sample, wants []want) {
 
 var workbookSlots = []want{
 	{"p1", Flow, RoleTitle, Control}, {"p2", Flow, RoleSubtitle, Lorem}, {"p3", Flow, "heading1", Lorem},
-	{"Sidebar-p1", Frame, RoleSidebar, Prompt}, {"p4", Flow, RoleBody, Lorem}, {"p6", PictureBox, RolePicture, Picture},
+	{"Sidebar-p1", Frame, RoleSidebar, Prompt}, {"Sidebar-p2", Frame, RoleSidebar, Lorem}, {"p4", Flow, RoleBody, Lorem}, {"p6", PictureBox, RolePicture, Picture},
 	{"p7", Flow, RoleCaption, Lorem}, {"p8", Flow, RoleQuote, Lorem}, {"p9", Flow, RoleSource, Lorem},
 	{"p10", Flow, "heading2", Lorem}, {"p11", Flow, RoleBody, Control}, {"p12", Flow, RoleList, Lorem},
 	{"p15", Flow, RoleLabel, Lorem}, {"p16", Flow, RoleLabel, Lorem},
@@ -215,6 +216,54 @@ func TestBracketPlaceholders(t *testing.T) {
 		}
 		if !strings.Contains(doc, "[the river]") || !strings.Contains(doc, "[1]") || !strings.Contains(doc, "[Document Title]") {
 			t.Error("an editor's bracket, a reference or a slot's filler was touched")
+		}
+	}
+}
+
+// A run of filler is cut where its kind changes: a prompt is a spot of
+// its own, Lorem Ipsum paragraphs next to each other one; a merge deals
+// the content's paragraphs out over the run in order.
+func TestRunsCutByKind(t *testing.T) {
+	lorem := "Lorem ipsum dolor sit amet, consectetur adipiscing elit."
+	s := bodySample(t, wp("Heading1", "A letter")+wp("", "Click here to enter a subtitle.")+wp("", lorem)+wp("", lorem)+
+		wp("", "[Type your address here]")+wp("", "Click here to enter text.")+wp("", lorem)+wp("", "The end."))
+	check(t, s, []want{{"p2", Flow, RoleBody, Prompt}, {"p3", Flow, RoleBody, Lorem}, {"p5", Flow, RoleBody, Prompt},
+		{"p6", Flow, RoleBody, Prompt}, {"p7", Flow, RoleBody, Lorem}})
+	if sl := s.Slot("p3"); sl == nil || strings.Join(sl.Blocks, " ") != "p3 p4" {
+		t.Errorf("the Lorem Ipsum paragraphs are not one slot: %+v", sl)
+	}
+	if run := s.Run("p2"); len(run) != 5 {
+		t.Errorf("the run is %d slots", len(run))
+	}
+	dir := t.TempDir()
+	for _, c := range []struct {
+		paras []string
+		want  map[string]string
+	}{
+		{[]string{"A subtitle.", "Body one.", "Body two.", "An address.", "A text.", "The rest.", "And more."},
+			map[string]string{"p2": "A subtitle.", "p3": "Body one. Body two.", "p5": "An address.", "p6": "A text.", "p7": "The rest. And more."}},
+		{[]string{"A subtitle.", "Body one."}, map[string]string{"p2": "A subtitle.", "p3": "Body one."}},
+	} {
+		if err := os.WriteFile(filepath.Join(dir, "c.dj"), []byte(strings.Join(c.paras, "\n\n")+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		for _, by := range []string{"role", "order"} {
+			_, rep, err := Merge(s, content(t, filepath.Join(dir, "c.dj")), Options{By: by})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := map[string]string{}
+			for _, p := range rep.Placed {
+				got[p.Slot] = fmt.Sprint(p.Words)
+			}
+			for id, text := range c.want {
+				if got[id] != fmt.Sprint(len(strings.Fields(text))) {
+					t.Errorf("%s, %d paragraphs: %s got %s words, want %q (%+v)", by, len(c.paras), id, got[id], text, rep.Placed)
+				}
+			}
+			if len(got) != len(c.want) || len(rep.Left) != 5-len(c.want) {
+				t.Errorf("%s: placed %v, left %v", by, got, rep.Left)
+			}
 		}
 	}
 }

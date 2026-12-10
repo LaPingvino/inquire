@@ -240,7 +240,30 @@ func (as *assigner) byRole(u Unit, by string) {
 		as.goOn(u)
 		return
 	}
-	as.give(sl, u)
+	as.giveRun(sl, u)
+}
+
+// giveRun gives a unit to a slot and, when the slot was cut from a run
+// with the free slots after it, deals the unit's blocks out over them
+// (a subtitle's prompt and the body of Lorem Ipsum under it: the
+// content's first paragraph and the rest).
+func (as *assigner) giveRun(sl *Slot, u Unit) {
+	var run []*Slot
+	for _, r := range as.s.Run(sl.ID) {
+		if as.used[r.ID] {
+			break
+		}
+		run = append(run, r)
+	}
+	if len(run) < 2 || len(u.Blocks) < 2 {
+		as.give(sl, u)
+		return
+	}
+	for k, bs := range deal(run, u.Blocks) {
+		if len(bs) > 0 {
+			as.give(run[k], Unit{Role: u.Role, Blocks: bs, Slot: u.Slot})
+		}
+	}
 }
 
 func (as *assigner) warn(f string, a ...any) {

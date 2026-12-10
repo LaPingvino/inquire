@@ -137,6 +137,7 @@ type PlaceMatch struct {
 // blocks, a table, or the sample's own text.
 type item struct {
 	slot  *Slot           // nil: the sample's own
+	run   []*Slot         // the slots of its run, slot first (one item: its lines dealt out over them)
 	own   string          // the sample's own text there
 	words map[string]bool // own's words
 	block string          // its (first) block's id
@@ -364,20 +365,11 @@ func (p *placer) frames() {
 		for _, i := range idx {
 			p.take(i)
 		}
-		// the frame's slots in order, its lines split among them by
+		// the frame's slots in order, its lines dealt out over them by
 		// their paragraphs
-		paras := paragraphs(p.linesOf(idx), lookSum{})
-		for k, sl := range sls {
-			var bs []*model.Block
-			switch {
-			case k == len(sls)-1:
-				bs = paras
-				paras = nil
-			case len(paras) > 0:
-				bs, paras = paras[:1], paras[1:]
-			}
+		for k, bs := range deal(sls, paragraphs(p.linesOf(idx), lookSum{})) {
 			if len(bs) > 0 {
-				p.give(sl, bs...)
+				p.give(sls[k], bs...)
 			}
 		}
 		p.matchedAll(sls[0].ID, idx)
@@ -451,8 +443,7 @@ func (p *placer) flow() {
 		case it.table != nil:
 			p.fillTable(it)
 		case it.slot != nil && len(it.lines) > 0:
-			p.give(it.slot, p.blocksFor(it)...)
-			p.matchedAll(it.slot.ID, it.lines)
+			p.fillRun(it)
 		case it.slot == nil:
 			for _, i := range it.lines {
 				p.own(p.page(i).N, p.lines[i].Text(), it.own)
@@ -507,19 +498,16 @@ func (p *placer) items() []*item {
 			it.table = b
 		case slotOf[id] != nil:
 			sl := slotOf[id]
-			if n := len(out); n > 0 && out[n-1].slot == sl {
+			if n := len(out); n > 0 && out[n-1].goesOn(sl) {
 				out[n-1].boxes = append(out[n-1].boxes, it.boxes...)
 				continue
 			}
-			it.slot = sl
+			it.slot, it.run = sl, []*Slot{sl}
 		}
 		it.empty = strings.TrimSpace(model.BlockText(b)) == "" && b.Kind != model.Table
 		if it.slot == nil && it.table == nil {
 			it.own = model.BlockText(b)
-			it.words = map[string]bool{}
-			for _, w := range words(it.own) {
-				it.words[w] = true
-			}
+			it.words = set(strings.ToLower(strings.Join(words(it.own), " ")))
 		}
 		look := render.Look(sheet, b.Attr.Style())
 		if b.Kind == model.Heading {
@@ -529,6 +517,18 @@ func (p *placer) items() []*item {
 		out = append(out, it)
 	}
 	return out
+}
+
+// goesOn reports whether a slot's block goes on in an item: a block of
+// its slot, or of the next slot of its run (taken into the item's run).
+func (it *item) goesOn(sl *Slot) bool {
+	if it.slot == nil || it.slot != sl && (sl.run == 0 || it.slot.run != sl.run) {
+		return false
+	}
+	if it.run[len(it.run)-1] != sl {
+		it.run = append(it.run, sl)
+	}
+	return true
 }
 
 func (p *placer) boxes(id string) []render.Box {
@@ -647,6 +647,33 @@ func lineCost(it *item, l RefLine) float64 {
 		}
 	}
 	return c
+}
+
+// fillRun gives an item's slots its lines: a slot alone all of them,
+// a run's slots its paragraphs dealt out in order (each as many as it
+// has blocks of filler, the last the rest).
+func (p *placer) fillRun(it *item) {
+	if len(it.run) < 2 {
+		p.give(it.slot, p.blocksFor(it)...)
+		p.matchedAll(it.slot.ID, it.lines)
+		return
+	}
+	var paras [][]int
+	for _, c := range paraCuts(p.linesOf(it.lines)) {
+		paras = append(paras, it.lines[c[0]:c[1]])
+	}
+	for k, got := range deal(it.run, paras) {
+		var idx []int
+		for _, ls := range got {
+			idx = append(idx, ls...)
+		}
+		if len(idx) == 0 {
+			continue
+		}
+		one := &item{slot: it.run[k], look: it.look, lines: idx}
+		p.give(one.slot, p.blocksFor(one)...)
+		p.matchedAll(one.slot.ID, idx)
+	}
 }
 
 // expectedLines is about how many lines an item takes in the sample.
@@ -849,6 +876,16 @@ func paraOf(ins []model.Inline) *model.Block { return &model.Block{Kind: model.P
 // A new column (a line above the one before it on the same page) starts
 // a paragraph.
 func paragraphs(ls []RefLine, look lookSum) []*model.Block {
+	var out []*model.Block
+	for _, c := range paraCuts(ls) {
+		out = append(out, paraOf(lineInlines(ls[c[0]:c[1]], look)))
+	}
+	return out
+}
+
+// paraCuts are the paragraphs lines make (see paragraphs), as ranges
+// of them.
+func paraCuts(ls []RefLine) [][2]int {
 	if len(ls) == 0 {
 		return nil
 	}
@@ -863,14 +900,14 @@ func paragraphs(ls []RefLine, look lookSum) []*model.Block {
 			pitches = append(pitches, l.Y0-ls[k-1].Y0)
 		}
 	}
-	pitch := median(pitches)
-	var out []*model.Block
+	pitch := quartile(pitches) // a line's pitch: in a few short paragraphs the gaps between them may be half the pitches
+	var out [][2]int
 	start := 0
 	for k := 1; k <= len(ls); k++ {
 		if k < len(ls) && !startsPara(ls[k-1], ls[k], left, right, pitch) {
 			continue
 		}
-		out = append(out, paraOf(lineInlines(ls[start:k], look)))
+		out = append(out, [2]int{start, k})
 		start = k
 	}
 	return out
@@ -1106,13 +1143,14 @@ func startsLower(t string) bool {
 
 func joinLines(ls []RefLine) string { return model.PlainText(lineInlines(ls, lookSum{})) }
 
-func median(xs []float64) float64 {
+// quartile is the lower quartile of xs (0 if none).
+func quartile(xs []float64) float64 {
 	if len(xs) == 0 {
 		return 0
 	}
 	s := append([]float64(nil), xs...)
 	sort.Float64s(s)
-	return s[len(s)/2]
+	return s[len(s)/4]
 }
 
 func boxesOf(sls []*Slot) []render.Box {
