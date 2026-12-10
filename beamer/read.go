@@ -203,6 +203,18 @@ func (r *reader) titleSlide() []*model.Block {
 	return out
 }
 
+// titlePage reads a frame that is the title page: \titlepage (or
+// \maketitle) and what the frame holds besides it (its notes).
+func (r *reader) titlePage(body string) ([]*model.Block, bool) {
+	for _, cmd := range []string{`\titlepage`, `\maketitle`} {
+		rest, ok := strings.CutPrefix(strings.TrimSpace(body), cmd)
+		if ok && (rest == "" || !isLetter(rest[0])) {
+			return append(r.titleSlide(), r.blocks(rest)...), true
+		}
+	}
+	return nil, false
+}
+
 // frame reads a frame's \begin{frame} arguments and body: a heading
 // (or a break for an untitled frame) and the body's blocks.
 func (r *reader) frame(s string) []*model.Block {
@@ -216,13 +228,8 @@ func (r *reader) frame(s string) []*model.Block {
 		hasTitle = false
 	}
 	body := s[i:]
-	for _, cmd := range []string{`\titlepage`, `\maketitle`} {
-		rest, ok := strings.CutPrefix(strings.TrimSpace(body), cmd)
-		if ok && (rest == "" || !isLetter(rest[0])) {
-			// the title page, and what the frame holds besides it (its
-			// notes)
-			return append(r.titleSlide(), r.blocks(rest)...)
-		}
+	if bs, ok := r.titlePage(body); ok {
+		return bs
 	}
 	var attr model.Attr
 	incremental := false

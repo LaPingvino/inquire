@@ -373,16 +373,7 @@ func (em *emitter) picture(g *node) {
 	}
 	data := bin
 	if data == nil {
-		clean := make([]byte, 0, len(hexData))
-		for _, c := range hexData {
-			if isDigit(c) || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F' {
-				clean = append(clean, c)
-			}
-		}
-		data = make([]byte, len(clean)/2)
-		if _, err := hex.Decode(data, clean[:len(data)*2]); err != nil {
-			return
-		}
+		data = unhex(hexData)
 	}
 	if len(data) == 0 {
 		return
@@ -394,6 +385,21 @@ func (em *emitter) picture(g *node) {
 	name := "assets/image" + strconv.Itoa(em.rd.pictures) + ext
 	em.rd.files[name] = data
 	em.special(model.Inline{Kind: model.Image, URL: name}, &state{})
+}
+
+// unhex is a picture's hex digits as bytes (nil if they are not).
+func unhex(digits []byte) []byte {
+	clean := make([]byte, 0, len(digits))
+	for _, c := range digits {
+		if isDigit(c) || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F' {
+			clean = append(clean, c)
+		}
+	}
+	data := make([]byte, len(clean)/2)
+	if _, err := hex.Decode(data, clean[:len(data)*2]); err != nil {
+		return nil
+	}
+	return data
 }
 
 // placeable is a WMF's records with the placeable header before them
