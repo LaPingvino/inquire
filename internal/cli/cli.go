@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 
 	"github.com/LaPingvino/inquire/bundle"
@@ -134,8 +135,39 @@ func Main(args []string, e *Env) int {
 	return 1
 }
 
-// Version is inquire's version.
-var Version = "0.1.0-dev"
+// Version is inquire's version: set with -ldflags "-X …/cli.Version=…",
+// else the module version go install recorded (v0.2.0, or a pseudo-version
+// for main), else the VCS revision of a local build.
+var Version = buildVersion()
+
+func buildVersion() string {
+	bi, ok := debug.ReadBuildInfo()
+	if !ok {
+		return "devel"
+	}
+	if v := bi.Main.Version; v != "" && v != "(devel)" {
+		return v
+	}
+	rev, dirty := "", false
+	for _, s := range bi.Settings {
+		switch s.Key {
+		case "vcs.revision":
+			rev = s.Value
+		case "vcs.modified":
+			dirty = s.Value == "true"
+		}
+	}
+	if rev == "" {
+		return "devel"
+	}
+	if len(rev) > 12 {
+		rev = rev[:12]
+	}
+	if dirty {
+		rev += "-dirty"
+	}
+	return "devel " + rev
+}
 
 func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "InQuire: documents and slides as plain text, for assistants.")
