@@ -768,6 +768,7 @@ prints a unified diff of what would change and exits 0 without writing.
 | `inquire new [--slides\|--template] PATH` | a fresh bundle or single file; a folder or `.inq` gets a `styles.toml` with the common settings commented; `--template` starts a document with a lead paragraph in its own style, a footnote, a field and a quote with its source |
 | `inquire outline DOC [ADDRESS]` | every block: address, kind, style, first words; headings nested (`--json`: `text` the first words, `full_text` the block's whole text) |
 | `inquire get DOC #id` | the block's source text (Djot), exactly as in the file |
+| `inquire get DOC #heading --section` / `--depth N` | the heading and its section in one piece (up to the next heading of its level or higher), as written; `--depth N` keeps sub-sections down to N levels deeper and leaves deeper ones out whole (named on stderr, `omitted` in `--json`; 0: the heading's own text) |
 | `inquire set DOC #id < text` | replaces the block's source with stdin; keeps the id unless the new text sets another |
 | `inquire insert DOC --after #id < text` / `--before` | adds blocks |
 | `inquire delete DOC #id` | removes a block |
@@ -824,8 +825,8 @@ Taken from it:
   finer ones **[designed]**); `check`'s problems carry codes
   (`unknown_style`, `missing_asset`, … **[done]**).
 * Subtree addressing: `outline DOC #id` an outline of one section
-  **[done]**; `get #id --depth N` a heading with what is under it
-  **[designed]**.
+  **[done]**; `get #id --section` (or `--depth N`) a heading with what is
+  under it **[done]**.
 * A batch of edits applied atomically: `inquire apply DOC EDITS`
   **[done]**. EDITS is a `.toml` or `.json` file, or `-` for stdin (JSON
   told from TOML by its text). In TOML each step is a `[[step]]` table:

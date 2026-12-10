@@ -411,3 +411,72 @@ func splitLines(s string) []string {
 	}
 	return ls
 }
+
+// Section is a heading's section as GetSection gives it.
+type Section struct {
+	Address string `json:"address"`
+	// Source is the section's text as written: the blocks' bytes, with
+	// the blank lines between them; where blocks were left out, a blank
+	// line joins the pieces.
+	Source string `json:"source"`
+	// Blocks are the addresses of the top-level blocks in it.
+	Blocks []string `json:"blocks"`
+	// Omitted are the headings of sub-sections left out by the depth.
+	Omitted []string `json:"omitted,omitempty"`
+}
+
+// GetSection is the source of the block an address names and, for a
+// heading, of everything under it up to the next heading of its level or
+// higher. depth < 0 takes every sub-section; depth N takes sub-sections
+// down to N levels below the heading and leaves deeper ones out whole
+// (0: the heading's own text before its first sub-heading).
+func GetSection(b *bundle.Bundle, addr string, depth int) (Section, error) {
+	t, err := Resolve(b.Doc, addr)
+	if err != nil {
+		return Section{}, err
+	}
+	if t.Block != t.Top {
+		src, err := Get(b, addr)
+		return Section{Address: addr, Source: src, Blocks: []string{addr}}, err
+	}
+	addrs := Addresses(b.Doc)
+	bs := b.Doc.Blocks
+	sec := Section{Address: addr}
+	type piece struct{ start, end int }
+	var pieces []piece
+	skipBelow := 0 // in a left-out sub-section: its level
+	for i := t.Index; i < len(bs); i++ {
+		bl := bs[i]
+		if i > t.Index && t.Top.Kind != model.Heading {
+			break
+		}
+		if i > t.Index && bl.Kind == model.Heading {
+			if bl.Level <= t.Top.Level {
+				break
+			}
+			if skipBelow > 0 && bl.Level > skipBelow {
+				continue
+			}
+			skipBelow = 0
+			if depth >= 0 && bl.Level > t.Top.Level+depth {
+				skipBelow = bl.Level
+				sec.Omitted = append(sec.Omitted, addrs[i])
+				continue
+			}
+		} else if skipBelow > 0 {
+			continue
+		}
+		sec.Blocks = append(sec.Blocks, addrs[i])
+		if n := len(pieces); n > 0 && pieces[n-1].end == i {
+			pieces[n-1].end = i + 1
+		} else {
+			pieces = append(pieces, piece{i, i + 1})
+		}
+	}
+	var parts []string
+	for _, p := range pieces {
+		parts = append(parts, b.Content[bs[p.start].Src.Start:bs[p.end-1].Src.End])
+	}
+	sec.Source = strings.Join(parts, "\n\n")
+	return sec, nil
+}

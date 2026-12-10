@@ -69,3 +69,33 @@ func TestNewWritesStylesAndTemplate(t *testing.T) {
 		}
 	}
 }
+
+func TestGetSection(t *testing.T) {
+	text := "# Doc\n\nIntro.\n\n## A {#a}\n\nA text.\n\n- one\n- two\n\n### A1\n\nDeep.\n\n#### A1x\n\nDeeper.\n\n### A2\n\nAlso deep.\n\n## B\n\nB text.\n"
+	doc := writeDJ(t, "d.dj", text)
+	out, _, code := run(t, "", "get", doc, "#a", "--section")
+	want := text[strings.Index(text, "## A"):strings.Index(text, "\n\n## B")] + "\n"
+	if code != 0 || out != want {
+		t.Errorf("--section:\n%q\nwant\n%q", out, want)
+	}
+	out, errOut, _ := run(t, "", "get", doc, "a", "--depth", "0")
+	if out != "## A {#a}\n\nA text.\n\n- one\n- two\n" || !strings.Contains(errOut, "#a1") {
+		t.Errorf("--depth 0: %q / %q", out, errOut)
+	}
+	out, _, _ = run(t, "", "get", doc, "a", "--depth", "1", "--json")
+	var res struct {
+		Result struct {
+			Source  string
+			Blocks  []string
+			Omitted []string
+		}
+	}
+	if err := json.Unmarshal([]byte(out), &res); err != nil {
+		t.Fatal(err)
+	}
+	r := res.Result
+	if strings.Contains(r.Source, "Deeper.") || !strings.Contains(r.Source, "### A2\n\nAlso deep.") ||
+		len(r.Omitted) != 1 || r.Omitted[0] != "#a1x" || len(r.Blocks) != 7 {
+		t.Errorf("--depth 1: %+v", r)
+	}
+}

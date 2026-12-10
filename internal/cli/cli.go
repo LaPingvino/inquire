@@ -46,7 +46,7 @@ func init() {
 	commands = []command{
 		{"new", "[--slides|--template] PATH", "make a fresh document (folder, .inq or .dj)", cmdNew},
 		{"outline", "DOC [ADDRESS]", "every block with its address, kind, style and first words", cmdOutline},
-		{"get", "DOC ADDRESS", "a block's source text", cmdGet},
+		{"get", "DOC ADDRESS [--section|--depth N]", "a block's source text; a heading's whole section", cmdGet},
 		{"set", "DOC ADDRESS < text", "replace a block with stdin (its id kept)", cmdSet},
 		{"insert", "DOC (--after|--before) ADDRESS < text", "add blocks from stdin; --end to append", cmdInsert},
 		{"delete", "DOC ADDRESS", "remove a block", cmdDelete},
@@ -397,12 +397,24 @@ func cmdOutline(e *Env, c *ctx) error {
 }
 
 func cmdGet(e *Env, c *ctx) error {
+	section := c.flags.Bool("section", false, "a heading with everything under it, in one piece")
+	depth := c.flags.Int("depth", -1, "a heading with its section, sub-sections down to N levels deeper (0: its own text only)")
 	if err := c.parse(2, 2); err != nil {
 		return err
 	}
 	b, err := load(c.args[0])
 	if err != nil {
 		return err
+	}
+	if *section || *depth >= 0 {
+		sec, err := edit.GetSection(b, c.args[1], *depth)
+		if err != nil {
+			return err
+		}
+		if !c.json && len(sec.Omitted) > 0 {
+			fmt.Fprintf(e.Stderr, "left out (deeper than --depth): %s\n", strings.Join(sec.Omitted, " "))
+		}
+		return c.ok(e, sec, sec.Source+"\n")
 	}
 	src, err := edit.Get(b, c.args[1])
 	if errors.Is(err, edit.ErrNotFound) { // a tracked change's id: its markup
