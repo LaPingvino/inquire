@@ -214,7 +214,7 @@ func (w *writer) gridXML(b *model.Block) string {
 		}
 		s.WriteString("<table:table-row" + w.rowStyle(row) + ">")
 		for _, cell := range row.Children {
-			s.WriteString(w.gridCellXML(cell))
+			s.WriteString(w.gridCellXML(cell, ruledBy(w.sheet, b)))
 		}
 		s.WriteString("</table:table-row>")
 		if ri == min(head, len(b.Children))-1 {
@@ -225,8 +225,34 @@ func (w *writer) gridXML(b *model.Block) string {
 	return s.String()
 }
 
-func (w *writer) gridCellXML(cell *model.Block) string {
+// ruledBy is the border a grid's table style gives its cells ("" for
+// none): ODF has no table style that rules cells, so the writer puts it
+// on every cell without a border of its own (read back, those cells have
+// it as theirs).
+func ruledBy(sheet *style.Sheet, tb *model.Block) string {
+	if st := tb.Attr.Style(); st != "" && sheet != nil && sheet.Has(style.Table, st) {
+		if p := sheet.Resolve(style.Table, st); p.Border != nil {
+			return *p.Border
+		}
+	}
+	return ""
+}
+
+// sidesSet reports whether a cell has a border of its own on a side.
+func sidesSet(cell *model.Block) bool {
+	for _, kv := range cell.Attr.KV {
+		if strings.HasPrefix(kv.Key, "border-") {
+			return true
+		}
+	}
+	return false
+}
+
+func (w *writer) gridCellXML(cell *model.Block, ruled string) string {
 	var s, props strings.Builder
+	if ruled != "" && cell.Attr.Get("border") == "" && !sidesSet(cell) {
+		props.WriteString(` fo:border="` + office.Attr(cellBorder(ruled)) + `"`)
+	}
 	for _, l := range cellLooks {
 		v := cell.Attr.Get(l.key)
 		switch {
