@@ -229,3 +229,12 @@ func TestSourceRanges(t *testing.T) {
 		})
 	}
 }
+
+// A note nothing refers to is kept (goldmark would drop it).
+func TestUnusedNote(t *testing.T) {
+	src := "Text.\n\n[^x]: Unused.\n\n```\n[^y]: code\n```\n"
+	bs := Parse(src, Options{}).Blocks
+	if len(bs) != 3 || bs[1].Kind != model.Footnote || bs[1].Label != "x" || bs[1].Src.Start != 7 || bs[2].Kind != model.Code {
+		t.Errorf("%s", norm(bs))
+	}
+}

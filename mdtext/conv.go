@@ -376,29 +376,6 @@ func nested(bs []*model.Block) []*model.Block {
 	return bs
 }
 
-// attrOf is a node's attributes ({#id .class key=value} on a heading).
-func attrOf(n ast.Node) model.Attr {
-	var a model.Attr
-	for _, at := range n.Attributes() {
-		v := ""
-		switch x := at.Value.(type) {
-		case []byte:
-			v = string(x)
-		case string:
-			v = x
-		}
-		switch string(at.Name) {
-		case "id":
-			a.ID = v
-		case "class":
-			a.Classes = append(a.Classes, strings.Fields(v)...)
-		default:
-			a.KV = append(a.KV, model.KV{Key: string(at.Name), Value: v})
-		}
-	}
-	return a
-}
-
 func (c *conv) inlines(n ast.Node) []model.Inline {
 	var out []model.Inline
 	for k := n.FirstChild(); k != nil; k = k.NextSibling() {

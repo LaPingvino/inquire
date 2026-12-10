@@ -60,3 +60,5 @@ Nested.
 [^n1]: The note text.
 
     Its second paragraph.
+
+[^unused]: A note nothing refers to.

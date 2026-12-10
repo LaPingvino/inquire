@@ -386,14 +386,15 @@ func (b *Bundle) loadSingle(text string) error {
 
 // parseLayers reads the TOML layers (front matter's, or the files').
 func (b *Bundle) parseLayers() error {
-	var err error
-	b.Data = map[string]any{}
 	defer b.guessKind()
 	if (b.Form == Single || b.contentFront) && b.Front != "" && b.FrontYAML {
 		if err := b.parseYAMLFront(); err != nil {
 			return err
 		}
-	} else if (b.Form == Single || b.contentFront) && b.Front != "" {
+		return b.parseStyles()
+	}
+	b.Data = map[string]any{}
+	if (b.Form == Single || b.contentFront) && b.Front != "" {
 		var fm frontMatter
 		md, ferr := toml.Decode(b.Front, &fm)
 		if ferr != nil {
@@ -431,6 +432,12 @@ func (b *Bundle) parseLayers() error {
 		}
 		b.Data = data
 	}
+	return b.parseStyles()
+}
+
+// parseStyles reads the styles and layout layers' text.
+func (b *Bundle) parseStyles() error {
+	var err error
 	if b.Styles, err = style.Parse(b.StylesTOML); err != nil {
 		return err
 	}

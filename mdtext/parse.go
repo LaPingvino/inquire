@@ -97,6 +97,7 @@ func prepass(src string) *prepared {
 	fence := ""
 	depth := 0
 	off := 0
+	var notes []string
 	mark := func(m marker) {
 		p.pieces = append(p.pieces, piece{out.Len(), m.start, 0})
 		fmt.Fprintf(&out, "\nQUIREMARK%dQ\n\n", len(p.markers))
@@ -133,6 +134,9 @@ func prepass(src string) *prepared {
 			p.slides = true
 			mark(marker{kind: "pause", start: at, end: at + len(t)})
 		default:
+			if m := noteDefRE.FindStringSubmatch(t); m != nil {
+				notes = append(notes, m[1])
+			}
 			keep(l)
 		}
 		off += len(l)
@@ -140,9 +144,22 @@ func prepass(src string) *prepared {
 	for ; depth > 0; depth-- {
 		mark(marker{kind: "close", start: len(src), end: len(src)})
 	}
+	if len(notes) > 0 { // goldmark drops a note nothing refers to; Djot keeps it
+		out.WriteString("\n\n" + noteRefsLine)
+		for _, l := range notes {
+			out.WriteString("[^" + l + "]")
+		}
+		out.WriteString("\n")
+	}
 	p.text = out.String()
 	return p
 }
+
+// noteRefsLine starts the paragraph the prepass adds after the text: a
+// reference to every note, so that goldmark keeps them all.
+const noteRefsLine = "QUIRENOTEREFS "
+
+var noteDefRE = regexp.MustCompile(`^ {0,3}\[\^([^\]\s]+)\]:`)
 
 // srcAt is the source offset of the prepared text's offset off.
 func (p *prepared) srcAt(off int) int {
@@ -310,6 +327,11 @@ func (p *prepared) convert(src string, slides bool) []*model.Block {
 		add(start, bs...)
 	}
 	for n := doc.FirstChild(); n != nil; n = n.NextSibling() {
+		if para, ok := n.(*ast.Paragraph); ok && para.Lines().Len() == 1 {
+			if seg := para.Lines().At(0); strings.HasPrefix(string(seg.Value(prep)), noteRefsLine) {
+				continue
+			}
+		}
 		if fl, ok := n.(*east.FootnoteList); ok {
 			for f := fl.FirstChild(); f != nil; f = f.NextSibling() {
 				visit(f)

@@ -287,32 +287,7 @@ func (mathParser) Trigger() []byte { return []byte{'$'} }
 func (mathParser) Parse(_ ast.Node, block text.Reader, _ parser.Context) ast.Node {
 	line, _ := block.PeekLine()
 	if bytes.HasPrefix(line, []byte("$$")) {
-		l0, s0 := block.Position()
-		var inner []byte
-		cur := line[2:]
-		for first := true; ; first = false {
-			if i := bytes.Index(cur, []byte("$$")); i >= 0 {
-				inner = append(inner, cur[:i]...)
-				if strings.TrimSpace(string(inner)) == "" {
-					block.SetPosition(l0, s0)
-					return nil
-				}
-				if first {
-					block.Advance(2 + i + 2)
-				} else {
-					block.Advance(i + 2)
-				}
-				return &mathNode{text: "$$" + string(inner) + "$$"}
-			}
-			inner = append(inner, cur...)
-			block.AdvanceLine()
-			next, _ := block.PeekLine()
-			if next == nil {
-				block.SetPosition(l0, s0)
-				return nil
-			}
-			cur = next
-		}
+		return displayMath(block, line)
 	}
 	if len(line) < 3 || line[1] == ' ' || line[1] == '\t' || line[1] == '\n' || line[1] == '$' {
 		return nil
@@ -332,6 +307,36 @@ func (mathParser) Parse(_ ast.Node, block text.Reader, _ parser.Context) ast.Nod
 		}
 	}
 	return nil
+}
+
+// displayMath is $$…$$, across lines if need be.
+func displayMath(block text.Reader, line []byte) ast.Node {
+	l0, s0 := block.Position()
+	var inner []byte
+	cur := line[2:]
+	for first := true; ; first = false {
+		if i := bytes.Index(cur, []byte("$$")); i >= 0 {
+			inner = append(inner, cur[:i]...)
+			if strings.TrimSpace(string(inner)) == "" {
+				block.SetPosition(l0, s0)
+				return nil
+			}
+			if first {
+				block.Advance(2 + i + 2)
+			} else {
+				block.Advance(i + 2)
+			}
+			return &mathNode{text: "$$" + string(inner) + "$$"}
+		}
+		inner = append(inner, cur...)
+		block.AdvanceLine()
+		next, _ := block.PeekLine()
+		if next == nil {
+			block.SetPosition(l0, s0)
+			return nil
+		}
+		cur = next
+	}
 }
 
 func (mathParser) CloseBlock(ast.Node, parser.Context) {}

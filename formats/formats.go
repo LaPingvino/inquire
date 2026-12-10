@@ -184,7 +184,7 @@ func ReadFile(path string, opt Options) (*bundle.Bundle, error) {
 // it is made; a folder, .inq or .dj path saves a bundle. Pictures the
 // output names go beside it unless opt.WriteAsset is set.
 func WriteFile(b *bundle.Bundle, path string, opt Options) error {
-	if isBundle(path) && !(opt.Portable && bundle.DialectOf(path) == bundle.Markdown) {
+	if isBundle(path) && (!opt.Portable || bundle.DialectOf(path) != bundle.Markdown) {
 		if st, err := os.Stat(path); err == nil && !st.IsDir() && filepath.Ext(path) == "" {
 			return fmt.Errorf("%s is a file, not a bundle folder", path)
 		}
