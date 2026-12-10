@@ -100,27 +100,55 @@ func (r *reader) glueBookmarks(body *office.Node) map[*office.Node]string {
 
 // collectBookmarks notes every bookmark name, so a made-up id never
 // takes one, and the names links and reference fields point to.
-func (r *reader) collectBookmarks(n *office.Node) {
-	switch {
-	case n.Is(W, "bookmarkStart"):
-		r.used[n.Get(W, "name")] = true
-	case n.Is(W, "hyperlink"):
-		if a := n.Get(W, "anchor"); a != "" {
-			r.linked[a] = true
+func (r *reader) collectBookmarks(body *office.Node) {
+	depth := 0
+	var instr strings.Builder
+	var walk func(n *office.Node)
+	walk = func(n *office.Node) {
+		switch {
+		case n.Is(W, "bookmarkStart"):
+			r.used[n.Get(W, "name")] = true
+		case n.Is(W, "hyperlink"):
+			if a := n.Get(W, "anchor"); a != "" {
+				r.linked[a] = true
+			}
+		case n.Is(W, "fldChar"): // a field's instruction may be split over runs
+			switch n.Get(W, "fldCharType") {
+			case "begin":
+				depth++
+				if depth == 1 {
+					instr.Reset()
+				}
+			case "separate", "end":
+				if depth == 1 {
+					if _, a := fieldTarget(instr.String()); a != "" {
+						r.linked[a] = true
+					}
+					instr.Reset()
+				}
+				if n.Get(W, "fldCharType") == "end" {
+					depth = max(depth-1, 0)
+				}
+			}
+		case n.Is(W, "instrText"):
+			if depth == 1 {
+				instr.WriteString(n.InnerText())
+			}
+		case n.Is(W, "fldSimple"):
+			if _, a := fieldTarget(n.Get(W, "instr")); a != "" {
+				r.linked[a] = true
+			}
 		}
-	case n.Is(W, "instrText"):
-		if _, a := fieldTarget(n.InnerText()); a != "" {
-			r.linked[a] = true
-		}
-	case n.Is(W, "fldSimple"):
-		if _, a := fieldTarget(n.Get(W, "instr")); a != "" {
-			r.linked[a] = true
+		for _, k := range n.Kids {
+			walk(k)
 		}
 	}
-	for _, k := range n.Kids {
-		r.collectBookmarks(k)
-	}
+	walk(body)
 }
+
+// isTarget reports whether a link to #name will find an id: a bookmark
+// of that name that becomes one.
+func (r *reader) isTarget(name string) bool { return r.used[name] && r.validID(name) }
 
 func (r *reader) element(e *office.Node) item {
 	switch {

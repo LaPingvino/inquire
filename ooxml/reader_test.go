@@ -52,8 +52,12 @@ func TestReferencedBookmarks(t *testing.T) {
 		`<w:p><w:bookmarkStart w:id="2" w:name="_GoBack"/><w:r><w:t>Unreferenced</w:t></w:r><w:bookmarkEnd w:id="2"/></w:p>`+
 		`<w:p><w:r><w:t xml:space="preserve">see </w:t></w:r><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> REF _Ref100 \h </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>Target</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>`+
 		`<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> HYPERLINK "https://example.org/" \o "tip" </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>site</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>`+
-		`<w:p><w:r><w:t xml:space="preserve">note </w:t></w:r><w:fldSimple w:instr=" NOTEREF _Ref100 \h "><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p>`)
-	for _, want := range []string{"{#_Ref100}\nTarget", "see [Target](#_Ref100)", "[site](https://example.org/)", "note [1](#_Ref100)"} {
+		`<w:p><w:r><w:t xml:space="preserve">note </w:t></w:r><w:fldSimple w:instr=" NOTEREF _Ref100 \h "><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p>`+
+		`<w:p><w:bookmarkStart w:id="3" w:name="_Ref200"/><w:r><w:t>Second</w:t></w:r><w:bookmarkEnd w:id="3"/></w:p>`+
+		`<w:p><w:r><w:t xml:space="preserve">split </w:t></w:r><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> REF _Ref</w:instrText></w:r><w:r><w:instrText xml:space="preserve">200 \h </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>Second</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>`+
+		`<w:p><w:r><w:t xml:space="preserve">nowhere </w:t></w:r><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> REF _Ref999 \h </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>Gone</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>`)
+	for _, want := range []string{"{#_Ref100}\nTarget", "see [Target](#_Ref100)", "[site](https://example.org/)", "note [1](#_Ref100)",
+		"{#_Ref200}\nSecond", "split [Second](#_Ref200)", "nowhere Gone"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in\n%s", want, got)
 		}

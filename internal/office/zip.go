@@ -162,7 +162,7 @@ var strictNS = regexp.MustCompile(`http://purl\.oclc\.org/ooxml/([A-Za-z]+)/`)
 // relationship types renamed to the transitional ones the readers know;
 // ok is false (and data returned as it is) when the package is not
 // Strict. Strict-only value forms (percentages, measures with units)
-// stay as they are; a patch on it writes a transitional package.
+// stay as they are, so it is for reading, not for patching.
 func Transitional(data []byte) (out []byte, ok bool, err error) {
 	p, err := OpenPackage(data)
 	if err != nil {

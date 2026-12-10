@@ -88,7 +88,7 @@ func (ps *pstate) walk(n *office.Node, marks []office.Mark) {
 				ps.leaf(model.Inline{Kind: model.Field, Text: name}, marks)
 			} else {
 				ps.skip("field:" + strings.TrimSpace(k.Get(W, "instr")))
-				if url, _ := fieldTarget(k.Get(W, "instr")); url != "" && !hasLink(marks) {
+				if url, _ := fieldTarget(k.Get(W, "instr")); url != "" && !hasLink(marks) && (url[0] != '#' || ps.r.isTarget(url[1:])) {
 					ps.walk(k, append(marks, office.Mark{Kind: model.Link, URL: url, Key: fmt.Sprint("fld", k.Start)}))
 					continue
 				}
@@ -314,7 +314,7 @@ func (ps *pstate) separate(marks []office.Mark) {
 		ps.fldDepth = 1
 	} else {
 		ps.skip("field:" + instr)
-		if url, _ := fieldTarget(instr); url != "" && !hasLink(marks) {
+		if url, _ := fieldTarget(instr); url != "" && !hasLink(marks) && (url[0] != '#' || ps.r.isTarget(url[1:])) {
 			ps.active = append(ps.active, office.Mark{Kind: model.Link, URL: url, Key: fieldLinkKey})
 		}
 	}

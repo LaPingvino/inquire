@@ -66,7 +66,10 @@ type reader struct {
 
 // Read reads DOCX bytes into a bundle.
 func Read(data []byte, opt Options) (*bundle.Bundle, error) {
-	data, _, _ = office.Transitional(data) // ISO Strict: its namespaces renamed
+	data, strict, _ := office.Transitional(data) // ISO Strict: its namespaces renamed
+	if strict {
+		opt.Passthrough = false // a patch would mix transitional names and Strict values
+	}
 	pkg, err := office.OpenPackage(data)
 	if err != nil {
 		return nil, fmt.Errorf("docx: %w", err)
