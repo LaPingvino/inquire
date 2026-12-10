@@ -207,7 +207,13 @@ func putInd(p *style.Props) string {
 		a = append(a, `w:right="`+twips(p.IndentRight)+`"`)
 	}
 	if p.IndentFirst != nil {
-		a = append(a, `w:firstLine="`+twips(p.IndentFirst)+`"`)
+		// a negative first line is a hanging indent: Word has its own
+		// attribute for it (w:firstLine is unsigned in the schema)
+		if t := twips(p.IndentFirst); strings.HasPrefix(t, "-") {
+			a = append(a, `w:hanging="`+t[1:]+`"`)
+		} else {
+			a = append(a, `w:firstLine="`+t+`"`)
+		}
 	}
 	if len(a) == 0 {
 		return ""
