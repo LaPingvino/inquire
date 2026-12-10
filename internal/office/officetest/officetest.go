@@ -210,6 +210,8 @@ func PictureDeck(t testing.TB) (b *bundle.Bundle, alts []string) {
 	b.Files["assets/m.emf"] = emf
 	b.Files["assets/m.wmf"] = wmf
 	b.Files["assets/o.svm"] = []byte("VCLMTF\x01\x00")
-	b.Files["assets/d.svg"] = []byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 20" width="40" height="20"><rect width="40" height="20" fill="red"/></svg>`)
-	return b, []string{"inline alt", "badge alt", "title alt", "remote alt", "missing alt", "emf alt", "wmf alt", "svm alt", "svg alt", "cell alt", "notes alt"}
+	b.Files["assets/d.svg"] = []byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 20" width="40" height="20">` +
+		`<rect width="40" height="20" fill="red"/></svg>`)
+	return b, []string{"inline alt", "badge alt", "title alt", "remote alt", "missing alt", "emf alt", "wmf alt", "svm alt", "svg alt",
+		"cell alt", "notes alt"}
 }
