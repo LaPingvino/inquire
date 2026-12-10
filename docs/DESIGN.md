@@ -737,7 +737,10 @@ On import:
    know, text boxes, charts, SmartArt, section breaks, …) become a
    passthrough block in the text: `{=raw #p13 kind="w:sdt"}` with a
    one-line preview in a comment. Moving or deleting that line moves or
-   deletes the element; its XML is never edited.
+   deletes the element; its XML is never edited. Only an export back to its own
+   format can keep it, so `check` warns (`raw_block`) of every one that
+   holds something (text, or an element other than an empty paragraph or
+   a section's end): other formats leave it out.
 4. Inline pieces of a mapped paragraph that do not map (a field, a
    bookmark, a drawing inside a run) are kept in the index too; if the
    paragraph is edited, InQuire keeps them where their neighbouring text

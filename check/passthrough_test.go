@@ -1,7 +1,10 @@
 package check
 
 import (
+	"strings"
 	"testing"
+
+	"github.com/LaPingvino/inquire/bundle"
 
 	"github.com/LaPingvino/inquire/edit"
 	"github.com/LaPingvino/inquire/internal/office"
@@ -42,5 +45,24 @@ func TestPassthroughLoss(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("edit of #%s not flagged: %v", id, Run(b))
+	}
+}
+
+// A read that had to keep something as a passthrough block says so: a
+// table it could not map is left out by every other format. An empty
+// paragraph or a section's end kept that way holds nothing to lose.
+func TestRawBlockWarned(t *testing.T) {
+	b := bundle.New("document")
+	b.Content = "{=raw #p1 kind=w:tbl text=\"Outer top left Inner A\"}\n\n{=raw #p2 kind=w:p}\n\n{=raw #p3 kind=w:sectPr}\n\nText.\n"
+	b.Files["passthrough/source.docx"] = []byte("PK")
+	b.Reparse()
+	var got []string
+	for _, p := range Run(b) {
+		if p.Code == "raw_block" {
+			got = append(got, p.Address+" "+p.Message)
+		}
+	}
+	if len(got) != 1 || !strings.Contains(got[0], "#p1 ") || !strings.Contains(got[0], "w:tbl: Outer top left") {
+		t.Errorf("raw blocks warned: %q", got)
 	}
 }

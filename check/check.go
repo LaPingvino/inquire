@@ -115,6 +115,9 @@ func Run(b *bundle.Bundle) []Problem {
 				if !hasPassthrough(b) {
 					add(Warning, "passthrough_missing", at, "passthrough block (%s) but the bundle has no passthrough/ source: it is dropped on export",
 						bl.Attr.Get("kind"))
+				} else if k := bl.Attr.Get("kind"); bl.Text != "" || !emptyKinds[k] {
+					add(Warning, "raw_block", at, "kept as a passthrough block (%s%s): "+
+						"only an export to its own format keeps it, other formats leave it out", k, withPrefix(": ", bl.Text))
 				}
 			}
 			var inl []model.Inline
@@ -157,6 +160,17 @@ func Run(b *bundle.Bundle) []Problem {
 	}
 	sort.SliceStable(ps, func(i, j int) bool { return rank(ps[i].Severity) < rank(ps[j].Severity) })
 	return ps
+}
+
+// emptyKinds are the passthrough blocks that hold nothing to lose
+// elsewhere when they have no text: an empty paragraph, a section's end.
+var emptyKinds = map[string]bool{"w:p": true, "text:p": true, "text:h": true, "w:sectPr": true}
+
+func withPrefix(p, s string) string {
+	if s == "" {
+		return ""
+	}
+	return p + s
 }
 
 func rank(s string) int { return map[string]int{Error: 0, Warning: 1, Info: 2}[s] }
