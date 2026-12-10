@@ -12,14 +12,17 @@ import (
 
 // Entry is one line of an outline.
 type Entry struct {
-	Address string   `json:"address"`
-	ID      string   `json:"id,omitempty"`
-	Kind    string   `json:"kind"`
-	Level   int      `json:"level,omitempty"`
-	Style   string   `json:"style,omitempty"`
-	Text    string   `json:"text"`
-	Depth   int      `json:"depth"`
-	Inside  []*Entry `json:"inside,omitempty"`
+	Address string `json:"address"`
+	ID      string `json:"id,omitempty"`
+	Kind    string `json:"kind"`
+	Level   int    `json:"level,omitempty"`
+	Style   string `json:"style,omitempty"`
+	Text    string `json:"text"`
+	// FullText is the block's whole plain text, never shortened (Text
+	// is its first words, for people).
+	FullText string   `json:"full_text"`
+	Depth    int      `json:"depth"`
+	Inside   []*Entry `json:"inside,omitempty"`
 	// Changes are the tracked changes and comments in the block.
 	Changes []TrackedChange `json:"changes,omitempty"`
 }
@@ -108,7 +111,7 @@ func (c TrackedChange) Summary(words int) string {
 
 func entry(b *model.Block, addr string, words int) *Entry {
 	e := &Entry{Address: addr, ID: b.ID(), Kind: b.Kind.String(), Level: b.Level, Style: b.Attr.Style(),
-		Text: firstWords(model.BlockText(b), words)}
+		Text: firstWords(model.BlockText(b), words), FullText: strings.Join(strings.Fields(model.BlockText(b)), " ")}
 	switch b.Kind {
 	case model.List:
 		e.Text = fmt.Sprintf("%d items: %s", len(b.Children), e.Text)

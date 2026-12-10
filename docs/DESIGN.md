@@ -766,7 +766,7 @@ prints a unified diff of what would change and exits 0 without writing.
 | Command | What it does |
 |---|---|
 | `inquire new [--slides] PATH` | a fresh bundle or single file |
-| `inquire outline DOC` | every block: address, kind, style, first words; headings nested |
+| `inquire outline DOC [ADDRESS]` | every block: address, kind, style, first words; headings nested (`--json`: `text` the first words, `full_text` the block's whole text) |
 | `inquire get DOC #id` | the block's source text (Djot), exactly as in the file |
 | `inquire set DOC #id < text` | replaces the block's source with stdin; keeps the id unless the new text sets another |
 | `inquire insert DOC --after #id < text` / `--before` | adds blocks |
