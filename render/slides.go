@@ -2,6 +2,7 @@ package render
 
 import (
 	"io"
+	"strconv"
 
 	"github.com/LaPingvino/inquire/typeset"
 	"github.com/LaPingvino/inquire/typeset/notosans"
@@ -40,6 +41,10 @@ func slidesPDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
 		title.Look.Break = typeset.BreakPage
 		if s.Title != nil {
 			title.Spans = r.spans(s.Title)
+			title.Tag = "H1" // a tagged PDF's reader knows the title
+			if s.Heading != nil && s.Heading.Kind == model.Heading {
+				title.Tag = "H" + strconv.Itoa(min(max(s.Heading.Level, 1), 6))
+			}
 		}
 		blocks = append(blocks, title)
 		blocks = append(blocks, r.slideBodies(lay, master, s, bodyStyle, hasTitle)...)

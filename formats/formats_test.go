@@ -28,8 +28,8 @@ func TestLookup(t *testing.T) {
 	if _, ok := Lookup("nonsense"); ok {
 		t.Error("found nonsense")
 	}
-	if f, _ := Lookup("pdf"); f.CanRead() || !f.CanWrite() {
-		t.Error("pdf is write only")
+	if f, _ := Lookup("pdf"); !f.CanRead() || !f.CanWrite() {
+		t.Error("pdf reads and writes")
 	}
 	names := map[string]bool{}
 	exts := map[string]string{}

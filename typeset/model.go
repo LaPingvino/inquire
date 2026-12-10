@@ -33,6 +33,7 @@ const (
 	Rule           // a break: * * *
 	Table          // Rows: cells of spans, the first the header
 	CellTable      // Grid: a table whose cells hold blocks
+	Group          // Children: blocks that print as they are, one element (Tag) in the structure
 )
 
 // Block is a paragraph, a heading, a quote, a list or one of its items, a
@@ -53,9 +54,17 @@ type Block struct {
 	// Lang is the block's language where it is not the document's (a
 	// BCP 47 tag): its structure element's /Lang in a tagged PDF.
 	Lang string
+	// Tag is the structure element a paragraph is tagged as when it is
+	// not a P (a slide's title, drawn as a paragraph: H2; "" P), or a
+	// Group (a quotation, its paragraphs styled: BlockQuote; "" Div).
+	Tag string
 	// Mark names the block to a Layout's Started (InQuire's address);
 	// it is not printed.
 	Mark string
+	// Boxes name the block to a Layout's Placed (InQuire's block ids, an
+	// outer one first): every line it lays out, its own blocks' too, is
+	// told under each.
+	Boxes []string
 	// Look is how the block prints over the default (nil: the default;
 	// pdf_layout.go)
 	Look *Look

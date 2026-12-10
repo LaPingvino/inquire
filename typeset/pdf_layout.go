@@ -143,6 +143,12 @@ type Layout struct {
 	// Floats are page n's floats (frames anchored to the page), placed
 	// when it starts: the text flows around them.
 	Floats func(n int) []*Float
+	// Placed is told where what a Box names is drawn: a float whole, a
+	// block line by line (a line as wide as the column or box it is set
+	// in), a table cell as "box/rRcC" (from 1). Page n counts from the
+	// text's first (as Started's); x and y are its top left corner in
+	// points from the page's top left, y going down.
+	Placed func(box string, n int, x, y, w, h float64)
 	// SpaceAtTop keeps a block's space before it at the top of a frame
 	// and the last block's space after it at the foot of a box (a float,
 	// a cell), as office documents do
@@ -237,6 +243,11 @@ func (p *pdfWriter) place(ps []Placed) {
 	saved := [6]float64{p.left, p.right, p.top, p.bottom, p.y, 0}
 	atTop, fixed, fresh := p.atTop, p.fixed, p.pageFresh
 	p.fixed = true
+	// a page's furniture (a master's background, its fixed text, the
+	// page numbers): artifacts, not the document's text
+	was := p.tag.SetStruct(nil)
+	art := p.tag.Artifacts(true)
+	defer func() { p.tag.Artifacts(art); p.tag.SetStruct(was) }()
 	for _, pl := range ps {
 		if pl.Fill != nil {
 			p.d.SetFillColor(pl.Fill[0], pl.Fill[1], pl.Fill[2])
@@ -383,6 +394,27 @@ func indents(l *Look, left, right float64) (float64, float64, float64) {
 type shifted struct {
 	canvas.Drawer
 	dx float64
+}
+
+// placed tells the Layout's Placed that what the boxes name is drawn at
+// x, y (in the drawer's coordinates: those of a float's text are shifted
+// to the float), w × h.
+func (p *pdfWriter) placed(boxes []string, x, y, w, h float64) {
+	l := p.doc.Layout
+	if l == nil || l.Placed == nil || len(boxes) == 0 {
+		return
+	}
+	for d := p.d; ; {
+		s, ok := d.(shifted)
+		if !ok {
+			break
+		}
+		x += s.dx
+		d = s.Drawer
+	}
+	for _, b := range boxes {
+		l.Placed(b, p.textPage(), x, y, w, h)
+	}
 }
 
 func (s shifted) SetXY(x, y float64) { s.Drawer.SetXY(x+s.dx, y) }

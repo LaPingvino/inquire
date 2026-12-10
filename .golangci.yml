@@ -38,3 +38,8 @@ linters:
           - lll
           - govet
         path: _test\.go
+    paths:
+      # vendored and ported code, kept close to its upstream (PATCH.txt,
+      # NOTICE): github.com/ledongthuc/pdf, pdf.js's JBIG2 decoder
+      - pdfparse/
+      - internal/jbig2/

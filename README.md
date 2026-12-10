@@ -349,7 +349,8 @@ visible instead of accepting them):
 | `.doc` (Word 97–2003) | yes | yes |
 | `.epub`, `.fb2`, `.html` | yes | yes |
 | `.txt` | — | yes: the text, links' addresses after them, notes numbered at the end |
-| `.pdf`, `.png` (render) | — | yes |
+| `.pdf` | yes: a tagged PDF by its structure (InQuire's own, accessible ones), another by how it looks (headings, paragraphs, lists, columns; page numbers and running heads dropped) | yes (render) |
+| `.png` (render) | — | yes |
 
 The same table is a Go package, `formats`, for programs that would
 otherwise run pandoc or Calibre:
@@ -390,6 +391,45 @@ inquire convert talk.pptx deck/
 echo 'A sharper point.' | inquire set deck/ s3-2
 inquire convert deck/ talk-edited.pptx
 ```
+
+## Pouring text into a sample, mail merge
+
+A gallery template or a client's layout holds filler: Lorem Ipsum,
+"Click here to enter text", content controls, a grey picture.
+`inquire slots` finds it and says what each place is for and how much
+fits; `inquire merge` pours a text into it, keeping everything else of
+the sample byte for byte, and says what went where and what did not fit
+(docs/TEMPLATES.md):
+
+```sh
+inquire slots workbook-template.docx               # p4 body grows ~10 words a line; Sidebar-p1 holds ~50 words…
+inquire merge lesson.md --like workbook-template.docx -o lesson.docx --dryrun   # the report, nothing written
+inquire convert lesson.md lesson.docx --like workbook-template.docx
+inquire merge --like certificate.docx --data names.csv -o "cert-{{name}}.docx"  # mail merge: a file a row
+inquire merge reference.pdf --like template.docx --by place -o filled.docx      # each slot the PDF's text where it stands
+```
+
+`{{title}}`, `{{data.name}}`, `{{#if x}}…{{/if}}`, Word's MERGEFIELDs and
+content controls tagged with a field name are filled in the body,
+headers and footers; `--slots map.toml` gives a slot its text by hand.
+DOCX, ODT and PPTX samples (a `.dotx`, `.ott` or `.potx` too).
+
+## Translating
+
+A book's text goes out as XLIFF 2.1 for a translator's tool and comes
+back into the same layout:
+
+```sh
+inquire convert workbook.docx workbook.xlf --target-lang nl
+inquire merge workbook.xlf --like workbook.docx -o werkboek.docx   # what was translated, what was left
+inquire check workbook.xlf --glossary terms.toml                   # terms the translation must use
+```
+
+Inline formatting goes as protected placeholders; quotations with a
+source are marked not to translate, with a note to use their authorised
+translation; each translated paragraph keeps its look and gets its
+language. With `--by place` (docs/TEMPLATES.md), `merge` fills a
+template's slots from a PDF of the same layout first.
 
 ## Status
 

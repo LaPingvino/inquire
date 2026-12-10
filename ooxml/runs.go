@@ -192,6 +192,12 @@ func (w *writer) field(name string, f *office.Formats, link bool) string {
 			`<w:t>1</w:t></w:r><w:r>` + rPr + `<w:fldChar w:fldCharType="end"/></w:r>`
 	}
 	v, ok := w.b.Field(name)
+	if key, isData := strings.CutPrefix(name, "data."); !ok && isData && !strings.Contains(key, ".") {
+		// no value: a mail merge's field, for Word to fill (read back as data.key)
+		return `<w:r>` + rPr + `<w:fldChar w:fldCharType="begin"/></w:r><w:r>` + rPr + `<w:instrText xml:space="preserve"> MERGEFIELD ` +
+			office.Esc(key) + ` </w:instrText></w:r><w:r>` + rPr + `<w:fldChar w:fldCharType="separate"/></w:r><w:r>` + rPr +
+			textXML("«"+key+"»", false) + `</w:r><w:r>` + rPr + `<w:fldChar w:fldCharType="end"/></w:r>`
+	}
 	if !ok {
 		v = "{{" + name + "}}"
 	}

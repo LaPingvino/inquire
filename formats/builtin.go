@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -22,10 +23,12 @@ import (
 	"github.com/LaPingvino/inquire/odf"
 	"github.com/LaPingvino/inquire/odp"
 	"github.com/LaPingvino/inquire/ooxml"
+	"github.com/LaPingvino/inquire/pdfread"
 	"github.com/LaPingvino/inquire/plaintext"
 	"github.com/LaPingvino/inquire/pptx"
 	"github.com/LaPingvino/inquire/render"
 	"github.com/LaPingvino/inquire/rtf"
+	"github.com/LaPingvino/inquire/xliff"
 )
 
 // The built-in formats, one line each; the read and write functions
@@ -47,7 +50,8 @@ func init() {
 	Register(Format{Name: "beamer", Title: "Beamer slides (LaTeX)", Read: readBeamer, Write: viewed(biblio.KeepLaTeX, false, writeBeamer)})
 	Register(Format{Name: "rtf", Title: "Rich Text Format", Extensions: []string{".rtf"}, MIME: "application/rtf", Read: readRTF, Write: titled(viewed(biblio.Resolve, true, writeRTF)), Lossy: lossyRTF})
 	Register(Format{Name: "doc", Title: "Word 97–2003", Extensions: []string{".doc"}, MIME: "application/msword", Read: readDoc, Write: titled(viewed(biblio.Resolve, true, writeDoc)), Lossy: lossyDoc})
-	Register(Format{Name: "pdf", Title: "PDF", Extensions: []string{".pdf"}, MIME: "application/pdf", Write: writePDF})
+	Register(Format{Name: "pdf", Title: "PDF (reads tagged PDFs by their structure, others by how they look)", Extensions: []string{".pdf"}, MIME: "application/pdf", Read: readPDF, Write: writePDF, Lossy: lossyPDF})
+	Register(Format{Name: "xliff", Title: "XLIFF 2.1 (for translation)", Extensions: []string{".xlf", ".xliff"}, MIME: "application/xliff+xml", Read: readXLIFF, Write: writeXLIFF, Lossy: lossyXLIFF})
 	Register(Format{Name: "text", Title: "Plain text", Extensions: []string{".txt"}, MIME: "text/plain", Write: viewed(biblio.Resolve, false, writeText)})
 }
 
@@ -314,7 +318,48 @@ func readDoc(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
 	return b, err
 }
 
+// lossyPDF: what a PDF read back does not give.
+var lossyPDF = []string{"styles (a document's look is read as structure only)", "an untagged PDF's structure (guessed)"}
+
+func readPDF(r io.ReaderAt, size int64, _ Options) (*bundle.Bundle, error) {
+	return pdfread.ReadBundle(r, size, pdfread.Options{})
+}
+
 func writePDF(b *bundle.Bundle, w io.Writer, opt Options) error {
 	_, err := render.PDF(b, w, render.Options{Final: !opt.ShowChanges})
 	return err
+}
+
+// lossyXLIFF: an XLIFF file carries the text to translate, the
+// settings (front matter) and pictures beside it; an office file's
+// package stays in the file it was made from, which merge --like puts
+// the translation back into.
+var lossyXLIFF = []string{"the office package (merge the file --like the original to get it back)"}
+
+func readXLIFF(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
+	data, err := all(r, size)
+	if err != nil {
+		return nil, err
+	}
+	f, err := xliff.Parse(data)
+	if err != nil {
+		return nil, err
+	}
+	b, err := f.Bundle()
+	if err == nil && opt.ReadAsset != nil {
+		b.ReadAssets(opt.ReadAsset)
+	}
+	return b, err
+}
+
+func writeXLIFF(b *bundle.Bundle, w io.Writer, opt Options) error {
+	b, err := handOut(b, opt) // the pictures beside it, as Markdown's
+	if err != nil {
+		return err
+	}
+	o := xliff.Options{TrgLang: opt.TargetLang}
+	if b.Path != "" {
+		o.Original = filepath.Base(b.Path)
+	}
+	return xliff.Write(b, w, o)
 }

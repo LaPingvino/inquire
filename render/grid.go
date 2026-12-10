@@ -39,7 +39,11 @@ func (r *renderer) grid(b *model.Block, def string) *typeset.Block {
 		g.Heights = append(g.Heights, rh)
 		var cells []typeset.GridCell
 		for _, c := range row.Children {
-			cells = append(cells, r.gridCell(c, def, ruled))
+			gc := r.gridCell(c, def, ruled)
+			if id := b.ID(); id != "" { // its box, as a simple table's cells' (Box)
+				gc.Box = id + "/r" + strconv.Itoa(len(g.Rows)+1) + "c" + strconv.Itoa(len(cells)+1)
+			}
+			cells = append(cells, gc)
 		}
 		g.Rows = append(g.Rows, cells)
 	}

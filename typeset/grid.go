@@ -42,6 +42,8 @@ type GridCell struct {
 	// VAlign is where its blocks stand in a taller row: "" (top),
 	// "middle", "bottom"
 	VAlign string
+	// Box names the cell to a Layout's Placed ("": not told)
+	Box string
 }
 
 // GridLine is a cell's border on one side.
@@ -166,6 +168,9 @@ func (p *pdfWriter) grid(b *Block, left float64) {
 // drawGridCell draws a cell laid out in a row h high from top.
 func (p *pdfWriter) drawGridCell(gc gridCell, top, h float64) {
 	c := gc.c
+	if c.Box != "" {
+		p.placed([]string{c.Box}, gc.x, top, gc.w, h)
+	}
 	if c.Fill != nil {
 		p.d.SetFillColor(c.Fill[0], c.Fill[1], c.Fill[2])
 		p.d.Rect(gc.x, top, gc.w, h, "F")
