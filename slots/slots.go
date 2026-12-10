@@ -2,9 +2,10 @@
 // workbook whose text is only filler — wants its text (docs/TEMPLATES.md):
 // the filler (Lorem Ipsum, "Click here to enter text.", content controls
 // showing their placeholder, ODF placeholders, PowerPoint placeholder
-// shapes, picture placeholders), cut into slots, one a run of filler in
-// one container (a range of the main flow's paragraphs, a text box, a
-// table cell, a shape, a header or footer), each with an id, a guessed
+// shapes, picture placeholders), cut into slots, each a spot of filler in
+// one container (Lorem Ipsum paragraphs next to each other, a prompt, a
+// control: a range of the main flow's paragraphs, a text box, a table
+// cell, a shape, a header or footer), each with an id, a guessed
 // role, a capacity measured by laying it out and the sample's text
 // around it. Merge pours a text into them.
 package slots

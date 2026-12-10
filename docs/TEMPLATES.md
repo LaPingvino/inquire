@@ -99,7 +99,8 @@ A sample may mark where the text goes and what fills in around it:
   `[Company Name]` `data.company_name`, `[Date]` `date`; a value whose
   name differs only in case and spacing fills it (a CSV's "First Name"
   column fills `[First Name]`). `inquire slots` lists it (`bracket
-  [Name]`, DOCX and ODT; a PPTX's are filled but not listed), and a
+  [Name]`) in a DOCX or ODT, where a merge fills it (a PPTX's text goes
+  through the same filling, not listed nor tested yet), and a
   merge with no value for it keeps it and says so. A paragraph of
   nothing but placeholders is a slot instead (above).
 - Word's own: a `MERGEFIELD name` (simple or complex) is `{{data.name}}`

@@ -64,7 +64,7 @@ func TestPrompts(t *testing.T) {
 	for _, s := range []string{"Click the bridge to see the river.", "Draw a line from each word to its meaning.",
 		"Type of river: mountain stream", "Klik is een Nederlands woord.", "A <b> tag",
 		// workbook instructions, references, editors' brackets, links
-		"Write your name on the line.", "Add the flour to the bowl.", "Enter your answer below.", "Write your answer.",
+		"Click here to see the results.", "Write your name on the line.", "Add the flour to the bowl.", "Enter your answer below.", "Write your answer.",
 		"[1]", "[12, 13]", "[sic]", "[citation needed]", "[...]", "[…]", "[A]", "[Applause]", "[Emphasis Added]", "[Smith 2019]",
 		"[the river]", "[Click here](https://example.org)", "[Name](mailto:x@example.org)", "[www.example.org]",
 		"Dear [Name],", "[Your Name Here] prepared this section.", "He said it [the river] was cold.", "See note [3]."} {

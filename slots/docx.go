@@ -178,7 +178,7 @@ func (sc *docxScan) block(bl *model.Block, el *office.Node, container, frame, pa
 	case model.List, model.Quote:
 		text := model.BlockText(bl)
 		f := FillerOf(text)
-		if f == "" || !allFiller(bl) {
+		if f == "" || !allFiller(bl) || f == Prompt && blockLinked(bl) {
 			sc.context()
 			return
 		}
@@ -364,6 +364,39 @@ func (sc *docxScan) paragraph(bl *model.Block, el *office.Node, container, frame
 	sc.add(c, container, frame)
 }
 
+// blockLinked reports whether a block's paragraphs hold a link.
+func blockLinked(bl *model.Block) bool {
+	found := false
+	model.Walk([]*model.Block{bl}, func(b, _ *model.Block) bool {
+		found = found || hasLink(b.Inlines)
+		return !found
+	})
+	return found
+}
+
+// linkedXML reports whether a paragraph's XML holds a link: a
+// w:hyperlink, a HYPERLINK field.
+func linkedXML(p *office.Node) bool {
+	if p.Find(w, "hyperlink") != nil {
+		return true
+	}
+	found := false
+	var walk func(*office.Node)
+	walk = func(n *office.Node) {
+		for _, k := range n.Elements() {
+			switch {
+			case k.Is(w, "instrText"):
+				found = found || strings.Contains(strings.ToUpper(k.InnerText()), "HYPERLINK")
+			case k.Is(w, "fldSimple"):
+				found = found || strings.Contains(strings.ToUpper(k.Get(w, "instr")), "HYPERLINK")
+			}
+			walk(k)
+		}
+	}
+	walk(p)
+	return found
+}
+
 // hasLink reports whether inlines hold a link.
 func hasLink(ins []model.Inline) bool {
 	for _, in := range ins {
@@ -482,7 +515,7 @@ func (sc *docxScan) table(bl *model.Block, el *office.Node, part string) {
 			if cd.Filler == "" {
 				cd.Filler = FillerOf(text)
 			}
-			if cd.Filler == "" {
+			if cd.Filler == "" || cd.Filler == Prompt && hasLink(cell) {
 				continue
 			}
 			found = true
@@ -519,15 +552,8 @@ func (sc *docxScan) gridTable(bl *model.Block, el *office.Node, part string) {
 					}
 				}
 			}
-			if sc.odt && cd.Filler == "" {
-				for _, x := range cell.Children {
-					if t := model.PlainText(x.Inlines); IsPrompt(t) && strings.HasPrefix(strings.TrimSpace(t), "<") {
-						cd.Filler = Placeholder
-					}
-				}
-			}
 			if cd.Filler == "" {
-				cd.Filler = FillerOf(text)
+				cd.Filler = sc.cellFiller(cell, text)
 			}
 			if cd.Filler == "" {
 				continue
@@ -539,6 +565,23 @@ func (sc *docxScan) gridTable(bl *model.Block, el *office.Node, part string) {
 	if !found {
 		sc.context()
 	}
+}
+
+// cellFiller is the filler a grid table's cell holds ("" none): an
+// ODT's "<…>" prompt is its placeholder; a linked prompt is a link.
+func (sc *docxScan) cellFiller(cell *model.Block, text string) string {
+	if sc.odt {
+		for _, x := range cell.Children {
+			if t := model.PlainText(x.Inlines); IsPrompt(t) && strings.HasPrefix(strings.TrimSpace(t), "<") {
+				return Placeholder
+			}
+		}
+	}
+	f := FillerOf(text)
+	if f == Prompt && blockLinked(cell) {
+		return ""
+	}
+	return f
 }
 
 // frame reads a text box's (or a picture frame's) blocks.
@@ -629,7 +672,9 @@ func (sc *docxScan) headerFooter(part string) {
 				}
 			}
 			if c.Filler == "" {
-				c.Filler = FillerOf(text)
+				if c.Filler = FillerOf(text); c.Filler == Prompt && linkedXML(k) {
+					c.Filler = "" // "Click here to …" linked: a link
+				}
 			}
 			box := at(text)
 			if c.Filler != "" {

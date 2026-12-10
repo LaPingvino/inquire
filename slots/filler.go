@@ -100,7 +100,8 @@ var prompts = func() []*regexp.Regexp {
 	for _, p := range []string{
 		// English
 		`^(please )?(click|tap)( or (click|tap))? (here )?to (enter|add|type|insert|edit|select|replace|choose)\b`,
-		`^(please )?(click|tap)( or (click|tap))? here\b.{0,60}$`, `^(type|enter|insert|write)( text)? here\.?$`,
+		`^(please )?(click|tap)( or (click|tap))? here( to (continue|start|begin|proceed))?\b[.!]?$`,
+		`^(type|enter|insert|write)( text)? here\.?$`,
 		`^(type|enter|insert|add|write) (your |the |a |an )?[\w ]{0,30} here\b`,
 		`^(click|tap) (the )?icon to (add|insert)\b`, `^choose an item\.?$`, `^your (name|title|text|company|address|email)( here)?\.?$`,
 		// Dutch

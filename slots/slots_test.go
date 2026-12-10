@@ -151,6 +151,12 @@ func TestPPTXSlots(t *testing.T) {
 // replaced (its section, header and footer kept): an invented sample.
 func bodySample(t *testing.T, body string) *Sample {
 	t.Helper()
+	return partsSample(t, body, nil)
+}
+
+// partsSample is bodySample with other parts replaced too.
+func partsSample(t *testing.T, body string, parts map[string][]byte) *Sample {
+	t.Helper()
 	data, err := os.ReadFile(filepath.Join(templates, "certificate.docx"))
 	if err != nil {
 		t.Fatal(err)
@@ -163,7 +169,11 @@ func bodySample(t *testing.T, body string) *Sample {
 	i, j := bytes.Index(doc, []byte("<w:body>"))+len("<w:body>"), bytes.LastIndex(doc, []byte("<w:sectPr"))
 	doc = append(append(append([]byte{}, doc[:i]...), body...), doc[j:]...)
 	var buf bytes.Buffer
-	if err := pkg.Rewrite(&buf, map[string][]byte{"word/document.xml": doc}, nil); err != nil {
+	changed := map[string][]byte{"word/document.xml": doc}
+	for name, d := range parts {
+		changed[name] = d
+	}
+	if err := pkg.Rewrite(&buf, changed, nil); err != nil {
 		t.Fatal(err)
 	}
 	s, err := Find(buf.Bytes(), "docx")
@@ -265,5 +275,53 @@ func TestRunsCutByKind(t *testing.T) {
 				t.Errorf("%s: placed %v, left %v", by, got, rep.Left)
 			}
 		}
+	}
+}
+
+// A footer's slot has its box at the page's foot; a linked prompt in a
+// header or a table cell is a link, not a slot.
+func TestRegionBoxesAndLinks(t *testing.T) {
+	const ns = `xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"`
+	linked := `<w:p><w:hyperlink w:anchor="top"><w:r><w:t>Click here to enter text.</w:t></w:r></w:hyperlink></w:p>`
+	s := partsSample(t, wp("", "A letter.")+`<w:tbl><w:tr><w:tc>`+linked+`</w:tc><w:tc>`+wp("", "Lorem ipsum dolor")+`</w:tc></w:tr></w:tbl>`+
+		wp("", "The end."), map[string][]byte{
+		"word/header1.xml": []byte(`<w:hdr ` + ns + `>` + linked + `</w:hdr>`),
+		"word/footer1.xml": []byte(`<w:ftr ` + ns + `>` + wp("Footer", "Lorem ipsum dolor sit amet") + `</w:ftr>`),
+	})
+	check(t, s, []want{{"p2/r1c2", Cell, RoleCell, Lorem}, {"footer1/p1", Footer, RoleFooter, Lorem}})
+	if f := s.Slot("footer1/p1"); f == nil || len(f.Boxes) != 1 || f.Boxes[0].Y < 700 {
+		t.Errorf("the footer's box is not at the page's foot: %+v", f)
+	}
+}
+
+// An ODT's "Dear [Name]," is a field too, listed and filled.
+func TestBracketFieldODT(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join(templates, "lesson-sample.odt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pkg, err := office.OpenPackage(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _ := pkg.Read("content.xml")
+	c = bytes.Replace(c, []byte("<office:text>"), []byte("<office:text><text:p>Dear [Name], welcome.</text:p>"), 1)
+	var buf bytes.Buffer
+	if err := pkg.Rewrite(&buf, map[string][]byte{"content.xml": c}, nil); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Find(buf.Bytes(), "odt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(s.Fields, func(f Field) bool { return f.Kind == "bracket" && f.Name == "data.name" && f.Text == "[Name]" }) {
+		t.Errorf("fields %+v", s.Fields)
+	}
+	out, _, err := Merge(s, nil, Options{Values: map[string]string{"name": "Ana"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(part(t, out, "content.xml"), "Dear Ana, welcome.") {
+		t.Error("[Name] not filled in the ODT")
 	}
 }
