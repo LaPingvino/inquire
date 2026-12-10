@@ -156,37 +156,82 @@ func withCmap(data []byte, mapping map[rune]gofont.GID) []byte {
 // own (by tag; one it does not have is not added) and those of drop left
 // out; nil if the file cannot be read.
 func withTables(data []byte, replace map[string][]byte, drop map[string]bool) []byte {
-	type table struct {
-		tag  string
-		data []byte
-	}
-	if len(data) < 12 {
+	tables := sfntTables(data, 0)
+	if tables == nil {
 		return nil
 	}
-	n := int(binary.BigEndian.Uint16(data[4:]))
-	if len(data) < 12+16*n {
-		return nil
-	}
-	var tables []table
-	for i := 0; i < n; i++ {
-		rec := data[12+16*i:]
-		off, length := binary.BigEndian.Uint32(rec[8:]), binary.BigEndian.Uint32(rec[12:])
-		if uint64(off)+uint64(length) > uint64(len(data)) {
-			return nil
-		}
-		tag := string(rec[:4])
-		if drop[tag] {
+	kept := tables[:0]
+	for _, t := range tables {
+		if drop[t.tag] {
 			continue
 		}
-		b := data[off : off+length]
-		if r, ok := replace[tag]; ok {
-			b = r
+		if r, ok := replace[t.tag]; ok {
+			t.data = r
 		}
-		tables = append(tables, table{tag, b})
+		kept = append(kept, t)
 	}
-	// the file: the header and directory (the search fields as the
-	// tables' number gives them), then the tables, each on four bytes
-	out := slices.Clone(data[:12])
+	return writeSfnt(data[:4], kept)
+}
+
+// CollectionFace is the face index of a font collection (a .ttc: the
+// computer's Arabic face on a Mac, Geeza Pro, is one) as a font file of
+// its own; data itself if it is a font file, not a collection (index 0);
+// nil if it cannot be read.
+func CollectionFace(data []byte, index int) []byte {
+	if len(data) < 12 || string(data[:4]) != "ttcf" {
+		if index != 0 {
+			return nil
+		}
+		return data
+	}
+	n := int(binary.BigEndian.Uint32(data[8:]))
+	if index < 0 || index >= n || len(data) < 12+4*n {
+		return nil
+	}
+	off := int(binary.BigEndian.Uint32(data[12+4*index:]))
+	tables := sfntTables(data, off)
+	if tables == nil {
+		return nil
+	}
+	return writeSfnt(data[off:off+4], tables)
+}
+
+// sfntTable is a font file's table: its tag and its bytes.
+type sfntTable struct {
+	tag  string
+	data []byte
+}
+
+// sfntTables are the tables of the font whose table directory is at off
+// in data (0 in a font file; in a collection, its face's), each from
+// where the directory says, in its order; nil if it cannot be read.
+func sfntTables(data []byte, off int) []sfntTable {
+	if off < 0 || len(data) < off+12 {
+		return nil
+	}
+	n := int(binary.BigEndian.Uint16(data[off+4:]))
+	if len(data) < off+12+16*n {
+		return nil
+	}
+	var tables []sfntTable
+	for i := 0; i < n; i++ {
+		rec := data[off+12+16*i:]
+		at, length := binary.BigEndian.Uint32(rec[8:]), binary.BigEndian.Uint32(rec[12:])
+		if uint64(at)+uint64(length) > uint64(len(data)) {
+			return nil
+		}
+		tables = append(tables, sfntTable{string(rec[:4]), data[at : at+length]})
+	}
+	return tables
+}
+
+// writeSfnt is a font file of tables, its version (sfntVersion: the
+// first four bytes) given: the header and directory (the search fields
+// as the tables' number gives them), then the tables, each on four
+// bytes, head's checksum adjustment set.
+func writeSfnt(version []byte, tables []sfntTable) []byte {
+	out := make([]byte, 12, 12+16*len(tables))
+	copy(out, version[:4])
 	nt := len(tables)
 	binary.BigEndian.PutUint16(out[4:], uint16(nt))
 	entry := 0

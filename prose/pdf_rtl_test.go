@@ -86,7 +86,8 @@ func TestPDFRightToLeft(t *testing.T) {
 			// a paragraph read right to left ends at the right margin
 			right := 0.0
 			for _, m := range drawing.Pages[0].Marks {
-				if tx, ok := m.(canvas.Text); ok && strings.IndexFunc(tx.Text, rtlLetter) >= 0 && tx.Size == textSize {
+				if tx, ok := m.(canvas.Text); ok && (strings.IndexFunc(tx.Text, rtlLetter) >= 0 || strings.HasPrefix(tx.Font, faceArabic)) &&
+					tx.Size == textSize {
 					right = math.Max(right, tx.X+tx.Width)
 				}
 			}
@@ -155,17 +156,19 @@ func TestVisualOrder(t *testing.T) {
 	}
 }
 
-// A vowel on a lam-alef sits on its own stroke, in each style: the
-// fatha of لَا on the lam's half of the ligature (its right), of لاَ on
-// the alef's (its left), as the text as written places them
-// (canvas.Shaper.ComposeMarks), not as the printed form (both U+FEFB U+064E)
-// reshaped would; also beside Latin text, and in a word too long for its
-// line, cut between its clusters (its marks drawn after its letters).
+// A vowel on a lam-alef composed in Courier Badi (code: Arabic in a
+// proportional face is printed as glyphs, TestPDFArabicReadBack) sits on
+// its own stroke, in each style: the fatha of لَا on the lam's half of
+// the ligature (its right), of لاَ on the alef's (its left), as the text
+// as written places them (canvas.Shaper.ComposeMarks), not as the printed
+// form (both U+FEFB U+064E) reshaped would; also beside Latin text, and
+// in a word too long for its line, cut between its clusters (its marks
+// drawn after its letters).
 func TestPDFLamAlefMark(t *testing.T) {
 	lamAlef := func(tx canvas.Text) bool { return tx.Text == "\ufefb" || tx.Text == "\ufefc" }
 	for _, wrap := range []string{"", "**", "*", "***"} {
 		// a word each: its fatha drawn right after it
-		_, d := written(t, FromMarkdown(wrap+"لَا لاَ"+wrap+"\n"))
+		_, d := written(t, FromMarkdown(wrap+"`لَا لاَ`"+wrap+"\n"))
 		var dxs []float64 // in the order read (a tagged PDF draws so): لَا, then لاَ
 		var lig *canvas.Text
 		for _, m := range d.Pages[0].Marks {
@@ -185,7 +188,7 @@ func TestPDFLamAlefMark(t *testing.T) {
 		// beside Latin, and a long word over lines: each fatha on its
 		// ligature's lam, inside the ligature's cell, one for each
 		const n = 90
-		_, d = written(t, FromMarkdown(wrap+"Say لَا here"+wrap+"\n\n"+wrap+strings.Repeat("لَا", n)+wrap+"\n"))
+		_, d = written(t, FromMarkdown(wrap+"Say `لَا` here"+wrap+"\n\n"+wrap+"`"+strings.Repeat("لَا", n)+"`"+wrap+"\n"))
 		got := map[canvas.Text]int{}
 		for _, pg := range d.Pages {
 			var ligs, fathas []canvas.Text

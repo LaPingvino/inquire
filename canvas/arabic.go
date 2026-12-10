@@ -46,6 +46,14 @@ type Shaper struct {
 	joiner map[gofont.GID]bool // a joiner's glyphs (ZWNJ's, ZWJ's, the space the shaper hides them as): no print
 	sh     shaping.HarfbuzzShaper
 	codes  *coded // every glyph's character, in the PDF's copy of the font
+
+	// Arabic printed as glyphs (arabic_glyphs.go): whether the font's
+	// GSUB joins Arabic, and the runs shaped
+	joinOnce    sync.Once
+	joins       bool
+	arabic      arabicCache
+	carrierOnce sync.Once
+	carrier     rune // a glyph of no advance's code (carrierCode)
 }
 
 // newShaper is the shaper of a font file, nil if it cannot be read.

@@ -24,7 +24,13 @@ import (
 //     (UAX #9), and CellRTL prints a right-to-left run of one: turned
 //     around, its brackets mirrored, its marks where the font's GPOS puts
 //     them (bidi.go). The PDF holds such text in the order it is seen,
-//     as browsers print it; a reader (pdftotext) gives it back as written.
+//     as browsers print it; a reader (pdftotext) gives it back as written;
+//   - Arabic as glyphs: ArabicGlyphs, ArabicWidth and CellArabic print a
+//     run in a proportional face (the computer's: Noto Sans Arabic,
+//     Naskh, Amiri, DejaVu Sans) as its own shaping gives its glyphs,
+//     read back as written (arabic_glyphs.go), for a face whose forms are
+//     no characters'. Compose and CellRTL, which Lexington prints
+//     Courier Badi's Arabic through, stay as they are.
 //
 // Other text is printed and measured as gofpdf does, without the
 // direction controls (which set the order and print as nothing).
