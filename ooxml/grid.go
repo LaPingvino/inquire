@@ -20,21 +20,64 @@ func isGrid(b *model.Block) bool {
 	return b.Kind == model.Div && b.Attr.Get("table") == "grid"
 }
 
-// placed is a row's cell with the grid column it starts in.
+// placed is a row's cell with the grid column it starts in and the
+// columns it spans.
 type placed struct {
-	col int
-	tc  *office.Node
+	col, span int
+	tc        *office.Node
 }
 
-// rowCells are a row's cells with their columns.
-func rowCells(tr *office.Node) []placed {
+// rowCells are a row's cells with their columns, out of a grid of cols
+// columns (0: not known). The cells a horizontal merge covers are not
+// cells: a legacy w:hMerge's continuing cells widen the cell that starts
+// it, and an empty cell that would push the row past the grid after a
+// spanned cell is the covered cell some writers leave (Word and
+// LibreOffice lay the row out without it).
+func rowCells(tr *office.Node, cols int) []placed {
 	var out []placed
-	col := 0
 	for _, tc := range tr.Children(W, "tc") {
-		out = append(out, placed{col, tc})
-		col += max(atoiW(tc.Path(W, "tcPr", "gridSpan").Get(W, "val")), 1)
+		pr := tc.Child(W, "tcPr")
+		span := max(atoiW(pr.Child(W, "gridSpan").Get(W, "val")), 1)
+		if hm := pr.Child(W, "hMerge"); hm != nil && hm.Get(W, "val") != "restart" && len(out) > 0 {
+			last := &out[len(out)-1]
+			if last.tc.Path(W, "tcPr", "gridSpan") == nil { // (a gridSpan has its columns already)
+				last.span += span
+			}
+			continue
+		}
+		out = append(out, placed{tc: tc, span: span})
+	}
+	width := 0
+	for _, pc := range out {
+		width += pc.span
+	}
+	for i := 1; cols > 0 && width > cols && i < len(out); i++ {
+		if out[i-1].span > 1 && blankCell(out[i].tc) {
+			width -= out[i].span
+			out = append(out[:i], out[i+1:]...)
+			i--
+		}
+	}
+	col := 0
+	for i := range out {
+		out[i].col = col
+		col += out[i].span
 	}
 	return out
+}
+
+// blankCell reports whether a cell holds nothing: no text, no picture
+// or object.
+func blankCell(tc *office.Node) bool {
+	if strings.TrimSpace(tc.InnerText()) != "" {
+		return false
+	}
+	for _, k := range []string{"drawing", "pict", "object", "tbl"} {
+		if tc.Find(W, k) != nil {
+			return false
+		}
+	}
+	return true
 }
 
 func atoiW(s string) int {
@@ -86,7 +129,7 @@ func (r *reader) gridTable(e *office.Node) (item, bool) {
 	}
 	cells := make([][]placed, len(trs))
 	for i, tr := range trs {
-		cells[i] = rowCells(tr)
+		cells[i] = rowCells(tr, len(e.Path(W, "tblGrid").Children(W, "gridCol")))
 	}
 	it := item{kind: "grid", block: tb}
 	saved, savedPrefix := r.entries, r.prefix
@@ -104,7 +147,7 @@ func (r *reader) gridTable(e *office.Node) (item, bool) {
 			if vm != nil {
 				rows += merged(cells, ri, pc.col)
 			}
-			cell, opaque, ok := r.gridCell(pc.tc, rows)
+			cell, opaque, ok := r.gridCell(pc.tc, pc.span, rows)
 			if !ok {
 				return item{}, false
 			}
@@ -156,14 +199,14 @@ var tcSides = []struct {
 	box      int
 }{{"top", "top", 0}, {"left", "left", 3}, {"bottom", "bottom", 2}, {"right", "right", 1}}
 
-// gridCell reads a cell (rows: the rows it is merged over): its spans,
-// look and blocks.
-func (r *reader) gridCell(tc *office.Node, rows int) (*model.Block, []string, bool) {
+// gridCell reads a cell (span: the columns it spans, rows: the rows it
+// is merged over): its spans, look and blocks.
+func (r *reader) gridCell(tc *office.Node, span, rows int) (*model.Block, []string, bool) {
 	cell := &model.Block{Kind: model.Div}
 	cell.Attr.Set("table", "cell")
 	pr := tc.Child(W, "tcPr")
-	if n := atoiW(pr.Child(W, "gridSpan").Get(W, "val")); n > 1 {
-		cell.Attr.Set("colspan", strconv.Itoa(n))
+	if span > 1 {
+		cell.Attr.Set("colspan", strconv.Itoa(span))
 	}
 	if rows > 1 {
 		cell.Attr.Set("rowspan", strconv.Itoa(rows))
