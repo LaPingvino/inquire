@@ -42,6 +42,7 @@ const (
 	relCore      = "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties"
 	relApp       = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties"
 	relCustom    = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties"
+	relCustomXML = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXml"
 )
 
 const xmlHeader = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` + "\n"
@@ -155,15 +156,16 @@ func readRels(data []byte, prefix string) *rels {
 func contentTypes(parts []string) []byte {
 	defaults := map[string]string{"rels": "application/vnd.openxmlformats-package.relationships+xml", "xml": "application/xml"}
 	over := map[string]string{
-		"/word/document.xml":   "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml",
-		"/word/styles.xml":     "application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml",
-		"/word/numbering.xml":  "application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml",
-		"/word/footnotes.xml":  "application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml",
-		"/word/comments.xml":   "application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml",
-		"/word/settings.xml":   "application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml",
-		"/docProps/core.xml":   "application/vnd.openxmlformats-package.core-properties+xml",
-		"/docProps/app.xml":    "application/vnd.openxmlformats-officedocument.extended-properties+xml",
-		"/docProps/custom.xml": "application/vnd.openxmlformats-officedocument.custom-properties+xml",
+		"/word/document.xml":        "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml",
+		"/word/styles.xml":          "application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml",
+		"/word/numbering.xml":       "application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml",
+		"/word/footnotes.xml":       "application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml",
+		"/word/comments.xml":        "application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml",
+		"/word/settings.xml":        "application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml",
+		"/docProps/core.xml":        "application/vnd.openxmlformats-package.core-properties+xml",
+		"/docProps/app.xml":         "application/vnd.openxmlformats-officedocument.extended-properties+xml",
+		"/docProps/custom.xml":      "application/vnd.openxmlformats-officedocument.custom-properties+xml",
+		"/customXml/itemProps1.xml": "application/vnd.openxmlformats-officedocument.customXmlProperties+xml",
 	}
 	var b strings.Builder
 	b.WriteString(xmlHeader + `<Types xmlns="` + CT + `">`)

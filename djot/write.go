@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/LaPingvino/inquire/model"
+	"github.com/LaPingvino/inquire/syntax"
 )
 
 // Write is blocks as content text in the canonical form: a blank line
@@ -279,7 +280,28 @@ func dest(url, title string) string {
 var textEscaper = strings.NewReplacer(`\`, `\\`, `*`, `\*`, `_`, `\_`, "`", "\\`", `[`, `\[`, `]`, `\]`,
 	`{`, `\{`, `~`, `\~`, `^`, `\^`)
 
-func escapeText(s string) string { return textEscaper.Replace(s) }
+// escapeText escapes what Djot would read as markup; a citation's
+// brackets ([@key, p. 12]) are left as they are, the citation's form.
+func escapeText(s string) string {
+	if !strings.Contains(s, "[@") && !strings.Contains(s, "[-@") && !strings.Contains(s, "[see") {
+		return textEscaper.Replace(s)
+	}
+	r := []rune(s)
+	var b strings.Builder
+	at := 0
+	for _, c := range syntax.Citations(s) {
+		span := string(r[c.Start:c.End])
+		if c.InText || textEscaper.Replace(span[1:len(span)-1]) != span[1:len(span)-1] ||
+			c.End < len(r) && strings.ContainsRune("([{", r[c.End]) {
+			continue
+		}
+		b.WriteString(textEscaper.Replace(string(r[at:c.Start])))
+		b.WriteString(span)
+		at = c.End
+	}
+	b.WriteString(textEscaper.Replace(string(r[at:])))
+	return b.String()
+}
 
 // escapeStart escapes what would make a paragraph another block.
 func escapeStart(s string) string {

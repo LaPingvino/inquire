@@ -562,3 +562,52 @@ func TestMuseStylesBack(t *testing.T) {
 		}
 	}
 }
+
+// Word's bibliography: the sources part reads as data's references
+// (cited or not), a CITATION field in its content control as [@key]
+// (a page too); a fresh DOCX writes the sources part again.
+func TestMuseWordSources(t *testing.T) {
+	const b = "http://schemas.openxmlformats.org/officeDocument/2006/bibliography"
+	sources := `<?xml version="1.0" encoding="UTF-8"?><b:Sources xmlns:b="` + b + `" xmlns="` + b + `">` +
+		`<b:Source><b:Tag>Mar2019</b:Tag><b:SourceType>Book</b:SourceType><b:Author><b:Author><b:NameList>` +
+		`<b:Person><b:Last>Marlow</b:Last><b:First>Ines</b:First></b:Person></b:NameList></b:Author></b:Author>` +
+		`<b:Title>Rivers of the plain</b:Title><b:Year>2019</b:Year><b:City>Ostrava</b:City><b:Publisher>Lindenhof</b:Publisher></b:Source>` +
+		`<b:Source><b:Tag>Pel2021</b:Tag><b:SourceType>JournalArticle</b:SourceType><b:Author><b:Author><b:NameList>` +
+		`<b:Person><b:Last>Pellar</b:Last><b:First>Tom</b:First></b:Person></b:NameList></b:Author></b:Author>` +
+		`<b:Title>Silt and season</b:Title><b:JournalName>Delta Notes</b:JournalName><b:Year>2021</b:Year></b:Source></b:Sources>`
+	cite := func(instr, result string) string {
+		return `<w:sdt><w:sdtPr><w:citation/></w:sdtPr><w:sdtContent><w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r>` +
+			`<w:r><w:instrText xml:space="preserve"> ` + instr + ` </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>` +
+			`<w:r><w:t>` + result + `</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p></w:sdtContent></w:sdt>`
+	}
+	body := `<w:p><w:r><w:t xml:space="preserve">As Marlow showed </w:t></w:r>` + cite(`CITATION Mar2019 \l 1033 \p 12`, "(Marlow, 2019, p. 12)") +
+		`<w:r><w:t xml:space="preserve">, and an unknown one </w:t></w:r>` + cite(`CITATION Nobody99 \l 1033`, "(Nobody, 1999)") +
+		`<w:r><w:t>.</w:t></w:r></w:p>`
+	dir := t.TempDir()
+	in := filepath.Join(dir, "src.docx")
+	if err := os.WriteFile(in, minimalDocx(t, body, [2]string{"customXml/item1.xml", sources}), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dj := filepath.Join(dir, "src.dj")
+	if _, e, code := run(t, "", "convert", in, dj); code != 0 {
+		t.Fatal(e)
+	}
+	got, _ := os.ReadFile(dj)
+	for _, want := range []string{"As Marlow showed [@Mar2019, p. 12], and an unknown one (Nobody, 1999).",
+		"[data.references.Mar2019]", `title = "Rivers of the plain"`, `author = "Marlow, Ines"`, "[data.references.Pel2021]", `journal = "Delta Notes"`} {
+		if !strings.Contains(string(got), want) {
+			t.Errorf("no %q:\n%s", want, got)
+		}
+	}
+	if o, e, _ := run(t, "", "check", dj); strings.Contains(o+e, "Mar2019") {
+		t.Errorf("check: %s%s", o, e)
+	}
+	_, pkg := officeTrip(t, dj, ".docx")
+	if s := part(t, pkg, "customXml/item1.xml"); !strings.Contains(s, "<b:Tag>Pel2021</b:Tag>") || !strings.Contains(s, "<b:Last>Marlow</b:Last>") {
+		t.Errorf("the sources part:\n%s", s)
+	}
+	back, _ := officeTrip(t, dj, ".docx")
+	if !strings.Contains(back, "[data.references.Pel2021]") {
+		t.Errorf("the sources do not read back:\n%s", back)
+	}
+}

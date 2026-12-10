@@ -99,7 +99,10 @@ func (ps *pstate) walk(n *office.Node, marks []office.Mark) {
 			ps.walk(k, marks)
 		case "sdt":
 			ps.skip("w:sdt")
+			saved := ps.nested
+			ps.nested = 0 // its paragraphs: a line break between them, none before
 			ps.walk(k.Child(W, "sdtContent"), marks)
+			ps.nested = saved
 		case "p": // a paragraph in an inline content control (Word's citations): its runs in the line
 			if ps.nested > 0 {
 				ps.leaf(model.Inline{Kind: model.HardBreak}, marks)
@@ -109,6 +112,8 @@ func (ps *pstate) walk(n *office.Node, marks []office.Mark) {
 		case "fldSimple":
 			if name := knownField(k.Get(W, "instr")); name != "" {
 				ps.leaf(model.Inline{Kind: model.Field, Text: name}, marks)
+			} else if c := ps.r.citation(k.Get(W, "instr")); c != "" {
+				ps.leaf(model.Inline{Kind: model.Text, Text: c}, marks) // the citation, its result the style's
 			} else {
 				ps.skip("field:" + strings.TrimSpace(k.Get(W, "instr")))
 				if url, _ := fieldTarget(k.Get(W, "instr")); url != "" && !hasLink(marks) && (url[0] != '#' || ps.r.isTarget(url[1:])) {
@@ -368,7 +373,12 @@ func (ps *pstate) keepShown() {
 func (ps *pstate) separate(marks []office.Mark) {
 	instr := strings.TrimSpace(ps.fldInstr.String())
 	ps.fldKnown = knownField(instr)
-	if ps.fldKnown != "" {
+	if c := ps.r.citation(instr); c != "" { // the citation, its result the style's
+		ps.fldKnown = "citation"
+		ps.fldDepth = 0
+		ps.leaf(model.Inline{Kind: model.Text, Text: c}, marks)
+		ps.fldDepth = 1
+	} else if ps.fldKnown != "" {
 		ps.fldDepth = 0
 		ps.leaf(model.Inline{Kind: model.Field, Text: ps.fldKnown}, marks)
 		ps.fldDepth = 1

@@ -62,11 +62,13 @@ type reader struct {
 	used     map[string]bool   // ids taken
 	// regionSrc: the header and footer frames' parts, by frame name
 	regionSrc map[string]regionPart
-	linked    map[string]bool // bookmark names a link or reference field points to
-	sheet     *style.Sheet
-	idx       *office.Index
-	page      map[string]any
-	entries   []entry
+	// sources: Word's bibliography (b:Sources), BibTeX's fields by tag
+	sources map[string]map[string]string
+	linked  map[string]bool // bookmark names a link or reference field points to
+	sheet   *style.Sheet
+	idx     *office.Index
+	page    map[string]any
+	entries []entry
 	// glueNames are the bookmarks at body level that name a block
 	glueNames []string
 	// anchored frames (frames.go): their layout, the entries of each text
@@ -147,6 +149,7 @@ func (r *reader) load() error {
 		r.nums, _ = readNumbering(d)
 	}
 	r.props = office.PackageProps(r.pkg)
+	r.readSources()
 	if pn, top, ok := office.PageFlags(r.props); ok { // InQuire's own file: as its layout had them
 		r.layout.Page.PageNumbers, r.layout.Page.SpaceAtTop = pn, top
 	}
@@ -270,6 +273,7 @@ func (r *reader) finish(blocks []*model.Block, src []byte) (*bundle.Bundle, erro
 	for k, v := range r.data {
 		r.idx.Data[k] = v
 	}
+	r.sourcesData()
 	office.SetData(b, r.data)
 	office.DropDefaultPage(r.page)
 	if len(r.page) > 0 {

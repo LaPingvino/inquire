@@ -144,6 +144,10 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 		w.docRels.id(relComments, "comments.xml", false)
 		parts = append(parts, office.Part{Name: "word/comments.xml", Data: commentsXML(w.comments)})
 	}
+	if src := sourcesPart(b); src != nil { // the bibliography, as Word keeps its sources
+		w.docRels.id(relCustomXML, "../customXml/item1.xml", false)
+		parts = append(parts, src...)
+	}
 	parts = append(parts, office.Part{Name: "word/_rels/document.xml.rels", Data: w.docRels.xml()})
 	parts = append(parts, w.mediaParts...)
 	pkgRels := newRels("rId")
