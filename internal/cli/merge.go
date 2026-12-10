@@ -228,6 +228,9 @@ func mergeText(res mergeResult, dry bool) string {
 }
 
 func reportText(b *strings.Builder, r *slots.Report) {
+	for _, w := range r.Warnings {
+		fmt.Fprintf(b, "  warning: %s\n", w)
+	}
 	for _, p := range r.Placed {
 		fmt.Fprintf(b, "  %-12s %-9s ← %s (%d words", p.Slot, p.Role, strings.Join(p.From, ", "), p.Words)
 		switch {

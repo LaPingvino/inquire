@@ -534,3 +534,42 @@ func TestMergeBlockIf(t *testing.T) {
 		}
 	}
 }
+
+// A {slot=ID} or a --slots entry naming no slot is said, and where the
+// content went instead: a block of a slot's run goes to that slot, an
+// unknown id's block by its role, a literal for an unknown id nowhere.
+func TestMergeUnknownSlot(t *testing.T) {
+	s := sample(t, "workbook-sample.docx")
+	dir := t.TempDir()
+	src := "{slot=p99}\nThis text targets a slot that is not there.\n\n## A heading\n\n{slot=p5}\nThis goes where p5 is.\n"
+	if err := os.WriteFile(filepath.Join(dir, "c.dj"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m, err := ReadMap([]byte("[slots]\np98 = \"A label\"\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, rep, err := Merge(s, content(t, filepath.Join(dir, "c.dj")), Options{Map: m})
+	if err != nil {
+		t.Fatal(err)
+	}
+	has := func(xs []string, subs ...string) bool {
+		return slices.ContainsFunc(xs, func(x string) bool {
+			for _, sub := range subs {
+				if !strings.Contains(x, sub) {
+					return false
+				}
+			}
+			return true
+		})
+	}
+	if !has(rep.Warnings, "{slot=p99}", "no slot p99", "by its role, to p4") {
+		t.Errorf("p99 not said: %q", rep.Warnings)
+	}
+	if !has(rep.Warnings, "{slot=p5}", "one of slot p4's blocks") {
+		t.Errorf("p5 not said: %q", rep.Warnings)
+	}
+	if !has(rep.Warnings, "--slots names p98", "not placed") || !has(rep.Homeless, "p98") {
+		t.Errorf("p98 not said: %q %q", rep.Warnings, rep.Homeless)
+	}
+}

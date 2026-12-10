@@ -64,6 +64,9 @@ type Report struct {
 	Styles   []string    `json:"styles,omitempty"`
 	Changed  []string    `json:"changed_parts"`
 	Notes    []string    `json:"notes,omitempty"`
+	// Warnings are what was asked for and not done as asked: a
+	// {slot=ID} or a --slots entry naming no slot of the sample
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 // Placement is one slot filled.
@@ -87,6 +90,8 @@ type FieldUse struct {
 }
 
 func (r *Report) note(f string, a ...any) { r.Notes = append(r.Notes, fmt.Sprintf(f, a...)) }
+
+func (r *Report) warn(f string, a ...any) { r.Warnings = append(r.Warnings, fmt.Sprintf(f, a...)) }
 
 // Merge pours content into a sample (docs/TEMPLATES.md): the sample's
 // package patched in place — its parts other than those the new text
@@ -494,6 +499,7 @@ func (m *merger) plan(c *bundle.Bundle) {
 	}
 	us := m.mapped(c, units(c, wantTitle))
 	a := assign(m.s, us, m.o.By)
+	m.rep.Warnings = append(m.rep.Warnings, a.warnings...)
 	for i := range m.s.Slots {
 		sl := &m.s.Slots[i]
 		got := a.to[sl.ID]
@@ -588,8 +594,20 @@ func (m *merger) mapped(c *bundle.Bundle, us []Unit) []Unit {
 	for _, id := range ids {
 		v := m.o.Map.Slots[id]
 		if m.s.Slot(id) == nil {
-			m.rep.note("--slots names %s: the sample has no such slot", id)
-			continue
+			if sl := m.s.Holding(id); sl != nil {
+				m.rep.warn("--slots names %s: it is not a slot of its own but one of slot %s's blocks (%s): what it gives goes there",
+					id, sl.ID, strings.Join(sl.Blocks, " "))
+				id = sl.ID
+			} else {
+				what := "the text it gives is not placed"
+				if strings.HasPrefix(v, "#") {
+					what = "the block it gives (" + v + ") goes with the rest of the content instead"
+				} else {
+					m.rep.Homeless = append(m.rep.Homeless, fmt.Sprintf("--slots %s %q", id, preview(v)))
+				}
+				m.rep.warn("--slots names %s: the sample has no slot %s: %s (inquire slots lists the slots)", id, id, what)
+				continue
+			}
 		}
 		if ref, ok := strings.CutPrefix(v, "#"); ok {
 			b := byID(c.Doc.Blocks, ref)

@@ -159,6 +159,9 @@ type assignment struct {
 	after    map[string][]Unit
 	appended map[string]bool // into the slot (a shape's text)
 	homeless []Unit
+	// warnings are what the content asked for and did not get ({slot=}
+	// naming no slot)
+	warnings []string
 }
 
 // fits reports whether a unit can go to a slot by its role.
@@ -199,28 +202,86 @@ func assign(s *Sample, us []Unit, by string) assignment {
 				as.give(sl, u)
 				continue
 			}
-		}
-		var sl *Slot
-		if by == "order" {
-			sl = as.free(func(u Unit, sl *Slot) bool {
-				return (sl.Filler == Picture) == (u.Role == RolePicture) && u.Role != "table"
-			}, u)
-		} else {
-			sl = as.free(fits, u)
-			if sl == nil && HeadingLevel(u.Role) > 0 { // a heading of another level
-				sl = as.free(func(u Unit, sl *Slot) bool { return HeadingLevel(sl.Role) > 0 }, u)
-			}
-			if sl == nil && u.Role == "table" && as.table(u) {
+			if sl := s.Holding(u.Slot); sl != nil {
+				as.warn("{slot=%s}: %s is not a slot of its own but one of slot %s's blocks (%s): %s went there", u.Slot, u.Slot, sl.ID,
+					strings.Join(sl.Blocks, " "), u.Name())
+				as.give(sl, u)
 				continue
 			}
-		}
-		if sl == nil {
-			as.goOn(u)
+			before := as.placed()
+			as.byRole(u, by)
+			as.warn("{slot=%s}: the sample has no slot %s: %s went %s instead (inquire slots lists the slots)", u.Slot, u.Slot, u.Name(),
+				as.wentTo(before, by))
 			continue
 		}
-		as.give(sl, u)
+		as.byRole(u, by)
 	}
 	return as.a
+}
+
+// byRole gives a unit the first free slot it fits (by role, or in
+// order), else puts it on after the content before it.
+func (as *assigner) byRole(u Unit, by string) {
+	var sl *Slot
+	if by == "order" {
+		sl = as.free(func(u Unit, sl *Slot) bool {
+			return (sl.Filler == Picture) == (u.Role == RolePicture) && u.Role != "table"
+		}, u)
+	} else {
+		sl = as.free(fits, u)
+		if sl == nil && HeadingLevel(u.Role) > 0 { // a heading of another level
+			sl = as.free(func(u Unit, sl *Slot) bool { return HeadingLevel(sl.Role) > 0 }, u)
+		}
+		if sl == nil && u.Role == "table" && as.table(u) {
+			return
+		}
+	}
+	if sl == nil {
+		as.goOn(u)
+		return
+	}
+	as.give(sl, u)
+}
+
+func (as *assigner) warn(f string, a ...any) {
+	as.a.warnings = append(as.a.warnings, fmt.Sprintf(f, a...))
+}
+
+// tally is how many units went where so far: to slots, after blocks,
+// nowhere.
+type tally struct{ to, after, homeless map[string]int }
+
+func (as *assigner) placed() tally {
+	t := tally{to: map[string]int{}, after: map[string]int{}, homeless: map[string]int{"": len(as.a.homeless)}}
+	for k, v := range as.a.to {
+		t.to[k] = len(v)
+	}
+	for k, v := range as.a.after {
+		t.after[k] = len(v)
+	}
+	return t
+}
+
+// wentTo says where the last unit went, against a tally before it.
+func (as *assigner) wentTo(before tally, by string) string {
+	how := "by its role"
+	if by == "order" {
+		how = "in order"
+	}
+	for _, sl := range as.s.Slots {
+		if len(as.a.to[sl.ID]) > before.to[sl.ID] {
+			return fmt.Sprintf("%s, to %s", how, sl.ID)
+		}
+	}
+	for k, v := range as.a.after {
+		if len(v) > before.after[k] {
+			return fmt.Sprintf("on after %s, for want of a slot of its own", k)
+		}
+	}
+	if len(as.a.homeless) > before.homeless[""] {
+		return "nowhere: it is not in the result"
+	}
+	return "nowhere"
 }
 
 // assigner is an assignment being made.

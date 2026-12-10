@@ -201,7 +201,13 @@ InQuire turns filler into **slots**:
 Built: all of the above for DOCX, ODT and PPTX samples, with
 `{slot=ID}` on a content block, `--slots map.toml` (`[slots]` gives a
 slot a content block, `"#id"`, or a text: a fill-in label, a header)
-and `--by role|order`. A picture control gets the picture fitted into
+and `--by role|order`. An id that names no slot is a warning in the
+report (text and `warnings` in JSON), never a silent landing: a block
+of a slot's run (`p5` in the run p4–p6) goes to that slot; an unknown
+id's block goes by its role (or in order) as if untargeted, the
+warning saying where it went; a `--slots` text for an unknown id is
+not placed and is listed with the content that had nowhere to go. A
+picture control gets the picture fitted into
 its box (proportions kept); a fill-in line keeps its line; a header
 keeps its logo and its page fields. Units with no slot of their own go
 on after the block the content before them went to (in a slide, into

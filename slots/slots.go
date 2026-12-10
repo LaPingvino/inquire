@@ -127,6 +127,19 @@ func (s *Sample) Slot(id string) *Slot {
 	return nil
 }
 
+// Holding is the slot whose blocks hold a block id (nil if none): a
+// block of a run of filler is no slot of its own.
+func (s *Sample) Holding(id string) *Slot {
+	for i := range s.Slots {
+		for _, b := range s.Slots[i].Blocks {
+			if b == id {
+				return &s.Slots[i]
+			}
+		}
+	}
+	return nil
+}
+
 // FormatOf is the sample format a file name says ("docx", "odt",
 // "pptx"; template extensions too), "" when not one.
 func FormatOf(name string) string {
