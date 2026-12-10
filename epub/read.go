@@ -109,12 +109,16 @@ func Read(r io.ReaderAt, size int64) (*bundle.Bundle, error) {
 		if !ok || hasWord(it.props, "nav") {
 			continue
 		}
-		if it.mediaType != "application/xhtml+xml" && it.mediaType != "text/html" {
-			continue
-		}
 		page, ok := open(it.href)
 		if !ok {
 			return nil, fmt.Errorf("epub: spine item %s missing", it.href)
+		}
+		switch it.mediaType {
+		case "application/xhtml+xml", "text/html":
+		case "image/svg+xml": // a page that is a picture
+			page = []byte(`<html><body><p><img alt="" src="` + xmlEscape(path.Base(it.href)) + `"/></p></body></html>`)
+		default:
+			continue
 		}
 		if err := im.Add(it.href, bytes.NewReader(page)); err != nil {
 			return nil, err
@@ -125,6 +129,12 @@ func Read(r io.ReaderAt, size int64) (*bundle.Bundle, error) {
 		return nil, errors.New("epub: no pages in the spine")
 	}
 	return im.Bundle()
+}
+
+func xmlEscape(s string) string {
+	var b strings.Builder
+	_ = xml.EscapeText(&b, []byte(s))
+	return b.String()
 }
 
 // metaOf is the package's metadata.

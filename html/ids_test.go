@@ -1,0 +1,51 @@
+package html
+
+import (
+	"strings"
+	"testing"
+)
+
+func readContent(t *testing.T, s string) string {
+	t.Helper()
+	b, err := Read(strings.NewReader(s), int64(len(s)), ReadOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b.Content
+}
+
+// Ids on inline elements, table rows, cells and row groups stay, so
+// links to them resolve.
+func TestReadIDsKept(t *testing.T) {
+	got := readContent(t, `<p>See <code id="c1">x()</code>, <abbr id="ab">Cf.</abbr> and <a href="#r2">row</a>.</p>`+
+		`<table><tbody id="grp"><tr id="r1"><td>a</td><td id="cell">b</td></tr><tr id="r2"><td>c</td><td>d</td></tr></tbody></table>`)
+	for _, want := range []string{"[`x()`]{#c1}", "[Cf.]{#ab}", "[[a]{#r1}]{#grp}", "[b]{#cell}", "[c]{#r2}", "[row](#r2)"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in\n%s", want, got)
+		}
+	}
+}
+
+// A protocol-relative picture is a remote one.
+func TestReadProtocolRelative(t *testing.T) {
+	got := readContent(t, `<p><img alt="logo" src="//upload.example.org/logo.png"/></p>`)
+	if !strings.Contains(got, "![logo](https://upload.example.org/logo.png)") {
+		t.Errorf("picture:\n%s", got)
+	}
+}
+
+// An endnotes page read alone (its references are in another file) keeps
+// its notes as a list; back links to the other file go.
+func TestReadNotesCitedElsewhere(t *testing.T) {
+	got := readContent(t, `<section epub:type="endnotes"><h2>Endnotes</h2><ol>`+
+		`<li id="note-1"><p>First note. <a href="chapter.xhtml#noteref-1" epub:type="backlink">↩</a></p></li>`+
+		`<li id="note-2"><p>Second note. <a href="chapter.xhtml#noteref-2" epub:type="backlink">↩</a></p></li></ol></section>`)
+	for _, want := range []string{"1. {#note-1}\n   First note.", "2. {#note-2}\n   Second note."} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "[^") || strings.Contains(got, "chapter.xhtml") {
+		t.Errorf("notes or back links:\n%s", got)
+	}
+}

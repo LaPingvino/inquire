@@ -184,7 +184,7 @@ func checkInlines(b *bundle.Bundle, ins []model.Inline, at string, ids, refs map
 				}
 			case model.Image:
 				u := in.URL
-				if !strings.Contains(u, "://") && !strings.HasPrefix(u, "data:") {
+				if !strings.Contains(u, "://") && !strings.HasPrefix(u, "//") && !strings.HasPrefix(u, "data:") { // not a URL
 					if _, ok := b.Files[u]; !ok {
 						add(Error, "missing_asset", at, "picture %s is not in the bundle", u)
 					}

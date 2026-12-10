@@ -58,10 +58,12 @@ type Importer struct {
 	noteRefs   map[string]bool   // keys of the references to notes
 	noteOrder  []string          // note keys by first reference
 	noteSeen   map[string]bool
-	uncited    []string          // notes nothing refers to
-	ids        map[string]string // key → the id it has in the document
-	used       map[string]bool   // ids given out
-	firstID    map[string]string // a page → the key of its first block's id
+	uncited    []string                // notes nothing refers to
+	ids        map[string]string       // key → the id it has in the document
+	used       map[string]bool         // ids given out
+	firstID    map[string]string       // a page → the key of its first block's id
+	first      map[string]*model.Block // a page → its first block
+	outside    []string                // notes cited from a file not read
 	blockClass map[string]bool
 	spanClass  map[string]bool
 	trimLead   bool // a note's leading back link was dropped: drop its "1." too
@@ -76,7 +78,7 @@ type page struct {
 func NewImporter(opt ReadOptions) *Importer {
 	return &Importer{opt: opt, isPage: map[string]bool{}, files: map[string][]byte{}, assetOf: map[string]string{},
 		notes: map[string]string{}, noteRefs: map[string]bool{}, noteSeen: map[string]bool{}, ids: map[string]string{},
-		used: map[string]bool{}, firstID: map[string]string{}, blockClass: map[string]bool{}, spanClass: map[string]bool{}}
+		used: map[string]bool{}, firstID: map[string]string{}, first: map[string]*model.Block{}, blockClass: map[string]bool{}, spanClass: map[string]bool{}}
 }
 
 // Add reads a page; name is its path (in an EPUB, in the zip), against
@@ -309,6 +311,75 @@ func (im *Importer) findNotes() {
 		im.cur = p.name
 		refs(p.root)
 	}
+	im.dropOutsideNotes()
+}
+
+// dropOutsideNotes keeps as content the notes nothing read cites whose
+// back link points to a file not read: their references live there (an
+// EPUB's endnotes page read alone). As footnotes nothing would cite them.
+func (im *Importer) dropOutsideNotes() {
+	cited := map[string]bool{}
+	var walk func(n *xhtml.Node)
+	walk = func(n *xhtml.Node) {
+		if n.Type == xhtml.ElementNode {
+			if n.DataAtom == atom.A {
+				if k, ok := im.key(attr(n, "href")); ok && im.notes[k] != "" && !im.within(n, k) {
+					cited[k] = true
+				}
+			}
+			if id := attr(n, "id"); id != "" {
+				if k := im.cur + "#" + id; im.notes[k] != "" && !cited[k] && im.backOutside(n) {
+					im.outside = append(im.outside, k)
+				}
+			}
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	for _, p := range im.pages {
+		im.cur = p.name
+		walk(p.root)
+	}
+	for _, k := range im.outside {
+		if !cited[k] {
+			delete(im.notes, k)
+		}
+	}
+	im.outside = nil
+}
+
+// within reports whether an anchor sits inside the note it points to
+// (a link from a note to itself does not cite it).
+func (im *Importer) within(a *xhtml.Node, k string) bool {
+	for n := a.Parent; n != nil; n = n.Parent {
+		if id := attr(n, "id"); id != "" && im.cur+"#"+id == k {
+			return true
+		}
+	}
+	return false
+}
+
+// backOutside reports whether a note has a back link to a file outside
+// the pages read.
+func (im *Importer) backOutside(note *xhtml.Node) bool {
+	found := false
+	var walk func(n *xhtml.Node)
+	walk = func(n *xhtml.Node) {
+		if n.Type == xhtml.ElementNode && n.DataAtom == atom.A && isBackLink(n) {
+			href := attr(n, "href")
+			if u, err := url.Parse(href); err == nil && u.Scheme == "" && u.Host == "" && u.Path != "" {
+				if _, ok := im.key(href); !ok {
+					found = true
+				}
+			}
+		}
+		for c := n.FirstChild; c != nil && !found; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	walk(note)
+	return found
 }
 
 var notePrefix = regexp.MustCompile(`^(fn-|fn|footnote-|footnote|note-|note|n-|en-)`)
@@ -346,6 +417,7 @@ func (im *Importer) Bundle() (*bundle.Bundle, error) {
 		}
 		bs := im.blocks(body)
 		if len(bs) > 0 {
+			im.first[p.name] = bs[0]
 			if id := blockID(bs[0]); id != "" {
 				im.firstID[p.name] = id
 			}
@@ -460,6 +532,10 @@ func (im *Importer) resolveLinks(bs []*model.Block) {
 			in.URL = "#" + id
 		} else if id, ok := im.firstID[k]; ok {
 			in.URL = "#" + id
+		} else if b := im.first[k]; b != nil { // a page whose first block has no id: give it the page's name
+			b.Attr.ID = im.freshID(strings.TrimSuffix(path.Base(k), path.Ext(k)))
+			im.firstID[k] = b.Attr.ID
+			in.URL = "#" + b.Attr.ID
 		} else if _, frag, ok := strings.Cut(k, "#"); ok {
 			in.URL = "#" + frag
 		} else {
@@ -490,7 +566,14 @@ func (im *Importer) giveID(id string) string {
 	if v, ok := im.ids[k]; ok {
 		return v
 	}
-	base := strings.Trim(idChars.ReplaceAllString(id, "-"), "-")
+	v := im.freshID(id)
+	im.ids[k] = v
+	return v
+}
+
+// freshID is an id made of s that no block has yet.
+func (im *Importer) freshID(s string) string {
+	base := strings.Trim(idChars.ReplaceAllString(s, "-"), "-")
 	if base == "" {
 		base = "id"
 	}
@@ -499,7 +582,6 @@ func (im *Importer) giveID(id string) string {
 		v = base + "-" + strconv.Itoa(i)
 	}
 	im.used[v] = true
-	im.ids[k] = v
 	return v
 }
 
@@ -857,28 +939,35 @@ func (im *Importer) table(n *xhtml.Node) *model.Block {
 	t := &model.Block{Kind: model.Table, Attr: im.attrOf(n, false)}
 	var rows []*xhtml.Node
 	var heads []bool
-	var walk func(n *xhtml.Node, head bool)
-	walk = func(n *xhtml.Node, head bool) {
+	rowIDs := map[*xhtml.Node][]string{} // ids of a row and the groups it starts: on its first cell
+	var walk func(n *xhtml.Node, head bool, ids []string) []string
+	walk = func(n *xhtml.Node, head bool, ids []string) []string {
 		for c := n.FirstChild; c != nil; c = c.NextSibling {
 			if c.Type != xhtml.ElementNode {
 				continue
 			}
+			if id := attr(c, "id"); id != "" && c.DataAtom != atom.Td && c.DataAtom != atom.Th {
+				ids = append(ids, id)
+			}
 			switch c.DataAtom {
 			case atom.Thead:
-				walk(c, true)
+				ids = walk(c, true, ids)
 			case atom.Tbody, atom.Tfoot:
-				walk(c, false)
+				ids = walk(c, false, ids)
 			case atom.Tr:
 				rows = append(rows, c)
 				heads = append(heads, head)
+				rowIDs[c], ids = ids, nil
 			}
 		}
+		return ids
 	}
-	walk(n, false)
+	walk(n, false, nil)
 	width := 0
 	for i, r := range rows {
 		var row [][]model.Inline
 		allTH := true
+		ids := rowIDs[r]
 		for c := r.FirstChild; c != nil; c = c.NextSibling {
 			if c.Type != xhtml.ElementNode || c.DataAtom != atom.Td && c.DataAtom != atom.Th {
 				continue
@@ -886,7 +975,15 @@ func (im *Importer) table(n *xhtml.Node) *model.Block {
 			if c.DataAtom == atom.Td {
 				allTH = false
 			}
-			row = append(row, im.inlineRun(children(c)))
+			cell := im.inlineRun(children(c))
+			if id := attr(c, "id"); id != "" {
+				ids = append(ids, id)
+			}
+			for j := len(ids) - 1; j >= 0; j-- {
+				cell = []model.Inline{{Kind: model.Span, Attr: model.Attr{ID: im.giveID(ids[j])}, Children: cell}}
+			}
+			ids = nil
+			row = append(row, cell)
 			if i == 0 || len(t.Align) < len(row) {
 				al := attr(c, "align")
 				if m := regexp.MustCompile(`text-align:\s*(\w+)`).FindStringSubmatch(attr(c, "style")); m != nil {
@@ -941,7 +1038,7 @@ func CollapseSpace(ins []model.Inline) []model.Inline {
 	return trimRight(normSpace(ins, &space))
 }
 
-//nolint:gocyclo,funlen // one case an element
+// inline is a node's inlines.
 func (im *Importer) inline(n *xhtml.Node) []model.Inline {
 	if im.skip(n) {
 		return nil
@@ -952,6 +1049,24 @@ func (im *Importer) inline(n *xhtml.Node) []model.Inline {
 	if n.Type != xhtml.ElementNode {
 		return nil
 	}
+	out := im.element(n)
+	if id := attr(n, "id"); id != "" && n.DataAtom != atom.A {
+		// an id the element's inline did not take (code, a picture, abbr, …)
+		id = im.giveID(id)
+		for _, in := range out {
+			if in.Attr.ID == id {
+				return out
+			}
+		}
+		return []model.Inline{{Kind: model.Span, Attr: model.Attr{ID: id}, Children: out}}
+	}
+	return out
+}
+
+// element is an inline element's inlines.
+//
+//nolint:gocyclo,funlen // one case an element
+func (im *Importer) element(n *xhtml.Node) []model.Inline {
 	kids := func() []model.Inline {
 		var out []model.Inline
 		for c := n.FirstChild; c != nil; c = c.NextSibling {
@@ -1073,6 +1188,8 @@ func (im *Importer) image(n *xhtml.Node, src string) model.Inline {
 	}
 	if p, ok := im.asset(src); ok {
 		in.URL = p
+	} else if strings.HasPrefix(src, "//") { // protocol-relative: a remote picture
+		in.URL = "https:" + src
 	}
 	return in
 }
