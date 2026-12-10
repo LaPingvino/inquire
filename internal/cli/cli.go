@@ -60,7 +60,7 @@ func init() {
 		{"diff", "A B", "block-level differences, keyed by id", cmdDiff},
 		{"render", "DOC [-o out.pdf] [--png N] [--scale S] [--report] [--fit N]",
 			"PDF, or one page as PNG; a page report; fail past N pages", cmdRender},
-		{"convert", "IN OUT [--to slides|doc]", "between formats, by extension (inquire help formats)", cmdConvert},
+		{"convert", "IN [OUT] [--to slides|doc]", "between formats, by extension; a .md ↔ .dj twin without OUT", cmdConvert},
 	}
 }
 
@@ -171,7 +171,7 @@ func buildVersion() string {
 
 func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "InQuire: documents and slides as plain text, for assistants.")
-	fmt.Fprintln(w, "\nusage: inquire COMMAND ARGS  (DOC: a bundle folder, a .inq zip or a .dj file)")
+	fmt.Fprintln(w, "\nusage: inquire COMMAND ARGS  (DOC: a bundle folder, a .inq zip, a .dj or .md file)")
 	fmt.Fprintln(w)
 	for _, c := range commands {
 		fmt.Fprintf(w, "  %-8s %-38s %s\n", c.name, c.args, c.help)
@@ -204,7 +204,8 @@ func printTopic(e *Env, topic string) int {
 
 // printFormats is the format registry as a table.
 func printFormats(w io.Writer) {
-	fmt.Fprintln(w, "inquire convert IN OUT picks the formats by extension; a folder, .inq or .dj is a bundle.")
+	fmt.Fprintln(w, "inquire convert IN OUT picks the formats by extension; a folder, .inq, .dj or .md is a bundle")
+	fmt.Fprintln(w, "(a .md is the Markdown twin of a .dj: convert FILE.md or FILE.dj alone writes the twin beside it).")
 	fmt.Fprintln(w)
 	fmt.Fprintf(w, "  %-9s %-4s %-5s %-24s %s\n", "FORMAT", "IN", "OUT", "EXTENSIONS", "")
 	for _, f := range formats.All() {
@@ -217,7 +218,8 @@ func printFormats(w io.Writer) {
 		}
 		fmt.Fprintf(w, "  %-9s %-4s %-5s %-24s %s\n", f.Name, in, out, strings.Join(f.Extensions, " "), f.Title)
 	}
-	fmt.Fprintln(w, "\nconvert --show-changes shows tracked changes and comments instead of accepting them.")
+	fmt.Fprintln(w, "\nconvert --show-changes shows tracked changes and comments instead of accepting them;")
+	fmt.Fprintln(w, "convert --portable writes Markdown for GitHub and pandoc instead of the twin.")
 }
 
 // withArgs parses flags wherever they stand among the arguments.
@@ -279,7 +281,7 @@ func (c *ctx) save(e *Env, b *bundle.Bundle) error { return c.saveWith(e, b, nil
 
 // saveWith is save with more to say in the JSON result.
 func (c *ctx) saveWith(e *Env, b *bundle.Bundle, extra map[string]any) error {
-	diff := edit.Unified(b.Original(), b.Content, bundle.ContentFile, bundle.ContentFile+" (edited)")
+	diff := edit.Unified(b.Original(), b.Content, b.ContentName(), b.ContentName()+" (edited)")
 	result := map[string]any{"diff": diff, "written": false}
 	for k, v := range extra {
 		result[k] = v
@@ -314,12 +316,12 @@ var foreign = map[*bundle.Bundle]formats.Format{}
 // were. Others (HTML, Markdown, RTF…) would lose what InQuire does not model.
 var writesBack = map[string]bool{"docx": true, "odt": true, "pptx": true, "odp": true}
 
-// load opens a document: an InQuire bundle (folder, .inq, .dj), or any
+// load opens a document: an InQuire bundle (folder, .inq, .dj or .md), or any
 // format the registry reads (outline, get, check… work on a .docx as is).
 func load(path string) (*bundle.Bundle, error) {
 	if st, err := os.Stat(path); err == nil && !st.IsDir() {
 		switch strings.ToLower(filepath.Ext(path)) {
-		case "", ".dj", ".inq":
+		case "", ".dj", ".inq", ".md", ".markdown": // .md: Djot's Markdown twin, edited in place
 		default:
 			if f, ok := formats.ForPath(path); ok && f.CanRead() {
 				b, err := formats.ReadFile(path, formats.Options{Passthrough: true})

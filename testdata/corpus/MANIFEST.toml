@@ -84,7 +84,6 @@ sha256 = "6f2a9083194f537179b582ba962c9fc324bba76fd18f50e8446e7760ffb5d7eb"
 size = 21528
 notes = "2 slide masters, 2 layouts, zero slides (edge case: deck without slides)"
 known.check = "the deck has masters and layouts but no slides: nothing to read (edge case on purpose)"
-known.markdown = "markdown: the deck's title and author come back as a title slide (pandoc's convention for slides' metadata)"
 
 [[file]]
 name = "pptx/pptxlib-notes.pptx"
@@ -96,7 +95,6 @@ stresses = ["notes", "pictures", "images-png"]
 sha256 = "664dc13965c7ea24688256d1ecd869936ca51a2e94d2aefe0f614bb8554976ea"
 size = 86792
 notes = "1 slide with notes slide + notes master"
-known.markdown = "markdown: the deck's title and author come back as a title slide (pandoc's convention for slides' metadata)"
 
 [[file]]
 name = "pptx/pptxlib-pictures.pptx"
@@ -108,7 +106,6 @@ stresses = ["pictures", "images-png"]
 sha256 = "20b6295563e217804af81f8b5fee5e5cef9e766ac401d825d536ffe6d674edd0"
 size = 91730
 notes = "2 slides, 4 p:pic shapes over 2 PNGs"
-known.markdown = "markdown: the deck's title and author come back as a title slide (pandoc's convention for slides' metadata)"
 
 [[file]]
 name = "pptx/pptxlib-chart.pptx"
@@ -120,7 +117,6 @@ stresses = ["charts"]
 sha256 = "fce05dd2945e8566865a62b48e122e4d2be51f7ca55b124f9bd6821a50819218"
 size = 77751
 notes = "1 slide with a chart part + embedded xlsx workbook"
-known.markdown = "markdown: the deck's title and author come back as a title slide (pandoc's convention for slides' metadata)"
 
 [[file]]
 name = "pptx/poi-layouts.pptx"
@@ -177,7 +173,6 @@ stresses = ["group-shapes", "slide-tables", "pictures", "images-jpeg", "hyperlin
 sha256 = "e8d4cd55569be22849a584bff949d07e8c16abbd00b59feedc43f17c33b4061f"
 size = 59888
 notes = "2 slides, 5 (nested) group shapes, WordArt, table, hyperlink"
-known.markdown = "markdown: the deck's title and author come back as a title slide (pandoc's convention for slides' metadata)"
 
 [[file]]
 name = "pptx/shapecrawler-svg.pptx"
@@ -189,7 +184,6 @@ stresses = ["pictures", "images-svg", "images-png"]
 sha256 = "23c7b52deb92ecf2688fff8ab00aaddea0c199af3c84a8b6ceb57f87960f3933"
 size = 40784
 notes = "SVG picture via asvg:svgBlip extension with PNG fallback"
-known.markdown = "markdown: the deck's title and author come back as a title slide (pandoc's convention for slides' metadata)"
 
 [[file]]
 name = "pptx/oxsdk-zh-traditional.pptx"
@@ -223,7 +217,6 @@ stresses = ["styles", "strict-ooxml"]
 sha256 = "a8164fcd11ea7f9723ee3e1d1090ad337a4e1e1eb00835d00e032ec94c35a50c"
 size = 34159
 notes = "ISO/IEC 29500 Strict namespaces (purl.oclc.org/ooxml) instead of Transitional; vert=\"eaVert\" vertical text"
-known.markdown = "markdown: the deck's title and author come back as a title slide (pandoc's convention for slides' metadata)"
 
 [[file]]
 name = "pptx/oxsdk-typical-o12.pptx"
@@ -371,7 +364,6 @@ stresses = ["cjk"]
 sha256 = "6b46ea3c712e2a66336004f824cf10cd1d74fb708d1208470f485f1fe20dd527"
 size = 13234
 notes = "Japanese text in tb-rl90 vertical writing mode"
-known.markdown = "markdown: the deck's title and author come back as a title slide (pandoc's convention for slides' metadata)"
 
 [[file]]
 name = "odp/lo-notes.odp"
@@ -561,7 +553,6 @@ stresses = ["rtl-hebrew"]
 sha256 = "e9cad5e8b3a0bcabb47488800dafc43fd6722bdfc3d7160a044448b8a96701fa"
 size = 32601
 notes = "a:pPr rtl=\"1\" algn=\"r\" paragraph with Hebrew list-style text (only a few Hebrew characters); RTL paragraph direction"
-known.markdown = "markdown: the deck's title and author come back as a title slide (pandoc's convention for slides' metadata)"
 
 [[file]]
 name = "pptx/lo-ole-emf.pptx"
@@ -1356,7 +1347,6 @@ known.epub = "a footnote whose reference sits in a tracked deletion: accepting t
 known.doc = "a footnote whose reference sits in a tracked deletion: accepting the change drops it (expected); the harness counts the note's text"
 known.fb2 = "a footnote whose reference sits in a tracked deletion: accepting the change drops it (expected); the harness counts the note's text"
 known.html = "a footnote whose reference sits in a tracked deletion: accepting the change drops it (expected); the harness counts the note's text"
-known.markdown = "a footnote whose reference sits in a tracked deletion: accepting the change drops it (expected); the harness counts the note's text"
 known.odt = "a footnote whose reference sits in a tracked deletion: accepting the change drops it (expected); the harness counts the note's text"
 known.rtf = "a footnote whose reference sits in a tracked deletion: accepting the change drops it (expected); the harness counts the note's text"
 

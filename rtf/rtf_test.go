@@ -206,7 +206,7 @@ func TestChanges(t *testing.T) {
 		t.Errorf("accepted: %q", got)
 	}
 	src := write(t, b, Options{ShowChanges: true})
-	if got := read(t, src).Content; got != "Keep {++added++}{--gone--} text_\\[a remark\\]_.\n" {
+	if got := read(t, src).Content; got != "Keep {++added++}{--gone--} text{_\\[a remark\\]_}.\n" {
 		t.Errorf("shown: %q\n%s", got, src)
 	}
 }

@@ -2,6 +2,9 @@
 // (docs/DESIGN.md §2): a folder (content.dj, styles.toml, layout.toml,
 // data.toml, assets/, passthrough/), the same zipped (.inq), or a single
 // .dj file with the other layers as TOML front matter between +++ lines.
+// The content may be spelled in Markdown instead (content.md, a single
+// .md file, which may have YAML front matter between --- lines): the
+// twin of Djot, saying the same (docs/DESIGN.md §3.7).
 //
 // Edits change Content (the text of content.dj) only; Save writes back
 // what changed and leaves every other byte as it was.
@@ -20,8 +23,8 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/LaPingvino/inquire/djot"
 	"github.com/LaPingvino/inquire/layout"
+	"github.com/LaPingvino/inquire/mdtext"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
 )
@@ -69,10 +72,12 @@ type Bundle struct {
 	Path string
 	Form Form
 
-	// Content is content.dj's text; Doc is it parsed (Reparse after
-	// changing Content).
+	// Content is content.dj's text (content.md's, in Markdown); Doc is
+	// it parsed (Reparse after changing Content).
 	Content string
 	Doc     *model.Doc
+	// Dialect is how Content is spelled.
+	Dialect Dialect
 
 	// The other layers' text as on disk ("" if absent). For a single
 	// file they are re-encoded from its front matter when it is split.
@@ -80,9 +85,15 @@ type Bundle struct {
 	// Front is a single file's front matter as written (without the +++
 	// lines), kept byte for byte.
 	Front string
+	// FrontYAML: Front is YAML between --- lines (a Markdown file's),
+	// not TOML between +++ lines.
+	FrontYAML bool
 	// contentFront: a folder's or zip's content.dj carries that front
 	// matter itself (and is written back with it)
 	contentFront bool
+	// kindGuessed: a Markdown file's slide conventions made it a deck,
+	// its front matter does not say so
+	kindGuessed bool
 
 	Meta   Meta
 	Data   map[string]any
@@ -120,6 +131,7 @@ func Load(path string) (*Bundle, error) {
 		err = b.loadZip(path)
 	default:
 		b.Form = Single
+		b.Dialect = DialectOf(path)
 		var data []byte
 		if data, err = os.ReadFile(path); err == nil {
 			err = b.loadSingle(string(data))
@@ -136,9 +148,12 @@ func Load(path string) (*Bundle, error) {
 	return b, nil
 }
 
-// Parse reads a single file's text (front matter and content).
-func Parse(text string) (*Bundle, error) {
-	b := &Bundle{Form: Single, Files: map[string][]byte{}}
+// Parse reads a single .dj file's text (front matter and content).
+func Parse(text string) (*Bundle, error) { return ParseAs(text, Djot) }
+
+// ParseAs reads a single file's text in a dialect.
+func ParseAs(text string, d Dialect) (*Bundle, error) {
+	b := &Bundle{Form: Single, Files: map[string][]byte{}, Dialect: d}
 	if err := b.loadSingle(text); err != nil {
 		return nil, err
 	}
@@ -148,7 +163,7 @@ func Parse(text string) (*Bundle, error) {
 }
 
 // Reparse parses Content again (after an edit).
-func (b *Bundle) Reparse() { b.Doc = djot.Parse(b.Content) }
+func (b *Bundle) Reparse() { b.Doc = b.ParseText(b.Content) }
 
 // Changed reports whether Content differs from what was loaded.
 func (b *Bundle) Changed() bool { return b.Content != b.original }
@@ -189,6 +204,8 @@ func (b *Bundle) setFile(name string, data []byte) {
 	switch name {
 	case ContentFile:
 		b.Content = string(data)
+	case ContentFileMD:
+		b.Content, b.Dialect = string(data), Markdown
 	case StylesFile:
 		b.StylesTOML = string(data)
 	case LayoutFile:
@@ -266,7 +283,7 @@ func (b *Bundle) WriteZip(w io.Writer) error {
 // (assets/… relative to its folder) when they exist.
 func (b *Bundle) loadSiblingAssets(dir string) error {
 	model.WalkInlines(b.Doc.Blocks, func(in *model.Inline) {
-		if in.Kind != model.Image || strings.Contains(in.URL, "://") || strings.HasPrefix(in.URL, "data:") {
+		if in.Kind != model.Image || strings.Contains(in.URL, "://") || strings.HasPrefix(in.URL, "data:") || !Inside(in.URL) {
 			return
 		}
 		if _, ok := b.Files[in.URL]; ok {
@@ -310,6 +327,18 @@ type frontMatter struct {
 	Layout toml.Primitive `toml:"layout"`
 }
 
+// cutFrontIn splits a content text's front matter from its body: +++
+// TOML, or in Markdown --- YAML too.
+func cutFrontIn(text string, d Dialect) (front, body string, isYAML bool, err error) {
+	if d == Markdown {
+		if f, rest, ok := cutYAML(text); ok {
+			return f, rest, true, nil
+		}
+	}
+	front, body, err = cutFront(text)
+	return front, body, false, err
+}
+
 // cutFront splits a content text's +++ front matter from its body
 // (front "" when it has none).
 func cutFront(text string) (front, body string, err error) {
@@ -329,34 +358,41 @@ func cutFront(text string) (front, body string, err error) {
 // single file's (a bundle written by hand that way), when the layers have
 // no files of their own; with both, which one counts is unclear.
 func (b *Bundle) frontInContent() error {
-	front, body, err := cutFront(b.Content)
+	front, body, isYAML, err := cutFrontIn(b.Content, b.Dialect)
 	if err != nil || front == "" {
 		return err
 	}
+	b.FrontYAML = isYAML
 	if b.StylesTOML != "" || b.LayoutTOML != "" || b.DataTOML != "" {
 		return fmt.Errorf("%s has front matter, and the bundle has %s, %s or %s as well: keep the tables in one place",
-			ContentFile, StylesFile, LayoutFile, DataFile)
+			b.ContentName(), StylesFile, LayoutFile, DataFile)
 	}
 	b.Front, b.Content, b.contentFront = front, body, true
 	return nil
 }
 
 func (b *Bundle) loadSingle(text string) error {
-	front, body, err := cutFront(text)
+	front, body, isYAML, err := cutFrontIn(text, b.Dialect)
 	if err != nil {
 		return err
 	}
-	b.Front, b.Content = front, body
+	b.Front, b.Content, b.FrontYAML = front, body, isYAML
 	if err := b.parseLayers(); err != nil {
 		return err
 	}
-	b.Doc = djot.Parse(b.Content)
+	b.Doc = b.ParseText(b.Content)
 	return nil
 }
 
 // parseLayers reads the TOML layers (front matter's, or the files').
 func (b *Bundle) parseLayers() error {
-	var err error
+	defer b.guessKind()
+	if (b.Form == Single || b.contentFront) && b.Front != "" && b.FrontYAML {
+		if err := b.parseYAMLFront(); err != nil {
+			return err
+		}
+		return b.parseStyles()
+	}
 	b.Data = map[string]any{}
 	if (b.Form == Single || b.contentFront) && b.Front != "" {
 		var fm frontMatter
@@ -396,6 +432,12 @@ func (b *Bundle) parseLayers() error {
 		}
 		b.Data = data
 	}
+	return b.parseStyles()
+}
+
+// parseStyles reads the styles and layout layers' text.
+func (b *Bundle) parseStyles() error {
+	var err error
 	if b.Styles, err = style.Parse(b.StylesTOML); err != nil {
 		return err
 	}
@@ -404,6 +446,16 @@ func (b *Bundle) parseLayers() error {
 	}
 	return nil
 }
+
+// guessKind makes Markdown with slide conventions and no kind a deck,
+// as pandoc reads it.
+func (b *Bundle) guessKind() {
+	if b.Dialect == Markdown && b.Meta.Kind == "" && mdtext.UsesSlides(b.Content) {
+		b.Meta.Kind, b.kindGuessed = "slides", true
+	}
+}
+
+func decodeTOML(s string, v any) (toml.MetaData, error) { return toml.Decode(s, v) }
 
 // primitiveTOML is a front-matter table as a TOML file of its own.
 func primitiveTOML(md toml.MetaData, p toml.Primitive) string {
@@ -430,6 +482,9 @@ func (b *Bundle) Text() string {
 	}
 	if b.Front == "" {
 		return b.Content
+	}
+	if b.FrontYAML {
+		return "---\n" + b.Front + "---\n" + b.Content
 	}
 	return "+++\n" + b.Front + "+++\n" + b.Content
 }
@@ -504,13 +559,17 @@ func (b *Bundle) dataTOML() string {
 // files are the bundle's files as a folder holds them.
 func (b *Bundle) files() map[string][]byte {
 	if b.contentFront { // the tables stay where they were written
-		out := map[string][]byte{ContentFile: []byte("+++\n" + b.Front + "+++\n" + b.Content)}
+		fence := "+++\n"
+		if b.FrontYAML {
+			fence = "---\n"
+		}
+		out := map[string][]byte{b.ContentName(): []byte(fence + b.Front + fence + b.Content)}
 		for k, v := range b.Files {
 			out[k] = v
 		}
 		return out
 	}
-	out := map[string][]byte{ContentFile: []byte(b.Content)}
+	out := map[string][]byte{b.ContentName(): []byte(b.Content)}
 	if b.StylesTOML != "" {
 		out[StylesFile] = []byte(b.StylesTOML)
 	}
@@ -529,13 +588,13 @@ func (b *Bundle) files() map[string][]byte {
 // Save writes the bundle back where it was loaded from.
 func (b *Bundle) Save() error { return b.SaveAs(b.Path, b.Form) }
 
-// FormOf is the shape a path asks for: a .inq zip, a .dj single file,
-// else a folder.
+// FormOf is the shape a path asks for: a .inq zip, a .dj or .md single
+// file, else a folder.
 func FormOf(path string) Form {
 	switch strings.ToLower(filepath.Ext(path)) {
 	case ".inq":
 		return Zip
-	case ".dj":
+	case ".dj", ".md", ".markdown":
 		return Single
 	}
 	return Folder
@@ -545,6 +604,7 @@ func FormOf(path string) Form {
 func (b *Bundle) SaveAs(path string, form Form) error {
 	switch form {
 	case Single:
+		b.SetDialect(DialectOf(path)) // the extension says the spelling
 		if err := os.WriteFile(path, []byte(b.Text()), 0o644); err != nil {
 			return err
 		}
@@ -590,7 +650,7 @@ func writeFile(p string, data []byte) error {
 // sortedNames are the files' names in a bundle's order: content first,
 // then the layers, then the rest sorted.
 func sortedNames(files map[string][]byte) []string {
-	rank := map[string]int{ContentFile: 0, StylesFile: 1, LayoutFile: 2, DataFile: 3}
+	rank := map[string]int{ContentFile: 0, ContentFileMD: 0, StylesFile: 1, LayoutFile: 2, DataFile: 3}
 	var names []string
 	for n := range files {
 		names = append(names, n)

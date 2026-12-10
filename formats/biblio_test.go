@@ -68,12 +68,16 @@ func citedBundle(t *testing.T) *bundle.Bundle {
 
 func written(t *testing.T, b *bundle.Bundle, name string) []byte {
 	t.Helper()
+	opt := Options{}
+	if name == "portable" {
+		name, opt.Portable = "markdown", true
+	}
 	f, ok := Lookup(name)
 	if !ok {
 		t.Fatalf("no format %s", name)
 	}
 	var buf bytes.Buffer
-	if err := f.Write(b, &buf, Options{}); err != nil {
+	if err := f.Write(b, &buf, opt); err != nil {
 		t.Fatalf("%s: %v", name, err)
 	}
 	return buf.Bytes()
@@ -136,7 +140,7 @@ func TestCitationsSourcesLang(t *testing.T) {
 			t.Errorf("%s: a citation is left as written", c.format)
 		}
 	}
-	md := string(written(t, b, "markdown"))
+	md := string(written(t, b, "portable"))
 	for _, want := range []string{"bibliography: refs.bib", "[@varela1931, p. 12]", "## Referências", "*The Lamp and the Road*", "— Ines Varela"} {
 		if !strings.Contains(md, want) {
 			t.Errorf("markdown: no %q\n%s", want, md)
@@ -204,7 +208,7 @@ func TestInTextCitationKept(t *testing.T) {
 	b := citedBundle(t)
 	b.Content += "\nAs @varela1931 says.\n"
 	b.Reparse()
-	if md := string(written(t, b, "markdown")); !strings.Contains(md, "As @varela1931 says.") {
+	if md := string(written(t, b, "portable")); !strings.Contains(md, "As @varela1931 says.") {
 		t.Errorf("markdown: %s", md)
 	}
 	if tex := string(written(t, b, "latex")); !strings.Contains(tex, `As \cite{varela1931} says.`) {
