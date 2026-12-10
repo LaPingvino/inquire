@@ -410,6 +410,7 @@ func (im *Importer) addNote(k string) {
 func (im *Importer) Bundle() (*bundle.Bundle, error) {
 	im.findNotes()
 	var blocks []*model.Block
+	var empty []string
 	for _, p := range im.pages {
 		im.cur = p.name
 		body := find(p.root, atom.Body)
@@ -417,11 +418,17 @@ func (im *Importer) Bundle() (*bundle.Bundle, error) {
 			body = p.root
 		}
 		bs := im.blocks(body)
+		empty = append(empty, p.name)
 		if len(bs) > 0 {
-			im.first[p.name] = bs[0]
-			if id := blockID(bs[0]); id != "" {
-				im.firstID[p.name] = id
+			// a link to a page with nothing read (a title page) goes to
+			// what follows it
+			for _, name := range empty {
+				im.first[name] = bs[0]
+				if id := blockID(bs[0]); id != "" {
+					im.firstID[name] = id
+				}
 			}
+			empty = nil
 		}
 		blocks = append(blocks, bs...)
 	}
@@ -534,7 +541,9 @@ func (im *Importer) resolveLinks(bs []*model.Block) {
 		} else if id, ok := im.firstID[k]; ok {
 			in.URL = "#" + id
 		} else if b := im.first[k]; b != nil { // a page whose first block has no id: give it the page's name
-			b.Attr.ID = im.freshID(strings.TrimSuffix(path.Base(k), path.Ext(k)))
+			if b.Attr.ID == "" { // another link to an empty page before it may have named it
+				b.Attr.ID = im.freshID(strings.TrimSuffix(path.Base(k), path.Ext(k)))
+			}
 			im.firstID[k] = b.Attr.ID
 			in.URL = "#" + b.Attr.ID
 		} else if _, frag, ok := strings.Cut(k, "#"); ok {

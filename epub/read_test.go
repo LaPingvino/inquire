@@ -68,3 +68,20 @@ func TestReadSpineLinksAndSVG(t *testing.T) {
 		t.Errorf("files %v", keys(b.Files))
 	}
 }
+
+// A link to a page that reads as nothing (a title page) goes to the next
+// page's first block.
+func TestReadLinkToEmptyPage(t *testing.T) {
+	data := epubOf(t, map[string]string{
+		"a.xhtml": page(`<p>See <a href="t.xhtml">the title</a> and <a href="b.xhtml">b</a>.</p>`),
+		"t.xhtml": page(`<div epub:type="titlepage"><p>Title</p></div>`),
+		"b.xhtml": page(`<p>After.</p>`),
+	}, []string{"a.xhtml", "t.xhtml", "b.xhtml"})
+	b, err := Read(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.Content, "[the title](#t) and [b](#t)") || !strings.Contains(b.Content, "{#t}\nAfter.") {
+		t.Errorf("content:\n%s", b.Content)
+	}
+}
