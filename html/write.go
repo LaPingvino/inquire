@@ -23,6 +23,7 @@ import (
 	"strings"
 
 	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/internal/metaview"
 	"github.com/LaPingvino/inquire/model"
 )
 
@@ -36,6 +37,7 @@ type Options struct {
 
 // Write writes the document as one HTML file.
 func Write(b *bundle.Bundle, w io.Writer, opt Options) error {
+	b = metaview.View(b, metaview.Any) // no browser shows a metafile: their PNG drawings
 	f := NewFragment(b, opt)
 	var s strings.Builder
 	lang := b.Meta.Lang

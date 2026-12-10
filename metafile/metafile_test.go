@@ -15,7 +15,6 @@ import (
 	"github.com/LaPingvino/inquire/metafile/metafiletest"
 )
 
-
 // at is the colour of the picture's point x, y (fractions of its size)
 // at 72 dpi.
 func at(t *testing.T, img *image.RGBA, fx, fy float64) color.RGBA {

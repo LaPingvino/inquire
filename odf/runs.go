@@ -12,6 +12,7 @@ import (
 
 	"github.com/LaPingvino/inquire/images"
 	"github.com/LaPingvino/inquire/internal/office"
+	"github.com/LaPingvino/inquire/metafile"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
 	"github.com/LaPingvino/inquire/units"
@@ -333,14 +334,17 @@ func (w *writer) mediaName(asset string) string {
 	return name
 }
 
-// naturalSize is a picture's size in points at 96 dpi, at most 6 inches
-// wide (3×2 inches if it cannot be read).
+// naturalSize is a picture's size in points at 96 dpi (a metafile's
+// its own), at most 6 inches wide (3×2 inches if it cannot be read).
 func naturalSize(data []byte) (units.Length, units.Length) {
-	c, _, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil || c.Width == 0 || c.Height == 0 {
+	var w, h float64
+	if c, _, err := image.DecodeConfig(bytes.NewReader(data)); err == nil && c.Width > 0 && c.Height > 0 {
+		w, h = float64(c.Width)*0.75, float64(c.Height)*0.75
+	} else if p, err := metafile.Decode(data); err == nil && p.W > 0 && p.H > 0 { // a metafile: its own size
+		w, h = p.Bounds()
+	} else {
 		return 216, 144
 	}
-	w, h := float64(c.Width)*0.75, float64(c.Height)*0.75
 	if w > 432 {
 		h = h * 432 / w
 		w = 432

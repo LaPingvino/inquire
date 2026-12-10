@@ -22,6 +22,7 @@ import (
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/html"
 	"github.com/LaPingvino/inquire/images"
+	"github.com/LaPingvino/inquire/internal/metaview"
 	"github.com/LaPingvino/inquire/model"
 )
 
@@ -71,6 +72,7 @@ type section struct {
 
 // Write writes the document as FB2.
 func Write(b *bundle.Bundle, w io.Writer, opt Options) error {
+	b = metaview.View(b, metaview.Any) // FB2 holds PNG and JPEG: metafiles as their PNG drawings
 	wr := &writer{b: b, opt: opt, notes: map[string]*model.Block{}, num: map[string]int{}, bins: map[string]string{}}
 	model.Walk(b.Doc.Blocks, func(bl, _ *model.Block) bool {
 		if bl.Kind == model.Footnote {
