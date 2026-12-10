@@ -90,7 +90,7 @@ func styleOf(u unit) string {
 func (w *writer) unitXML(u unit, t *tmpl) string {
 	if isFrame(u.b) {
 		switch name := layout.FrameOf(u.b); {
-		case w.hostedNames[name]:
+		case w.hostedNames[name], w.inLine[name] != nil:
 			return "" // its host paragraph has it
 		case w.keepRegions && w.frameOf(u.b).Region != "":
 			return "" // a header or footer: styles.xml keeps it as it was

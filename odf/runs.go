@@ -76,6 +76,8 @@ func (rw *runWriter) begin(p office.Piece) {
 		rw.out.WriteString(annotation(m.URL, p.Comment))
 	case m.Kind == model.Span && m.Attr.ID != "" && rw.deleted == 0:
 		rw.out.WriteString(w.bookmark(m.Attr.ID)[0])
+	case m.Kind == model.Span && w.inLine[m.Attr.Get("frame")] != nil && rw.deleted == 0:
+		rw.out.WriteString(w.freshFrame(w.inLine[m.Attr.Get("frame")])) // a frame set as a character
 	}
 }
 

@@ -147,7 +147,8 @@ func TestDirectFormattingEdit(t *testing.T) {
 }
 
 // A fresh ODT keeps the direct formatting, the tab stops, the frames set
-// as characters and the frame as wide as its text.
+// as characters (where their paragraph marks them) and the frame as wide
+// as its text.
 func TestDirectFormattingFresh(t *testing.T) {
 	b, err := Read(masthead(t), Options{})
 	if err != nil {
@@ -160,9 +161,18 @@ func TestDirectFormattingFresh(t *testing.T) {
 	for _, want := range []string{
 		"size=14pt color=\"#336699\" align=center line-height=150%}\nA centred lead in blue.",
 		"[small print]{font=Arial size=8pt}",
+		"[]{frame=Crest}\t\t[]{frame=Logo_box}",
+		"Volume 3\tIssue 2\tMay",
 	} {
 		if !strings.Contains(b2.Content, want) {
 			t.Errorf("read back lacks\n%s\nin\n%s", want, b2.Content)
 		}
+	}
+	// the header, a frame on the page, before the first paragraph, where
+	// office readers look for it
+	_, parts := officetest.Parts(t, export(t, b))
+	c := string(parts["content.xml"])
+	if i, j := strings.Index(c, `text:anchor-type="page"`), strings.Index(c, "A centred lead"); i < 0 || i > j {
+		t.Errorf("the page frame does not come first:\n%s", c)
 	}
 }

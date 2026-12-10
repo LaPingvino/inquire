@@ -49,6 +49,8 @@ func (w *writer) graphicStyle(f layout.Frame, picture bool) string {
 			vp = "from-top"
 		}
 		fmt.Fprintf(&a, ` style:horizontal-pos="%s" style:horizontal-rel="%s" style:vertical-pos="%s" style:vertical-rel="%s"`, hp, rel, vp, rel)
+	} else if f.Y != 0 {
+		a.WriteString(` style:vertical-pos="from-top" style:vertical-rel="baseline"`) // raised (lowered) by its y
 	}
 	if f.Background != "" {
 		a.WriteString(` fo:background-color="` + office.Attr(f.Background) + `"`)
