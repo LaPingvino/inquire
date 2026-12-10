@@ -423,6 +423,10 @@ func (d *Doc) load(f *cellFont) bool {
 	return true
 }
 
+// Family is the current font's family (as SetFont was given it, in
+// lower case).
+func (d *Doc) Family() string { return d.family }
+
 // GetFontSize is the font's size in points and in the unit.
 func (d *Doc) GetFontSize() (pt, unit float64) { return d.sizePt, d.size }
 
