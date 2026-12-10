@@ -22,6 +22,7 @@ type pstate struct {
 	bmID    string
 	opaque  []string
 	content bool // something that does not map holds content (a chart, a text box)
+	nested  int  // the paragraphs read inside this one (an inline content control's)
 	sawText bool
 
 	fldDepth  int
@@ -95,6 +96,12 @@ func (ps *pstate) walk(n *office.Node, marks []office.Mark) {
 		case "sdt":
 			ps.skip("w:sdt")
 			ps.walk(k.Child(W, "sdtContent"), marks)
+		case "p": // a paragraph in an inline content control (Word's citations): its runs in the line
+			if ps.nested > 0 {
+				ps.leaf(model.Inline{Kind: model.HardBreak}, marks)
+			}
+			ps.nested++
+			ps.walk(k, marks)
 		case "fldSimple":
 			if name := knownField(k.Get(W, "instr")); name != "" {
 				ps.leaf(model.Inline{Kind: model.Field, Text: name}, marks)
