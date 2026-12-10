@@ -104,6 +104,7 @@ var props = []prop{
 	lenProp(false, FO, "margin-right", func(p *style.Props) **units.Length { return &p.IndentRight }),
 	lenProp(false, FO, "text-indent", func(p *style.Props) **units.Length { return &p.IndentFirst }),
 	{false, putLeading, getLeading},
+	lenProp(false, Style, "tab-stop-distance", func(p *style.Props) **units.Length { return &p.TabDistance }),
 	{false, putAlign, getAlign},
 	boolProp(false, FO, "keep-with-next", "always", "auto", func(p *style.Props) **bool { return &p.KeepWithNext }),
 	boolProp(false, FO, "break-before", "page", "auto", func(p *style.Props) **bool { return &p.PageBreakBefore }),
@@ -117,21 +118,110 @@ var props = []prop{
 	strProp(true, FO, "color", func(p *style.Props) **string { return &p.Color }),
 }
 
+// putLeading writes an office line height, else InQuire's leading as a
+// share of the font's line.
 func putLeading(p *style.Props) string {
+	if p.LineHeight != nil {
+		lh, ok := style.ParseLineHeight(*p.LineHeight)
+		switch {
+		case !ok:
+		case lh.Pct > 0:
+			return fmt.Sprintf(` fo:line-height="%s%%"`, strconv.FormatFloat(math.Round(lh.Pct*1000)/10, 'f', -1, 64))
+		case lh.Exact > 0:
+			return ` fo:line-height="` + ptLen(lenOf(lh.Exact)) + `"`
+		case lh.AtLeast > 0:
+			return ` style:line-height-at-least="` + ptLen(lenOf(lh.AtLeast)) + `"`
+		}
+	}
 	if p.Leading == nil {
 		return ""
 	}
 	return fmt.Sprintf(` fo:line-height="%s%%"`, strconv.FormatFloat(math.Round(*p.Leading*1000)/10, 'f', -1, 64))
 }
 
+func lenOf(pt float64) *units.Length { l := units.Length(pt); return &l }
+
+// getLeading reads fo:line-height (a share of the font's line, or a
+// height) and style:line-height-at-least as an office line height.
 func getLeading(n *office.Node, p *style.Props) {
 	v := n.Get(FO, "line-height")
 	if pc, ok := strings.CutSuffix(v, "%"); ok {
 		if f, err := strconv.ParseFloat(pc, 64); err == nil {
-			l := math.Round(f*10) / 1000
-			p.Leading = &l
+			lh := strconv.FormatFloat(math.Round(f*10)/10, 'f', -1, 64) + "%"
+			p.LineHeight = &lh
 		}
+		return
 	}
+	if l := readLen(v); l != nil && v != "normal" {
+		lh := ptLen(l)
+		p.LineHeight = &lh
+		return
+	}
+	if l := readLen(n.Get(Style, "line-height-at-least")); l != nil {
+		lh := "at-least " + ptLen(l)
+		p.LineHeight = &lh
+	}
+}
+
+// tabStopsXML is a paragraph's tab stops as style:tab-stops ("": none).
+func tabStopsXML(p *style.Props) string {
+	if p.Tabs == nil {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("<style:tab-stops>")
+	for _, t := range style.ParseTabs(*p.Tabs) {
+		fmt.Fprintf(&b, `<style:tab-stop style:position="%s"`, style.Cm(t.Pos))
+		if t.Align != "left" {
+			fmt.Fprintf(&b, ` style:type="%s"`, t.Align)
+		}
+		if t.Align == "decimal" {
+			fmt.Fprintf(&b, ` style:char="%s"`, office.Attr(t.Char))
+		}
+		if t.Leader != "" {
+			fmt.Fprintf(&b, ` style:leader-style="solid" style:leader-text="%s"`, office.Attr(t.Leader))
+		}
+		b.WriteString("/>")
+	}
+	b.WriteString("</style:tab-stops>")
+	return b.String()
+}
+
+// readTabs reads style:tab-stops.
+func readTabs(pp *office.Node, p *style.Props) {
+	ts := pp.Child(Style, "tab-stops")
+	if ts == nil {
+		return
+	}
+	var out []style.Tab
+	for _, t := range ts.Children(Style, "tab-stop") {
+		pos := readLen(t.Get(Style, "position"))
+		if pos == nil {
+			continue
+		}
+		tab := style.Tab{Pos: pos.Pt(), Align: "left"}
+		switch typ := t.Get(Style, "type"); typ {
+		case "center", "right":
+			tab.Align = typ
+		case "char":
+			tab.Align, tab.Char = "decimal", cmpOr(t.Get(Style, "char"), ".")
+		}
+		if lt := t.Get(Style, "leader-text"); lt != "" && lt != " " {
+			tab.Leader = lt
+		} else if ls := t.Get(Style, "leader-style"); ls != "" && ls != "none" {
+			tab.Leader = map[string]string{"dotted": ".", "dash": "-", "solid": "_"}[ls]
+		}
+		out = append(out, tab)
+	}
+	tabs := style.FormatTabs(out)
+	p.Tabs = &tabs
+}
+
+func cmpOr(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
 }
 
 var alignOut = map[string]string{"left": "start", "center": "center", "right": "end", "justify": "justify"}
@@ -186,6 +276,18 @@ func propsAttrs(p *style.Props, inText bool) string {
 	return b.String()
 }
 
+// paraPropsXML is style:paragraph-properties for p ("": none set).
+func paraPropsXML(p *style.Props) string {
+	a, tabs := propsAttrs(p, false), tabStopsXML(p)
+	switch {
+	case tabs != "":
+		return "<style:paragraph-properties" + a + ">" + tabs + "</style:paragraph-properties>"
+	case a != "":
+		return "<style:paragraph-properties" + a + "/>"
+	}
+	return ""
+}
+
 // readProps reads a style's paragraph and text properties.
 func readProps(n *office.Node, p *style.Props) {
 	pp, tp := n.Child(Style, "paragraph-properties"), n.Child(Style, "text-properties")
@@ -198,6 +300,9 @@ func readProps(n *office.Node, p *style.Props) {
 			pr.get(x, p)
 		}
 	}
+	if pp != nil {
+		readTabs(pp, p)
+	}
 	if v := n.Get(Style, "default-outline-level"); v != "" {
 		if l, err := strconv.Atoi(v); err == nil {
 			p.OutlineLevel = &l
@@ -206,27 +311,28 @@ func readProps(n *office.Node, p *style.Props) {
 }
 
 // styleXML is one style:style element.
-func styleXML(fam, name string, p *style.Props, display string) string {
+func styleXML(fam, name string, p *style.Props, display string, xname func(fam, name string) string) string {
+	if xname == nil {
+		xname = func(_, n string) string { return n }
+	}
 	family := map[string]string{style.Paragraph: "paragraph", style.Character: "text", style.Table: "table"}[fam]
 	var b strings.Builder
-	fmt.Fprintf(&b, `<style:style style:name="%s" style:family="%s"`, office.Attr(name), family)
+	fmt.Fprintf(&b, `<style:style style:name="%s" style:family="%s"`, office.Attr(xname(fam, name)), family)
 	if display != "" && display != name {
 		fmt.Fprintf(&b, ` style:display-name="%s"`, office.Attr(display))
 	}
 	if p.BasedOn != "" {
-		fmt.Fprintf(&b, ` style:parent-style-name="%s"`, office.Attr(p.BasedOn))
+		fmt.Fprintf(&b, ` style:parent-style-name="%s"`, office.Attr(xname(fam, p.BasedOn)))
 	}
 	if p.Next != "" && fam == style.Paragraph {
-		fmt.Fprintf(&b, ` style:next-style-name="%s"`, office.Attr(p.Next))
+		fmt.Fprintf(&b, ` style:next-style-name="%s"`, office.Attr(xname(fam, p.Next)))
 	}
 	if p.OutlineLevel != nil && fam == style.Paragraph {
 		fmt.Fprintf(&b, ` style:default-outline-level="%d"`, *p.OutlineLevel)
 	}
 	b.WriteString(">")
 	if fam == style.Paragraph {
-		if a := propsAttrs(p, false); a != "" {
-			b.WriteString("<style:paragraph-properties" + a + "/>")
-		}
+		b.WriteString(paraPropsXML(p))
 	}
 	if fam != style.Table {
 		if a := propsAttrs(p, true); a != "" {
@@ -255,7 +361,7 @@ func stylesXML(s *style.Sheet, page, lang string) []byte {
 	}
 	for _, fam := range []string{style.Paragraph, style.Character, style.Table} {
 		for _, n := range s.Names(fam) {
-			b.WriteString(styleXML(fam, n, s.Get(fam, n), displayNames[n]))
+			b.WriteString(styleXML(fam, n, s.Get(fam, n), displayNames[n], nil))
 		}
 	}
 	b.WriteString(extraStyles)

@@ -21,7 +21,7 @@ import (
 // parents ("" when none).
 func (r *reader) masterOf(fam, name string) string {
 	for i := 0; i < 20 && name != ""; i++ {
-		s := r.autos[fam+"/"+name]
+		s := r.auto(fam + "/" + name)
 		if s == nil {
 			s = r.named[fam+"/"+name]
 		}

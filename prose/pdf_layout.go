@@ -31,10 +31,39 @@ type Look struct {
 	Break Break
 	// KeepWithNext keeps the block on the page of what follows it
 	KeepWithNext bool
+	// Font is the text's family ("": the PDF's own face), printed in the
+	// face PDFFonts.Family finds for it
+	Font string
+	// LineHeight, when set, is an office document's line height: the
+	// font's own line (its ascent and descent) times Pct, or Exact, or
+	// AtLeast points; lines with taller letters or pictures are taller
+	LineHeight LineSpacing
+	// Tabs are the paragraph's tab stops, positions from its left
+	// indent; after them a stop every TabDistance points (0: 1.25cm)
+	Tabs        []TabStop
+	TabDistance float64
+}
+
+// LineSpacing is an office line height (a zero one is unset).
+type LineSpacing struct {
+	Pct, Exact, AtLeast float64
+}
+
+func (l LineSpacing) set() bool { return l.Pct > 0 || l.Exact > 0 || l.AtLeast > 0 }
+
+// TabStop is a tab stop: its position, in points from the paragraph's
+// left indent, its alignment ("left", "center", "right", "decimal"),
+// the character a decimal stop aligns, what fills up to it.
+type TabStop struct {
+	Pos    float64
+	Align  string
+	Char   string
+	Leader string
 }
 
 // SpanLook is how a span prints over its paragraph's look.
 type SpanLook struct {
+	Font      string  // a family; "": the paragraph's
 	Size      float64 // points; 0: the paragraph's
 	Color     *[3]int
 	Underline bool
@@ -113,6 +142,9 @@ type Layout struct {
 	// Floats are page n's floats (frames anchored to the page), placed
 	// when it starts: the text flows around them.
 	Floats func(n int) []*Float
+	// SpaceAtTop keeps a block's space before it at the top of a frame
+	// (an office document's)
+	SpaceAtTop bool
 }
 
 // filled tells the Layout how full the page's frames got.
@@ -242,10 +274,24 @@ func (p *pdfWriter) overPages() {
 	}
 }
 
-// looked is the base style with a block's look over it.
-func looked(base style, l *Look) style {
+// looked is the base style with a block's look over it, its face
+// found.
+func (p *pdfWriter) looked(base style, l *Look) style {
+	return p.resolved(lookedOver(base, l))
+}
+
+func lookedOver(base style, l *Look) style {
 	if l == nil {
 		return base
+	}
+	if l.Font != "" {
+		base.fontName = l.Font
+	}
+	if l.LineHeight.set() {
+		base.lh = l.LineHeight
+	}
+	if len(l.Tabs) > 0 || l.TabDistance > 0 {
+		base.tabs = &tabSet{l.Tabs, l.TabDistance}
 	}
 	if l.Size > 0 {
 		base.size = l.Size
@@ -278,6 +324,9 @@ func spanLooked(st style, l *SpanLook) style {
 	}
 	if l.Size > 0 {
 		st.size = l.Size
+	}
+	if l.Font != "" {
+		st.fontName = l.Font
 	}
 	if l.Color != nil {
 		st.color = *l.Color
@@ -349,4 +398,10 @@ func (s shifted) LinkString(x, y, w, h float64, url string) {
 }
 func (s shifted) PlaceImage(name string, x, y, w, h float64) {
 	s.Drawer.PlaceImage(name, x+s.dx, y, w, h)
+}
+
+// spaceAtTop tells whether the flowing text keeps a block's space before
+// it at a frame's top (Layout.SpaceAtTop), the first block's too.
+func (p *pdfWriter) spaceAtTop() bool {
+	return p.doc.Layout != nil && p.doc.Layout.SpaceAtTop && !p.fixed && p.collect == nil
 }

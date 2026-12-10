@@ -82,6 +82,12 @@ func (l *Layout) Encode() string {
 				kv(&b, "column-gap", Cm(l.Page.ColumnGap))
 			}
 		}
+		if l.Page.PageNumbers != nil {
+			fmt.Fprintf(&b, "page-numbers = %t\n", *l.Page.PageNumbers)
+		}
+		if l.Page.SpaceAtTop {
+			b.WriteString("space-at-top = true\n")
+		}
 	}
 	for _, name := range sortedMasters(l.Masters) {
 		m := l.Masters[name]
@@ -109,7 +115,7 @@ func (l *Layout) Encode() string {
 }
 
 func (p Page) empty() bool {
-	return p.Paper == "" && p.Margins == nil && p.Columns == 0 && p.ColumnGap == 0
+	return p.Paper == "" && p.Margins == nil && p.Columns == 0 && p.ColumnGap == 0 && p.PageNumbers == nil && !p.SpaceAtTop
 }
 
 func sortedMasters(m map[string]*Master) []string {
@@ -139,6 +145,9 @@ func writeFrame(b *strings.Builder, f Frame) {
 	}
 	if f.Grow {
 		b.WriteString("grow = true\n")
+	}
+	if f.FitWidth {
+		b.WriteString("fit-width = true\n")
 	}
 	kv(b, "hpos", f.HPos)
 	kv(b, "vpos", f.VPos)

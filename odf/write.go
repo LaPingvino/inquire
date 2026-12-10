@@ -53,6 +53,18 @@ type writer struct {
 	picOf       func(f *office.Node) (model.Inline, bool) // a picture frame as the import read it
 	// keepRegions: a patched package keeps its headers and footers
 	keepRegions bool
+	// stdNormal: the package's default paragraph style "Standard" is
+	// styles.toml's Normal
+	stdNormal bool
+}
+
+// xname is a style's name in the package: Normal is "Standard" where
+// the package has that for it.
+func (w *writer) xname(fam, name string) string {
+	if w.stdNormal && fam == style.Paragraph && name == "Normal" {
+		return "Standard"
+	}
+	return name
 }
 
 func newWriter(b *bundle.Bundle) *writer {

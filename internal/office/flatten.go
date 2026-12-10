@@ -70,6 +70,9 @@ type Formats struct {
 	Strong, Emph, Strike, Sub, Sup bool
 	Style                          string // the innermost span's style
 	SpanIDs                        []string
+	// Direct is the direct formatting (font, size, colour…) the spans
+	// set, the innermost's over the others'
+	Direct model.Attr
 }
 
 // FormatsOf reads the formatting marks.
@@ -91,10 +94,19 @@ func FormatsOf(marks []Mark) Formats {
 			if s := m.Attr.Style(); s != "" {
 				f.Style = s
 			}
+			for _, kv := range m.Attr.KV {
+				if DirectSpanKey[kv.Key] {
+					f.Direct.Set(kv.Key, kv.Value)
+				}
+			}
 		}
 	}
 	return f
 }
+
+// DirectSpanKey are the attributes of a span that are its direct
+// formatting (style.DirectKeys(true)).
+var DirectSpanKey = map[string]bool{"font": true, "size": true, "underline": true, "color": true, "background": true}
 
 // Innermost is the innermost mark of a kind (nil if none).
 func Innermost(marks []Mark, kinds ...model.InlineKind) *Mark {

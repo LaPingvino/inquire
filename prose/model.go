@@ -91,6 +91,9 @@ type Span struct {
 	// Look is how the span prints in a PDF over its paragraph (nil: as
 	// the paragraph)
 	Look *SpanLook
+	// Box, when set, makes the span a frame set as a character in the
+	// line (its Y from the baseline: negative, its top above it)
+	Box *Float
 }
 
 // Image is a picture in the text: Src as the document names it (a path
@@ -104,6 +107,11 @@ type Image struct {
 	// W and H are its size in points when the document gives it (0: the
 	// picture's own)
 	W, H float64
+	// Anchored: drawn X, Y from its paragraph's left edge and top, the
+	// paragraph's lines not moved for it (a picture anchored to the
+	// paragraph in a frame's text)
+	Anchored bool
+	X, Y     float64
 }
 
 func (s Span) sameFormat(o Span) bool {
@@ -121,9 +129,9 @@ func (b *Block) Picture() *Image {
 	var img *Image
 	for _, s := range b.Spans {
 		switch {
-		case s.Image != nil && img == nil:
+		case s.Image != nil && img == nil && !s.Image.Anchored:
 			img = s.Image
-		case s.Image != nil, s.Note != nil, s.Comment != "", !s.Break && strings.TrimSpace(s.Text) != "":
+		case s.Image != nil, s.Box != nil, s.Note != nil, s.Comment != "", !s.Break && strings.TrimSpace(s.Text) != "":
 			return nil
 		}
 	}

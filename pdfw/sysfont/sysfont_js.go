@@ -17,3 +17,9 @@ func SplitFace(face string) (string, int) { return face, 0 }
 var Trace bool
 
 func Prefetch([]rune, string) {}
+
+// Family is no face in the browser.
+func Family(string, bool, bool) string { return "" }
+
+// StandIns are none in the browser.
+func StandIns(string) []string { return nil }

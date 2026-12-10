@@ -17,14 +17,15 @@ import (
 // start tag (style, attributes) is kept, and for lists and tables those
 // of their paragraphs and rows.
 type tmpl struct {
-	n     *office.Node
-	src   []byte
-	kind  model.Kind
-	level int
-	class string
-	paras []*office.Node // a list's paragraphs, in order
-	rows  []*office.Node // a table's rows, in order
-	cells [][]string     // their cells' text as imported
+	n      *office.Node
+	src    []byte
+	kind   model.Kind
+	level  int
+	class  string
+	direct string         // its direct formatting as the import read it (directKey)
+	paras  []*office.Node // a list's paragraphs, in order
+	rows   []*office.Node // a table's rows, in order
+	cells  [][]string     // their cells' text as imported
 }
 
 func (t *tmpl) bytes(n *office.Node) string {
@@ -128,17 +129,13 @@ func (w *writer) para(u unit, t *tmpl) string {
 	open := ""
 	if t != nil && (t.n.Is(Text, "p") || t.n.Is(Text, "h")) && "text:"+t.n.Name.Local == tag {
 		open = t.startTag(t.n)
-		if t.kind != u.b.Kind || t.class != u.b.Attr.Style() || t.level != u.b.Level {
+		if t.kind != u.b.Kind || t.class != u.b.Attr.Style() || t.level != u.b.Level || t.direct != directKey(u.b.Attr) {
 			w.useStyle(style.Paragraph, st)
-			open = restyle(open, st, level)
+			open = restyle(open, w.paraStyleName(st, u.b.Attr), level)
 		}
 	} else {
 		w.useStyle(style.Paragraph, st)
-		name := st
-		if lang := u.b.Attr.Get("lang"); lang != "" { // an automatic style of its own, in its language
-			name = w.autoStyle("paragraph", ` style:parent-style-name="`+office.Attr(cmp.Or(st, "Normal"))+`"`, langProps(lang))
-		}
-		open = `<` + tag + ` text:style-name="` + office.Attr(name) + `"`
+		open = `<` + tag + ` text:style-name="` + office.Attr(w.paraStyleName(st, u.b.Attr)) + `"`
 		if level > 0 {
 			open += fmt.Sprintf(` text:outline-level="%d"`, level)
 		}
@@ -160,6 +157,38 @@ func (w *writer) para(u unit, t *tmpl) string {
 		return open + bm[0] + textXML(*u.code, true) + bm[1] + "</" + tag + ">"
 	}
 	return open + w.content(u.b, u.id) + "</" + tag + ">"
+}
+
+// paraStyleName is the style a paragraph is written in: its named
+// style, or an automatic style over it with its direct formatting and
+// its language.
+func (w *writer) paraStyleName(st string, a model.Attr) string {
+	d, direct := style.Direct(a, false)
+	lang := a.Get("lang")
+	if !direct && lang == "" {
+		return w.xname(style.Paragraph, st)
+	}
+	inner := paraPropsXML(&d)
+	text := propsAttrs(&d, true)
+	if lang != "" {
+		text += langAttrs(lang)
+	}
+	if text != "" {
+		inner += "<style:text-properties" + text + "/>"
+	}
+	return w.autoStyle("paragraph", ` style:parent-style-name="`+office.Attr(w.xname(style.Paragraph, cmp.Or(st, "Normal")))+`"`, inner)
+}
+
+// directKey is a block's direct formatting, to tell whether an edit
+// changed it.
+func directKey(a model.Attr) string {
+	var b strings.Builder
+	for _, k := range style.DirectKeys(false) {
+		if v := a.Get(k); v != "" {
+			b.WriteString(k + "=" + v + "\x00")
+		}
+	}
+	return b.String()
 }
 
 // content is a paragraph's or heading's content, inside its bookmark.
@@ -374,7 +403,7 @@ func (w *writer) itemPara(l, c *model.Block, i *int, paras []*office.Node, t *tm
 			st = map[bool]string{true: "ListNumber", false: "ListBullet"}[l.Ordered]
 		}
 		w.useStyle(style.Paragraph, st)
-		open = `<` + tag + ` text:style-name="` + office.Attr(st) + `">`
+		open = `<` + tag + ` text:style-name="` + office.Attr(w.paraStyleName(st, c.Attr)) + `">`
 	}
 	*i++
 	if id == "" {
@@ -613,15 +642,21 @@ func (w *writer) cellPara(tb *model.Block, r, c int) string {
 		inner += `<style:text-properties fo:font-weight="bold"/>`
 	}
 	w.useStyle(style.Paragraph, "Normal")
+	normal := w.xname(style.Paragraph, "Normal")
 	if inner == "" {
-		return "Normal"
+		return normal
 	}
-	return w.autoStyle("paragraph", ` style:parent-style-name="Normal"`, inner)
+	return w.autoStyle("paragraph", ` style:parent-style-name="`+office.Attr(normal)+`"`, inner)
 }
 
 // langProps are text properties in a language (a BCP 47 tag: "pt-PT"
 // is fo:language pt, fo:country PT; a script subtag is style:script).
 func langProps(lang string) string {
+	return "<style:text-properties" + langAttrs(lang) + "/>"
+}
+
+// langAttrs are langProps' attributes.
+func langAttrs(lang string) string {
 	parts := strings.Split(lang, "-")
 	a := ` fo:language="` + office.Attr(strings.ToLower(parts[0])) + `"`
 	for _, p := range parts[1:] {
@@ -632,5 +667,5 @@ func langProps(lang string) string {
 			a += ` fo:script="` + office.Attr(p) + `"`
 		}
 	}
-	return "<style:text-properties" + a + "/>"
+	return a
 }

@@ -62,7 +62,7 @@ func TestFramesImport(t *testing.T) {
 	}
 	for _, want := range []string{
 		"::: {#Sidebar frame=Sidebar}\n{#Sidebar-p1}\nCouncillors\n\n{#Sidebar-p2}\nAna, Ben and Carl.\n:::",
-		"::: {#Photo_frame frame=Photo_frame}\n{#Photo_frame-p1}\n![](assets/bar.png){width=4.7cm}Photo: Dana\n:::\n\n{#p4}\nLooking and doing",
+		"::: {#Photo_frame frame=Photo_frame}\n{#Photo_frame-p1}\n![](assets/bar.png){width=4.7cm anchor=paragraph x=0cm y=0cm}Photo: Dana\n:::\n\n{#p4}\nLooking and doing",
 		"{#Bar frame=Bar}\n![](assets/bar.png)",
 		"A logo ![](assets/bar.png){width=1cm} in the line.",
 	} {
@@ -139,7 +139,7 @@ func TestFrameEditChangesItsText(t *testing.T) {
 	})
 	t.Run("frame in a paragraph", func(t *testing.T) {
 		removed, added, _ := edited(t, src, func(b *bundle.Bundle) {
-			if err := edit.Set(b, "Photo_frame-p1", "![](assets/bar.png){width=4.7cm}Photo: Dana Smith"); err != nil {
+			if err := edit.Set(b, "Photo_frame-p1", "![](assets/bar.png){width=4.7cm anchor=paragraph x=0cm y=0cm}Photo: Dana Smith"); err != nil {
 				t.Fatal(err)
 			}
 		})
@@ -161,7 +161,7 @@ func TestFrameEditChangesItsText(t *testing.T) {
 	})
 	t.Run("frame and host", func(t *testing.T) {
 		removed, added, _ := edited(t, src, func(b *bundle.Bundle) {
-			if err := edit.Set(b, "Photo_frame-p1", "![](assets/bar.png){width=4.7cm}Photo: Dana Smith"); err != nil {
+			if err := edit.Set(b, "Photo_frame-p1", "![](assets/bar.png){width=4.7cm anchor=paragraph x=0cm y=0cm}Photo: Dana Smith"); err != nil {
 				t.Fatal(err)
 			}
 			if err := edit.Set(b, "p4", "Looking and doing, again"); err != nil {

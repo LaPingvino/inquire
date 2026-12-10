@@ -69,7 +69,7 @@ func hostedFrames(p *office.Node) []*office.Node {
 // its parents'.
 func (r *reader) graphic(name, space, local string) string {
 	for range 8 {
-		s := r.autos["graphic/"+name]
+		s := r.auto("graphic/" + name)
 		if s == nil {
 			s = r.named["graphic/"+name]
 		}
@@ -124,8 +124,12 @@ func (r *reader) geometry(f *office.Node, name string) layout.Frame {
 	if tb := f.Child(Draw, "text-box"); tb != nil && lf.H == 0 {
 		lf.H, lf.Grow = lenOf(tb.Get(FO, "min-height")), true
 	}
-	if lf.W == 0 {
+	if lf.W == 0 { // no width: as wide as its text, at least its least width
 		lf.W = lenOf(f.Get(FO, "min-width"))
+		if lf.W == 0 {
+			lf.W = lenOf(f.Child(Draw, "text-box").Get(FO, "min-width"))
+		}
+		lf.FitWidth = f.Child(Draw, "text-box") != nil
 	}
 	if hp := g(Style, "horizontal-pos"); hp != "" && hp != "from-left" && hp != "from-inside" {
 		lf.HPos = map[string]string{"left": "left", "inside": "left", "center": "center", "right": "right", "outside": "right"}[hp]

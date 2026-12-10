@@ -59,7 +59,7 @@ func TestMessyImport(t *testing.T) {
 	}
 	want := `# Introduction {#p1}
 
-{#start}
+{.Text_20_body #start align=justify}
 Split *runs* on page {{page}}, dated 1 May 2026, {++inserted++}{author=Ana date=2026-05-01T10:00:00}.
 
 {=raw #p3 kind=text:p}

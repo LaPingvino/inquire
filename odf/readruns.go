@@ -9,6 +9,7 @@ import (
 	"github.com/LaPingvino/inquire/images"
 	"github.com/LaPingvino/inquire/internal/office"
 	"github.com/LaPingvino/inquire/model"
+	"github.com/LaPingvino/inquire/style"
 )
 
 // pstate is one paragraph being read.
@@ -116,7 +117,12 @@ func (ps *pstate) walk(n *office.Node, marks []office.Mark) {
 				ps.end("a" + name)
 				ps.leaf(c, marks)
 			}
-		case k.Is(Draw, "frame") && ps.r.hosted[k]: // a block of its own, before the paragraph's
+		case k.Is(Draw, "frame") && ps.r.hosted[k] != "": // a block of its own, before the paragraph's
+			if k.Get(Text, "anchor-type") == "as-char" { // set as a character: where it stands in the line
+				in := model.Inline{Kind: model.Span}
+				in.Attr.Set("frame", ps.r.hosted[k])
+				ps.leaf(in, nil)
+			}
 		case k.Is(Draw, "frame"):
 			ps.frame(k, marks)
 		case k.Is(Text, "page-number"):
@@ -165,9 +171,20 @@ var linkStyles = map[string]bool{"Internet_20_link": true, "Visited_20_Internet_
 func (r *reader) spanMarks(name string) []office.Mark {
 	var ms []office.Mark
 	named := name
-	if a := r.autos["text/"+name]; a != nil {
+	if a := r.auto("text/" + name); a != nil {
 		ms = append(ms, office.ODFPropMarks(a.Child(Style, "text-properties"))...)
 		named = a.Get(Style, "parent-style-name")
+		var p style.Props
+		readProps(a, &p)
+		r.family(&p)
+		if p.Mono != nil && *p.Mono {
+			p.Font = nil // (a code span)
+		}
+		var d model.Attr
+		style.SetDirect(&d, p, true)
+		if len(d.KV) > 0 {
+			ms = append(ms, office.Mark{Kind: model.Span, Key: "d" + name, Attr: d})
+		}
 	}
 	switch {
 	case named == "" || linkStyles[named]:
@@ -324,7 +341,19 @@ func (r *reader) pictureOf(k *office.Node) (model.Inline, bool) {
 			in.Attr.Set("height", cmLen(h.Pt()))
 		}
 	}
+	if a := k.Get(Text, "anchor-type"); a == "paragraph" || a == "char" { // where it is drawn, the text not moved for it
+		in.Attr.Set("anchor", "paragraph")
+		in.Attr.Set("x", cmLen(readLenOr0(k.Get(SVG, "x"))))
+		in.Attr.Set("y", cmLen(readLenOr0(k.Get(SVG, "y"))))
+	}
 	return in, true
+}
+
+func readLenOr0(s string) float64 {
+	if l := readLen(s); l != nil {
+		return l.Pt()
+	}
+	return 0
 }
 
 // cmLen is a length in points written in centimetres.

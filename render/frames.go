@@ -30,7 +30,8 @@ func (r *renderer) float(b *model.Block) (*prose.Float, layout.Frame, bool) {
 		return nil, layout.Frame{}, false
 	}
 	f := &prose.Float{Frame: prose.Frame{X: lf.X.Pt(), Y: lf.Y.Pt(), W: lf.W.Pt(), H: lf.H.Pt()},
-		HPos: lf.HPos, VPos: lf.VPos, HRel: lf.HRel, VRel: lf.VRel, Grow: lf.Grow, Wrap: wraps[lf.Wrap], Z: lf.Z, Fill: rgb(lf.Background),
+		HPos: lf.HPos, VPos: lf.VPos, HRel: lf.HRel, VRel: lf.VRel, Grow: lf.Grow, FitWidth: lf.FitWidth,
+		Wrap: wraps[lf.Wrap], Z: lf.Z, Fill: rgb(lf.Background),
 		Padding: lf.Padding.Pt()}
 	if lf.Anchor == layout.AnchorChar {
 		f.Wrap, f.Inline = prose.WrapNone, true
@@ -55,6 +56,9 @@ func (r *renderer) float(b *model.Block) (*prose.Float, layout.Frame, bool) {
 		inner = []*model.Block{&c}
 	}
 	for _, c := range inner {
+		if r.inLine(c) {
+			continue // drawn where its paragraph sets it
+		}
 		if bs, ok := r.framed(c); ok { // a frame in the frame
 			f.Blocks = append(f.Blocks, bs...)
 			continue
@@ -62,6 +66,54 @@ func (r *renderer) float(b *model.Block) (*prose.Float, layout.Frame, bool) {
 		f.Blocks = append(f.Blocks, r.blocks([]*model.Block{c}, "")...)
 	}
 	return f, lf, true
+}
+
+// inLine reports whether a block is a frame set as a character that a
+// paragraph has a place for ([]{frame=name}): it is drawn there.
+func (r *renderer) inLine(b *model.Block) bool {
+	name := layout.FrameOf(b)
+	if name == "" || !r.inlineFrames[name] {
+		return false
+	}
+	lf, ok := r.b.Layout.Anchored(name)
+	return ok && lf.Anchor == layout.AnchorChar
+}
+
+// collectFrames notes the frames' blocks by name and the frames
+// paragraphs set in their lines.
+func (r *renderer) collectFrames(bs []*model.Block) {
+	r.frameBlocks, r.inlineFrames = map[string]*model.Block{}, map[string]bool{}
+	var inl func(ins []model.Inline)
+	inl = func(ins []model.Inline) {
+		for _, in := range ins {
+			if in.Kind == model.Span && len(in.Children) == 0 && in.Attr.Get("frame") != "" {
+				r.inlineFrames[in.Attr.Get("frame")] = true
+			}
+			inl(in.Children)
+		}
+	}
+	model.Walk(bs, func(b, _ *model.Block) bool {
+		if name := layout.FrameOf(b); name != "" {
+			r.frameBlocks[name] = b
+		}
+		inl(b.Inlines)
+		return true
+	})
+}
+
+// box is the frame a paragraph sets in its line, as a float (nil: none
+// to set).
+func (r *renderer) box(name string) *prose.Float {
+	b := r.frameBlocks[name]
+	if b == nil || !r.inLine(b) {
+		return nil
+	}
+	f, _, ok := r.float(b)
+	if !ok {
+		return nil
+	}
+	f.Inline = false // (its place is the line's: Y from the baseline)
+	return f
 }
 
 // pageFloat is a float on every page from page from on.

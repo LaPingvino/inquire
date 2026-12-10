@@ -80,7 +80,7 @@ func (w *writer) freshFrame(b *model.Block) string {
 	f := w.frameOf(b)
 	picture := b.Kind == model.Para
 	var s strings.Builder
-	anchor := map[string]string{layout.AnchorPage: "page", layout.AnchorChar: "char"}[f.Anchor]
+	anchor := map[string]string{layout.AnchorPage: "page", layout.AnchorChar: "as-char"}[f.Anchor]
 	if anchor == "" {
 		anchor = "paragraph"
 	}
@@ -96,7 +96,11 @@ func (w *writer) freshFrame(b *model.Block) string {
 	if f.VPos == "" {
 		s.WriteString(` svg:y="` + l(f.Y) + `"`)
 	}
-	s.WriteString(` svg:width="` + l(f.W) + `"`)
+	if f.FitWidth && !picture {
+		s.WriteString(` fo:min-width="` + l(f.W) + `"`) // as wide as its text
+	} else {
+		s.WriteString(` svg:width="` + l(f.W) + `"`)
+	}
 	if !f.Grow && f.H > 0 {
 		s.WriteString(` svg:height="` + l(f.H) + `"`)
 	}
@@ -149,7 +153,7 @@ func (w *writer) frameUnit(b *model.Block) string {
 		w.pending = append(w.pending, x)
 		return ""
 	}
-	return `<text:p text:style-name="Normal">` + x + `</text:p>`
+	return `<text:p text:style-name="` + office.Attr(w.xname("paragraph", "Normal")) + `">` + x + `</text:p>`
 }
 
 // withPending puts the frames waiting for a paragraph at its start.
@@ -169,7 +173,7 @@ func (w *writer) flushPending() string {
 		return ""
 	}
 	w.useStyle("paragraph", "Normal")
-	x := `<text:p text:style-name="Normal">` + strings.Join(w.pending, "") + `</text:p>`
+	x := `<text:p text:style-name="` + office.Attr(w.xname("paragraph", "Normal")) + `">` + strings.Join(w.pending, "") + `</text:p>`
 	w.pending = nil
 	return x
 }

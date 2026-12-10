@@ -82,11 +82,23 @@ func (r *renderer) inlines(out *[]prose.Span, ins []model.Inline, f fmtState) {
 			img := r.image(in.URL)
 			img.Alt, img.Title = in.Text, in.Title
 			img.W, img.H = attrLen(in.Attr, "width"), attrLen(in.Attr, "height")
+			if in.Attr.Get("anchor") == "paragraph" {
+				img.Anchored, img.X, img.Y = true, signedLen(in.Attr, "x"), signedLen(in.Attr, "y")
+			}
 			*out = append(*out, prose.Span{Text: in.Text, Link: f.link, Image: img})
 		case model.Span:
+			if name := in.Attr.Get("frame"); name != "" && len(in.Children) == 0 {
+				if box := r.box(name); box != nil {
+					*out = append(*out, prose.Span{Box: box, Look: f.look})
+				}
+				continue
+			}
 			g := f
 			if s := in.Attr.Style(); s != "" && r.b.Styles.Has(style.Character, s) {
 				g = r.charStyle(g, s)
+			}
+			if d, ok := style.Direct(in.Attr, true); ok {
+				g = r.withProps(g, d)
 			}
 			r.inlines(out, in.Children, g)
 		case model.NoteRef:
@@ -132,7 +144,12 @@ func (r *renderer) inlines(out *[]prose.Span, ins []model.Inline, f fmtState) {
 
 // charStyle is the formatting a character style adds.
 func (r *renderer) charStyle(f fmtState, name string) fmtState {
-	p := r.b.Styles.Resolve(style.Character, name)
+	return r.withProps(f, r.b.Styles.Resolve(style.Character, name))
+}
+
+// withProps is the formatting a character style's (or a span's own)
+// properties add.
+func (r *renderer) withProps(f fmtState, p style.Props) fmtState {
 	if p.Bold != nil && *p.Bold {
 		f.bold = true
 	}
@@ -151,6 +168,9 @@ func (r *renderer) charStyle(f fmtState, name string) fmtState {
 		}
 		if p.Size != nil {
 			l.Size = p.Size.Pt()
+		}
+		if p.Font != nil {
+			l.Font = *p.Font
 		}
 		if p.Underline != nil && *p.Underline {
 			l.Underline = true
@@ -175,6 +195,15 @@ func (r *renderer) field(name string) string {
 		return v
 	}
 	return "{{" + name + "}}"
+}
+
+// signedLen is a length attribute in points, negative or not (0: none).
+func signedLen(a model.Attr, key string) float64 {
+	l, err := units.ParseLength(a.Get(key))
+	if err != nil {
+		return 0
+	}
+	return l
 }
 
 // attrLen is a length attribute in points (0: none, or not a length).

@@ -215,6 +215,9 @@ func (w *writer) span(f *office.Formats, code bool, inner string) string {
 	if code && f.Style != "" {
 		a.WriteString(` fo:font-family="` + monoFont + `"`)
 	}
+	if d, ok := style.Direct(f.Direct, true); ok {
+		a.WriteString(propsAttrs(&d, true))
+	}
 	name := parent
 	if a.Len() > 0 {
 		attrs := ""
@@ -309,9 +312,19 @@ func (w *writer) picture(in *model.Inline) string {
 	cw, ch := pictureSize(data, in.Attr.Get("width"))
 	w.picN++
 	var b strings.Builder
-	fmt.Fprintf(&b, `<draw:frame draw:name="%sPicture%d" text:anchor-type="as-char" svg:width="%s" svg:height="%s" draw:z-index="0">`+
+	anchor := `text:anchor-type="as-char"`
+	if in.Attr.Get("anchor") == "paragraph" { // drawn where it says from the paragraph, the text not moved
+		anchor = `text:anchor-type="paragraph"`
+		for _, k := range []string{"x", "y"} {
+			if l, err := units.ParseLength(in.Attr.Get(k)); err == nil {
+				pl := units.Length(l)
+				anchor += ` svg:` + k + `="` + ptLen(&pl) + `"`
+			}
+		}
+	}
+	fmt.Fprintf(&b, `<draw:frame draw:name="%sPicture%d" %s svg:width="%s" svg:height="%s" draw:z-index="0">`+
 		`<draw:image xlink:href="%s" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>`,
-		w.prefix, w.picN, ptLen(&cw), ptLen(&ch), office.Attr(href))
+		w.prefix, w.picN, anchor, ptLen(&cw), ptLen(&ch), office.Attr(href))
 	if in.Title != "" {
 		b.WriteString("<svg:title>" + office.Esc(in.Title) + "</svg:title>")
 	}
