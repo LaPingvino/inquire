@@ -143,6 +143,11 @@ func (t *tagged) blocks(e *Elem, depth int) []*model.Block {
 	case heading(typ) > 0:
 		add(t.textBlock(e, &model.Block{Kind: model.Heading, Level: heading(typ)}))
 		out = append(out, t.children(e, depth)...)
+	case typ == "P" && quoteRole(e.Role): // a word processor's quote style its PDF tags as a P (LibreOffice's)
+		if p := t.textBlock(e, &model.Block{Kind: model.Para}); p != nil {
+			add(&model.Block{Kind: model.Quote, Children: []*model.Block{p}, Attr: model.Attr{KV: []model.KV{{Key: roleQuote, Value: "1"}}}})
+		}
+		out = append(out, t.children(e, depth)...)
 	case typ == "P" || typ == "Caption" || typ == "TOCI" || typ == "Lbl":
 		add(t.textBlock(e, &model.Block{Kind: model.Para}))
 		out = append(out, t.children(e, depth)...)
@@ -181,6 +186,36 @@ func (t *tagged) children(e *Elem, depth int) []*model.Block {
 		} else if k.Elem != nil { // an inline element's blocks (a note in a link)
 			out = append(out, t.inlineChildren(k.Elem, depth+1)...)
 		}
+	}
+	return joinRoleQuotes(out)
+}
+
+// roleQuote marks a quote read from a paragraph in a quote style (while
+// reading: its paragraphs one after another are one quote).
+const roleQuote = "pdfread-role-quote"
+
+// quoteRoles are the paragraph styles word processors set quotations
+// in (Word's, LibreOffice's, some localised), as a tagged PDF's role.
+var quoteRoles = map[string]bool{"quote": true, "quotations": true, "quotation": true, "blocktext": true,
+	"intensequote": true, "zitat": true, "citaat": true, "citação": true, "citacao": true, "cita": true, "citation": true}
+
+func quoteRole(role string) bool {
+	return quoteRoles[strings.ToLower(strings.ReplaceAll(strings.ReplaceAll(role, " ", ""), "_", ""))]
+}
+
+// joinRoleQuotes makes quote-style paragraphs next to each other one
+// quote, the mark taken off.
+func joinRoleQuotes(bs []*model.Block) []*model.Block {
+	var out []*model.Block
+	for _, b := range bs {
+		if n := len(out); n > 0 && b.Attr.Has(roleQuote) && out[n-1].Attr.Has(roleQuote) {
+			out[n-1].Children = append(out[n-1].Children, b.Children...)
+			continue
+		}
+		out = append(out, b)
+	}
+	for _, b := range out {
+		b.Attr.Delete(roleQuote)
 	}
 	return out
 }
