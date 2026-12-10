@@ -118,6 +118,7 @@ plain text.
 | `> text` | quote | holds blocks |
 | ```` ``` lang ```` … ```` ``` ```` | code block | text as is |
 | `\| a \| b \|` + `\|---\|---\|` | table | first row the header; `:--:` aligns |
+| `::: {table=grid}` > `{table=row}` > `{table=cell}` | grid table | cells that hold blocks (§3.3) |
 | `* * *` or `---` | thematic break | in slides: a slide break (§9) |
 | `::: Name` … `:::` | div | a named container: `::: notes`, `::: columns`, any style |
 | `[^n]: text` | footnote | indented lines continue it |
@@ -196,6 +197,33 @@ The [grant]{.Term #grant-word} runs until 2027.
   into, §5), `slide` and `notes` (§10), `lang` (§3.5), `source` and
   `source-lang` (on a quote, §3.5), `author`/`date` (on CriticMarkup),
   `width` (pictures).
+* **Direct formatting** is the styles.toml keys as attributes, over the
+  block's or span's style: on a paragraph `font size bold italic
+  underline strike color background align space-before space-after
+  indent-left indent-right indent-first line-height tabs tab-distance`,
+  on a span `font size underline color background` (bold and italic are
+  `*`/`_`). Office imports put a paragraph's automatic style (ODT) or
+  `w:pPr`/`w:rPr` (DOCX) here, what differs from its named style only:
+  `{.Header size=10pt color="#ffffff" tabs="8.5cm center; 17cm right"}`,
+  `[small print]{font=Arial size=8pt}`. Writers give an edited or new
+  paragraph an automatic style (ODT) or its own properties (DOCX) for
+  them; an unedited one keeps its source bytes.
+* `[]{frame=Name}`, an empty span, is where a paragraph sets a frame
+  anchored as a character (§5.0): in its line, pushed by its tabs.
+* **Grid tables.** A table whose cells hold blocks (several paragraphs,
+  pictures, merged cells, a look of their own), and an office table
+  without a header row, is nested divs: `::: {table=grid columns="1.6cm
+  3.5cm" header-rows=1 name=Board}`, rows `{table=row height=1.65cm}`
+  (exact) or `min-height=…`, cells `{table=cell colspan=2 rowspan=2
+  background="#e4f2f4" border="1pt #469fbe" border-bottom=none
+  padding=0.1cm padding-left=… valign=middle}` holding the cell's
+  blocks. ODT `table:table` and DOCX `w:tbl` read and write it (spans,
+  covered cells and vertical merges, row heights, cell borders, shading,
+  padding); the PDF lays its rows out as tall as their tallest cell (or
+  their height), a merged cell keeping its columns in the rows under it.
+  For the passthrough a grid is one unit: unedited it keeps its bytes,
+  edited the whole table is written anew. Formats without it get the
+  cells' blocks in order.
 
 A block's attributes stand on the line(s) directly above it; a span's
 directly after it. A heading may carry them at its end:
@@ -370,7 +398,7 @@ header-bold = true
 | table name `Lead` | `w:styleId`/`w:name` | `style:name`/`style:display-name` | look of blocks with `.Lead` |
 | `based-on` | `w:basedOn` | `style:parent-style-name` | resolved before layout |
 | `next` | `w:next` | `style:next-style-name` | — |
-| `font` | `w:rFonts` | `style:font-name` | Noto Sans / Go fonts only **[designed: more faces]** |
+| `font` | `w:rFonts` | `style:font-name` (its `svg:font-family`) | the computer's face of the family, else a metric-compatible stand-in (Arial → Liberation Sans/Arimo, Times New Roman → Liberation Serif/Tinos, Courier New → Liberation Mono/Cousine, Calibri → Carlito, Cambria → Caladea), else Noto Sans |
 | `size` | `w:sz` (half-points) | `fo:font-size` | size |
 | `bold`, `italic` | `w:b`, `w:i` | `fo:font-weight`, `fo:font-style` | bold, italic |
 | `underline`, `strike` | `w:u`, `w:strike` | `style:text-underline-style`, `…line-through…` | on character styles; on paragraphs **[designed]** |
@@ -379,6 +407,9 @@ header-bold = true
 | `align` (left, center, right, justify) | `w:jc` | `fo:text-align` | alignment (justify sets as left) |
 | `space-before`, `space-after` | `w:spacing before/after` | `fo:margin-top/bottom` | gaps |
 | `leading` | `w:spacing line` (auto) | `fo:line-height` (%) | line height |
+| `line-height` (`150%`, `12pt`, `at-least 12pt`) | `w:spacing line` + `lineRule` exact/atLeast | `fo:line-height`, `style:line-height-at-least` | an office line: the font's own ascent and descent (by the tallest piece on it) times the share, or the height exactly or at least; overrides `leading` |
+| `tabs` (`"8.5cm center; 17cm right ."`) | `w:tabs` (`w:leader`) | `style:tab-stops` (`style:leader-text`) | stops from the text's left: left, center, right, decimal(`,`), an optional leader drawn up to them |
+| `tab-distance` | — | `style:tab-stop-distance` | the default stops past the last (1.25cm) |
 | `indent-left`, `indent-right`, `indent-first` | `w:ind left/right/firstLine` | `fo:margin-left/right`, `fo:text-indent` | indents |
 | `keep-with-next` | `w:keepNext` | `fo:keep-with-next` | kept with next |
 | `page-break-before` | `w:pageBreakBefore` | `fo:break-before="page"` | new page/frame |
@@ -386,6 +417,12 @@ header-bold = true
 
 Lengths take `pt`, `cm`, `mm`, `in`, `px` (1/96 in); a bare number is
 points. Colours are `#rrggbb`.
+
+Office documents fold their defaults into their root paragraph styles
+(DOCX `w:docDefaults`; ODT `style:default-style` over an office base of
+no gaps, no indents, `line-height = "100%"`, black); ODT's `Standard` is
+`Normal` when the document has no `Normal` of its own, and is written
+back under its name.
 
 What styles.toml does not express (theme fonts, latent styles, numbering
 definitions, style links, conditional table formatting) stays in the
@@ -444,6 +481,12 @@ master = "TwoColumn"       # the rest
   for a master's named frames designed]**
 * `[page] columns = 3` and `column-gap` divide the body frame into
   columns the main flow fills in turn (ODT `style:columns`). **[done]**
+* `[page] page-numbers = false`: no page numbers of InQuire's own (office
+  imports set it: their footers print theirs). `space-at-top = true`
+  keeps a paragraph's space before it at the top of a page, column or
+  frame, and a box's (a frame's, a cell's) last paragraph's space after
+  inside it, as word processors do (ODT imports set it unless the
+  document's `AddParaTableSpacingAtStart` is off).
 
 ### 5.0 Anchored frames **[done]**
 
@@ -465,6 +508,7 @@ y = "6.86cm"           # and the anchoring paragraph's top
 w = "5.5cm"
 h = "19.27cm"
 grow = true            # h is a minimum: the frame grows with its text
+fit-width = true       # w is a minimum: as wide as its widest line (ODT fo:min-width)
 hpos = "center"        # left | center | right: aligned instead of x
 vpos = "top"           # top | middle | bottom
 hrel = "page"          # paragraph anchor: x, hpos from the page or its
@@ -490,10 +534,17 @@ text on its left only, `none`: above and below only, `through`: over
 it); frames draw in `z` order. A frame anchored as a character
 (`anchor = "char"`, a picture in the line) stays an inline picture with
 its `width`/`height`; a text frame set as a character is a block before
-its paragraph; inside another frame (a header) such frames share a line,
-left to right, feet on its baseline. Tab stops are not modelled, so a
-frame a tab would push right stands next to the one before it.
-**[designed: tab stops; text frames as characters in body text]** DOCX reads text boxes once from the DrawingML shape
+its paragraph, and the paragraph marks its place with `[]{frame=Name}`:
+the PDF sets it there as a box in the line, tabs pushing it (a logo at
+the right margin by a right tab), its foot on the baseline or raised by
+its `y`. Inside another frame (a header) frames without a place share a
+line, left to right, feet on its baseline. A picture anchored to a
+paragraph in a frame or cell is an inline picture with `anchor=paragraph
+x=… y=…`: drawn from the paragraph's corner, the paragraph's text going
+on under it unless `wrap=through` (an empty paragraph keeps its line
+under the picture's top); a box is at least as tall as what is anchored
+in it. A frame placed by `y` is placed by its edge (its margin only
+counts where it follows the text). DOCX reads text boxes once from the DrawingML shape
 (not again from the VML fallback) and an edit is written into both.
 * `page-break-before` (or `{.PageBreak}`) moves to the next page;
   `frame-break` to the next frame in the chain.
