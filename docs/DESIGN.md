@@ -603,6 +603,51 @@ is right for Accolade's notes and wrong for a client's file. InQuire needs
 the raw XML of each body element to write it back unchanged. The prose
 writers remain the path for plain Markdown → DOCX in Lexington itself.
 
+### 8.1 Vector metafiles **[done; not wired yet]**
+
+Office files keep many pictures as metafiles: WMF and EMF in DOCX, PPTX
+and RTF (Word's clip art, charts pasted from Excel, OLE objects' previews),
+SVM in ODF (the replacement pictures of charts and formulas,
+`ObjectReplacements/`) and in LibreOffice's RTF. `metafile` (pure Go, no
+import of any format package) reads them: `Decode` tells the kind by the
+header and plays the records into a `Picture`, a list of paths (pens and
+brushes, fill rules), clips, text runs (face, size, weight, slant, angle,
+colour, advances), bitmaps and SVM gradients, in points from the
+picture's top left; `Bounds` is its size from the header (WMF's placeable
+header, else the window it draws in; EMF's frame; SVM's preferred size).
+GDI's state (window, viewport, world transform, map modes, SaveDC, the
+object table, path brackets) and SVM's (map modes, Push/Pop by flags,
+nested metafiles) are played there, so the two outputs draw the same list:
+
+- `Picture.PNG(dpi)` paints it on a transparent ground with a scanline
+  filler of its own (even-odd and non-zero fills; rasterx's scanner has
+  no even-odd) and rasterx's stroker; text as the glyphs' outlines, the
+  standard fonts in the Go fonts stretched to the standard widths, what
+  they lack from the computer's fonts (`pdfw/sysfont`).
+- `Picture.Draw(d, x, y, w, h)` draws it into a PDF as vectors through
+  `canvas.Doc.DrawVector` (the page's state saved, the rectangle clipped):
+  paths as PDF paths, text in the standard fonts (characters they lack in
+  embedded system fonts), bitmaps as images, gradients as bands. A
+  `Recorder` records a stand-in picture (the PNG painting) as an Image mark,
+  so `render --png` and the desktop show what the PDF prints.
+
+An EMF+ file is drawn by the EMF records it keeps beside its EMF+ ones (a
+dual file, as Office writes them); an EMF+-only file draws nothing
+(`Picture.PlusOnly`). A WMF that carries the EMF it was made from in its
+comments draws that EMF. Unknown records are skipped (`Picture.Skipped`
+counts them); a damaged file draws what comes before the damage.
+
+Planned uses, wired after the PPTX/ODP work in flight:
+
+1. **PPTX out**: a picture PowerPoint cannot show (SVM from an ODP, or any
+   metafile kind it lacks) goes in as its PNG, the original bytes kept in
+   an extension part so that a round trip gets them back.
+2. **RTF out**: SVM and EMF pictures as `\emfblip` (EMF as it is; SVM via
+   its PNG until an SVM → EMF writer exists), WMF as `\wmetafile8`.
+3. **PDF out** (documents and slides): metafile pictures drawn as vectors
+   by `Draw` instead of a raster.
+4. **`render --png`**: through the Recorder's stand-in, already.
+
 ## 9. Presentations
 
 ### 9.1 Slides in the content model
