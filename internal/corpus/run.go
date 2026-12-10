@@ -21,8 +21,8 @@ import (
 // Format is one format the harness reads and writes, as the CLI's
 // converters and importers provide it.
 type Format struct {
-	Name  string // the registry's name: "docx", "markdown", "latex"
-	Ext   string // ".docx"
+	Name  string                                    // the registry's name: "docx", "markdown", "latex"
+	Ext   string                                    // ".docx"
 	Read  func(path string) (*bundle.Bundle, error) // nil: no reader
 	Write func(b *bundle.Bundle, path string) error // nil: no writer
 	// NoReadBack says why the reader does not read what the writer
@@ -75,6 +75,21 @@ var Timeout = 5 * time.Minute
 // Strict makes an XPASS (a known failure that passes) fail the test; set
 // by $INQUIRE_CORPUS_STRICT.
 var Strict = os.Getenv("INQUIRE_CORPUS_STRICT") != ""
+
+// Verbose ($INQUIRE_CORPUS_VERBOSE) logs every known gap and the whole
+// table; otherwise a run says one line, and a failure only its own: the
+// logs are read by people and by assistants, and a heap of lines that
+// passed or were expected hides the one that matters.
+var Verbose = os.Getenv("INQUIRE_CORPUS_VERBOSE") != ""
+
+// short cuts a failure's detail to a readable length.
+func short(s string) string {
+	const max = 300
+	if r := []rune(s); len(r) > max {
+		return string(r[:max]) + "…"
+	}
+	return s
+}
 
 func init() {
 	if d, err := time.ParseDuration(os.Getenv("INQUIRE_CORPUS_TIMEOUT")); err == nil && d > 0 {
@@ -185,10 +200,12 @@ func judge(t *testing.T, e *Entry, name string, err error) Cell {
 	case err == nil:
 		return Cell{Name: name, Status: Pass}
 	case known:
-		t.Logf("known %s: %s (now: %v)", name, reason, oneLine(err))
+		if Verbose {
+			t.Logf("known %s: %s (now: %v)", name, reason, oneLine(err))
+		}
 		return Cell{Name: name, Status: Known, Detail: reason}
 	}
-	t.Errorf("%s: %v\n(a known gap? add to its manifest entry: known.%s = \"why\")", name, err, name)
+	t.Errorf("%s: %s (a known gap? manifest: known.%s = \"why\")", name, short(oneLine(err)), name)
 	return Cell{Name: name, Status: Fail, Detail: oneLine(err)}
 }
 
@@ -344,4 +361,25 @@ func countCell(n *[5]int) string {
 		s += fmt.Sprintf("+%d", n[XPass])
 	}
 	return s
+}
+
+// Totals is a run in one line: files, and cells passed, failed, known to
+// fail and unexpectedly passing.
+func Totals(rows []*Row) string {
+	var n [5]int
+	files := 0
+	for _, r := range rows {
+		if r == nil {
+			continue
+		}
+		files++
+		for _, c := range r.Cells {
+			n[c.Status]++
+		}
+	}
+	s := fmt.Sprintf("%d files: %d passed, %d failed, %d known gaps", files, n[Pass], n[Fail], n[Known])
+	if n[XPass] > 0 {
+		s += fmt.Sprintf(", %d known gaps now pass", n[XPass])
+	}
+	return s + " (INQUIRE_CORPUS_VERBOSE=1 for the table)"
 }

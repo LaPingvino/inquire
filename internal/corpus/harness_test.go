@@ -49,7 +49,11 @@ func TestCorpus(t *testing.T) {
 func report(t *testing.T, part string, rows []*corpus.Row) {
 	t.Helper()
 	s := corpus.Summary(rows)
-	t.Log(part + " corpus:\n" + s)
+	if corpus.Verbose {
+		t.Log(part + " corpus:\n" + s)
+	} else {
+		t.Log(part + " corpus: " + corpus.Totals(rows))
+	}
 	if out := os.Getenv("INQUIRE_CORPUS_REPORT"); out != "" {
 		if err := os.WriteFile(out+"-"+part+".txt", []byte(s), 0o644); err != nil {
 			t.Error(err)
