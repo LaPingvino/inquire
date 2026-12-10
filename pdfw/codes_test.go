@@ -90,7 +90,7 @@ func TestOneGlyphManyTexts(t *testing.T) {
 			if _, lerr := exec.LookPath("pdftotext"); lerr != nil {
 				return
 			}
-			txt, err := exec.Command("pdftotext", file, "-").CombinedOutput()
+			txt, err := exec.Command("pdftotext", "-enc", "UTF-8", file, "-").CombinedOutput()
 			if err != nil {
 				t.Fatalf("pdftotext: %v %s", err, txt)
 			}
