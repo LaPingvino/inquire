@@ -13,7 +13,9 @@
 // (http, https, anything with a host) are never fetched — not in the
 // preview, not in an export: privacy, working offline, and the browser's
 // CORS. They come back as ErrRemote, and the caller shows the alt text
-// and the link. PNG, JPEG, GIF and WebP are read, and SVG, Krita's .kra,
+// and the link. PNG, JPEG, GIF, WebP, BMP and TIFF are read (each
+// decoder imported here, on purpose, not left to whichever dependency
+// happens to register it), and SVG, Krita's .kra,
 // Synfig's and Lottie's files as formats.go draws them.
 package images
 
@@ -33,14 +35,16 @@ import (
 	"strings"
 	"sync"
 
+	_ "golang.org/x/image/bmp"
 	xdraw "golang.org/x/image/draw"
+	_ "golang.org/x/image/tiff"
 	_ "golang.org/x/image/webp"
 )
 
 // The reasons a picture is not shown.
 var (
 	ErrRemote = errors.New("a picture on the web: not fetched")
-	ErrFormat = errors.New("not a picture this reads (PNG, JPEG, GIF, WebP)")
+	ErrFormat = errors.New("not a picture this reads (PNG, JPEG, GIF, WebP, BMP, TIFF)")
 	ErrNone   = errors.New("no picture named")
 )
 
