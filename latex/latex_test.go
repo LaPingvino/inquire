@@ -57,7 +57,7 @@ func TestWriteArticle(t *testing.T) {
 		"\\footnote{The note text.\n\nIts second paragraph.}",
 		"5 * 3 \\_ [x] \\#1 \\$5 \\textasciitilde{} \\textasciicircum{} < \\& \\&amp; @x \\cite[p.~3]{doe99}.\\\\\nAfter",
 		"\\begin{enumerate}\n\\setcounter{enumi}{2}\n\\item three",
-		"\\item two\n\n\\begin{enumerate}\n\\item nested a",
+		"\\item two\n\n\\begin{enumerate}\n\\renewcommand{\\labelenumii}{\\arabic{enumii}.}\n\\item nested a", // numbered as written, not LaTeX's (a)
 		"\\begin{quote}\nA quote",
 		"\\begin{lstlisting}[language=go]\nfunc main() {}\n\\end{lstlisting}",
 		"\\newpage\n\n",

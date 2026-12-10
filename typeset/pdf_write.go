@@ -2510,6 +2510,10 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 			p.decor = append(p.decor, func(y float64, rtl bool) {
 				mark := "•"
 				switch {
+				case i < len(b.Marks) && rtl:
+					mark = mirrorMark(b.Marks[i])
+				case i < len(b.Marks):
+					mark = b.Marks[i]
 				case b.Ordered && rtl:
 					mark = "." + num
 				case b.Ordered:
@@ -2872,4 +2876,16 @@ func (p *pdfWriter) pageLabels() {
 	if len(pages) > 1 {
 		p.tag.PDF().SetPageLabel(pdfw.PageLabel{Page: pages[1], Style: "D"})
 	}
+}
+
+// mirrorMark is a list mark as it reads right to left: its closing
+// punctuation before the number (".1", ")c").
+func mirrorMark(m string) string {
+	if strings.HasPrefix(m, "(") && strings.HasSuffix(m, ")") || len(m) < 2 {
+		return m
+	}
+	if last := m[len(m)-1]; last == '.' || last == ')' {
+		return string(last) + m[:len(m)-1]
+	}
+	return m
 }

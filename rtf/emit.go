@@ -1,6 +1,7 @@
 package rtf
 
 import (
+	"cmp"
 	"strings"
 	"unicode"
 	"unicode/utf16"
@@ -332,7 +333,7 @@ func (em *emitter) item(bl *model.Block, id, depth int, lv listLevel) {
 func newList(lv listLevel) *model.Block {
 	l := &model.Block{Kind: model.List, Ordered: lv.ordered, Marker: "-"}
 	if lv.ordered {
-		l.Marker, l.Start = ".", max(lv.start, 1)
+		l.Marker, l.Start, l.Number = cmp.Or(lv.marker, "."), max(lv.start, 1), lv.number
 	}
 	return l
 }

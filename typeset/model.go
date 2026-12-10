@@ -45,6 +45,9 @@ type Block struct {
 	Children []*Block
 	Ordered  bool
 	Start    int // an ordered list's first number
+	// Marks are a list's items' marks as written ("c)", "(iv)", "➢");
+	// nil: numbers from Start, or bullets
+	Marks []string
 	Text     string
 	Rows     [][][]Span
 	// Headless: a table whose first row is no header

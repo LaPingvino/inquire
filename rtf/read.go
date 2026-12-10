@@ -44,6 +44,34 @@ type styleDef struct {
 type listLevel struct {
 	ordered bool
 	start   int
+	number  string // model.Block.Number
+	marker  string // ".", ")" or "()"
+}
+
+// levelMarker is the mark of a \leveltext: its text after the length
+// byte up to the ;, a hex byte after the length a placeholder for the
+// number ("(\'00)" is "()").
+func levelMarker(g *node) string {
+	var t []byte
+	length := false
+	for _, k := range g.kids {
+		switch {
+		case k.kind == hexByte && !length:
+			length = true
+		case k.kind == hexByte:
+			t = append(t, 0)
+		case k.kind == text:
+			t = append(t, k.data...)
+		}
+	}
+	s, _, _ := strings.Cut(string(t), ";")
+	switch {
+	case strings.HasPrefix(s, "(") && strings.HasSuffix(s, ")"):
+		return "()"
+	case strings.HasSuffix(s, ")"):
+		return ")"
+	}
+	return "."
 }
 
 // reader is the state of one read.
@@ -304,14 +332,20 @@ func (rd *reader) listTable(g *node) {
 }
 
 func listLevelOf(g *node) listLevel {
-	lv := listLevel{ordered: true, start: 1}
+	lv := listLevel{ordered: true, start: 1, marker: "."}
 	for _, k := range g.kids {
+		if k.kind == group {
+			if name, _ := k.destination(); name == "leveltext" {
+				lv.marker = levelMarker(k)
+			}
+		}
 		if k.kind != word {
 			continue
 		}
 		switch k.name {
 		case "levelnfc", "levelnfcn":
 			lv.ordered = k.param != 23 && k.param != 255
+			lv.number = []string{1: model.UpperRoman, 2: model.LowerRoman, 3: model.UpperAlpha, 4: model.LowerAlpha, 5: ""}[min(max(k.param, 0), 5)]
 		case "levelstartat":
 			lv.start = k.param
 		}

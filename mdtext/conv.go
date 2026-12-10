@@ -65,10 +65,28 @@ func (c *conv) blocks(n ast.Node) []*model.Block {
 				b.Attr = mergeAttr(*pending, b.Attr)
 				pending = nil
 			}
+			if b.Kind == model.List && b.Ordered {
+				listLook(b)
+			}
 			out = append(out, b)
 		}
 	}
 	return out
+}
+
+// listLook reads what CommonMark's marks cannot say from an ordered
+// list's attributes: its numbering (number=a, A, i, I: its numbers are
+// written as digits) and an enclosed marker (marker="()").
+func listLook(b *model.Block) {
+	switch n := b.Attr.Get("number"); n {
+	case model.LowerAlpha, model.UpperAlpha, model.LowerRoman, model.UpperRoman:
+		b.Number = n
+		b.Attr.Delete("number")
+	}
+	if b.Attr.Get("marker") == "()" {
+		b.Marker = "()"
+		b.Attr.Delete("marker")
+	}
 }
 
 // sentinel stands before and after a piece of text parsed alone (a

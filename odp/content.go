@@ -2,7 +2,10 @@
 package odp
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/LaPingvino/inquire/model"
@@ -69,28 +72,42 @@ func (w *writer) paraStyle(algn string, margin float64) string {
 const indent = 27
 
 // listStyles are the bullet, number and plain list styles (their names
-// after pre), those used only when used is not nil.
-func listStyles(pre string, used func(name string) bool) string {
+// after pre), and the extra ones (listStyle: a numbering or a bullet of
+// their own); those used only when used is not nil.
+func listStyles(pre string, used func(name string) bool, extra []string) string {
 	var x strings.Builder
-	for _, kind := range []string{"L0", "L1", "L2"} {
+	for _, kind := range append([]string{"L0", "L1", "L2"}, extra...) {
 		if used != nil && !used(pre+kind) {
 			continue
 		}
 		x.WriteString(`<text:list-style style:name="` + pre + kind + `">`)
 		for l := 1; l <= 9; l++ {
 			props := fmt.Sprintf(`<style:list-level-properties text:space-before="%s" text:min-label-width="%s"/>`, cm(indent*float64(l-1)), cm(indent))
-			switch kind {
-			case "L0":
+			switch {
+			case kind == "L0":
 				props = fmt.Sprintf(`<style:list-level-properties text:space-before="%s" text:min-label-width="0cm"/>`, cm(indent*float64(l-1)))
 				fmt.Fprintf(&x, `<text:list-level-style-number text:level="%d" style:num-format="">%s</text:list-level-style-number>`, l, props)
-			case "L1":
+			case strings.HasPrefix(kind, "L1"):
 				char := "•"
 				if l%2 == 0 {
 					char = "–"
 				}
-				fmt.Fprintf(&x, `<text:list-level-style-bullet text:level="%d" text:bullet-char="%s">%s</text:list-level-style-bullet>`, l, char, props)
-			case "L2":
-				fmt.Fprintf(&x, `<text:list-level-style-number text:level="%d" style:num-format="1" style:num-suffix=".">%s</text:list-level-style-number>`, l, props)
+				if r, err := strconv.ParseInt(strings.TrimPrefix(kind, "L1u"), 16, 32); err == nil && kind != "L1" {
+					char = string(rune(r))
+				}
+				fmt.Fprintf(&x, `<text:list-level-style-bullet text:level="%d" text:bullet-char="%s">%s</text:list-level-style-bullet>`, l, esc(char), props)
+			default: // L2, or L2 with a numbering and a marker: L2aP is "a)"
+				format, prefix, suffix := "1", "", "."
+				if len(kind) == 4 {
+					format = kind[2:3]
+					switch kind[3] {
+					case 'P':
+						suffix = ")"
+					case 'B':
+						prefix, suffix = ` style:num-prefix="("`, ")"
+					}
+				}
+				fmt.Fprintf(&x, `<text:list-level-style-number text:level="%d" style:num-format="%s"%s style:num-suffix="%s">%s</text:list-level-style-number>`, l, format, prefix, suffix, props)
 			}
 		}
 		x.WriteString(`</text:list-style>`)
@@ -110,7 +127,7 @@ func (w *writer) content(ss []slides.Slide) string {
 	x.WriteString(`<office:font-face-decls><style:font-face style:name="` + esc(w.font) + `" svg:font-family="'` + esc(w.font) + `'"/></office:font-face-decls>`)
 	x.WriteString(`<office:automatic-styles><style:style style:name="dp1" style:family="drawing-page"/>`)
 	x.WriteString(`<style:style style:name="gr1" style:family="graphic"><style:graphic-properties draw:stroke="none" draw:fill="none" draw:textarea-vertical-align="top"/></style:style>`)
-	x.WriteString(listStyles("", nil))
+	x.WriteString(listStyles("", nil, w.lists))
 	x.WriteString(strings.Join(w.auto.xml, ""))
 	x.WriteString(`</office:automatic-styles><office:body><office:presentation>`)
 	x.WriteString(pages.String())
@@ -234,8 +251,24 @@ func (p *pageW) paras(ps []slides.Para, lists bool) string {
 	return x.String()
 }
 
+// listStyle is the list style a paragraph's list takes: L0 none, L1
+// bullets, L2 numbers "1.", and for a numbering or bullet of its own
+// one more (L2aP "a)", L2IB "(I)", L1u27a2 "➢"), noted for listStyles.
 func (p *pageW) listStyle(pa slides.Para) string {
-	return p.pre + map[string]string{"": "L0", "bullet": "L1", "number": "L2"}[pa.Bullet]
+	kind := map[string]string{"": "L0", "bullet": "L1", "number": "L2"}[pa.Bullet]
+	switch {
+	case pa.Bullet == "number" && (pa.Numbering != "" || pa.Marker == ")" || pa.Marker == "()"):
+		kind += cmp.Or(pa.Numbering, "1") + map[string]string{")": "P", "()": "B"}[pa.Marker]
+		if len(kind) == 3 {
+			kind += "D"
+		}
+	case pa.Bullet == "bullet" && len([]rune(pa.Char)) == 1:
+		kind += "u" + strconv.FormatInt(int64([]rune(pa.Char)[0]), 16)
+	}
+	if len(kind) > 2 && !slices.Contains(p.lists, kind) {
+		p.lists = append(p.lists, kind)
+	}
+	return p.pre + kind
 }
 
 // list writes the paragraphs from i at level and deeper as one text:list;

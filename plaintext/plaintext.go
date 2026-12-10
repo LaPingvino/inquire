@@ -8,7 +8,6 @@ package plaintext
 import (
 	"fmt"
 	"io"
-	"strconv"
 	"strings"
 
 	"github.com/LaPingvino/inquire/bundle"
@@ -87,7 +86,13 @@ func (tw *writer) blocks(out *strings.Builder, bs []*model.Block, indent string)
 			for i, it := range bl.Children {
 				mark := "- "
 				if bl.Ordered {
-					mark = strconv.Itoa(max(bl.Start, 1)+i) + ". "
+					n := bl.Start
+					if n == 0 && bl.Number == model.Decimal {
+						n = 1
+					}
+					mark = model.ListMark(bl, n+i) + " "
+				} else if c := bl.Attr.Get("bullet"); c != "" && bl.Attr.Get("bullet-font") == "" {
+					mark = c + " "
 				}
 				if tw.shown {
 					mark = ""

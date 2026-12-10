@@ -847,6 +847,14 @@ func (im *Importer) block(n *xhtml.Node) []*model.Block {
 			if s, err := strconv.Atoi(attr(n, "start")); err == nil {
 				l.Start = s
 			}
+			switch t := attr(n, "type"); t {
+			case "a", "A", "i", "I":
+				l.Number = t
+			}
+			if m := l.Attr.Get("marker"); m == ")" || m == "()" {
+				l.Marker = m
+			}
+			l.Attr.Delete("marker")
 		}
 		for c := n.FirstChild; c != nil; c = c.NextSibling {
 			if im.skip(c) {

@@ -2,6 +2,7 @@ package odp
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"io"
 	"os"
@@ -284,7 +285,7 @@ func (pt *patcher) withStyles(s string) string {
 		add.WriteString(`<style:style style:name="` + pre + `gr1" style:family="graphic">` +
 			`<style:graphic-properties draw:stroke="none" draw:fill="none" draw:textarea-vertical-align="top"/></style:style>`)
 	}
-	add.WriteString(listStyles(pre, func(name string) bool { return strings.Contains(s, `text:style-name="`+name+`"`) }))
+	add.WriteString(listStyles(pre, func(name string) bool { return strings.Contains(s, `text:style-name="`+name+`"`) }, pt.w.lists))
 	add.WriteString(strings.Join(pt.w.auto.xml, ""))
 	if add.Len() == 0 {
 		return s
@@ -676,7 +677,8 @@ func (pt *patcher) genText(pw *pageW, sh *shape, bl *model.Block, slot int, keep
 	case t.Is(nsText, "list") && (bl.Kind == model.List || lists):
 		style := t.Get(nsText, "style-name")
 		pw.styleFor = func(level int, pa slides.Para) string {
-			if lbl, _ := pt.d.listLabel(style, level); lbl == pa.Bullet {
+			if lk := pt.d.listLook(style, level); lk.label == pa.Bullet && lk.number == pa.Numbering &&
+				(pa.Bullet != "number" || lk.marker == cmp.Or(pa.Marker, ".")) && (pa.Bullet != "bullet" || lk.char == pa.Char) {
 				if level == 0 {
 					return style
 				}

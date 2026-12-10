@@ -70,8 +70,22 @@ func (mw *mdWriter) blocks(bs []*model.Block) string {
 	var parts []string
 	for _, bl := range bs {
 		attr := ""
+		if mw.opt.Twin && bl.Kind == model.List && bl.Ordered && (bl.Number != model.Decimal || bl.Marker == "()") {
+			c := *bl // what CommonMark's marks cannot say goes on its attribute line (conv.go: listLook)
+			c.Attr.KV = append([]model.KV{}, c.Attr.KV...)
+			if bl.Number != model.Decimal {
+				c.Attr.Set("number", bl.Number)
+			}
+			if bl.Marker == "()" {
+				c.Attr.Set("marker", "()")
+			}
+			bl = &c
+		}
 		if mw.opt.Twin && !bl.Attr.Empty() && bl.Kind != model.Heading && bl.Kind != model.Raw && bl.Kind != model.Div {
 			attr = bl.Attr.String() + "\n" // on the line over the block, as in Djot
+			if bl.Kind == model.List && bl.Ordered && bl.Start > 1 {
+				attr += "\n" // a list from 2 on cannot interrupt the line's paragraph
+			}
 			c := *bl
 			c.Attr = model.Attr{}
 			bl = &c

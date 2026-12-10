@@ -10,12 +10,12 @@
 package odp
 
 import (
-	"path"
 	"archive/zip"
 	"bytes"
 	"fmt"
 	"hash/crc32"
 	"os"
+	"path"
 	"regexp"
 	"sort"
 	"strings"
@@ -65,6 +65,7 @@ type writer struct {
 	pictures            map[string]string // asset → Pictures/…
 	picData             map[string][]byte
 	auto                *autoStyles
+	lists               []string // list styles beyond L0–L2 (listStyle)
 	// pre is before the automatic style names, xml:ids and the like the
 	// writer makes ("" fresh; a fresh prefix when patching a package)
 	pre string

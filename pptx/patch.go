@@ -3,6 +3,7 @@ package pptx
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"io"
 	"os"
@@ -812,7 +813,7 @@ func (s *slideW) paraLike(u slides.Para, data []byte, tmpl *office.Node, bullets
 	var b strings.Builder
 	b.WriteString(`<a:p>`)
 	lvl := min(u.Level, 8)
-	if tmpl != nil && tmpl.Child(nsA, "pPr") != nil && paraInfo(tmpl, bullets) == (pinfo{lvl: lvl, bullet: u.Bullet, start: u.Start * boolInt(u.Start > 1)}) {
+	if tmpl != nil && tmpl.Child(nsA, "pPr") != nil && sameInfo(paraInfo(tmpl, bullets), u, lvl) {
 		pPr := tmpl.Child(nsA, "pPr")
 		b.Write(data[pPr.Start:pPr.End])
 	} else {
@@ -846,19 +847,36 @@ func boolInt(b bool) int {
 	return 0
 }
 
+// sameInfo reports whether a template paragraph's list look is the
+// paragraph's: level, bullet or number, first number, numbering, bullet
+// character.
+func sameInfo(in pinfo, u slides.Para, lvl int) bool {
+	num := ""
+	if u.Bullet == "number" {
+		if t := autoNum(u.Numbering, u.Marker); t != "arabicPeriod" {
+			num = t
+		}
+	}
+	char := ""
+	if u.Bullet == "bullet" {
+		char = u.Char
+	}
+	return in.lvl == lvl && in.bullet == u.Bullet && in.start == u.Start*boolInt(u.Start > 1) && in.num == num && in.char == char
+}
+
 // pPrFor says a paragraph's level and bullet.
 func pPrFor(u slides.Para, lvl int, bullets bool) string {
 	switch {
 	case u.Bullet == "bullet" && bullets:
 		return fmt.Sprintf(`<a:pPr lvl="%d"/>`, lvl)
 	case u.Bullet == "bullet":
-		return fmt.Sprintf(`<a:pPr marL="%d" lvl="%d" indent="%d"><a:buFont typeface="Arial"/><a:buChar char="•"/></a:pPr>`, e(indent*float64(lvl+1)), lvl, -e(indent))
+		return fmt.Sprintf(`<a:pPr marL="%d" lvl="%d" indent="%d"><a:buFont typeface="Arial"/><a:buChar char="%s"/></a:pPr>`, e(indent*float64(lvl+1)), lvl, -e(indent), office.Attr(cmp.Or(u.Char, "•")))
 	case u.Bullet == "number":
 		start := ""
 		if u.Start > 1 {
 			start = fmt.Sprintf(` startAt="%d"`, u.Start)
 		}
-		return fmt.Sprintf(`<a:pPr marL="%d" lvl="%d" indent="%d"><a:buFont typeface="+mj-lt"/><a:buAutoNum type="arabicPeriod"%s/></a:pPr>`, e(indent*float64(lvl+1)), lvl, -e(indent), start)
+		return fmt.Sprintf(`<a:pPr marL="%d" lvl="%d" indent="%d"><a:buFont typeface="+mj-lt"/><a:buAutoNum type="%s"%s/></a:pPr>`, e(indent*float64(lvl+1)), lvl, -e(indent), autoNum(u.Numbering, u.Marker), start)
 	case bullets:
 		return fmt.Sprintf(`<a:pPr marL="%d" lvl="%d" indent="0"><a:buNone/></a:pPr>`, e(indent*float64(lvl)), lvl)
 	case lvl > 0:

@@ -1,9 +1,26 @@
 package doc
 
-// level is a list level's numbering: its number format and first number.
+// level is a list level's numbering: its number format and first
+// number, the mark around the number (".", ")" or "()").
 type level struct {
-	nfc   int // 23 is a bullet, 255 none
-	start int
+	nfc    int // 23 is a bullet, 255 none
+	start  int
+	marker string
+}
+
+// nfcNumbers are the number formats InQuire's lists have, as
+// model.Block.Number (0, decimal, is ""; others read as decimal).
+var nfcNumbers = map[int]string{1: "I", 2: "i", 3: "A", 4: "a"}
+
+// markerOf is the mark of a level's text (xst): "(%1)" "()", "%1)" ")".
+func markerOf(xst []uint16) string {
+	switch {
+	case len(xst) >= 3 && xst[0] == '(' && xst[len(xst)-1] == ')':
+		return "()"
+	case len(xst) >= 2 && xst[len(xst)-1] == ')':
+		return ")"
+	}
+	return "."
 }
 
 const (
@@ -63,12 +80,19 @@ func (l *lists) readLst(table []byte, fc, lcb int) {
 				return
 			}
 			b := table[at:]
-			lv = append(lv, level{start: int(int32(le.Uint32(b))), nfc: int(b[4])})
+			v := level{start: int(int32(le.Uint32(b))), nfc: int(b[4])}
 			at += 28 + int(b[24]) + int(b[25])
 			if at+2 > len(table) {
 				return
 			}
-			at += 2 + 2*int(le.Uint16(table[at:]))
+			n := int(le.Uint16(table[at:]))
+			var xst []uint16
+			for k := 0; k < n && at+4+2*k <= len(table); k++ {
+				xst = append(xst, le.Uint16(table[at+2+2*k:]))
+			}
+			v.marker = markerOf(xst)
+			lv = append(lv, v)
+			at += 2 + 2*n
 		}
 		l.byLsid[d.lsid] = lv
 	}

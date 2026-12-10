@@ -259,6 +259,9 @@ func (p *prepared) convert(src string, slides bool) []*model.Block {
 				}
 			}
 			pendingStart = -1
+			if b.Kind == model.List && b.Ordered {
+				listLook(b)
+			}
 			if len(stack) == 1 {
 				tops = append(tops, top{b, start, -1})
 			} else {

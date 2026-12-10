@@ -632,7 +632,7 @@ func (r *renderer) lowered(b *model.Block, def string) []*typeset.Block {
 		if s := b.Attr.Style(); s != "" && r.b.Styles.Has(style.Paragraph, s) {
 			item = s
 		}
-		l := &typeset.Block{Kind: typeset.List, Ordered: b.Ordered, Start: b.Start, Look: r.blockLook(b)}
+		l := &typeset.Block{Kind: typeset.List, Ordered: b.Ordered, Start: b.Start, Marks: listMarks(b), Look: r.blockLook(b)}
 		for _, it := range b.Children {
 			l.Children = append(l.Children, &typeset.Block{Kind: typeset.Item, Children: r.blocks(it.Children, item)})
 		}
@@ -696,4 +696,27 @@ func (r *renderer) blockLook(b *model.Block) *typeset.Look {
 		l.Break = typeset.BreakPage
 	}
 	return l
+}
+
+// listMarks are a list's items' marks when they are not plain numbers
+// or bullets: letters, roman numerals, an enclosed number, a bullet of
+// its own (a symbol font's glyph left unmapped prints as the usual
+// bullet: the font is not there to draw it).
+func listMarks(b *model.Block) []string {
+	var marks []string
+	switch {
+	case b.Ordered && (b.Number != model.Decimal || b.Marker == ")" || b.Marker == "()"):
+		n := b.Start
+		if n == 0 && b.Number == model.Decimal {
+			n = 1
+		}
+		for i := range b.Children {
+			marks = append(marks, model.ListMark(b, n+i))
+		}
+	case !b.Ordered && b.Attr.Get("bullet") != "" && b.Attr.Get("bullet-font") == "":
+		for range b.Children {
+			marks = append(marks, b.Attr.Get("bullet"))
+		}
+	}
+	return marks
 }

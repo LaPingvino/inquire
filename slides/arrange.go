@@ -16,11 +16,15 @@ type Para struct {
 	Bullet  string // "", "bullet" or "number"
 	Number  int    // a numbered item's number
 	Start   int    // a numbered item's list's first number
-	Heading bool   // a heading inside the slide (shown bold)
-	Code    bool   // a code block (monospaced, lines kept)
-	Quote   bool   // in a quote (indented, italic)
-	Small   bool   // a footnote's text at the slide's foot
-	Step    int    // the build step it appears at (Steps)
+	// Numbering and Marker are a numbered item's list's (model.Block's
+	// Number and Marker); Char a bulleted one's bullet of its own ("" the
+	// usual)
+	Numbering, Marker, Char string
+	Heading                 bool // a heading inside the slide (shown bold)
+	Code                    bool // a code block (monospaced, lines kept)
+	Quote                   bool // in a quote (indented, italic)
+	Small                   bool // a footnote's text at the slide's foot
+	Step                    int  // the build step it appears at (Steps)
 }
 
 // Region is a part of a slide's body area: text, a picture or a table.
@@ -33,8 +37,8 @@ type Region struct {
 	// (named FootnotesName), each note a paragraph that starts with its
 	// label in superscript, so a reader takes them back as notes
 	Footnotes bool
-	Table   *model.Block  // a table
-	Step    int           // when a picture or table appears
+	Table     *model.Block // a table
+	Step      int          // when a picture or table appears
 }
 
 // Text reports whether the region holds text.
@@ -251,6 +255,9 @@ func (a *arranger) list(bl *model.Block, level, step int, quote bool) []Para {
 				p := Para{Inlines: ch.Inlines, Level: level, Bullet: "bullet", Quote: quote, Step: st}
 				if bl.Ordered {
 					p.Bullet, p.Number, p.Start = "number", max(bl.Start, 1)+i, max(bl.Start, 1)
+					p.Numbering, p.Marker = bl.Number, bl.Marker
+				} else if bl.Attr.Get("bullet-font") == "" {
+					p.Char = bl.Attr.Get("bullet")
 				}
 				out = append(out, p)
 				first = false

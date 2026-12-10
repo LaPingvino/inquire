@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/LaPingvino/inquire/internal/office"
 	"github.com/LaPingvino/inquire/model"
@@ -209,6 +210,9 @@ func levelFormat(l *office.Node) numFormat {
 	text := l.Child(W, "lvlText").Get(W, "val")
 	f.ordered = nf != "bullet" && nf != "none" && nf != ""
 	if !f.ordered {
+		if nf != "bullet" || strings.Contains(text, "%") || utf8.RuneCountInString(text) > 2 {
+			return f // no mark, or a text InQuire's bullets do not hold
+		}
 		font := l.Path(W, "rPr", "rFonts")
 		name := font.Get(W, "ascii")
 		if name == "" {

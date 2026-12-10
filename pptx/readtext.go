@@ -17,7 +17,35 @@ type pinfo struct {
 	lvl    int
 	bullet string // "", "bullet", "number"
 	start  int
+	num    string // a number's a:buAutoNum type, "" for arabicPeriod
+	char   string // a bullet's character if not a usual one
+	font   string // the symbol font it needs (a glyph not mapped)
 }
+
+// autoNums are a:buAutoNum's types as a list's numbering and marker
+// (model.Block's Number and Marker); others read as "1.".
+var autoNums = map[string][2]string{}
+
+func init() {
+	for n, name := range map[string]string{"": "arabic", "a": "alphaLc", "A": "alphaUc", "i": "romanLc", "I": "romanUc"} {
+		for m, suffix := range map[string]string{".": "Period", ")": "ParenR", "()": "ParenBoth"} {
+			autoNums[name+suffix] = [2]string{n, m}
+		}
+	}
+}
+
+// autoNum is a list's numbering and marker as a:buAutoNum's type.
+func autoNum(number, marker string) string {
+	for t, nm := range autoNums {
+		if nm == [2]string{number, marker} {
+			return t
+		}
+	}
+	return "arabicPeriod"
+}
+
+// plainChars are the bullets a list gets anyway.
+var plainChars = map[string]bool{"•": true, "–": true, "◦": true, "▪": true, "-": true, "o": true, "\uf0a7": true, "": true}
 
 // paraInfo reads a paragraph's level and bullet; bullets says whether
 // its rshape's paragraphs have bullets unless they say otherwise.
@@ -30,8 +58,20 @@ func paraInfo(p *office.Node, bullets bool) pinfo {
 	case pPr.Child(nsA, "buAutoNum") != nil:
 		in.bullet = "number"
 		in.start, _ = strconv.Atoi(pPr.Child(nsA, "buAutoNum").Get("", "startAt"))
+		if t := pPr.Child(nsA, "buAutoNum").Get("", "type"); t != "arabicPeriod" {
+			if _, ok := autoNums[t]; ok {
+				in.num = t
+			}
+		}
 	case pPr.Child(nsA, "buChar") != nil || pPr.Child(nsA, "buBlip") != nil || bullets:
 		in.bullet = "bullet"
+		font := pPr.Child(nsA, "buFont").Get("", "typeface")
+		if c, plain := office.BulletChar(font, pPr.Child(nsA, "buChar").Get("", "char")); !plainChars[c] {
+			in.char = c
+			if !plain {
+				in.font = font
+			}
+		}
 	}
 	return in
 }
@@ -66,12 +106,22 @@ func (d *source) blocks(pt *part, paras []*office.Node, bullets bool) ([]*model.
 		ordered := in.bullet == "number"
 		depth := min(in.lvl, len(stack))
 		var list *model.Block
-		if len(stack) > depth && stack[depth].Ordered == ordered {
+		number, marker := "", "."
+		if nm, ok := autoNums[in.num]; ok {
+			number, marker = nm[0], nm[1]
+		}
+		if len(stack) > depth && stack[depth].Ordered == ordered && (!ordered || stack[depth].Number == number && stack[depth].Marker == marker) &&
+			(ordered || stack[depth].Attr.Get("bullet") == in.char) {
 			list = stack[depth]
 		} else {
 			list = &model.Block{Kind: model.List, Ordered: ordered, Marker: "-"}
 			if ordered {
-				list.Marker, list.Start = ".", max(in.start, 1)
+				list.Marker, list.Start, list.Number = marker, max(in.start, 1), number
+			} else if in.char != "" {
+				list.Attr.Set("bullet", in.char)
+				if in.font != "" {
+					list.Attr.Set("bullet-font", in.font)
+				}
 			}
 			if depth == 0 {
 				out = append(out, list)

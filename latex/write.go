@@ -120,6 +120,11 @@ func (w *Writer) List(bl *model.Block, opts string) string {
 	}
 	var sb strings.Builder
 	sb.WriteString("\\begin{" + env + "}" + opts + "\n")
+	if bl.Ordered {
+		if l := enumLabel(bl, enumCounter(w.depth)); l != "" {
+			sb.WriteString("\\renewcommand{\\label" + enumCounter(w.depth) + "}{" + l + "}\n")
+		}
+	}
 	if bl.Ordered && bl.Start > 1 {
 		sb.WriteString("\\setcounter{" + enumCounter(w.depth) + "}{" + strconv.Itoa(bl.Start-1) + "}\n")
 	}
@@ -130,6 +135,25 @@ func (w *Writer) List(bl *model.Block, opts string) string {
 	w.depth--
 	sb.WriteString("\\end{" + env + "}\n\n")
 	return sb.String()
+}
+
+// enumLabel is an ordered list's label when it is not LaTeX's for its
+// depth (1., (a), i., A.): its numbering and marker ("" for 1. on the
+// first level, which needs nothing).
+func enumLabel(bl *model.Block, counter string) string {
+	num := map[string]string{model.Decimal: "arabic", model.LowerAlpha: "alph", model.UpperAlpha: "Alph",
+		model.LowerRoman: "roman", model.UpperRoman: "Roman"}[bl.Number]
+	if counter == "enumi" && bl.Number == model.Decimal && bl.Marker != ")" && bl.Marker != "()" {
+		return ""
+	}
+	n := "\\" + num + "{" + counter + "}"
+	switch bl.Marker {
+	case ")":
+		return n + ")"
+	case "()":
+		return "(" + n + ")"
+	}
+	return n + "."
 }
 
 // enumCounter is the enumerate counter of a nesting depth.

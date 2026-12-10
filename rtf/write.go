@@ -37,8 +37,23 @@ const (
 
 type listDef struct {
 	ordered [9]bool
-	start   int
+	number  [9]string // model.Block.Number
+	marker  [9]string
+	start   [9]int
+	bullet  [9]string // a bullet of its own ("" the usual)
 }
+
+// bulletOr is level d's bullet: its own (a glyph that needs a symbol
+// font InQuire does not write: the usual one), else •.
+func (l *listDef) bulletOr(d int) string {
+	if b := []rune(l.bullet[d]); len(b) == 1 {
+		return string(b)
+	}
+	return "•"
+}
+
+// rtfNfc are the lists' numberings as \levelnfc.
+var rtfNfc = map[string]string{model.Decimal: "0", model.UpperRoman: "1", model.LowerRoman: "2", model.UpperAlpha: "3", model.LowerAlpha: "4"}
 
 type writer struct {
 	b     *bundle.Bundle
@@ -173,16 +188,20 @@ func (wr *writer) listTables() {
 		id := strconv.Itoa(i + 1)
 		wr.s(`{\list\listtemplateid`, id, `\listsimple0`)
 		for d := 0; d < 9; d++ {
-			start := 1
-			if d == 0 {
-				start = l.start
-			}
+			start := max(l.start[d], 1)
 			wr.s(`{\listlevel\levelnfc`)
 			if l.ordered[d] {
-				wr.s(`0\levelnfcn0\leveljc0\levelfollow0\levelstartat`, strconv.Itoa(start),
-					`{\leveltext\'02\'0`, strconv.Itoa(d), `.;}{\levelnumbers\'01;}`)
+				nfc := rtfNfc[l.number[d]]
+				text := `{\leveltext\'02\'0` + strconv.Itoa(d) + `.;}{\levelnumbers\'01;}`
+				switch l.marker[d] {
+				case ")":
+					text = `{\leveltext\'02\'0` + strconv.Itoa(d) + `);}{\levelnumbers\'01;}`
+				case "()":
+					text = `{\leveltext\'03(\'0` + strconv.Itoa(d) + `);}{\levelnumbers\'02;}`
+				}
+				wr.s(nfc, `\levelnfcn`, nfc, `\leveljc0\levelfollow0\levelstartat`, strconv.Itoa(start), text)
 			} else {
-				wr.s(`23\levelnfcn23\leveljc0\levelfollow0\levelstartat1{\leveltext\'01\u8226 ?;}{\levelnumbers;}`)
+				wr.s(`23\levelnfcn23\leveljc0\levelfollow0\levelstartat1{\leveltext\'01`, string(appendText(nil, l.bulletOr(d))), `;}{\levelnumbers;}`)
 			}
 			wr.s(`\fi-360\li`, strconv.Itoa(360*(d+1)), "}")
 		}
@@ -368,12 +387,14 @@ func (wr *writer) blocks(bs []*model.Block, quote string) {
 func (wr *writer) list(bl *model.Block, n, depth int) {
 	if depth == 0 {
 		var def listDef
-		def.start = max(bl.Start, 1)
 		set := [9]bool{}
 		var walk func(l *model.Block, d int)
 		walk = func(l *model.Block, d int) {
 			if d < 9 && !set[d] {
-				set[d], def.ordered[d] = true, l.Ordered
+				set[d], def.ordered[d], def.number[d], def.marker[d], def.start[d] = true, l.Ordered, l.Number, l.Marker, l.Start
+				if l.Attr.Get("bullet-font") == "" {
+					def.bullet[d] = l.Attr.Get("bullet")
+				}
 			}
 			for _, it := range l.Children {
 				for _, c := range it.Children {
@@ -390,8 +411,11 @@ func (wr *writer) list(bl *model.Block, n, depth int) {
 	num := max(bl.Start, 1)
 	for i, it := range bl.Children {
 		mark := `\u8226 ?`
+		if c := []rune(bl.Attr.Get("bullet")); len(c) == 1 && bl.Attr.Get("bullet-font") == "" {
+			mark = string(appendText(nil, string(c)))
+		}
 		if bl.Ordered {
-			mark = strconv.Itoa(num+i) + "."
+			mark = model.ListMark(bl, num+i)
 		}
 		extra := `\ls` + strconv.Itoa(n+1) + `\ilvl` + strconv.Itoa(d) + `\li` + strconv.Itoa(360*(d+1)) + `\fi-360`
 		var ins []model.Inline

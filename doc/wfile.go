@@ -321,19 +321,28 @@ func (w *writer) listTables() (lst, lvls []byte) {
 // lvl is one level of a list: "1." or a bullet, indented by half an
 // inch a level with a hanging number.
 func lvl(l *listDef, d int) []byte {
-	start := 1
-	if d == 0 {
-		start = l.start
-	}
+	start := max(l.start[d], 1)
 	var xst []uint16
 	var nums [9]byte
 	nfc := byte(nfcBullet)
 	if l.ordered[d] {
-		nfc = 0
-		xst = []uint16{uint16(d), '.'}
-		nums[0] = 1
+		nfc = map[string]byte{"I": 1, "i": 2, "A": 3, "a": 4}[l.number[d]]
+		switch l.marker[d] {
+		case ")":
+			xst = []uint16{uint16(d), ')'}
+			nums[0] = 1
+		case "()":
+			xst = []uint16{'(', uint16(d), ')'}
+			nums[0] = 2
+		default:
+			xst = []uint16{uint16(d), '.'}
+			nums[0] = 1
+		}
 	} else {
 		xst = []uint16{0x2022}
+		if c := l.bullet[d]; c != 0 {
+			xst = []uint16{uint16(c)}
+		}
 	}
 	var pg grpprl
 	pg.w(sprmPDxaLeft80, 720*(d+1))

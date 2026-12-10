@@ -251,9 +251,17 @@ func (f *Fragment) block(s *strings.Builder, b *model.Block) {
 		extra := ""
 		if b.Ordered {
 			tag = "ol"
-			if b.Start > 1 {
-				extra = ` start="` + strconv.Itoa(b.Start) + `"`
+			if b.Number != model.Decimal {
+				extra = ` type="` + b.Number + `"`
 			}
+			if b.Start > 1 {
+				extra += ` start="` + strconv.Itoa(b.Start) + `"`
+			}
+			if b.Marker == ")" || b.Marker == "()" { // HTML numbers "1."; the mark kept beside
+				extra += ` data-marker="` + b.Marker + `"`
+			}
+		} else if c := b.Attr.Get("bullet"); c != "" && b.Attr.Get("bullet-font") == "" {
+			extra = ` style="list-style-type: '` + Esc(strings.ReplaceAll(c, "'", "\\'")) + ` '"`
 		}
 		s.WriteString("<" + tag + attrs(b.Attr, "") + extra + ">\n")
 		for _, it := range b.Children {

@@ -397,8 +397,8 @@ func (wr *writer) list(l *model.Block, depth int) {
 	}
 	for i, it := range l.Children {
 		mark := bullets[min(depth, len(bullets)-1)]
-		if l.Ordered {
-			mark = strconv.Itoa(n+i) + ". "
+		if l.Ordered { // as it reads: "c) ", "(iv) "
+			mark = model.ListMark(l, n+i) + " "
 		}
 		mark = strings.Repeat("  ", depth) + mark
 		marked := false

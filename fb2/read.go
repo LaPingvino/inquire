@@ -541,7 +541,7 @@ func (rd *reader) inlines(ns []*node) []model.Inline {
 
 var (
 	bulletRE  = regexp.MustCompile(`^((?:\x{a0}\x{a0})*)([•◦▪] )`)
-	numberRE  = regexp.MustCompile(`^((?:\x{a0}\x{a0})*)(\d+)\. `)
+	numberRE  = regexp.MustCompile(`^((?:\x{a0}\x{a0})*)(\(?)(\d+|[a-zA-Z]|[ivxlcdm]+|[IVXLCDM]+)([.)]) `)
 	codeBlock = func(b *model.Block) bool {
 		return b.Kind == model.Para && b.Attr.Empty() && (len(b.Inlines) == 0 ||
 			len(b.Inlines) == 1 && b.Inlines[0].Kind == model.CodeSpan)
@@ -568,11 +568,12 @@ func regroup(bs []*model.Block) []*model.Block {
 			i = j - 1
 			continue
 		}
-		if _, _, ok := listMark(b); ok {
-			l, n := list(bs[i:], 0)
-			out = append(out, l)
-			i += n - 1
-			continue
+		if _, _, _, ok := listMark(b); ok {
+			if l, n := list(bs[i:], 0); l != nil {
+				out = append(out, l)
+				i += n - 1
+				continue
+			}
 		}
 		if b.Kind == model.Para && len(b.Inlines) == 0 {
 			continue
@@ -582,35 +583,111 @@ func regroup(bs []*model.Block) []*model.Block {
 	return out
 }
 
-// listMark is a paragraph's list mark: its depth, and its number (0 for
-// a bullet).
-func listMark(b *model.Block) (depth, num int, ok bool) {
+// listMark is a paragraph's list mark: its depth, and its label and
+// marker ("" for a bullet).
+func listMark(b *model.Block) (depth int, label, marker string, ok bool) {
 	if b.Kind != model.Para || len(b.Inlines) == 0 || b.Inlines[0].Kind != model.Text {
-		return 0, 0, false
+		return 0, "", "", false
 	}
 	t := b.Inlines[0].Text
 	if m := bulletRE.FindStringSubmatch(t); m != nil {
-		return len([]rune(m[1])) / 2, 0, true
+		return len([]rune(m[1])) / 2, "", "", true
 	}
 	if m := numberRE.FindStringSubmatch(t); m != nil {
-		n, _ := strconv.Atoi(m[2])
-		return len([]rune(m[1])) / 2, n, true
+		marker = m[4]
+		if m[2] == "(" {
+			if marker != ")" {
+				return 0, "", "", false
+			}
+			marker = "()"
+		}
+		return len([]rune(m[1])) / 2, m[3], marker, true
 	}
-	return 0, 0, false
+	return 0, "", "", false
+}
+
+// nested reports whether the paragraph after bs[0] is a deeper list
+// item (bs[0] then an item with a list under it).
+func nested(bs []*model.Block) bool {
+	if len(bs) < 2 {
+		return false
+	}
+	d, _, _, ok := listMark(bs[1])
+	return ok && d > 0
+}
+
+// numberings are the readings of a mark's label, roman numerals first
+// ("c" is 100 or 3: the marks after it settle which).
+func numberings(label string) []string {
+	switch {
+	case label == "":
+		return nil
+	case label[0] >= '0' && label[0] <= '9':
+		return []string{model.Decimal}
+	}
+	var out []string
+	if strings.Trim(label, "ivxlcdm") == "" {
+		out = append(out, model.LowerRoman)
+	}
+	if strings.Trim(label, "IVXLCDM") == "" {
+		out = append(out, model.UpperRoman)
+	}
+	if len(label) == 1 {
+		out = append(out, map[bool]string{true: model.LowerAlpha, false: model.UpperAlpha}[label[0] >= 'a'])
+	}
+	return out
+}
+
+// numbered is a mark's number in a numbering (ok false: not one).
+func numbered(label, number string) (int, bool) {
+	if number != model.Decimal && len(label) > 0 && label[0] >= '0' && label[0] <= '9' {
+		return 0, false
+	}
+	return model.ParseNumberLabel(number, label)
 }
 
 // list reads marked paragraphs at depth (and deeper ones into its
 // items) as a list; n is how many blocks it took.
 func list(bs []*model.Block, depth int) (l *model.Block, n int) {
-	_, num, _ := listMark(bs[0])
-	l = &model.Block{Kind: model.List, Ordered: num > 0, Start: num, Marker: "-"}
-	if l.Ordered {
-		l.Marker = "."
+	_, label, marker, _ := listMark(bs[0])
+	l = &model.Block{Kind: model.List, Ordered: label != "", Marker: "-"}
+	if l.Ordered { // the reading under which the most marks follow on
+		best := -1
+		for _, number := range numberings(label) {
+			start, _ := numbered(label, number)
+			run, next := 0, start
+			for _, b := range bs {
+				d, lb, mk, ok := listMark(b)
+				if !ok || d < depth {
+					break
+				}
+				if d > depth {
+					continue
+				}
+				if k, ok := numbered(lb, number); !ok || k != next || mk != marker {
+					break
+				}
+				run, next = run+1, next+1
+			}
+			if run > best {
+				best, l.Number, l.Start = run, number, start
+			}
+		}
+		if depth == 0 && l.Number != model.Decimal && best < 2 && !nested(bs) {
+			return nil, 0 // "I. Overview" alone is a paragraph, not a list
+		}
+		l.Marker = marker
 	}
 	for n < len(bs) {
-		d, k, ok := listMark(bs[n])
+		d, lb, mk, ok := listMark(bs[n])
 		if !ok || d < depth {
 			break
+		}
+		k := 0
+		if lb != "" {
+			if k, ok = numbered(lb, l.Number); !ok || mk != l.Marker {
+				k = -1
+			}
 		}
 		if d > depth && len(l.Children) > 0 {
 			sub, m := list(bs[n:], d)
@@ -619,7 +696,7 @@ func list(bs []*model.Block, depth int) (l *model.Block, n int) {
 			n += m
 			continue
 		}
-		if (k > 0) != l.Ordered || l.Ordered && k != l.Start+len(l.Children) {
+		if (lb != "") != l.Ordered || l.Ordered && k != l.Start+len(l.Children) {
 			break // another kind of list, or numbers that do not follow on
 		}
 		p := bs[n]

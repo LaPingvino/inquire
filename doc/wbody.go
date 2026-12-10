@@ -280,19 +280,25 @@ func (w *writer) fieldInline(name string, c cstate) {
 // listDef is a list as LST and LFO: its levels' kinds, its start.
 type listDef struct {
 	ordered [9]bool
-	start   int
+	number  [9]string // model.Block.Number
+	marker  [9]string
+	start   [9]int
+	bullet  [9]rune // a bullet of its own (0: •)
 }
 
 // list writes a list: its items' first paragraphs numbered (ilfo from 1,
 // one a top-level list), their other blocks indented with them.
 func (w *writer) list(bl *model.Block, def *listDef, depth int, c ctx) {
 	if def == nil {
-		def = &listDef{start: max(bl.Start, 1)}
+		def = &listDef{}
 		var walk func(l *model.Block, d int)
 		seen := [9]bool{}
 		walk = func(l *model.Block, d int) {
 			if d < 9 && !seen[d] {
-				seen[d], def.ordered[d] = true, l.Ordered
+				seen[d], def.ordered[d], def.number[d], def.marker[d], def.start[d] = true, l.Ordered, l.Number, l.Marker, l.Start
+				if c := []rune(l.Attr.Get("bullet")); len(c) == 1 && c[0] <= 0xFFFF && l.Attr.Get("bullet-font") == "" {
+					def.bullet[d] = c[0]
+				}
 			}
 			for _, it := range l.Children {
 				for _, k := range it.Children {

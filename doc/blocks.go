@@ -271,7 +271,10 @@ func (d *reader) list(ps []para) []*model.Block {
 		for len(stack) < depth+1 {
 			l := &model.Block{Kind: model.List, Ordered: lv.nfc != nfcBullet, Marker: "-"}
 			if l.Ordered {
-				l.Marker, l.Start = ".", max(lv.start, 1)+d.counts[[2]int{p.ilfo, len(stack)}]
+				l.Marker, l.Start, l.Number = lv.marker, max(lv.start, 1)+d.counts[[2]int{p.ilfo, len(stack)}], nfcNumbers[lv.nfc]
+				if l.Marker == "" {
+					l.Marker = "."
+				}
 			}
 			if len(stack) == 0 {
 				out = append(out, l)

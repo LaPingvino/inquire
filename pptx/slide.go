@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/LaPingvino/inquire/images"
+	"github.com/LaPingvino/inquire/internal/office"
 	"github.com/LaPingvino/inquire/metafile"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/slides"
@@ -193,13 +194,16 @@ func (w *writer) para(p slides.Para, r *rels, size float64, algn string) string 
 		if lvl%2 == 1 {
 			char = "–"
 		}
-		b.WriteString(`<a:buFont typeface="Arial"/><a:buChar char="` + char + `"/>`)
+		if p.Char != "" {
+			char = p.Char
+		}
+		b.WriteString(`<a:buFont typeface="Arial"/><a:buChar char="` + office.Attr(char) + `"/>`)
 	case "number":
 		start := ""
 		if p.Start > 1 {
 			start = fmt.Sprintf(` startAt="%d"`, p.Start)
 		}
-		b.WriteString(`<a:buFont typeface="+mj-lt"/><a:buAutoNum type="arabicPeriod"` + start + `/>`)
+		b.WriteString(`<a:buFont typeface="+mj-lt"/><a:buAutoNum type="` + autoNum(p.Numbering, p.Marker) + `"` + start + `/>`)
 	default:
 		b.WriteString(`<a:buNone/>`)
 	}

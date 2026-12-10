@@ -23,25 +23,66 @@ const (
 // or none (a number style without a format, as InQuire writes plain
 // paragraphs in an outline).
 func (d *deck) listLabel(styleName string, depth int) (string, int) {
+	lk := d.listLook(styleName, depth)
+	return lk.label, lk.start
+}
+
+// look is a list level's label and how it looks: a number's start,
+// numbering and marker (model.Block's), a bullet's character if not a
+// usual one.
+type look struct {
+	label          string
+	start          int
+	number, marker string
+	char, font     string
+}
+
+// listLook is what a list style says of a level.
+func (d *deck) listLook(styleName string, depth int) look {
 	ls := d.lists[styleName]
+	bullet := look{label: lblBullet, start: 1}
 	if ls == nil {
-		return lblBullet, 1
+		return bullet
 	}
 	for _, l := range ls.Elements() {
 		if l.Get(nsText, "level") != strconv.Itoa(depth+1) {
 			continue
 		}
 		if l.Is(nsText, "list-level-style-number") {
-			if l.Get(nsStyle, "num-format") == "" {
-				return lblNone, 1
+			f := l.Get(nsStyle, "num-format")
+			if f == "" {
+				return look{label: lblNone, start: 1}
 			}
 			start, _ := strconv.Atoi(l.Get(nsText, "start-value"))
-			return lblNumber, max(start, 1)
+			lk := look{label: lblNumber, start: max(start, 1), marker: "."}
+			switch f {
+			case "a", "A", "i", "I":
+				lk.number = f
+			}
+			switch suffix := l.Get(nsStyle, "num-suffix"); {
+			case l.Get(nsStyle, "num-prefix") == "(" && suffix == ")":
+				lk.marker = "()"
+			case suffix == ")":
+				lk.marker = ")"
+			}
+			return lk
 		}
-		return lblBullet, 1
+		if c := l.Get(nsText, "bullet-char"); c != "" {
+			font := l.Child(nsStyle, "text-properties").Get(nsFO, "font-family")
+			if ch, plain := office.BulletChar(strings.Trim(font, "'\""), c); !plainChars[ch] {
+				bullet.char = ch
+				if !plain {
+					bullet.font = strings.Trim(font, "'\"")
+				}
+			}
+		}
+		return bullet
 	}
-	return lblBullet, 1
+	return bullet
 }
+
+// plainChars are the bullets a list gets anyway.
+var plainChars = map[string]bool{"•": true, "–": true, "◦": true, "▪": true, "-": true, "o": true, "\uf0a7": true, "●": true, "": true}
 
 // element is the block a text box's paragraph or list is: a paragraph,
 // or a list; a list whose outer level has no labels is a paragraph of
@@ -93,10 +134,15 @@ func (d *deck) list(e *office.Node, styleName string, depth int) *model.Block {
 	if s := e.Get(nsText, "style-name"); s != "" {
 		styleName = s
 	}
-	lbl, start := d.listLabel(styleName, depth)
+	lk := d.listLook(styleName, depth)
 	l := &model.Block{Kind: model.List, Marker: "-"}
-	if lbl == lblNumber {
-		l.Ordered, l.Marker, l.Start = true, ".", start
+	if lk.label == lblNumber {
+		l.Ordered, l.Marker, l.Start, l.Number = true, lk.marker, lk.start, lk.number
+	} else if lk.char != "" {
+		l.Attr.Set("bullet", lk.char)
+		if lk.font != "" {
+			l.Attr.Set("bullet-font", lk.font)
+		}
 	}
 	for _, li := range e.Elements() {
 		if !li.Is(nsText, "list-item") && !li.Is(nsText, "list-header") {
