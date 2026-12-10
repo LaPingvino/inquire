@@ -718,6 +718,7 @@ func listOf(items []item) *model.Block {
 	}
 	root := newList(items[0])
 	stack := []*model.Block{root}
+	heads := []item{items[0]} // the item each list on the stack began with
 	for _, it := range items {
 		if it.kind == "p" { // the last item's next paragraph, indented as the item's text is
 			l := stack[len(stack)-1]
@@ -727,8 +728,13 @@ func listOf(items []item) *model.Block {
 			continue
 		}
 		d := min(it.level, len(stack))
+		if d > 0 && d < len(stack) && !sameList(heads[d], it) {
+			// a sublist numbered otherwise than the one before it in
+			// the item: a list of its own (alpha, then roman)
+			stack, heads = stack[:d], heads[:d]
+		}
 		if d < len(stack) {
-			stack = stack[:d+1]
+			stack, heads = stack[:d+1], heads[:d+1]
 		} else {
 			parent := stack[len(stack)-1]
 			if len(parent.Children) == 0 {
@@ -737,7 +743,7 @@ func listOf(items []item) *model.Block {
 			last := parent.Children[len(parent.Children)-1]
 			nl := newList(it)
 			last.Children = append(last.Children, nl)
-			stack = append(stack, nl)
+			stack, heads = append(stack, nl), append(heads, it)
 		}
 		l := stack[d]
 		l.Children = append(l.Children, &model.Block{Kind: model.Item, Children: []*model.Block{it.block}})

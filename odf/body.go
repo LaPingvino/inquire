@@ -405,11 +405,8 @@ func (r *reader) list(e *office.Node) (item, bool) {
 
 const xmlNS = "http://www.w3.org/XML/1998/namespace"
 
-func (r *reader) listOf(e *office.Node, styleName string, depth int, it *item, count *[10]int) (*model.Block, bool) {
-	if s := e.Get(Text, "style-name"); s != "" {
-		styleName = s
-	}
-	lv := r.listLevel(styleName, depth)
+// newList is an empty list of a level's look.
+func newList(lv listLevel) *model.Block {
 	l := &model.Block{Kind: model.List, Ordered: lv.ordered, Marker: "-"}
 	if lv.ordered {
 		l.Marker, l.Number = lv.marker, lv.number
@@ -419,7 +416,19 @@ func (r *reader) listOf(e *office.Node, styleName string, depth int, it *item, c
 			l.Attr.Set("bullet-font", lv.font)
 		}
 	}
+	return l
+}
+
+func (r *reader) listOf(e *office.Node, styleName string, depth int, it *item, count *[10]int) (*model.Block, bool) {
+	if s := e.Get(Text, "style-name"); s != "" {
+		styleName = s
+	}
+	lv := r.listLevel(styleName, depth)
+	l := newList(lv)
 	d := min(depth, len(count)-1)
+	if depth > 0 && e.Get(Text, "continue-numbering") != "true" && e.Get(Text, "continue-list") == "" {
+		count[d] = 0 // a sublist after another in its item counts anew (as LibreOffice numbers it)
+	}
 	for _, li := range e.Elements() {
 		if !li.Is(Text, "list-item") && !li.Is(Text, "list-header") {
 			if li.Is(Text, "soft-page-break") {

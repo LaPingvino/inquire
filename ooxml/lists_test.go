@@ -8,6 +8,7 @@ import (
 
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/internal/office"
+	"github.com/LaPingvino/inquire/model"
 )
 
 // listsDocx is a foreign DOCX with the lists Word makes (041-lists): a
@@ -111,6 +112,40 @@ func TestSublistsKeepTheirNumbering(t *testing.T) {
 	for _, want := range []string{"  e) first\n  f) second\n", "  5. five\n  6. six\n", "  e) again\n"} {
 		if !strings.Contains(back.Content, want) {
 			t.Errorf("want %q in:\n%s", want, back.Content)
+		}
+	}
+}
+
+// Sublists side by side in one item stay lists of their own, each
+// counted from its start (an alpha, a roman, an alpha again).
+func TestSiblingSublists(t *testing.T) {
+	src := "1. one\n\n   a. sub a\n   b. sub b\n\n   {% a new list %}\n   i. roman\n   ii. roman two\n\n   {% a new list %}\n   a. other a\n   b. other b\n"
+	b, err := bundle.Parse(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if err := Export(b, &buf); err != nil {
+		t.Fatal(err)
+	}
+	back, err := Read(buf.Bytes(), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lists []*model.Block
+	for _, it := range back.Doc.Blocks[0].Children {
+		for _, c := range it.Children {
+			if c.Kind == model.List {
+				lists = append(lists, c)
+			}
+		}
+	}
+	if len(lists) != 3 {
+		t.Fatalf("%d sublists, want 3:\n%s", len(lists), back.Content)
+	}
+	for i, want := range []string{"a", "i", "a"} {
+		if lists[i].Number != want || max(lists[i].Start, 1) != 1 || len(lists[i].Children) != 2 {
+			t.Errorf("sublist %d: %q from %d, %d items; want %q from 1:\n%s", i+1, lists[i].Number, lists[i].Start, len(lists[i].Children), want, back.Content)
 		}
 	}
 }

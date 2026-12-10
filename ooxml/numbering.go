@@ -99,7 +99,7 @@ func (w *writer) numOf(top, own *model.Block) int {
 	id := w.numOf(top, parent)
 	lv := w.num.levels[id]
 	ownLv := levelsOf(own)
-	if ownLv[0] != lv[depth] {
+	if ownLv[0] != lv[depth] || followsSublist(parent, own) { // (a later sublist of an item counts from its own start)
 		for d := depth; d < len(lv); d++ {
 			lv[d] = ownLv[d-depth]
 		}
@@ -107,6 +107,22 @@ func (w *writer) numOf(top, own *model.Block) int {
 	}
 	w.listNum[own] = id
 	return id
+}
+
+// followsSublist reports whether sublist l comes after another list in
+// its item of parent: a list of its own, which Word's numbering would
+// otherwise continue.
+func followsSublist(parent, l *model.Block) bool {
+	for _, it := range parent.Children {
+		before := false
+		for _, c := range it.Children {
+			if c == l {
+				return before
+			}
+			before = before || c.Kind == model.List
+		}
+	}
+	return false
 }
 
 // parentList is the list holding the item that holds sublist l, and
