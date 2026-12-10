@@ -64,18 +64,7 @@ func Run(b *bundle.Bundle) []Problem {
 	d := b.Doc
 	addrs := edit.Addresses(d)
 	// ids
-	ids := map[string]int{}
-	model.Walk(d.Blocks, func(bl, _ *model.Block) bool {
-		if bl.Attr.ID != "" {
-			ids[bl.Attr.ID]++
-		}
-		return true
-	})
-	model.WalkInlines(d.Blocks, func(in *model.Inline) {
-		if in.Attr.ID != "" {
-			ids[in.Attr.ID]++
-		}
-	})
+	ids := edit.IDCounts(d)
 	for id, n := range ids {
 		if n > 1 {
 			add(Error, "duplicate_id", "#"+id, "used %d times", n)

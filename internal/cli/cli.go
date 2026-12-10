@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/LaPingvino/inquire/bundle"
@@ -49,6 +50,9 @@ func init() {
 		{"insert", "DOC (--after|--before) ADDRESS < text", "add blocks from stdin; --end to append", cmdInsert},
 		{"delete", "DOC ADDRESS", "remove a block", cmdDelete},
 		{"id", "DOC ADDRESS NEWID", "pin an explicit id on a block", cmdID},
+		{"apply", "DOC EDITS", "a batch of steps from a .toml/.json file (- stdin), all or none", cmdApply},
+		{"accept", "DOC (ID...|--all)", "accept tracked changes by id (outline lists them); comments go", cmdAccept},
+		{"reject", "DOC (ID...|--all)", "reject tracked changes by id; comments go", cmdReject},
 		{"styles", "DOC [NAME]", "the resolved styles and where they are used", cmdStyles},
 		{"check", "DOC", "problems: ids, styles, assets, fields, links, notes, overflow", cmdCheck},
 		{"diff", "A B", "block-level differences, keyed by id", cmdDiff},
@@ -105,12 +109,20 @@ func Main(args []string, e *Env) int {
 	}
 	if c.json {
 		code := "failed"
-		if errors.Is(err, edit.ErrNotFound) {
+		switch {
+		case errors.Is(err, edit.ErrNotFound):
 			code = "not_found"
-		} else if strings.HasPrefix(err.Error(), "duplicate_id") {
+		case errors.Is(err, edit.ErrDuplicateID):
 			code = "duplicate_id"
+		case errors.Is(err, edit.ErrInvalid):
+			code = "invalid_edits"
 		}
-		writeJSON(e.Stdout, map[string]any{"ok": false, "error": map[string]string{"code": code, "message": err.Error()}})
+		je := map[string]any{"code": code, "message": err.Error()}
+		var se *edit.StepError
+		if errors.As(err, &se) {
+			je["step"], je["op"] = se.Step, se.Op
+		}
+		writeJSON(e.Stdout, map[string]any{"ok": false, "error": je})
 	} else {
 		fmt.Fprintf(e.Stderr, "inquire %s: %v\n", cmd.name, err)
 	}
@@ -130,6 +142,7 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "\nADDRESS: #id, #heading-id/N (Nth block after it), #/N (Nth from the top);")
 	fmt.Fprintln(w, "the # may be left out (a shell takes an unquoted # for a comment).")
 	fmt.Fprintln(w, "Every command takes --json; commands that write take --dryrun (a diff, nothing written).")
+	fmt.Fprint(w, applyHelp)
 }
 
 // withArgs parses flags wherever they stand among the arguments.
@@ -187,16 +200,24 @@ func (c *ctx) ok(e *Env, result any, text string) error {
 }
 
 // save writes an edited bundle, or with --dryrun shows the change.
-func (c *ctx) save(e *Env, b *bundle.Bundle) error {
+func (c *ctx) save(e *Env, b *bundle.Bundle) error { return c.saveWith(e, b, nil) }
+
+// saveWith is save with more to say in the JSON result.
+func (c *ctx) saveWith(e *Env, b *bundle.Bundle, extra map[string]any) error {
 	diff := edit.Unified(b.Original(), b.Content, bundle.ContentFile, bundle.ContentFile+" (edited)")
+	result := map[string]any{"diff": diff, "written": false}
+	for k, v := range extra {
+		result[k] = v
+	}
 	if c.dryrun {
-		return c.ok(e, map[string]any{"diff": diff, "written": false}, diff)
+		return c.ok(e, result, diff)
 	}
 	if err := b.Save(); err != nil {
 		return err
 	}
+	result["written"] = true
 	if c.json {
-		writeJSON(e.Stdout, map[string]any{"ok": true, "result": map[string]any{"written": true, "diff": diff}})
+		writeJSON(e.Stdout, map[string]any{"ok": true, "result": result})
 	}
 	// a new problem the edit made (a duplicate id) is said at once
 	for _, p := range check.Run(b) {
@@ -243,7 +264,7 @@ func cmdOutline(e *Env, c *ctx) error {
 	if err != nil {
 		return err
 	}
-	es := edit.Outline(b.Doc, *words)
+	es := edit.OutlineOf(b, *words)
 	if len(c.args) == 2 { // one section: the heading and what is under it
 		t, err := edit.Resolve(b.Doc, c.args[1])
 		if err != nil {
@@ -274,10 +295,30 @@ func cmdGet(e *Env, c *ctx) error {
 		return err
 	}
 	src, err := edit.Get(b, c.args[1])
+	if errors.Is(err, edit.ErrNotFound) { // a tracked change's id: its markup
+		if ch, cerr := edit.FindChange(b, c.args[1]); cerr == nil {
+			return c.ok(e, map[string]any{"address": c.args[1], "source": ch.Source, "change": ch}, ch.Source+"\n")
+		}
+	}
 	if err != nil {
 		return err
 	}
-	return c.ok(e, map[string]string{"address": c.args[1], "source": src}, src+"\n")
+	t, _ := edit.Resolve(b.Doc, c.args[1])
+	var changes []edit.TrackedChange
+	if t.Block == t.Top {
+		addr := edit.Addresses(b.Doc)[t.Index]
+		for _, ch := range edit.Changes(b) {
+			if ch.Block == addr {
+				changes = append(changes, ch)
+			}
+		}
+	}
+	if !c.json { // stdout stays the block's source, to edit and set back
+		for _, ch := range changes {
+			fmt.Fprintf(e.Stderr, "change #%s  %s\n", ch.ID, ch.Summary(8))
+		}
+	}
+	return c.ok(e, map[string]any{"address": c.args[1], "source": src, "changes": changes}, src+"\n")
 }
 
 func readStdin(e *Env) (string, error) {
@@ -458,4 +499,100 @@ func cmdDiff(e *Env, c *ctx) error {
 	}
 	cs := edit.Diff(a.Doc, b.Doc)
 	return c.ok(e, cs, edit.FormatDiff(cs))
+}
+
+const applyHelp = `
+apply EDITS: steps run in order on the document in memory; if one fails
+nothing is written and the error names the step (from 1). TOML:
+
+  [[step]]
+  op = "set"                 # set: at + text (the block's new source)
+  at = "#intro"
+  text = """
+  The new first paragraph.
+  """
+
+  [[step]]
+  op = "insert"              # insert: text + one of after, before, end = true
+  after = "#intro"
+  text = "Another paragraph."
+
+  [[step]]
+  op = "delete"              # delete: at
+  at = "#costs/2"
+
+  [[step]]
+  op = "id"                  # id: at + id (pin an explicit id)
+  at = "#costs/1"
+  id = "cost-note"
+
+  [[step]]
+  op = "accept"              # accept, reject: ids = [...] or all = true
+  ids = ["c3", "ins-3fa91b"]
+
+JSON: the same steps as a list, or {"steps": [...]}:
+  [{"op": "set", "at": "#intro", "text": "New."}, {"op": "delete", "at": "#old"}]
+
+Tracked changes ({++ins++} {--del--} {~~old~>new~~} {>>comment<<}) have ids:
+an explicit {#id} right after the change, else kind-hash of its own text
+(ins-3fa91b), which other edits leave alone; outline and get show them.
+`
+
+func cmdApply(e *Env, c *ctx) error {
+	if err := c.parse(2, 2); err != nil {
+		return err
+	}
+	b, err := load(c.args[0])
+	if err != nil {
+		return err
+	}
+	var data []byte
+	format := ""
+	if c.args[1] == "-" {
+		data, err = io.ReadAll(e.Stdin)
+	} else {
+		data, err = os.ReadFile(c.args[1])
+		switch strings.ToLower(filepath.Ext(c.args[1])) {
+		case ".json":
+			format = "json"
+		case ".toml":
+			format = "toml"
+		}
+	}
+	if err != nil {
+		return err
+	}
+	steps, err := edit.ParseSteps(data, format)
+	if err != nil {
+		return err
+	}
+	done, err := edit.Apply(b, steps)
+	if err != nil {
+		return err
+	}
+	return c.saveWith(e, b, map[string]any{"steps": done})
+}
+
+func cmdAccept(e *Env, c *ctx) error { return settle(e, c, true) }
+func cmdReject(e *Env, c *ctx) error { return settle(e, c, false) }
+
+func settle(e *Env, c *ctx, accept bool) error {
+	all := c.flags.Bool("all", false, "every tracked change and comment")
+	if err := c.parse(1, -1); err != nil {
+		return err
+	}
+	if *all == (len(c.args) > 1) {
+		return usage("give change ids or --all")
+	}
+	b, err := load(c.args[0])
+	if err != nil {
+		return err
+	}
+	var done []edit.TrackedChange
+	if *all {
+		done = edit.SettleAll(b, accept)
+	} else if done, err = edit.Settle(b, c.args[1:], accept); err != nil {
+		return err
+	}
+	return c.saveWith(e, b, map[string]any{"settled": done})
 }
