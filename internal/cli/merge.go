@@ -266,9 +266,9 @@ func reportText(b *strings.Builder, r *slots.Report) {
 		case f.Kind == "if":
 			fmt.Fprintf(b, "  {{#if %s}} in %s: its text left out\n", f.Name, f.Part)
 		case f.Filled:
-			fmt.Fprintf(b, "  field %s in %s: %q\n", f.Name, f.Part, f.Value)
+			fmt.Fprintf(b, "  field %s%s in %s: %q\n", f.Name, written(f.Text), f.Part, f.Value)
 		default:
-			fmt.Fprintf(b, "  field %s in %s: no value: kept\n", f.Name, f.Part)
+			fmt.Fprintf(b, "  field %s%s in %s: no value: kept\n", f.Name, written(f.Text), f.Part)
 		}
 	}
 	for _, s := range r.Styles {
@@ -291,6 +291,14 @@ func mergeKind(path string) (kind, what string) {
 		return f.Name, "a " + strings.ToLower(filepath.Ext(path)) + " file"
 	}
 	return "", ""
+}
+
+// written is how a placeholder is written, when not as {{name}}.
+func written(text string) string {
+	if text == "" {
+		return ""
+	}
+	return " (" + text + ")"
 }
 
 func isXLIFF(path string) bool {

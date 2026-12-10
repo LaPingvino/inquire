@@ -96,8 +96,11 @@ type Field struct {
 	Name string `json:"name"`
 	Part string `json:"part"`
 	// Kind is how it is written: text ({{name}}), mergefield, control,
-	// odf (a user field)
+	// odf (a user field), bracket ("Dear [Name],": a bracketed
+	// placeholder among a paragraph's own text)
 	Kind string `json:"kind"`
+	// Text is the placeholder as the sample writes it (a bracket's)
+	Text string `json:"text,omitempty"`
 }
 
 // Sample is what a sample holds: its slots in reading order and its

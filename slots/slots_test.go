@@ -1,9 +1,14 @@
 package slots
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
+
+	"github.com/LaPingvino/inquire/internal/office"
 )
 
 var templates = filepath.Join("..", "testdata", "templates")
@@ -138,5 +143,78 @@ func TestPPTXSlots(t *testing.T) {
 	}
 	if b := s.Slot("s1/ctrTitle"); b == nil || b.Text != "Click to add title" || len(b.Boxes) != 1 {
 		t.Errorf("the title takes PowerPoint's own prompt and its layout's box: %+v", b)
+	}
+}
+
+// bodySample is the certificate sample with its body's paragraphs
+// replaced (its section, header and footer kept): an invented sample.
+func bodySample(t *testing.T, body string) *Sample {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(templates, "certificate.docx"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pkg, err := office.OpenPackage(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, _ := pkg.Read("word/document.xml")
+	i, j := bytes.Index(doc, []byte("<w:body>"))+len("<w:body>"), bytes.LastIndex(doc, []byte("<w:sectPr"))
+	doc = append(append(append([]byte{}, doc[:i]...), body...), doc[j:]...)
+	var buf bytes.Buffer
+	if err := pkg.Rewrite(&buf, map[string][]byte{"word/document.xml": doc}, nil); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Find(buf.Bytes(), "docx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// wp is a paragraph of text, in a style ("" none).
+func wp(style, text string) string {
+	p := "<w:p>"
+	if style != "" {
+		p += `<w:pPr><w:pStyle w:val="` + style + `"/></w:pPr>`
+	}
+	return p + `<w:r><w:t xml:space="preserve">` + text + `</w:t></w:r></w:p>`
+}
+
+// Word's gallery brackets are slots when they are the whole paragraph,
+// fields among a paragraph's own text; a linked "Click here" and an
+// editor's bracket are neither.
+func TestBracketPlaceholders(t *testing.T) {
+	s := bodySample(t, wp("Heading1", "A letter")+wp("", "[Document Title]")+wp("", "We write about the river.")+
+		wp("", "Dear [Name],")+wp("", "He said it [the river] was cold, as noted [1].")+wp("", "[Write your answer here]")+
+		wp("", "The end.")+
+		`<w:p><w:hyperlink w:anchor="plan"><w:r><w:t>Click here to see the plan</w:t></w:r></w:hyperlink></w:p>`)
+	check(t, s, []want{{"p2", Flow, RoleBody, Prompt}, {"p6", Flow, RoleBody, Prompt}})
+	var got []string
+	for _, f := range s.Fields {
+		if f.Kind == "bracket" {
+			got = append(got, f.Name+" "+f.Text)
+		}
+	}
+	if strings.Join(got, ";") != "data.name [Name]" {
+		t.Errorf("bracket fields %q", got)
+	}
+	for _, v := range []map[string]string{{"Name": "Ana"}, nil} {
+		out, rep, err := Merge(s, nil, Options{Values: v})
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc := part(t, out, "word/document.xml")
+		i := slices.IndexFunc(rep.Fields, func(f FieldUse) bool { return f.Kind == "bracket" })
+		if v != nil {
+			if !strings.Contains(doc, "Dear Ana,") || i < 0 || !rep.Fields[i].Filled || rep.Fields[i].Text != "[Name]" {
+				t.Errorf("[Name] not filled from Name: %+v", rep.Fields)
+			}
+		} else if !strings.Contains(doc, "Dear [Name],") || i < 0 || rep.Fields[i].Filled {
+			t.Errorf("[Name] with no value not kept and said: %+v", rep.Fields)
+		}
+		if !strings.Contains(doc, "[the river]") || !strings.Contains(doc, "[1]") || !strings.Contains(doc, "[Document Title]") {
+			t.Error("an editor's bracket, a reference or a slot's filler was touched")
+		}
 	}
 }

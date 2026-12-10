@@ -1,6 +1,9 @@
 package slots
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestLorem(t *testing.T) {
 	for _, s := range []string{
@@ -48,8 +51,23 @@ func TestPrompts(t *testing.T) {
 			t.Errorf("%q: not seen as a prompt", s)
 		}
 	}
+	// Word's gallery brackets, noun-first and verb-first; the
+	// unbracketed short prompts
+	for _, s := range []string{"[Document Title]", "[Company Name]", "[Date]", "[Name]", "[First Name] [Last Name]", "[Click here]",
+		"[Click here to enter text]", "[Write your answer here]", "[Write your name]", "[Choose a file]", "[Select an item]",
+		"[Your Name Here]", "[Type the document title]", "[Street Address, City, ST ZIP Code]", "[Name of Recipient]",
+		"Click here", "Please click here to continue", "Enter your name", "Type your company name.", "Type here", "Enter text here."} {
+		if !IsPrompt(s) {
+			t.Errorf("%q: not seen as a prompt", s)
+		}
+	}
 	for _, s := range []string{"Click the bridge to see the river.", "Draw a line from each word to its meaning.",
-		"Type of river: mountain stream", "Klik is een Nederlands woord.", "A <b> tag"} {
+		"Type of river: mountain stream", "Klik is een Nederlands woord.", "A <b> tag",
+		// workbook instructions, references, editors' brackets, links
+		"Write your name on the line.", "Add the flour to the bowl.", "Enter your answer below.", "Write your answer.",
+		"[1]", "[12, 13]", "[sic]", "[citation needed]", "[...]", "[…]", "[A]", "[Applause]", "[Emphasis Added]", "[Smith 2019]",
+		"[the river]", "[Click here](https://example.org)", "[Name](mailto:x@example.org)", "[www.example.org]",
+		"Dear [Name],", "[Your Name Here] prepared this section.", "He said it [the river] was cold.", "See note [3]."} {
 		if IsPrompt(s) {
 			t.Errorf("%q: taken for a prompt", s)
 		}
@@ -70,6 +88,29 @@ func TestStyleRole(t *testing.T) {
 	} {
 		if got := StyleRole(c.id, c.name, c.outline); got != c.want {
 			t.Errorf("%s/%s: role %q, want %q", c.id, c.name, got, c.want)
+		}
+	}
+}
+
+// A bracketed placeholder among a paragraph's own text is a field by
+// its words; an editor's bracket, a reference or a link's text is none.
+func TestBrackets(t *testing.T) {
+	for text, want := range map[string]string{
+		"Dear [Name],": "[Name]=data.name",
+		"[Your Name Here] prepared this section.": "[Your Name Here]=data.name",
+		"Call [Company Name] on [Date].":          "[Company Name]=data.company_name [Date]=date",
+		"Sent to [First Name] [Last Name] today":  "[First Name]=data.first_name [Last Name]=data.last_name",
+		"He said it [the river] was cold.":        "",
+		"As shown [1], and [sic] again.":          "",
+		"See [the plan](https://example.org).":    "",
+		"Was it [citation needed] or [...]?":      "",
+	} {
+		var got []string
+		for _, b := range Brackets(text) {
+			got = append(got, b.Text+"="+b.Name)
+		}
+		if g := strings.Join(got, " "); g != want {
+			t.Errorf("%q: %q, want %q", text, g, want)
 		}
 	}
 }

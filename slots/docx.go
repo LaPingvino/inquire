@@ -357,11 +357,21 @@ func (sc *docxScan) paragraph(bl *model.Block, el *office.Node, container, frame
 			return
 		}
 	}
-	if c.Filler = FillerOf(text); c.Filler == "" {
-		sc.context()
+	if c.Filler = FillerOf(text); c.Filler == "" || c.Filler == Prompt && hasLink(bl.Inlines) {
+		sc.context() // "Click here to see the plan" linked is a link, not a prompt
 		return
 	}
 	sc.add(c, container, frame)
+}
+
+// hasLink reports whether inlines hold a link.
+func hasLink(ins []model.Inline) bool {
+	for _, in := range ins {
+		if in.Kind == model.Link || hasLink(in.Children) {
+			return true
+		}
+	}
+	return false
 }
 
 // roleIn is a paragraph's role in its container: a text box's body text

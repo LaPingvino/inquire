@@ -93,6 +93,15 @@ A sample may mark where the text goes and what fills in around it:
   sample, its headers and footers — filled from the input's meta and data.
   In Word these are fields or content controls; in ODF fields or
   user fields; in a sample made by hand, the literal text `{{title}}`.
+- A bracketed placeholder among a paragraph's own text ("Dear
+  [Name],", "[Your Name Here] prepared this section") is a field named
+  by its words, the prompt's own left out: `[Name]` is `data.name`,
+  `[Company Name]` `data.company_name`, `[Date]` `date`; a value whose
+  name differs only in case and spacing fills it (a CSV's "First Name"
+  column fills `[First Name]`). `inquire slots` lists it (`bracket
+  [Name]`, DOCX and ODT; a PPTX's are filled but not listed), and a
+  merge with no value for it keeps it and says so. A paragraph of
+  nothing but placeholders is a slot instead (above).
 - Word's own: a `MERGEFIELD name` (simple or complex) is `{{data.name}}`
   — read in as that field (the value it shows, when merged once, kept
   as the document's data; Word's `«name»` is no value) and filled from a
@@ -177,7 +186,15 @@ InQuire turns filler into **slots**:
 
 1. **Find the filler.** Known filler text (Lorem Ipsum and its many
    generators' vocabularies, in any order; the "Click here…/Type your…/
-   Insert…" prompts in the languages templates ship in), and the formats'
+   Insert…" prompts in the languages templates ship in, "Enter your
+   name", "Type here"; a paragraph of nothing but bracketed
+   placeholders: verb-first ones, "[Type the title]", "[Click here…]",
+   "[Write your answer here]", "[Choose …]", "[Your Name]", and the
+   noun-first ones Word's gallery uses, capitalised words naming a
+   placeholder's thing: "[Document Title]", "[Company Name]", "[Date]",
+   "[First Name] [Last Name]"; not a reference "[1]", an editor's
+   "[sic]", "[the river]", "[citation needed]", "[...]", a link's text,
+   nor a linked "Click here to see the plan"), and the formats'
    own placeholder marks: Word content controls showing their placeholder
    (`w:showingPlcHdr`), ODF `text:placeholder`, PowerPoint placeholder
    shapes (`p:ph`) with their prompt text, picture placeholders. Real Latin

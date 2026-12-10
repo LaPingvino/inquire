@@ -94,6 +94,9 @@ type FieldUse struct {
 	Part   string `json:"part"`
 	Value  string `json:"value,omitempty"`
 	Filled bool   `json:"filled"`
+	// Text is the placeholder as written, when it is not {{Name}} (a
+	// bracket's "[Company Name]")
+	Text string `json:"text,omitempty"`
 }
 
 func (r *Report) note(f string, a ...any) { r.Notes = append(r.Notes, fmt.Sprintf(f, a...)) }

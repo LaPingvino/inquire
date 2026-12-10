@@ -5,6 +5,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode"
 
 	"github.com/LaPingvino/inquire/internal/office"
 	"github.com/LaPingvino/inquire/model"
@@ -391,7 +392,7 @@ func (f *filler) texts(pe *partEdit) {
 			b.WriteString(l.text)
 		}
 		full := b.String()
-		if !strings.Contains(full, "{{") {
+		if !strings.Contains(full, "{{") && !strings.Contains(full, "[") {
 			continue
 		}
 		if eds := f.edits(full); len(eds) > 0 {
@@ -427,8 +428,44 @@ func (f *filler) edits(full string) []edit {
 			eds = append(eds, edit{m[0], m[1], v})
 		}
 	}
+	if !IsPrompt(full) { // a paragraph of placeholders only is a slot
+		for _, br := range Brackets(full) {
+			if br.Name == "" || slices.ContainsFunc(removed, func(r [2]int) bool { return br.Start >= r[0] && br.End <= r[1] }) {
+				continue
+			}
+			v, ok := f.bracketValue(br.Name)
+			f.rep.Fields = append(f.rep.Fields, FieldUse{Name: br.Name, Kind: "bracket", Part: f.part, Value: v, Filled: ok, Text: br.Text})
+			if ok {
+				eds = append(eds, edit{br.Start, br.End, v})
+			}
+		}
+	}
 	sort.Slice(eds, func(i, j int) bool { return eds[i].start < eds[j].start })
 	return eds
+}
+
+// bracketValue is a bracket's field's value: its name's, or a value's
+// whose name is the same but for case and spacing ("First Name" in a
+// CSV's header is data.first_name).
+func (f *filler) bracketValue(name string) (string, bool) {
+	if v, ok := f.values[name]; ok {
+		return v, true
+	}
+	key := func(s string) string {
+		return strings.Map(func(r rune) rune {
+			if unicode.IsLetter(r) || unicode.IsDigit(r) || r == '.' {
+				return unicode.ToLower(r)
+			}
+			return -1
+		}, s)
+	}
+	want := key(name)
+	for _, k := range sortedKeys(f.values) {
+		if key(k) == want {
+			return f.values[k], true
+		}
+	}
+	return "", false
 }
 
 // apply makes the edits to a paragraph's text pieces: what an edit

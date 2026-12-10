@@ -52,6 +52,10 @@ func slotsText(s *slots.Sample) string {
 		b.WriteString("no filler found\n")
 	}
 	for _, f := range s.Fields {
+		if f.Text != "" {
+			fmt.Fprintf(&b, "field {{%s}} (%s %s in %s)\n", f.Name, f.Kind, f.Text, f.Part)
+			continue
+		}
 		fmt.Fprintf(&b, "field {{%s}} (%s in %s)\n", f.Name, f.Kind, f.Part)
 	}
 	for _, n := range s.Notes {
