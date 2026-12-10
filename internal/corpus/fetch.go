@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 )
 
@@ -22,12 +23,7 @@ func FetchFile(c *http.Client, e *Entry, cache string) (bool, error) {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return false, err
 	}
-	req, err := http.NewRequest(http.MethodGet, e.URL, nil)
-	if err != nil {
-		return false, err
-	}
-	req.Header.Set("User-Agent", UserAgent)
-	resp, err := c.Do(req)
+	resp, err := get(c, e.URL)
 	if err != nil {
 		return false, err
 	}
@@ -51,6 +47,28 @@ func FetchFile(c *http.Client, e *Entry, cache string) (bool, error) {
 		return false, fmt.Errorf("%w (the source changed? check it and update the manifest)", err)
 	}
 	return true, os.Rename(tmp.Name(), dst)
+}
+
+// get fetches url, waiting and trying again (three times at most) when
+// the server says it is asked too often.
+func get(c *http.Client, url string) (*http.Response, error) {
+	for try := 0; ; try++ {
+		req, err := http.NewRequest(http.MethodGet, url, nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("User-Agent", UserAgent)
+		resp, err := c.Do(req)
+		if err != nil || resp.StatusCode != http.StatusTooManyRequests || try == 3 {
+			return resp, err
+		}
+		resp.Body.Close()
+		wait := 15 * time.Second
+		if s, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && s > 0 && s < 300 {
+			wait = time.Duration(s) * time.Second
+		}
+		time.Sleep(wait)
+	}
 }
 
 // NewClient is the fetcher's HTTP client.

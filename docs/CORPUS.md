@@ -108,8 +108,8 @@ go test ./internal/corpus -run CorpusGolden -args -update
    every committed file listed and hashed, licences and sizes within
    the policy. Then run the corpus and record what fails as known.
 
-The fetcher says what it is in its User-Agent, downloads one file a
-second, and is only pointed at sources that allow scripted downloads
+The fetcher says what it is in its User-Agent, waits two seconds between
+downloads from one host (longer when a server answers 429), and is only pointed at sources that allow scripted downloads
 (Git hosts, release assets, APIs). Sites that ask for a human, such as
 Project Gutenberg's, are not used.
 
@@ -148,3 +148,11 @@ licence file it was checked against.
 
 Gaps: no Devanagari in office formats, no RTL PowerPoint with real
 text, no committable real-world EPUB (the real books are fetched).
+
+## Licence texts
+
+`testdata/corpus/LICENSES/` holds the licence texts and notices the
+committed files need (Apache-2.0 with the POI, Tika and ODF Toolkit
+NOTICE files; MIT with each file's copyright line) and a table of every
+committed file with its licence and attribution. A new committed file
+adds its row there, and its copyright line to `MIT.txt` when it is MIT.

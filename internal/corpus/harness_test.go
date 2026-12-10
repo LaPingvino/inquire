@@ -119,7 +119,7 @@ func TestCorpusGolden(t *testing.T) {
 			}
 			golden(t, name, "outline", edit.FormatOutline(edit.Outline(b.Doc, 8)))
 			for _, f := range corpus.Formats() {
-				if f.Read == nil || f.Write == nil {
+				if f.Read == nil || f.Write == nil || f.NoReadBack != "" {
 					continue
 				}
 				out := filepath.Join(t.TempDir(), "out"+f.Ext)

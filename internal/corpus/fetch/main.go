@@ -11,6 +11,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -51,11 +52,22 @@ func fetch(dir, cache, only string) error {
 	}
 	c := corpus.NewClient()
 	var got, had, bad int
+	last := map[string]time.Time{} // gently: one request a host every few seconds
 	for _, e := range m.File {
 		if !e.Fetch || !strings.Contains(e.Name, only) {
 			continue
 		}
+		host := ""
+		if u, err := url.Parse(e.URL); err == nil {
+			host = u.Host
+		}
+		if d := time.Until(last[host].Add(hostGap)); d > 0 {
+			time.Sleep(d)
+		}
 		fetched, err := corpus.FetchFile(c, e, cache)
+		if fetched || err != nil {
+			last[host] = time.Now()
+		}
 		switch {
 		case err != nil:
 			bad++
@@ -63,7 +75,6 @@ func fetch(dir, cache, only string) error {
 		case fetched:
 			got++
 			fmt.Println("fetched", e.Name)
-			time.Sleep(time.Second) // gently: one file a second
 		default:
 			had++
 		}
@@ -74,6 +85,10 @@ func fetch(dir, cache, only string) error {
 	}
 	return nil
 }
+
+// hostGap is the least time between two downloads from one host
+// (and a 429 makes it wait as asked).
+const hostGap = 2 * time.Second
 
 func fail(err error) {
 	fmt.Fprintln(os.Stderr, "fetch:", err)

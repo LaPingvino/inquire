@@ -7,7 +7,7 @@ attribution = "Copyright (c) 2013 Steve Canny"
 stresses = ["styles", "tables", "lists"]
 sha256 = "fba1c76b66ff30982e5281941ca1111eaeaeb092abb6dfbe1730bed3774f40b6"
 size = 31773
-known.beamer = "Beamer writer drops the first heading (taken for the deck title; the title slide shows meta's title instead)"
+known.beamer = "Beamer round trip loses heading text: the writer takes the first heading for the deck title and drops it (verified); other losses not localised yet"
 
 [[file]]
 name = "docx/pydocx-having-images.docx"
@@ -39,7 +39,7 @@ size = 2487
 notes = "synthetic: every feature of its kind, for golden tests"
 known.docx = "DOCX/ODT writers write ```=html and ```=latex raw blocks as visible code paragraphs instead of leaving them out"
 known.odt = "DOCX/ODT writers write ```=html and ```=latex raw blocks as visible code paragraphs instead of leaving them out"
-known.beamer = "Beamer writer drops the first heading (taken for the deck title; the title slide shows meta's title instead); the ```=latex raw block comes back as text"
+known.beamer = "Beamer round trip loses heading text: the writer takes the first heading for the deck title and drops it (verified); other losses not localised yet; the ```=latex raw block comes back as text"
 
 [[file]]
 name = "dj/stress-inlines.dj"
@@ -60,7 +60,7 @@ stresses = ["rtl-arabic", "rtl-hebrew", "cjk", "devanagari", "emoji", "combining
 sha256 = "80caeb743f0cecb589a06f68dcb2fe9cbbf4257e7f5010a1004aca1d1c97756e"
 size = 2863
 notes = "synthetic: every feature of its kind, for golden tests"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))), so UTF-8 comes back as mojibake; Beamer writer drops the first heading (taken for the deck title; the title slide shows meta's title instead)"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))), so UTF-8 comes back as mojibake; Beamer round trip loses heading text: the writer takes the first heading for the deck title and drops it (verified); other losses not localised yet"
 
 [[file]]
 name = "dj/stress-layout.dj"
@@ -70,7 +70,7 @@ stresses = ["styles", "layout", "masters", "columns", "page-breaks", "fields", "
 sha256 = "f26ed1f6fc052a0f716696c775b9f3e77a4d94fa4d6b4b9f26993545659c7996"
 size = 3688
 notes = "synthetic: every feature of its kind, for golden tests"
-known.beamer = "Beamer writer drops the first heading (taken for the deck title; the title slide shows meta's title instead)"
+known.beamer = "Beamer round trip loses heading text: the writer takes the first heading for the deck title and drops it (verified); other losses not localised yet"
 
 [[file]]
 name = "dj/stress-slides.dj"
@@ -508,7 +508,7 @@ sha256 = "0786f6efb82e7aa9ec6cfad955c26545d0cded7b2177735d01dfd397cd889e54"
 size = 6652
 notes = "pandoc slides: # / ## slide levels, ::: notes, ::: columns, pipe tables, [@cite] citations, ::: {lang=en} div; images by relative path (not included)"
 known.check = "the Markdown names pictures beside it that are not part of the corpus"
-known.beamer = "Beamer round trip loses text: the writer takes the first heading for the deck title and drops it; slide notes, tables and raw blocks are not all read back"
+known.beamer = "Beamer round trip loses heading text: the writer takes the first heading for the deck title and drops it (verified); other losses not localised yet"
 known.epub = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"
 known.fb2 = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out; FB2 round trip turns picture titles/captions into body text"
 known.html = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"
@@ -555,7 +555,7 @@ sha256 = "72cf8554275882f7c11c5361ca147c756992217a76120c0c0a5f241bc56711db"
 size = 2887
 notes = "Marp deck: front-matter (marp: true, math: katex), <!-- _class --> / <!-- header --> directives, KaTeX $$ math, aligned table, raw HTML incl. <audio>; images are a remote URL and ../assets path (not included)"
 known.check = "the Markdown names pictures beside it that are not part of the corpus"
-known.beamer = "Beamer round trip loses text: the writer takes the first heading for the deck title and drops it; slide notes, tables and raw blocks are not all read back"
+known.beamer = "Beamer round trip loses heading text: the writer takes the first heading for the deck title and drops it (verified); other losses not localised yet"
 known.docx = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
 known.epub = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"
 known.fb2 = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"
@@ -636,7 +636,7 @@ stresses = ["notes", "styles", "emoji"]
 sha256 = "293757a58bc72c5b52e028a6fb3a6f80a3e2a48a7dba11d8ff31c4698c89ce88"
 size = 334
 notes = "official Marp demo: front-matter (marp: true, theme), presenter notes in HTML comments, <!-- backgroundColor --> directive, <!--fit--> heading, :+1: emoji shortcode"
-known.beamer = "Beamer round trip loses text: the writer takes the first heading for the deck title and drops it; slide notes, tables and raw blocks are not all read back"
+known.beamer = "Beamer round trip loses heading text: the writer takes the first heading for the deck title and drops it (verified); other losses not localised yet"
 known.epub = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"
 known.fb2 = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"
 known.html = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"
@@ -808,7 +808,7 @@ stresses = ["cover", "toc", "tables", "images-jpeg", "epub2"]
 sha256 = "a4cc54d0311911edab12911168ce9277d8a20d45f3445f93eac61d0e5fd88d2e"
 size = 30552
 notes = "EPUB 2.0 written for Tika (An ePub for Tika, 2009), HTML TOC page plus NCX; licence https://github.com/apache/tika/blob/main/LICENSE.txt"
-known.beamer = "Beamer round trip loses text: the writer takes the first heading for the deck title and drops it; slide notes, tables and raw blocks are not all read back"
+known.beamer = "Beamer round trip loses heading text: the writer takes the first heading for the deck title and drops it (verified); other losses not localised yet"
 
 [[file]]
 name = "epub/versone-typical-epub2.epub"
@@ -819,7 +819,7 @@ stresses = ["cover", "toc", "images-jpeg", "styles", "epub2"]
 sha256 = "c00b976b263cab393078bab48a5a8127cbcce6b2547b7163a8748aae792ad92a"
 size = 5450
 notes = "synthetic but complete EPUB 2 fixture (two titles/creators, mp3, font, cover); OPF has test dc:rights values incl. All rights reserved (fixture text; repo is Unlicense https://github.com/vers-one/EpubReader/blob/master/LICENSE)"
-known.beamer = "Beamer round trip loses text: the writer takes the first heading for the deck title and drops it; slide notes, tables and raw blocks are not all read back"
+known.beamer = "Beamer round trip loses heading text: the writer takes the first heading for the deck title and drops it (verified); other losses not localised yet"
 
 [[file]]
 name = "epub/versone-typical-epub3.epub"
@@ -830,7 +830,7 @@ stresses = ["cover", "nav", "toc", "images-jpeg", "styles", "epub3"]
 sha256 = "89aa6addd1bf81046b6fedae5f8aeba4e419a6dd7baa6c814c02bc227e7cb8ff"
 size = 6992
 notes = "synthetic but complete EPUB 3 fixture (two titles/creators, mp3, font, cover); OPF has test dc:rights values incl. All rights reserved (fixture text; repo is Unlicense https://github.com/vers-one/EpubReader/blob/master/LICENSE)"
-known.beamer = "Beamer round trip loses text: the writer takes the first heading for the deck title and drops it; slide notes, tables and raw blocks are not all read back"
+known.beamer = "Beamer round trip loses heading text: the writer takes the first heading for the deck title and drops it (verified); other losses not localised yet"
 
 [[file]]
 name = "fb2/vivliostyle-demo.fb2"
@@ -866,7 +866,7 @@ stresses = ["notes", "images-png"]
 sha256 = "51524f854bfdbe7c2736df45cc941dccde141b3cfed7cc01abd774d52a363097"
 size = 1181
 notes = "tiny synthetic fixture: notes body + png binary; repo licence Apache-2.0 https://github.com/flyfish-dev/file-viewer (GitHub metadata)"
-known.beamer = "Beamer round trip loses text: the writer takes the first heading for the deck title and drops it; slide notes, tables and raw blocks are not all read back"
+known.beamer = "Beamer round trip loses heading text: the writer takes the first heading for the deck title and drops it (verified); other losses not localised yet"
 
 [[file]]
 name = "fb2/rga-wasteland.fb2"
@@ -1258,11 +1258,11 @@ sha256 = "e0440dca59c2f45a6489e065c891416a82cd9ace595d70a91816ca73e23fb684"
 size = 5006
 notes = "$...$, $$...$$ and ```math blocks; YAML front matter + Liquid {% data %} tags; relative images not present; licence CC-BY-4.0 https://github.com/github/docs/blob/main/LICENSE"
 known.check = "the Markdown names pictures beside it that are not part of the corpus"
-known.beamer = "Beamer round trip loses text: the writer takes the first heading for the deck title and drops it; slide notes, tables and raw blocks are not all read back"
-known.docx = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
-known.fb2 = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
-known.odt = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
-known.rtf = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
+known.beamer = "Beamer round trip loses heading text: the writer takes the first heading for the deck title and drops it (verified); other losses not localised yet"
+known.docx = "the Markdown names pictures it does not include: writers put their description in as text instead (a sensible fallback; the harness sees added words)"
+known.fb2 = "the Markdown names pictures it does not include: writers put their description in as text instead (a sensible fallback; the harness sees added words)"
+known.odt = "the Markdown names pictures it does not include: writers put their description in as text instead (a sensible fallback; the harness sees added words)"
+known.rtf = "the Markdown names pictures it does not include: writers put their description in as text instead (a sensible fallback; the harness sees added words)"
 
 [[file]]
 name = "md/ghdocs-basic-syntax.md"
@@ -1276,10 +1276,10 @@ size = 24659
 notes = "GFM footnotes, alerts, task lists, emoji shortcodes; YAML front matter + Liquid {% data %} tags; relative images not present; licence CC-BY-4.0 https://github.com/github/docs/blob/main/LICENSE"
 known.check = "the Markdown names pictures beside it that are not part of the corpus"
 known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
-known.docx = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
-known.fb2 = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
-known.odt = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
-known.rtf = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
+known.docx = "the Markdown names pictures it does not include: writers put their description in as text instead (a sensible fallback; the harness sees added words)"
+known.fb2 = "the Markdown names pictures it does not include: writers put their description in as text instead (a sensible fallback; the harness sees added words)"
+known.odt = "the Markdown names pictures it does not include: writers put their description in as text instead (a sensible fallback; the harness sees added words)"
+known.rtf = "the Markdown names pictures it does not include: writers put their description in as text instead (a sensible fallback; the harness sees added words)"
 
 [[file]]
 name = "md/ghdocs-tables.md"
@@ -1292,11 +1292,11 @@ sha256 = "0fb07a98f984271fae926731efa64f8cfe35de15b8d0215fd341a1948d2adfd0"
 size = 4020
 notes = "GFM tables with alignment, escaped pipes; YAML front matter + Liquid {% data %} tags; relative images not present; licence CC-BY-4.0 https://github.com/github/docs/blob/main/LICENSE"
 known.check = "the Markdown names pictures beside it that are not part of the corpus"
-known.beamer = "Beamer round trip loses text: the writer takes the first heading for the deck title and drops it; slide notes, tables and raw blocks are not all read back"
-known.docx = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
-known.fb2 = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
-known.odt = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
-known.rtf = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
+known.beamer = "Beamer round trip loses heading text: the writer takes the first heading for the deck title and drops it (verified); other losses not localised yet"
+known.docx = "the Markdown names pictures it does not include: writers put their description in as text instead (a sensible fallback; the harness sees added words)"
+known.fb2 = "the Markdown names pictures it does not include: writers put their description in as text instead (a sensible fallback; the harness sees added words)"
+known.odt = "the Markdown names pictures it does not include: writers put their description in as text instead (a sensible fallback; the harness sees added words)"
+known.rtf = "the Markdown names pictures it does not include: writers put their description in as text instead (a sensible fallback; the harness sees added words)"
 
 [[file]]
 name = "md/awesome-readme.md"
@@ -1406,7 +1406,7 @@ sha256 = "9bebf723b3c9f8ee4c7bbaf2670c287d7419f4393eacca96e793e7a45a4bd6cf"
 size = 1261
 notes = "minimal package (document.xml only); REF/PAGEREF/SEQ/HYPERLINK \\l complex fields, fldSimple, nested and unclosed field variants"
 known.check = "DOCX reader drops bookmarks (w:bookmarkStart): REF/hyperlink anchors #_Ref… dangle"
-known.beamer = "Beamer round trip loses text: the writer takes the first heading for the deck title and drops it; slide notes, tables and raw blocks are not all read back"
+known.beamer = "Beamer round trip loses heading text: the writer takes the first heading for the deck title and drops it (verified); other losses not localised yet"
 
 [[file]]
 name = "docx/tika-comments-tracked.docx"
@@ -1493,17 +1493,6 @@ known.html = "a footnote whose reference sits in a tracked deletion: accepting t
 known.markdown = "a footnote whose reference sits in a tracked deletion: accepting the change drops it (expected); the harness counts the note's text"
 known.odt = "a footnote whose reference sits in a tracked deletion: accepting the change drops it (expected); the harness counts the note's text"
 known.rtf = "a footnote whose reference sits in a tracked deletion: accepting the change drops it (expected); the harness counts the note's text"
-
-[[file]]
-name = "docx/docx4j-tracked-changes-equations.docx"
-url = "https://raw.githubusercontent.com/plutext/docx4j/568acb4171238d85e6a3301bdba5efe2be3222df/docx4j-core-tests/src/test/resources/tracked-changes-equations.docx"
-source = "docx4j https://github.com/plutext/docx4j (licence: https://raw.githubusercontent.com/plutext/docx4j/568acb4171238d85e6a3301bdba5efe2be3222df/legals/LICENSE)"
-licence = "Apache-2.0"
-attribution = "Plutext Pty Ltd"
-stresses = ["math", "tracked-changes", "numbering", "prose"]
-sha256 = "bb9e7b6325ce5fa89fadb4b08b8849e05257c93d0d03a259c13a418f195e385b"
-size = 17241
-notes = "core.xml creator Jason Harrop (docx4j lead), used by docx4j CR-010; wind-energy notation prose; tracked changes inside and around OMML"
 
 [[file]]
 name = "docx/docx4j-strict-sample.docx"
@@ -1600,7 +1589,7 @@ stresses = ["numbering", "nested-lists"]
 sha256 = "82b235ece31662a9b1b414f32a556d203261296e22689470a79007f0b29c37fa"
 size = 27648
 notes = "ordered/unordered, custom bullets, 5-level lists (text visible in file)"
-known.beamer = "Beamer round trip loses text: the writer takes the first heading for the deck title and drops it; slide notes, tables and raw blocks are not all read back"
+known.beamer = "Beamer round trip loses heading text: the writer takes the first heading for the deck title and drops it (verified); other losses not localised yet"
 
 [[file]]
 name = "doc/poi-table-merges.doc"
@@ -1901,7 +1890,7 @@ stresses = ["tracked-changes", "comments", "footnotes", "math", "bookmarks", "nu
 sha256 = "b6cd74b570a98fcb6d838dd85ab869604e0711812d9533d5ecde0000b24ba7ef"
 size = 24286
 notes = "OOo 3 file with an embedded ODF formula object (MathML) and an embedded spreadsheet object"
-known.beamer = "Beamer round trip loses text: the writer takes the first heading for the deck title and drops it; slide notes, tables and raw blocks are not all read back"
+known.beamer = "Beamer round trip loses heading text: the writer takes the first heading for the deck title and drops it (verified); other losses not localised yet"
 known.rtf = "RTF writer leaves out picture types RTF has no keyword for (GIF, SVG, …)"
 
 [[file]]

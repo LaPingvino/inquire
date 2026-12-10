@@ -14,8 +14,8 @@ import (
 var dir = filepath.Join("..", "..", "testdata", "corpus")
 
 // skipDirs hold files that belong to others in the corpus: the
-// synthetic documents' pictures and the golden outputs.
-var skipDirs = map[string]bool{"assets": true, "golden": true}
+// synthetic documents' pictures, the golden outputs, the licence texts.
+var skipDirs = map[string]bool{"assets": true, "golden": true, "LICENSES": true}
 
 // The manifest and the committed files agree: every committed file is
 // listed and every listed one committed, hashes match, sizes and
