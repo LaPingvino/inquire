@@ -300,7 +300,10 @@ with a source (`source=`, or a quote followed by its attribution line)
 is `translate="no"` with the note to use its authorised translation:
 a published text is not translated anew. The document's settings and
 pictures travel with the file, so it also reads back on its own
-(`inquire convert book.xlf book.dj`). Merged back, each translated
+(`inquire convert book.xlf book.dj`). Merged back, the document's title and
+language become the translation's (in a `.dj`'s front matter; in a DOCX's
+`docProps/core.xml` and default run language, those parts changing only
+then), each translated
 place keeps its paragraph's look and gets `lang` (the target's; the
 source's where a place was left untranslated, a quotation awaiting its
 authorised translation for one), and the report lists what was left,

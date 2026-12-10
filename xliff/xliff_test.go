@@ -165,9 +165,13 @@ func TestDocxBack(t *testing.T) {
 	}
 	was, now := parts(data), parts(docx.Bytes())
 	for name, s := range was {
-		if name != "word/document.xml" && name != "word/styles.xml" && now[name] != s {
+		// the body, the language in the styles and the properties change
+		if name != "word/document.xml" && name != "word/styles.xml" && name != "docProps/core.xml" && now[name] != s {
 			t.Errorf("%s changed", name)
 		}
+	}
+	if !strings.Contains(now["docProps/core.xml"], "<dc:language>eo</dc:language>") {
+		t.Errorf("core.xml:\n%s", now["docProps/core.xml"])
 	}
 	if !strings.Contains(now["word/document.xml"], `w:val="eo"`) {
 		t.Errorf("no w:lang eo in the body")

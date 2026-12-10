@@ -69,10 +69,10 @@ func TestTranslateRoundTrip(t *testing.T) {
 	for name, b := range was {
 		// the body, the header and footer, the language in the styles, and
 		// their relationships (a picture in a translated paragraph is named
-		// anew) change
+		// anew) change; and the title and language in the properties
 		switch name {
 		case "word/document.xml", "word/styles.xml", "word/_rels/document.xml.rels",
-			"word/header1.xml", "word/_rels/header1.xml.rels", "word/footer1.xml":
+			"word/header1.xml", "word/_rels/header1.xml.rels", "word/footer1.xml", "docProps/core.xml":
 			continue
 		}
 		if !bytes.Equal(now[name], b) {
@@ -83,6 +83,10 @@ func TestTranslateRoundTrip(t *testing.T) {
 		if !strings.Contains(string(now[p]), "NL: ") {
 			t.Errorf("%s not translated:\n%s", p, now[p])
 		}
+	}
+	if core := string(now["docProps/core.xml"]); !strings.Contains(core, "<dc:title>NL: De kleine rivier</dc:title>") ||
+		!strings.Contains(core, "<dc:language>nl</dc:language>") || !strings.Contains(core, "<dc:creator>Workbook fixtures</dc:creator>") {
+		t.Errorf("core.xml:\n%s", core)
 	}
 	body := string(now["word/document.xml"])
 	for _, want := range []string{"NL: De kleine rivier", `w:val="nl"`, "A river never hurries"} {
@@ -284,5 +288,37 @@ func TestTranslateIntoFolder(t *testing.T) {
 	o, code := translateInto(t, split, filepath.Join(dir, "fb-pt.docx"), riverPT)
 	if code == 0 || !strings.Contains(o, "fb-pt.docx: a translation merged into fb is written as an InQuire bundle (a folder, .inq, .dj or .md) too") {
 		t.Errorf("refused (%d): %s", code, o)
+	}
+}
+
+// TestTranslateDocxCheck: the documented check of a translated Word
+// file against its source needs no --lang: the merged package says its
+// language (core.xml and the default run language) and title.
+func TestTranslateDocxCheck(t *testing.T) {
+	dir := t.TempDir()
+	dj, doc, out := filepath.Join(dir, "doc.dj"), filepath.Join(dir, "doc.docx"), filepath.Join(dir, "doc-pt.docx")
+	if err := os.WriteFile(dj, []byte(river), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, e, code := run(t, "", "convert", dj, doc); code != 0 {
+		t.Fatalf("convert: %s", e)
+	}
+	if o, code := translateInto(t, doc, out, riverPT); code != 0 {
+		t.Fatalf("merge: %s", o)
+	}
+	gl := filepath.Join(dir, "terms.toml")
+	if err := os.WriteFile(gl, []byte("[pt]\n\"river\" = \"rio\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	o, e, _ := run(t, "", "check", out, "--glossary", gl, "--source", doc)
+	if !strings.Contains(o, "glossary #p2") || strings.Contains(o+e, "no terms") {
+		t.Errorf("check --glossary:\n%s%s", o, e)
+	}
+	back := filepath.Join(dir, "back.xlf")
+	if _, e, code := run(t, "", "convert", out, back); code != 0 {
+		t.Fatalf("convert back: %s", e)
+	}
+	if x, _ := os.ReadFile(back); !strings.Contains(string(x), `srcLang="pt"`) || !strings.Contains(string(x), "Um passeio junto ao rio") {
+		t.Errorf("the merged file read again:\n%.600s", x)
 	}
 }
