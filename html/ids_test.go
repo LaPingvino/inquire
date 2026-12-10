@@ -49,3 +49,11 @@ func TestReadNotesCitedElsewhere(t *testing.T) {
 		t.Errorf("notes or back links:\n%s", got)
 	}
 }
+
+// Ids inside code are kept on spans around it.
+func TestReadIDsInCode(t *testing.T) {
+	got := readContent(t, `<p><code><span id="prop">alternate-script</span></code></p><p><a href="#prop">see</a></p>`)
+	if !strings.Contains(got, "[`alternate-script`]{#prop}") || !strings.Contains(got, "[see](#prop)") {
+		t.Errorf("content:\n%s", got)
+	}
+}

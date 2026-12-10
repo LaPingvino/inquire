@@ -1130,7 +1130,12 @@ func (im *Importer) element(n *xhtml.Node) []model.Inline {
 		}
 		return []model.Inline{in}
 	case atom.Code, atom.Kbd, atom.Samp, atom.Tt:
-		return []model.Inline{{Kind: model.CodeSpan, Text: textOf(n)}}
+		out := []model.Inline{{Kind: model.CodeSpan, Text: textOf(n)}}
+		// code is flat: the ids inside it go on spans around it
+		for _, id := range innerIDs(n) {
+			out = []model.Inline{{Kind: model.Span, Attr: model.Attr{ID: im.giveID(id)}, Children: out}}
+		}
+		return out
 	case atom.Br:
 		return []model.Inline{{Kind: model.HardBreak}}
 	case atom.Img:
@@ -1402,4 +1407,18 @@ func trimRight(ins []model.Inline) []model.Inline {
 		ins = ins[:len(ins)-1]
 	}
 	return ins
+}
+
+// innerIDs are the ids of an element's descendants.
+func innerIDs(n *xhtml.Node) []string {
+	var ids []string
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type == xhtml.ElementNode {
+			if id := attr(c, "id"); id != "" {
+				ids = append(ids, id)
+			}
+			ids = append(ids, innerIDs(c)...)
+		}
+	}
+	return ids
 }
