@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // A .md is edited in place like a .dj: only the touched block's bytes
@@ -85,7 +86,13 @@ func TestConvertTwin(t *testing.T) {
 	if string(back) != "+++\n[meta]\ntitle = \"A\"\n+++\n# A\n\nSome *strong* and _emph_.\n" {
 		t.Errorf("a.dj:\n%s", back)
 	}
-	_, e, code := run(t, "", "convert", filepath.Join(dir, "a.md")) // a.dj is newer now
+	// a.dj is newer now; said by the clock, not by how fast the test ran
+	// (both files can share a timestamp on a busy machine)
+	past := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(filepath.Join(dir, "a.md"), past, past); err != nil {
+		t.Fatal(err)
+	}
+	_, e, code := run(t, "", "convert", filepath.Join(dir, "a.md"))
 	if code == 0 || !strings.Contains(e, "newer") {
 		t.Errorf("overwrote a newer twin: %d %s", code, e)
 	}
