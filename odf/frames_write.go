@@ -127,9 +127,9 @@ func (w *writer) freshFrame(b *model.Block) string {
 	}
 	s.WriteString(">")
 	n := 0
-	hold := w.holdFrames
-	w.holdFrames = false // a frame in a frame stands in a paragraph of its own
-	defer func() { w.holdFrames = hold }()
+	hold, waiting := w.holdFrames, w.pending
+	w.holdFrames, w.pending = false, nil                       // a frame in a frame stands in a paragraph of its own;
+	defer func() { w.holdFrames, w.pending = hold, waiting }() // those waiting wait for one after it
 	for _, c := range b.Children {
 		for _, u := range unitsOf(c) {
 			s.WriteString(w.unitXML(u, nil))

@@ -42,10 +42,10 @@ func (w *writer) unitXML(u unit, t *tmpl) string {
 		if w.hostedNames[layout.FrameOf(u.b)] {
 			return "" // its host paragraph has it
 		}
-		hold := w.holdFrames
-		w.holdFrames = false // a frame in a frame stands in a paragraph of its own
-		x := w.freshFrame(u.b)
-		w.holdFrames = hold
+		hold, waiting := w.holdFrames, w.pending
+		w.holdFrames, w.pending = false, nil // a frame in a frame stands in a paragraph of its own;
+		x := w.freshFrame(u.b)               // those waiting wait for a paragraph after it
+		w.holdFrames, w.pending = hold, waiting
 		if hold {
 			w.pending = append(w.pending, x)
 			return ""

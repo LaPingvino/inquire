@@ -86,3 +86,41 @@ func TestGridPassthroughDOCX(t *testing.T) {
 		t.Errorf("the edit changed more than the cell's text:\nremoved %q\nadded %q", removed, added)
 	}
 }
+
+// A frame waiting for the paragraph after it does not go into the next
+// frame's table: each stays a frame of its own.
+func TestFrameBeforeFrameWithGrid(t *testing.T) {
+	b, err := bundle.Parse(`::: {#Masthead frame=Masthead}
+Alpha Gazette
+:::
+
+::: {#Colophon frame=Colophon}
+::: {table=grid columns="2cm 3cm"}
+::: {table=row}
+::: {table=cell}
+Editor
+:::
+
+::: {table=cell}
+Ana Example
+:::
+:::
+:::
+:::
+
+Body text.
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b2, err := Read(export(t, b), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	masthead := strings.Index(b2.Content, "frame=Masthead")
+	colophon := strings.Index(b2.Content, "frame=Colophon")
+	alpha := strings.Index(b2.Content, "Alpha Gazette")
+	if masthead < 0 || colophon < 0 || alpha < masthead || alpha > colophon && colophon > masthead {
+		t.Errorf("the first frame went into the second:\n%s", b2.Content)
+	}
+}

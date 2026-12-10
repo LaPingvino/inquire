@@ -401,6 +401,9 @@ func trPr(row *model.Block, header bool) string {
 func (w *writer) gridCellXML(s *strings.Builder, cell *model.Block, cols []int, col, span int) {
 	s.WriteString("<w:tc>" + tcPr(cell, cols, col, span))
 	last := ""
+	waiting := w.pending
+	w.pending = nil // frames waiting for a paragraph wait for one after the table
+	defer func() { w.pending = waiting }()
 	for _, c := range cell.Children {
 		for _, u := range unitsOf(c) {
 			x := w.unitXML(u, nil)
