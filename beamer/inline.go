@@ -140,6 +140,10 @@ func (p *inl) command(s string, i int) int {
 		if isLetter(name[0]) {
 			if _, m, ok := group(s, n); ok && m == n+2 { // \ldots{}
 				n = m
+			} else if name == "textbackslash" { // \textbackslash name: TeX eats the space
+				for n < len(s) && s[n] == ' ' {
+					n++
+				}
 			}
 		}
 		return n
