@@ -334,6 +334,7 @@ the dialect, because the two read a lone `*x*` differently.
 | `_x_`, `{_x_}` inside a word | `*x*` | `_x_` reads as emphasis in both |
 | `*x*` | `**x**` | `**x**` reads as strong in both; `__x__` only in `.md` |
 | `{-x-}` | `~~x~~` | both read both |
+| `{_x_}`, `{*x*}`, `{-x-}` | the same | in `.md` only where CommonMark's flanking rules keep `*`, `**`, `~~` from opening or closing (`~~l[i]{.U}~~c`) |
 | `` `$x$`{=latex} `` | `$x$`, `$$x$$` | math is raw LaTeX in the model, as the office readers keep it |
 | `` `<b>`{=html} ``, ```` ```=html ```` | `<b>`, ```` ```{=html} ```` | an HTML block written elsewhere reads as raw HTML |
 | autolinks are text | `<https://…>` is a link | the twin writes `[url](url)` |
@@ -345,8 +346,8 @@ block and after an inline; `::: Name` divs; `[^n]` footnotes; pipe
 tables (a table without a header row has an empty one in `.md`);
 `^sup^`/`~sub~`; `[text]{.Style}`; CriticMarkup with ids; `{{fields}}`;
 `{=fmt …}` passthrough lines; `. . .` pauses. `check` warns of a mark
-spelled in the other dialect (`dialect_spelling`): Djot's `{-x-}` in a
-`.md`; `**x**`, `__x__` or `~~x~~` in a `.dj`, and there a lone `*x*`
+spelled in the other dialect (`dialect_spelling`): Djot's `{-x-}`,
+`{_x_}` or `{*x*}` in a `.md` where Markdown's marks would do; `**x**`, `__x__` or `~~x~~` in a `.dj`, and there a lone `*x*`
 when the file spells bold the Markdown way (likely meant as italic). A
 Markdown file with slide conventions and no `kind` is a deck, as pandoc
 reads it.
