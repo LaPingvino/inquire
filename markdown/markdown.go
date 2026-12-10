@@ -69,13 +69,24 @@ func importText(src string, asset assets.ReadFunc) (*bundle.Bundle, error) {
 		b.Meta.SlideLevel = -1 // Marp breaks at --- only
 	}
 	bs := pre.convert(slides)
-	if slides && !marp && b.Meta.Title != "" {
+	if slides && !marp && b.Meta.Title != "" && !hasTitleSlide(bs) {
 		bs = append(titleSlide(b.Meta), bs...)
 	}
 	assets.Gather(bs, asset, b.Files)
 	b.Content = djot.Write(bs)
 	b.Reparse()
 	return b, nil
+}
+
+// hasTitleSlide reports whether a deck has its title slide already (a
+// heading on the Title master, as InQuire writes it).
+func hasTitleSlide(bs []*model.Block) bool {
+	for _, bl := range bs {
+		if bl.Kind == model.Heading && bl.Attr.Get("master") == "Title" {
+			return true
+		}
+	}
+	return false
 }
 
 // titleSlide is pandoc's title slide from the metadata.

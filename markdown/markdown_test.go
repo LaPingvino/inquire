@@ -191,3 +191,15 @@ func TestTablePipeInCode(t *testing.T) {
 		t.Errorf("cell %+v", cell)
 	}
 }
+
+// A deck whose title slide is already there (InQuire writes it, after
+// raw text) gets no second one from the front matter.
+func TestTitleSlideOnce(t *testing.T) {
+	b, err := Import("---\ntitle: Deck\nauthor: Ana\nslide-level: 2\n---\n\n```{=latex}\n% comment\n```\n\n# Deck {master=Title}\n\nAna\n\n## One\n\nText\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(b.Content, "# Deck"); n != 1 {
+		t.Errorf("%d title slides:\n%s", n, b.Content)
+	}
+}
