@@ -182,9 +182,22 @@ func (r *reader) geometry(d *office.Node, name string) layout.Frame {
 	return lf
 }
 
-// shapeLook is a text box's fill, line and growth.
+// shapeLook is a text box's fill, line, corners and growth.
 func shapeLook(lf *layout.Frame, d *office.Node) {
 	if sp := d.Find(WPS, "spPr"); sp != nil {
+		if g := sp.Child(A, "prstGeom"); g.Get("", "prst") == "roundRect" {
+			adj := 16667.0 // Word's: a sixth of the shorter side
+			if gd := g.Child(A, "avLst").Child(A, "gd"); gd != nil {
+				if v, ok := strings.CutPrefix(gd.Get("", "fmla"), "val "); ok {
+					if n, err := strconv.ParseFloat(strings.TrimSpace(v), 64); err == nil {
+						adj = n
+					}
+				}
+			}
+			if short := min(lf.W, lf.H); short > 0 {
+				lf.Radius = units.Length(math.Round(float64(short)*adj/100000*100) / 100)
+			}
+		}
 		if c := sp.Child(A, "solidFill").Child(A, "srgbClr").Get("", "val"); c != "" {
 			lf.Background = "#" + c
 		}
@@ -444,10 +457,15 @@ func (w *writer) textBoxGraphic(b *model.Block, f layout.Frame) string {
 		fit = `<a:spAutoFit/>`
 	}
 	pad := toEMU(f.Padding)
+	geom := `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>`
+	if short := min(f.W, f.H); f.Radius > 0 && short > 0 { // its corners as a share of the shorter side
+		geom = fmt.Sprintf(`<a:prstGeom prst="roundRect"><a:avLst><a:gd name="adj" fmla="val %d"/></a:avLst></a:prstGeom>`,
+			min(int64(math.Round(float64(f.Radius/short)*100000)), 50000))
+	}
 	return fmt.Sprintf(`<a:graphic><a:graphicData uri="%s"><wps:wsp><wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/>`+
-		`<a:ext cx="%d" cy="%d"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>%s%s</wps:spPr><wps:txbx><w:txbxContent>%s`+
+		`<a:ext cx="%d" cy="%d"/></a:xfrm>%s%s%s</wps:spPr><wps:txbx><w:txbxContent>%s`+
 		`</w:txbxContent></wps:txbx><wps:bodyPr wrap="square" lIns="%d" tIns="%d" rIns="%d" bIns="%d">%s</wps:bodyPr></wps:wsp>`+
-		`</a:graphicData></a:graphic>`, WPS, toEMU(f.W), toEMU(f.H), fill, line, inner.String(), pad, pad, pad, pad, fit)
+		`</a:graphicData></a:graphic>`, WPS, toEMU(f.W), toEMU(f.H), geom, fill, line, inner.String(), pad, pad, pad, pad, fit)
 }
 
 // withPending puts the frames waiting for a paragraph in a run at its

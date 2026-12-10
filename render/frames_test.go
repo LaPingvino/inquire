@@ -233,3 +233,26 @@ After the box.
 		t.Errorf("the text after the frame is not under it: %.0f vs %.0f", after.Y, in.Y)
 	}
 }
+
+// A frame's radius rounds its fill's and border's corners.
+func TestFrameRadius(t *testing.T) {
+	b, err := bundle.Parse("+++\n[[layout.frames]]\nname = \"box\"\nanchor = \"paragraph\"\nw = \"8cm\"\nh = \"3cm\"\n" +
+		"background = \"#fff7d6\"\nborder = \"1pt #c89b3c\"\nradius = \"0.5cm\"\nwrap = \"none\"\n+++\n::: {frame=box}\nRounded.\n:::\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	res, err := PDF(b, &buf, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rounded := 0
+	for _, m := range res.Drawing.Pages[0].Marks {
+		if bx, ok := m.(canvas.Box); ok && bx.Radius > 0 {
+			rounded++
+		}
+	}
+	if rounded != 2 { // its fill and its border
+		t.Errorf("%d rounded boxes", rounded)
+	}
+}

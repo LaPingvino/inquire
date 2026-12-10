@@ -32,7 +32,7 @@ func (r *renderer) float(b *model.Block) (*typeset.Float, layout.Frame, bool) {
 	f := &typeset.Float{Frame: typeset.Frame{X: lf.X.Pt(), Y: lf.Y.Pt(), W: lf.W.Pt(), H: lf.H.Pt()},
 		HPos: lf.HPos, VPos: lf.VPos, HRel: lf.HRel, VRel: lf.VRel, Grow: lf.Grow, FitWidth: lf.FitWidth,
 		Wrap: wraps[lf.Wrap], Z: lf.Z, Fill: rgb(lf.Background),
-		Padding: lf.Padding.Pt(), Box: name}
+		Padding: lf.Padding.Pt(), Radius: lf.Radius.Pt(), Box: name}
 	if lf.Anchor == layout.AnchorChar {
 		f.Wrap, f.Inline = typeset.WrapNone, true
 	}

@@ -119,6 +119,9 @@ func (w *writer) freshFrame(b *model.Block) string {
 	if !f.Grow && f.H > 0 {
 		s.WriteString(` svg:height="` + l(f.H) + `"`)
 	}
+	if f.Radius > 0 { // (ODF's corner radius: LibreOffice's text frames do not draw it, but keep it)
+		s.WriteString(` draw:corner-radius="` + l(f.Radius) + `"`)
+	}
 	s.WriteString(` draw:z-index="` + strconv.Itoa(zIndex(f.Z)) + `">`)
 	if picture {
 		img := ""

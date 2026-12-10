@@ -155,3 +155,22 @@ func TestHeaderNamesKept(t *testing.T) {
 		}
 	}
 }
+
+// A frame's radius is kept in ODT (draw:corner-radius).
+func TestODTFrameRadius(t *testing.T) {
+	b, err := bundle.Parse("+++\n[[layout.frames]]\nname = \"box\"\nanchor = \"paragraph\"\nw = \"8cm\"\nh = \"3cm\"\nradius = \"0.5cm\"\nwrap = \"none\"\n+++\n::: {frame=box}\nRounded.\n:::\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := Export(b, &out); err != nil {
+		t.Fatal(err)
+	}
+	back, err := Read(out.Bytes(), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f, ok := back.Layout.Anchored("box"); !ok || layout.Cm(f.Radius) != "0.5cm" {
+		t.Errorf("read back: %+v", f)
+	}
+}

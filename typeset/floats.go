@@ -52,8 +52,10 @@ type Float struct {
 	Border      float64
 	BorderColor [3]int
 	Padding     float64
-	Image       *Image
-	Blocks      []*Block
+	// Radius rounds its fill's and border's corners
+	Radius float64
+	Image  *Image
+	Blocks []*Block
 	// Box names the float to a Layout's Placed: where it is drawn is told
 	// under it ("": not told)
 	Box string
@@ -485,7 +487,7 @@ func (p *pdfWriter) drawFloat(f *Float, x, y, w, h float64) {
 	p.baseline = 0 // (its lines set their own)
 	if f.Fill != nil {
 		p.d.SetFillColor(f.Fill[0], f.Fill[1], f.Fill[2])
-		p.d.Rect(x, y, w, h, "F")
+		canvas.RoundedRect(p.d, x, y, w, h, f.Radius, "F")
 	}
 	if f.Image != nil {
 		if pc := p.pic(f.Image); pc.err == nil {
@@ -523,7 +525,7 @@ func (p *pdfWriter) drawFloat(f *Float, x, y, w, h float64) {
 	if f.Border > 0 {
 		p.d.SetDrawColor(f.BorderColor[0], f.BorderColor[1], f.BorderColor[2])
 		p.d.SetLineWidth(f.Border)
-		p.d.Rect(x+f.Border/2, y+f.Border/2, w-f.Border, h-f.Border, "D")
+		canvas.RoundedRect(p.d, x+f.Border/2, y+f.Border/2, w-f.Border, h-f.Border, max(f.Radius-f.Border/2, 0), "D")
 	}
 }
 

@@ -631,6 +631,8 @@ z = 2                  # drawing order; negative is behind the text
 background = "#e4f2f4"
 border = "0.035cm #469fbe"
 padding = "0.15cm"
+radius = "0.3cm"       # rounded corners (DOCX: a rounded rectangle; ODT
+                       # keeps draw:corner-radius, LibreOffice's frames do not draw it)
 margin = "0.2cm"       # the space kept around it when text wraps
 ```
 

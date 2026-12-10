@@ -58,6 +58,9 @@ type Frame struct {
 	Border  string       `toml:"border,omitempty"`
 	Padding units.Length `toml:"padding,omitempty"`
 	Margin  any          `toml:"margin,omitempty"`
+	// Radius rounds its corners (its fill and border): the corners'
+	// radius
+	Radius units.Length `toml:"radius,omitempty"`
 }
 
 // Master is a master page.

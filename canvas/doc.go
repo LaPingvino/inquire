@@ -891,6 +891,60 @@ func (d *Doc) Rect(x, y, w, h float64, style string) {
 	}
 }
 
+// RoundRect is Rect with its corners rounded to radius r (at most half
+// the shorter side), each a quarter circle drawn as a Bézier curve.
+func (d *Doc) RoundRect(x, y, w, h, r float64, style string) {
+	r = min(r, w/2, h/2)
+	if r <= 0 {
+		d.Rect(x, y, w, h, style)
+		return
+	}
+	if d.err != nil || d.cur() == nil {
+		return
+	}
+	var paint pdfw.Paint
+	switch strings.ToUpper(style) {
+	case "F":
+		paint = pdfw.Fill
+	case "FD", "DF", "B":
+		paint = pdfw.Fill | pdfw.Stroke
+	default:
+		paint = pdfw.Stroke
+	}
+	d.ensure(paint&pdfw.Fill != 0, paint&pdfw.Stroke != 0)
+	k := d.k
+	X, Y, W, H, R := x*k, y*k, w*k, h*k, r*k
+	c := R * 0.5523 // a quarter circle's control points
+	d.content(false, func() {
+		p := d.cur()
+		p.MoveTo(X+R, Y)
+		p.LineTo(X+W-R, Y)
+		p.CurveTo(X+W-R+c, Y, X+W, Y+R-c, X+W, Y+R)
+		p.LineTo(X+W, Y+H-R)
+		p.CurveTo(X+W, Y+H-R+c, X+W-R+c, Y+H, X+W-R, Y+H)
+		p.LineTo(X+R, Y+H)
+		p.CurveTo(X+R-c, Y+H, X, Y+H-R+c, X, Y+H-R)
+		p.LineTo(X, Y+R)
+		p.CurveTo(X, Y+R-c, X+R-c, Y, X+R, Y)
+		p.ClosePath()
+		p.PaintPath(paint)
+	})
+	if d.record {
+		d.add(Box{X: X, Y: Y, W: W, H: H, Radius: R, Fill: paint&pdfw.Fill != 0, FillColor: rgbaOf(d.fill),
+			Stroke: paint&pdfw.Stroke != 0, StrokeColor: rgbaOf(d.draw), LineWidth: d.lineWidth * k, Paint: d.paint()})
+	}
+}
+
+// RoundedRect draws a rectangle on d with its corners rounded to r, a
+// plain one when r is 0.
+func RoundedRect(d Drawer, x, y, w, h, r float64, style string) {
+	if r <= 0 {
+		d.Rect(x, y, w, h, style)
+		return
+	}
+	d.RoundRect(x, y, w, h, r, style)
+}
+
 // MultiCell prints text in lines w wide (0: to the right margin), h
 // high, broken after spaces (or Chinese characters, or in a word too
 // long), aligned by align ("" justified: J); border and fill as
