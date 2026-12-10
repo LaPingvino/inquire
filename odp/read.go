@@ -226,12 +226,20 @@ func (d *deck) readMasters(root *office.Node) {
 		}
 		taken[name] = true
 		m := &master{style: mp.Get(nsStyle, "name"), name: name, ph: map[string]string{}}
+		bodies := 0
 		for _, f := range mp.Children(nsDraw, "frame") {
 			class := f.Get(nsPres, "class")
 			if _, ok := m.ph[class]; !ok && class != "" {
 				m.ph[class] = f.Get(nsPres, "style-name")
 			}
-			fname := map[string]string{"title": "title", "outline": "body", "subtitle": "body"}[class]
+			fname := ""
+			switch class {
+			case "title":
+				fname = "title"
+			case "outline", "subtitle": // body, body2, … in order: a second column is a second outline
+				fname = slides.BodyFrame(bodies + 1)
+				bodies++
+			}
 			if fname == "" || hasFrame(m.frames, fname) {
 				continue
 			}
@@ -494,12 +502,27 @@ func (d *deck) slidePart(p *page) slides.Part {
 			sp.Title = append(sp.Title, d.flatInlines(e)...)
 		}
 	}
+	var frames []layout.Frame
+	if m := d.byName[p.master]; m != nil {
+		frames = m.frames
+	}
+	bodies := 0 // the page's outline placeholders so far: the n-th stands in the n-th body frame
 	for _, sh := range p.all() {
+		frame := ""
+		if sh.class == "outline" || sh.class == "subtitle" {
+			bodies++
+			if f := slides.BodyFrame(bodies); bodies > 1 && hasFrame(frames, f) {
+				frame = f
+			}
+		}
 		switch sh.kind {
 		case shText:
 			for _, e := range sh.els {
 				bl := d.element(e)
 				bl.Attr.ID = p.newID()
+				if frame != "" {
+					bl.Attr.Set("frame", frame)
+				}
 				sh.blocks = append(sh.blocks, bl)
 			}
 		case shPic:

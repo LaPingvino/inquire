@@ -150,7 +150,30 @@ func (p *pageW) page(s slides.Slide) string {
 	if len(s.Title) > 0 {
 		x.WriteString(p.titleFrame(master, tb, p.runs(s.Title, 0, slides.Para{})))
 	}
-	usedPh := !hasBody
+	parts := slides.ByFrame(p.l, master, s)
+	for i, part := range parts {
+		box, has := bb, hasBody
+		if part.Name != "body" {
+			box, has = slides.FrameBox(p.l, master, part.Name, p.w, p.h)
+		}
+		p.frame(&x, master, part.Slide, box, has, i < len(parts)-1)
+	}
+	x.WriteString(p.animation())
+	if len(s.Notes) > 0 {
+		x.WriteString(p.notes(s))
+	}
+	x.WriteString(`</draw:page>`)
+	return x.String()
+}
+
+// frame writes the part of a slide one body frame holds, arranged in
+// its box: the first text in an outline placeholder (has: the master
+// has the frame; a second column's is its second outline), the rest in
+// frames of their own. keep: a later frame follows, so an empty
+// placeholder stays to keep the outlines' order (the n-th outline is the
+// n-th body frame).
+func (p *pageW) frame(x *strings.Builder, master string, s slides.Slide, bb slides.Box, has, keep bool) {
+	usedPh := !has
 	for _, rg := range slides.Arrange(s, bb, p.bodySize) {
 		switch {
 		case rg.Picture != nil:
@@ -165,15 +188,17 @@ func (p *pageW) page(s slides.Slide) string {
 			if rg.Footnotes {
 				name = ` draw:name="` + slides.FootnotesName + `"`
 			}
-			fmt.Fprintf(&x, `<draw:frame draw:style-name="%sgr1"%s %s><draw:text-box>%s</draw:text-box></draw:frame>`, p.pre, name, geom(rg.Box), p.paras(rg.Paras, true))
+			fmt.Fprintf(x, `<draw:frame draw:style-name="%sgr1"%s %s><draw:text-box>%s</draw:text-box></draw:frame>`, p.pre, name, geom(rg.Box), p.paras(rg.Paras, true))
 		}
 	}
-	x.WriteString(p.animation())
-	if len(s.Notes) > 0 {
-		x.WriteString(p.notes(s))
+	if !usedPh && keep {
+		class := "outline"
+		if master == slides.TitleMaster {
+			class = "subtitle"
+		}
+		fmt.Fprintf(x, `<draw:frame%s %s presentation:class="%s" presentation:placeholder="true"><draw:text-box/></draw:frame>`,
+			p.styleAttr(master, class), geom(bb), class)
 	}
-	x.WriteString(`</draw:page>`)
-	return x.String()
 }
 
 // titleFrame is a title placeholder holding the title's runs.

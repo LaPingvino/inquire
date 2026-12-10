@@ -247,9 +247,9 @@ func (w *writer) styles() string {
 			switch {
 			case f.Name == "title":
 				fmt.Fprintf(&mp, `<draw:frame presentation:style-name="Slide-title" %s presentation:class="title" presentation:placeholder="true"><draw:text-box/></draw:frame>`, geom(box))
-			case f.Name == "body":
+			case slides.BodyIndex(f.Name) > 0: // body, and a second column's body2, … as outlines in order
 				class, st := "outline", "Slide-outline1"
-				if m == slides.TitleMaster {
+				if m == slides.TitleMaster && f.Name == "body" {
 					class, st = "subtitle", "Slide-subtitle"
 				}
 				fmt.Fprintf(&mp, `<draw:frame presentation:style-name="%s" %s presentation:class="%s" presentation:placeholder="true"><draw:text-box/></draw:frame>`, st, geom(box), class)
