@@ -207,7 +207,7 @@ func TestSourceKeptWithQuote(t *testing.T) {
 }
 
 func sourceKept(t *testing.T, quote string) {
-	split, alone := 0, 0 // cases where the quote breaks over the pages; where it would leave the source alone
+	split, alone := 0, 0                // cases where the quote breaks over the pages; where it would leave the source alone
 	for gap := 0; gap < 200; gap += 3 { // the break three points further up each time
 		var b strings.Builder
 		fmt.Fprintf(&b, "+++\n[styles.paragraph.Gap]\nbased-on = \"Body\"\nspace-after = \"%dpt\"\n+++\n# Q\n\n{.Gap}\nFirst.\n\n", gap)
