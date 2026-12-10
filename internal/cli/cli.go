@@ -146,8 +146,9 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "\nADDRESS: #id, #heading-id/N (Nth block after it), #/N (Nth from the top);")
 	fmt.Fprintln(w, "the # may be left out (a shell takes an unquoted # for a comment).")
 	fmt.Fprintln(w, "Every command takes --json; commands that write take --dryrun (a diff, nothing written).")
-	fmt.Fprint(w, applyHelp)
-	fmt.Fprintln(w, "\nHelp topics: inquire help formats (what convert reads and writes).")
+	fmt.Fprintln(w, "\nHelp topics: inquire help formats (what convert reads and writes; an imported")
+	fmt.Fprintln(w, ".docx/.odt/.pptx/.odp is patched on export, changing only what was edited),")
+	fmt.Fprintln(w, "inquire help apply (the batch file of apply, tracked-change ids for accept/reject).")
 }
 
 // printTopic prints a help topic.
@@ -156,8 +157,11 @@ func printTopic(e *Env, topic string) int {
 	case "formats", "format", "convert":
 		printFormats(e.Stdout)
 		return 0
+	case "apply", "edits", "changes", "accept", "reject":
+		fmt.Fprint(e.Stdout, strings.TrimPrefix(applyHelp, "\n"))
+		return 0
 	}
-	fmt.Fprintf(e.Stderr, "inquire: no help topic %q (topics: formats)\n", topic)
+	fmt.Fprintf(e.Stderr, "inquire: no help topic %q (topics: formats, apply)\n", topic)
 	return 2
 }
 
