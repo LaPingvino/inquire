@@ -42,7 +42,7 @@ func init() {
 	Register(Format{Name: "latex", Title: "LaTeX (Beamer for slides)", Extensions: []string{".tex", ".latex"}, MIME: "application/x-tex", Read: readLaTeX, Write: viewed(biblio.KeepLaTeX, false, writeLaTeX)})
 	Register(Format{Name: "beamer", Title: "Beamer slides (LaTeX)", Read: readBeamer, Write: viewed(biblio.KeepLaTeX, false, writeBeamer)})
 	Register(Format{Name: "rtf", Title: "Rich Text Format", Extensions: []string{".rtf"}, MIME: "application/rtf", Read: readRTF, Write: viewed(biblio.Resolve, true, writeRTF), Lossy: lossyRTF})
-	Register(Format{Name: "doc", Title: "Word 97–2003 (read only)", Extensions: []string{".doc"}, MIME: "application/msword", Read: readDoc, Lossy: lossyDoc})
+	Register(Format{Name: "doc", Title: "Word 97–2003", Extensions: []string{".doc"}, MIME: "application/msword", Read: readDoc, Write: viewed(biblio.Resolve, true, writeDoc), Lossy: lossyDoc})
 	Register(Format{Name: "pdf", Title: "PDF", Extensions: []string{".pdf"}, MIME: "application/pdf", Write: writePDF})
 }
 
@@ -251,7 +251,13 @@ func writeRTF(b *bundle.Bundle, w io.Writer, opt Options) error {
 	return rtf.Write(b, w, rtf.Options{ShowChanges: opt.ShowChanges})
 }
 
-var lossyDoc = []string{"pictures", "headers and footers", "comments", "text boxes", "tracked changes", "fonts and colours"}
+var lossyDoc = []string{
+	"layout frames other than headers and footers", "comments", "tracked changes", "table styles", "endnotes (as footnotes)",
+}
+
+func writeDoc(b *bundle.Bundle, w io.Writer, opt Options) error {
+	return doc.Write(b, w, doc.Options{ShowChanges: opt.ShowChanges})
+}
 
 // readDoc reads a Word 97–2003 file; one that is really RTF or DOCX
 // (Word saves both under .doc) goes to that reader.

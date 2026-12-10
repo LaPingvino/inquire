@@ -23,8 +23,9 @@ type para struct {
 
 // chp are a character's properties as far as InQuire shows them.
 type chp struct {
-	bold, italic, underline, strike, sup, sub, vanish bool
-	istd                                              int
+	bold, italic, underline, strike, sup, sub, vanish, spec bool
+	istd                                                    int
+	pic                                                     int // a picture's place in the Data stream + 1 (sprmCPicLocation; 0 none)
 }
 
 // field is an open field: its code until the separator, then its result.
@@ -32,6 +33,47 @@ type field struct {
 	code   strings.Builder
 	result bool
 	link   string
+	// kind is a field read as something other than its result: "page",
+	// "pages" (the page number and count), "picture" (INCLUDEPICTURE of
+	// target; alt its result's text, pictured when it holds a picture)
+	kind, target string
+	alt          strings.Builder
+	pictured     bool
+}
+
+// fieldKind is what a field's code makes it ("" its result as text).
+func fieldKind(code string) (kind, target string) {
+	fs := strings.Fields(code)
+	if len(fs) == 0 {
+		return "", ""
+	}
+	switch strings.ToUpper(fs[0]) {
+	case "PAGE":
+		return "page", ""
+	case "NUMPAGES":
+		return "pages", ""
+	case "INCLUDEPICTURE":
+		rest := strings.TrimSpace(code[strings.Index(strings.ToUpper(code), "INCLUDEPICTURE")+len("INCLUDEPICTURE"):])
+		for rest != "" {
+			var tok string
+			tok, rest = nextToken(rest)
+			if !strings.HasPrefix(tok, `\`) {
+				return "picture", tok
+			}
+		}
+	}
+	return "", ""
+}
+
+// shown is the innermost field in whose result the text stands for
+// something else (nil: none).
+func (bl *builder) shown() *field {
+	for i := len(bl.fields) - 1; i >= 0; i-- {
+		if f := bl.fields[i]; f.result && f.kind != "" {
+			return f
+		}
+	}
+	return nil
 }
 
 // builder collects one stretch of text into paragraphs.
@@ -85,11 +127,19 @@ func (bl *builder) char(cp int, c char) {
 			f := bl.fields[n-1]
 			f.result = true
 			f.link = hyperlink(f.code.String())
+			f.kind, f.target = fieldKind(f.code.String())
+			if f.kind == "page" || f.kind == "pages" {
+				bl.leaf(model.Inline{Kind: model.Field, Text: f.kind}, bl.d.chp(c))
+			}
 		}
 		return
 	case chFieldEnd:
 		if n := len(bl.fields); n > 0 {
+			f := bl.fields[n-1]
 			bl.fields = bl.fields[:n-1]
+			if f.kind == "picture" && !f.pictured {
+				bl.leaf(model.Inline{Kind: model.Image, URL: f.target, Text: strings.TrimSpace(f.alt.String())}, chp{})
+			}
 		}
 		return
 	}
@@ -97,13 +147,23 @@ func (bl *builder) char(cp int, c char) {
 		return
 	}
 	ch := bl.d.chp(c)
+	if f := bl.shown(); f != nil { // a field result standing for something else
+		if c.u == chPicture && ch.spec {
+			f.pictured = true
+		} else {
+			if c.u >= 0x20 {
+				f.alt.WriteString(string(utf16.Decode([]uint16{c.u})))
+			}
+			return
+		}
+	}
 	switch {
 	case c.u == chPara || c.u == chCell || c.u == chPageBreak || c.u == chColBreak:
 		bl.endPara(c)
 	case ch.vanish:
 	case c.u == chNoteRef:
 		if label, ok := bl.d.notes[cp]; ok && bl.main {
-			bl.leaf(model.Inline{Kind: model.NoteRef, Text: label}, ch)
+			bl.leaf(model.Inline{Kind: model.NoteRef, Text: label}, chp{}) // its look is the reference's
 		}
 	case c.u == chLineBreak:
 		bl.leaf(model.Inline{Kind: model.HardBreak}, ch)
@@ -111,8 +171,12 @@ func (bl *builder) char(cp int, c char) {
 		bl.add(0x2011, ch)
 	case c.u == chTab:
 		bl.add(' ', ch)
+	case c.u == chPicture && ch.spec && ch.pic > 0:
+		if in, ok := bl.d.picture(ch.pic - 1); ok {
+			bl.leaf(in, ch)
+		}
 	case c.u < 0x20:
-		// pictures, objects, annotation marks: left out
+		// objects, drawings, annotation marks: left out
 	default:
 		bl.add(c.u, ch)
 	}
@@ -191,7 +255,7 @@ func (bl *builder) marksOf(ch chp) ([]office.Mark, string) {
 			break
 		}
 	}
-	if s := bl.d.ss.get(ch.istd); s != nil && s.stk == stkChar && s.sti != stiDefPF {
+	if s := bl.d.ss.get(ch.istd); s != nil && s.stk == stkChar && s.sti != stiDefPF && (s.sti != stiHyperlink || len(ms) == 0) {
 		id := s.id()
 		bl.d.styles["character/"+id] = s
 		add(office.Mark{Kind: model.Span, Key: "s" + id, Attr: model.Attr{Classes: []string{id}}})

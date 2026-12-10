@@ -1,6 +1,8 @@
 package doc
 
 import (
+	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"unicode/utf16"
@@ -20,11 +22,12 @@ type std struct {
 }
 
 const (
-	stkPara   = 1
-	stkChar   = 2
-	istdNil   = 0x0FFF
-	stiNormal = 0
-	stiDefPF  = 65 // Default Paragraph Font
+	stkPara      = 1
+	stkChar      = 2
+	istdNil      = 0x0FFF
+	stiNormal    = 0
+	stiDefPF     = 65 // Default Paragraph Font
+	stiHyperlink = 85
 )
 
 // parseStsh reads the style sheet; styles are by istd (nil: empty slot).
@@ -114,6 +117,10 @@ func (s *std) id() string {
 		return "Normal"
 	case s.sti >= 1 && s.sti <= 9:
 		return "Heading" + strconv.Itoa(s.sti)
+	case s.sti != stiUser:
+		if n := builtinBySti(s.sti); n != "" {
+			return n
+		}
 	}
 	name, _, _ := strings.Cut(s.name, ",") // "Heading 1,h1": aliases after the comma
 	return office.StyleName(strings.ReplaceAll(strings.TrimSpace(name), " ", ""))
@@ -121,7 +128,8 @@ func (s *std) id() string {
 
 // styleSheet holds the styles and finds what each one sets.
 type styleSheet struct {
-	stds []*std
+	stds  []*std
+	fonts []string // the font table's names
 }
 
 func (ss *styleSheet) get(istd int) *std {
@@ -156,7 +164,7 @@ func (ss *styleSheet) props(s *std) *style.Props {
 		p.BasedOn = b.id()
 	}
 	for _, sp := range sprms(s.chpx) {
-		charProp(p, sp)
+		charProp(p, sp, ss.fonts)
 	}
 	for _, sp := range sprms(s.papx) {
 		paraProp(p, sp)
@@ -166,9 +174,22 @@ func (ss *styleSheet) props(s *std) *style.Props {
 
 func length(twips int) *units.Length { l := units.Length(float64(twips) / 20); return &l }
 
-func charProp(p *style.Props, sp sprm) {
+func charProp(p *style.Props, sp sprm, fonts []string) {
 	on := sp.val() == 1
 	switch sp.op {
+	case sprmCRgFtc0:
+		if i := int(le.Uint16(sp.arg)); i < len(fonts) && fonts[i] != "" {
+			f := fonts[i]
+			p.Font = &f
+		}
+	case sprmCCv:
+		c := fmt.Sprintf("#%02x%02x%02x", sp.arg[0], sp.arg[1], sp.arg[2])
+		p.Color = &c
+	case sprmCIco:
+		if i := sp.val(); i >= 1 && i <= len(palette) && p.Color == nil {
+			c := fmt.Sprintf("#%02x%02x%02x", palette[i-1][0], palette[i-1][1], palette[i-1][2])
+			p.Color = &c
+		}
 	case sprmCFBold:
 		p.Bold = boolp(on)
 	case sprmCFItalic:
@@ -207,5 +228,10 @@ func paraProp(p *style.Props, sp sprm) {
 		p.IndentFirst = length(sp.val())
 	case sprmPDxaRight80, sprmPDxaRight:
 		p.IndentRight = length(sp.val())
+	case sprmPDyaLine:
+		if len(sp.arg) == 4 && le.Uint16(sp.arg[2:]) == 1 {
+			l := math.Round(float64(int16(le.Uint16(sp.arg)))/240*100) / 100
+			p.Leading = &l
+		}
 	}
 }
