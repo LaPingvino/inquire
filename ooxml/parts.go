@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/internal/office"
 )
 
@@ -199,11 +200,20 @@ func mediaType(ext string) string {
 		"emf": "image/x-emf", "wmf": "image/x-wmf"}[strings.ToLower(ext)]
 }
 
-const settingsXML = xmlHeader + `<w:settings xmlns:w="` + W + `"><w:footnotePr><w:footnote w:id="-1"/><w:footnote w:id="0"/>` +
-	`</w:footnotePr><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" ` +
-	`w:val="15"/></w:compat></w:settings>`
+// settingsXML is a fresh settings.xml; lang (meta's) is the language
+// Word's theme fonts are chosen for.
+func settingsXML(lang string) []byte {
+	themeLang := ""
+	if lang != "" {
+		themeLang = `<w:themeFontLang w:val="` + office.Attr(lang) + `"/>`
+	}
+	return []byte(xmlHeader + `<w:settings xmlns:w="` + W + `"><w:footnotePr><w:footnote w:id="-1"/><w:footnote w:id="0"/>` +
+		`</w:footnotePr><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" ` +
+		`w:val="15"/></w:compat>` + themeLang + `</w:settings>`)
+}
 
-func coreXML(title, author, date string) []byte {
+func coreXML(m bundle.Meta) []byte {
+	title, author, date := m.Title, m.Author, m.Date
 	var b strings.Builder
 	b.WriteString(xmlHeader + `<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" ` +
 		`xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" ` +
@@ -216,6 +226,9 @@ func coreXML(title, author, date string) []byte {
 	}
 	if date != "" {
 		b.WriteString(`<dcterms:created xsi:type="dcterms:W3CDTF">` + office.Esc(dateTime(date)) + "</dcterms:created>")
+	}
+	if m.Lang != "" {
+		b.WriteString("<dc:language>" + office.Esc(m.Lang) + "</dc:language>")
 	}
 	b.WriteString("</cp:coreProperties>")
 	return []byte(b.String())

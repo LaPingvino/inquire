@@ -118,7 +118,7 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 	w.docRels.id(relStyles, "styles.xml", false)
 	parts = append(parts, office.Part{Name: "word/styles.xml", Data: stylesXML(w.sheet, w.b.Meta.Lang)})
 	w.docRels.id(relSettings, "settings.xml", false)
-	parts = append(parts, office.Part{Name: "word/settings.xml", Data: []byte(settingsXML)})
+	parts = append(parts, office.Part{Name: "word/settings.xml", Data: settingsXML(w.b.Meta.Lang)})
 	if len(w.num.nums) > 0 {
 		w.docRels.id(relNumbering, "numbering.xml", false)
 		parts = append(parts, office.Part{Name: "word/numbering.xml", Data: w.num.xml()})
@@ -141,7 +141,7 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 	pkgRels.id(relCore, "docProps/core.xml", false)
 	pkgRels.id(relApp, "docProps/app.xml", false)
 	parts = append(parts, office.Part{Name: "_rels/.rels", Data: pkgRels.xml()},
-		office.Part{Name: "docProps/core.xml", Data: coreXML(b.Meta.Title, b.Meta.Author, b.Meta.Date)},
+		office.Part{Name: "docProps/core.xml", Data: coreXML(b.Meta)},
 		office.Part{Name: "docProps/app.xml", Data: []byte(appXML())})
 	var names []string
 	for _, p := range parts {

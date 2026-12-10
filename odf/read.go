@@ -49,6 +49,8 @@ type reader struct {
 	// stdNormal: the document's default paragraph style "Standard" is
 	// InQuire's Normal (it has no "Normal" of its own)
 	stdNormal bool
+	// defLang is the language of the default paragraph style
+	defLang string
 	lists     map[string]*office.Node // list styles by name
 	regions   map[string]region
 	notes     []*model.Block // footnotes in order
@@ -174,6 +176,9 @@ func (r *reader) styles(root *office.Node) {
 	base := officeBase()
 	for _, d := range root.Path(Office, "styles").Children(Style, "default-style") {
 		if d.Get(Style, "family") == "paragraph" {
+			if tp := d.Child(Style, "text-properties"); tp != nil {
+				r.defLang = office.JoinLang(tp.Get(FO, "language"), tp.Get(FO, "script"), tp.Get(FO, "country"))
+			}
 			readProps(d, &base)
 			r.family(&base)
 		}
@@ -311,6 +316,7 @@ func (r *reader) finish(blocks []*model.Block, src []byte) (*bundle.Bundle, erro
 	b := bundle.New("")
 	b.Content = djot.Write(blocks)
 	b.Reparse()
+	b.Meta.Lang = r.defLang
 	r.readMeta(b)
 	for k, v := range r.data {
 		r.idx.Data[k] = v
@@ -364,6 +370,9 @@ func (r *reader) readMeta(b *bundle.Bundle) {
 		b.Meta.Author = strings.TrimSpace(m.Child(DC, "creator").InnerText())
 	}
 	b.Meta.Date = plainDate(strings.TrimSpace(m.Child(Meta, "creation-date").InnerText()))
+	if l := strings.TrimSpace(m.Child(DC, "language").InnerText()); l != "" {
+		b.Meta.Lang = l
+	}
 }
 
 // asset is the bundle path of a package picture, read in once.

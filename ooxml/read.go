@@ -49,6 +49,7 @@ type reader struct {
 	rels     *rels
 	styles   map[string]*styleInfo
 	defPara  string
+	defLang  string // the language of docDefaults' runs
 	nums     numDefs
 	notes    map[string]*office.Node // footnotes by id
 	comments map[string]*office.Node
@@ -161,6 +162,7 @@ func (r *reader) readStyles(data []byte) {
 	var defaults style.Props
 	if dd := t.Root().Child(W, "docDefaults"); dd != nil {
 		readProps(dd.Path(W, "pPrDefault", "pPr"), dd.Path(W, "rPrDefault", "rPr"), &defaults)
+		r.defLang = dd.Path(W, "rPrDefault", "rPr", "lang").Get(W, "val")
 	}
 	for _, s := range t.Root().Children(W, "style") {
 		si := &styleInfo{typ: s.Get(W, "type"), id: office.StyleName(s.Get(W, "styleId")), name: s.Child(W, "name").Get(W, "val"),
@@ -246,6 +248,7 @@ func (r *reader) finish(blocks []*model.Block, src []byte) (*bundle.Bundle, erro
 	b := bundle.New("")
 	b.Content = djot.Write(blocks)
 	b.Reparse()
+	b.Meta.Lang = r.defLang
 	r.readMeta(b)
 	for k, v := range r.data {
 		r.idx.Data[k] = v
@@ -297,6 +300,10 @@ func (r *reader) readMeta(b *bundle.Bundle) {
 			b.Meta.Author = strings.TrimSpace(k.InnerText())
 		case "created":
 			b.Meta.Date = plainDate(strings.TrimSpace(k.InnerText()))
+		case "language":
+			if l := strings.TrimSpace(k.InnerText()); l != "" {
+				b.Meta.Lang = l
+			}
 		}
 	}
 }
