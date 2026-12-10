@@ -142,7 +142,8 @@ func IsNotes(bl *model.Block) bool {
 //     first block that starts the slide) overrides;
 //   - raw blocks before any content, or marked outside=slide, stand
 //     between slides (Before/After), not on one;
-//   - footnote definitions go with the slides that refer to them.
+//   - footnote definitions go with the slides that refer to them, those
+//     no slide refers to with the last.
 //
 // A slide with no title, body or notes is dropped.
 func Split(b *bundle.Bundle) []Slide { return SplitDoc(b.Doc, Level(b)) }
@@ -290,6 +291,21 @@ func SplitDoc(d *model.Doc, level int) []Slide {
 			s.Section = false // the deck's title, not a section
 		}
 		s.Footnotes = footnotesOf(s, notes)
+	}
+	if len(out) > 0 { // notes no slide cites (endnotes, notes cited from notes) go with the last
+		cited := map[string]bool{}
+		for _, s := range out {
+			for _, fn := range s.Footnotes {
+				cited[fn.Label] = true
+			}
+		}
+		last := &out[len(out)-1]
+		for _, bl := range d.Blocks {
+			if bl.Kind == model.Footnote && !cited[bl.Label] {
+				cited[bl.Label] = true
+				last.Footnotes = append(last.Footnotes, bl)
+			}
+		}
 	}
 	return out
 }

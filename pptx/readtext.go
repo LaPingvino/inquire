@@ -138,9 +138,12 @@ func (d *source) runMarks(pt *part, rPr *office.Node) ([]office.Mark, bool) {
 		ms = append(ms, office.Mark{Kind: model.Strike})
 	}
 	if v, err := strconv.Atoi(rPr.Get("", "baseline")); err == nil && v != 0 {
-		if v > 0 {
+		switch {
+		case v == slides.NoteRaise*1000: // a note reference's label
+			ms = append(ms, office.Mark{Kind: model.Sup, Key: slides.NoteClass, Attr: model.Attr{Classes: []string{slides.NoteClass}}})
+		case v > 0:
 			ms = append(ms, office.Mark{Kind: model.Sup})
-		} else {
+		default:
 			ms = append(ms, office.Mark{Kind: model.Sub})
 		}
 	}

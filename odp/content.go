@@ -38,7 +38,7 @@ func (w *writer) textStyle(r slides.Run, size float64) string {
 		prop string
 	}{{r.Bold, `fo:font-weight="bold"`}, {r.Italic, `fo:font-style="italic"`},
 		{r.Underline, `style:text-underline-style="solid" style:text-underline-width="auto" style:text-underline-color="font-color"`},
-		{r.Strike, `style:text-line-through-style="solid"`}, {r.Sup, `style:text-position="super 58%"`}, {r.Sub, `style:text-position="sub 58%"`},
+		{r.Strike, `style:text-line-through-style="solid"`}, {r.Sup && !r.Note, `style:text-position="super 58%"`}, {r.Note, fmt.Sprintf(`style:text-position="%d%% 58%%"`, slides.NoteRaise)}, {r.Sub, `style:text-position="sub 58%"`},
 		{r.Code, `fo:font-family="'Courier New'" style:font-family-generic="modern" style:font-pitch="fixed"`}, {size > 0, fmt.Sprintf(`fo:font-size="%gpt"`, size)}} {
 		if f.on {
 			p = append(p, f.prop)
@@ -157,11 +157,15 @@ func (p *pageW) page(s slides.Slide) string {
 			x.WriteString(p.picture(rg))
 		case rg.Table != nil:
 			x.WriteString(p.table(rg))
-		case !usedPh:
+		case !usedPh && !rg.Footnotes:
 			usedPh = true
 			x.WriteString(p.bodyFrame(master, rg.Box, rg.Paras))
 		default:
-			fmt.Fprintf(&x, `<draw:frame draw:style-name="%sgr1" %s><draw:text-box>%s</draw:text-box></draw:frame>`, p.pre, geom(rg.Box), p.paras(rg.Paras, true))
+			name := ""
+			if rg.Footnotes {
+				name = ` draw:name="` + slides.FootnotesName + `"`
+			}
+			fmt.Fprintf(&x, `<draw:frame draw:style-name="%sgr1"%s %s><draw:text-box>%s</draw:text-box></draw:frame>`, p.pre, name, geom(rg.Box), p.paras(rg.Paras, true))
 		}
 	}
 	x.WriteString(p.animation())

@@ -31,9 +31,8 @@ A div nested in a div.
 Passthrough
 A passthrough block as an import leaves it (here without its source, so exports drop it and check warns):
 Footnotes
-A sentence with a footnote.plain Another with a longer one.long The same note cited twice.plain
-plain A short footnote.
-long A footnote with two paragraphs.
-Its second paragraph, indented to continue it, with strong text.
+A sentence with a footnote. Another with a longer one. The same note cited twice.
 The end
 The last paragraph links back to the top and to the table.
+A short footnote.
+A footnote with two paragraphs. Its second paragraph, indented to continue it, with strong text.

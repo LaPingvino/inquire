@@ -1,12 +1,14 @@
 package odp
 
 import (
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/LaPingvino/inquire/internal/office"
 	"github.com/LaPingvino/inquire/model"
+	"github.com/LaPingvino/inquire/slides"
 )
 
 // list labels
@@ -152,7 +154,16 @@ func (d *deck) marks(family, name string) []office.Mark {
 		return nil
 	}
 	if a := d.autos[family+"/"+name]; a != nil {
-		return office.ODFPropMarks(a.Child(nsStyle, "text-properties"))
+		tp := a.Child(nsStyle, "text-properties")
+		ms := office.ODFPropMarks(tp)
+		if strings.HasPrefix(tp.Get(nsStyle, "text-position"), fmt.Sprintf("%d%% ", slides.NoteRaise)) { // a note reference's label
+			for i := range ms {
+				if ms[i].Kind == model.Sup {
+					ms[i].Key, ms[i].Attr = slides.NoteClass, model.Attr{Classes: []string{slides.NoteClass}}
+				}
+			}
+		}
+		return ms
 	}
 	return nil
 }

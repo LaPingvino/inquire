@@ -55,6 +55,7 @@ const (
 	shGlue  = ""      // kept where it is, not in the text: empty placeholders, footers, decoration, charts
 	shNotes = "notes" // the page's presentation:notes
 	shPage  = "page"  // what belongs to the page, not a shape: animations, forms
+	shFoot  = "foot"  // the footnotes box the writer made (slides.FootnotesName): read as footnotes, kept as it is
 	shGroup = "group" // a draw:g: its shapes are read as the page's own (their bytes stay inside the group when patched)
 )
 
@@ -392,6 +393,8 @@ func (d *deck) frame(p *page, sh *shape) {
 		case sh.class == "title" && p.title == nil:
 			sh.kind = shTitle
 			p.title = sh
+		case sh.class == "" && n.Get(nsDraw, "name") == slides.FootnotesName:
+			sh.kind = shFoot
 		default:
 			sh.kind = shText
 		}
@@ -507,6 +510,10 @@ func (d *deck) slidePart(p *page) slides.Part {
 			sh.blocks = []*model.Block{bl}
 		case shRaw:
 			sh.blocks = []*model.Block{d.raw(p, sh)}
+		case shFoot:
+			for _, e := range sh.els {
+				sp.Foot = append(sp.Foot, d.element(e))
+			}
 		}
 		sp.Body = append(sp.Body, sh.blocks...)
 	}

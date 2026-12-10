@@ -824,7 +824,7 @@ func (s *slideW) runLike(run slides.Run, data []byte, rPr *office.Node) string {
 		on   bool
 		attr string
 	}{{run.Bold, ` b="1"`}, {run.Italic, ` i="1"`}, {run.Underline, ` u="sng"`}, {run.Strike, ` strike="sngStrike"`},
-		{run.Sup, ` baseline="30000"`}, {run.Sub, ` baseline="-25000"`}} {
+		{run.Sup && !run.Note, ` baseline="30000"`}, {run.Note, fmt.Sprintf(` baseline="%d"`, slides.NoteRaise*1000)}, {run.Sub, ` baseline="-25000"`}} {
 		if f.on {
 			a.WriteString(f.attr)
 		}

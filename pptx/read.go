@@ -119,6 +119,7 @@ const (
 	shTable = "table" // a table
 	shRaw   = "raw"   // kept whole, a passthrough block: charts, groups, media, …
 	shGlue  = ""      // kept where it is, not in the text: empty placeholders, dates, footers, decoration
+	shFoot  = "foot"  // the footnotes box the writer made (slides.FootnotesName): read as footnotes, kept as it is
 )
 
 // rshape is a shape of a slide's tree.
@@ -464,6 +465,8 @@ func (d *source) textShape(s *slide, sh *rshape) {
 		sh.kind = shGlue
 	case len(sh.paras) == 0:
 		sh.kind = shGlue
+	case !isPh && cNvPr(sh.n).Get("", "name") == slides.FootnotesName:
+		sh.kind = shFoot
 	default:
 		sh.kind = shText
 		sh.bullets = isPh && (typ == "body" || typ == "obj")
@@ -548,6 +551,9 @@ func (d *source) slidePart(s *slide) slides.Part {
 			sh.blocks[0].Attr.ID = s.newID()
 		case shRaw:
 			sh.blocks = []*model.Block{d.raw(s, sh)}
+		case shFoot:
+			foot, _ := d.blocks(s.p, sh.paras, false)
+			p.Foot = append(p.Foot, foot...)
 		}
 		p.Body = append(p.Body, sh.blocks...)
 	}

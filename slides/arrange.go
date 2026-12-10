@@ -29,6 +29,10 @@ type Region struct {
 	Paras   []Para        // a text region's paragraphs
 	Picture *model.Inline // a figure's picture, or one that stood in text
 	Link    string        // the link a picture stood in ("" none)
+	// Footnotes marks the slide's footnotes: a text box of its own
+	// (named FootnotesName), each note a paragraph that starts with its
+	// label in superscript, so a reader takes them back as notes
+	Footnotes bool
 	Table   *model.Block  // a table
 	Step    int           // when a picture or table appears
 }
@@ -62,13 +66,14 @@ func Arrange(s Slide, body Box, fontSize float64) []Region {
 			for i := range fps {
 				fps[i].Small = true
 			}
-			if len(fps) > 0 {
-				label := model.Inline{Kind: model.Sup, Children: []model.Inline{model.T(fn.Label)}}
-				fps[0].Inlines = append([]model.Inline{label, model.T(" ")}, fps[0].Inlines...)
+			label := model.Inline{Kind: model.Sup, Children: []model.Inline{model.T(fn.Label)}}
+			if len(fps) == 0 {
+				fps = []Para{{Small: true}}
 			}
+			fps[0].Inlines = append([]model.Inline{label, model.T(" ")}, fps[0].Inlines...)
 			ps = append(ps, fps...)
 		}
-		units = append(units, unit{paras: ps})
+		units = append(units, unit{paras: ps, foot: true})
 	}
 	if pics := blockPictures(append(append([]*model.Block{}, s.Footnotes...), s.Notes...)); len(pics) > 0 {
 		units = append(units, unit{pics: pics})
@@ -96,6 +101,7 @@ type unit struct {
 	pics    []Pic
 	columns *model.Block
 	step    int
+	foot    bool // the footnotes
 }
 
 func (a *arranger) units(bs []*model.Block, step int) []unit {
@@ -296,7 +302,7 @@ func (a *arranger) place(units []unit, box Box) []Region {
 		return nil
 	}
 	if len(units) == 1 && units[0].paras != nil {
-		return []Region{{Box: box, Paras: units[0].paras}}
+		return []Region{{Box: box, Paras: units[0].paras, Footnotes: units[0].foot}}
 	}
 	hs := make([]float64, len(units))
 	textH, shares := 0.0, 0
@@ -335,7 +341,7 @@ func (a *arranger) place(units []unit, box Box) []Region {
 		b := Box{box.X, y, box.W, max(h, 0)}
 		switch {
 		case u.paras != nil:
-			out = append(out, Region{Box: b, Paras: u.paras})
+			out = append(out, Region{Box: b, Paras: u.paras, Footnotes: u.foot})
 		case u.columns != nil:
 			out = append(out, a.columns(u.columns, b, u.step)...)
 		case u.pics != nil:
@@ -413,7 +419,15 @@ type Run struct {
 	URL                                  string // a link's target
 	Break                                bool   // a line break (Text empty)
 	Field                                string // a page field: "page", "pages"
+	// Note marks a note reference's label (also Sup): office writers
+	// raise it by NoteRaise, which their readers know it by
+	Note bool
 }
+
+// NoteRaise is how far (in % of the font size) PPTX and ODP raise a
+// note reference's label: a little above an ordinary superscript's 30
+// (PPTX) or "super" (ODF, 33), so a reader tells "x²" from a reference.
+const NoteRaise = 35
 
 // Runs flattens inlines into runs: fields take the bundle's values
 // (page fields stay fields), tracked insertions show, deletions and
@@ -461,7 +475,7 @@ func Runs(ins []model.Inline, b *bundle.Bundle) []Run {
 				walk(in.Children, r)
 			case model.Image: // Arrange gives it a box of its own
 			case model.NoteRef:
-				r.Text, r.Sup = in.Text, true
+				r.Text, r.Sup, r.Note = in.Text, true, true
 				out = append(out, r)
 			case model.Field:
 				if in.Text == "page" || in.Text == "pages" {

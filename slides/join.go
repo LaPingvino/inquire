@@ -16,6 +16,10 @@ type Part struct {
 	Title []model.Inline
 	// Body is the content in order; Notes the speaker notes.
 	Body, Notes []*model.Block
+	// Foot are the paragraphs of the slide's footnotes box (a text box
+	// named FootnotesName): Join makes them footnotes again, and the
+	// superscript labels on the slide that cite them note references.
+	Foot []*model.Block
 }
 
 // Join is the inverse of Split for a deck a reader found: blocks that
@@ -27,6 +31,7 @@ type Part struct {
 // is written only where Split's default would differ.
 func Join(parts []Part) []*model.Block {
 	var out []*model.Block
+	notes := joinFootnotes(parts)
 	for n, p := range parts {
 		var anchor *model.Block
 		if len(p.Title) > 0 {
@@ -59,5 +64,5 @@ func Join(parts []Part) []*model.Block {
 			out = append(out, &model.Block{Kind: model.Div, Attr: model.Attr{Classes: []string{"notes"}}, Children: p.Notes})
 		}
 	}
-	return out
+	return append(out, notes...)
 }

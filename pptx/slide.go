@@ -93,7 +93,7 @@ func (w *writer) writeSlidePart(part, layoutTarget, notesPart string, s slides.S
 			sw.picture(rg)
 		case rg.Table != nil:
 			sw.table(rg)
-		case !usedPh:
+		case !usedPh && !rg.Footnotes:
 			usedPh = true
 			ph := `idx="1"`
 			if master == slides.TitleMaster {
@@ -107,10 +107,14 @@ func (w *writer) writeSlidePart(part, layoutTarget, notesPart string, s slides.S
 			sw.x.WriteString(shape(id, "Body", ph, box, `<a:bodyPr><a:normAutofit/></a:bodyPr>`, sw.paras(id, rg.Paras, w.bodySize)))
 		default:
 			id := sw.next()
-			fmt.Fprintf(&sw.x, `<p:sp><p:nvSpPr><p:cNvPr id="%d" name="Text %d"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>`+
+			name := fmt.Sprintf("Text %d", id)
+			if rg.Footnotes {
+				name = slides.FootnotesName
+			}
+			fmt.Fprintf(&sw.x, `<p:sp><p:nvSpPr><p:cNvPr id="%d" name="%s"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>`+
 				`<p:spPr>%s<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr>`+
 				`<p:txBody><a:bodyPr wrap="square" rtlCol="0"><a:normAutofit/></a:bodyPr><a:lstStyle/>%s</p:txBody></p:sp>`,
-				id, id, xfrm(rg.Box), sw.paras(id, rg.Paras, w.bodySize))
+				id, name, xfrm(rg.Box), sw.paras(id, rg.Paras, w.bodySize))
 		}
 	}
 	sw.x.WriteString(`</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>`)
@@ -213,7 +217,7 @@ func (w *writer) run(run slides.Run, r *rels, size float64) string {
 		on   bool
 		attr string
 	}{{run.Bold, ` b="1"`}, {run.Italic, ` i="1"`}, {run.Underline, ` u="sng"`}, {run.Strike, ` strike="sngStrike"`},
-		{run.Sup, ` baseline="30000"`}, {run.Sub, ` baseline="-25000"`}} {
+		{run.Sup && !run.Note, ` baseline="30000"`}, {run.Note, fmt.Sprintf(` baseline="%d"`, slides.NoteRaise*1000)}, {run.Sub, ` baseline="-25000"`}} {
 		if f.on {
 			a.WriteString(f.attr)
 		}
