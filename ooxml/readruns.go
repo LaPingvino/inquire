@@ -88,6 +88,10 @@ func (ps *pstate) walk(n *office.Node, marks []office.Mark) {
 				ps.leaf(model.Inline{Kind: model.Field, Text: name}, marks)
 			} else {
 				ps.skip("field:" + strings.TrimSpace(k.Get(W, "instr")))
+				if url, _ := fieldTarget(k.Get(W, "instr")); url != "" && !hasLink(marks) {
+					ps.walk(k, append(marks, office.Mark{Kind: model.Link, URL: url, Key: fmt.Sprint("fld", k.Start)}))
+					continue
+				}
 				ps.walk(k, marks)
 			}
 		case "bookmarkStart":
@@ -159,10 +163,10 @@ func (ps *pstate) bookmarkStart(k *office.Node, marks []office.Mark) {
 			ps.fieldText.Reset()
 			return
 		}
-	case !ps.sawText && ps.bm == "" && validID(name):
+	case !ps.sawText && ps.bm == "" && ps.r.validID(name):
 		ps.bm, ps.bmID = name, id
 		return
-	case validID(name):
+	case ps.r.validID(name):
 		ps.active = append(ps.active, office.Mark{Kind: model.Span, Key: "b" + id, Attr: model.Attr{ID: name}})
 		return
 	}
@@ -249,6 +253,14 @@ func (ps *pstate) run(k *office.Node, marks []office.Mark) {
 			ps.leaf(model.Inline{Kind: model.HardBreak}, marks)
 		case "drawing":
 			ps.drawing(c, marks)
+		case "ruby":
+			// the base text, the reading as the span's ruby attribute
+			ps.skip("w:ruby")
+			m := office.Mark{Kind: model.Span, Key: fmt.Sprint("ruby", c.Start)}
+			m.Attr.Set("ruby", strings.TrimSpace(c.Child(W, "rt").InnerText()))
+			if base := c.Child(W, "rubyBase"); base != nil {
+				ps.walk(base, append(marks, m))
+			}
 		case "footnoteReference":
 			ps.leaf(model.Inline{Kind: model.NoteRef, Text: ps.r.noteLabel(c.Get(W, "id"))}, marks)
 		case "commentReference":
@@ -284,6 +296,9 @@ func (ps *pstate) fldChar(typ string, marks []office.Mark) {
 		if ps.fldDepth == 1 && !ps.fldResult {
 			ps.separate(marks)
 		}
+		if ps.fldDepth == 1 {
+			ps.end(fieldLinkKey)
+		}
 		ps.fldDepth = max(ps.fldDepth-1, 0)
 	}
 }
@@ -299,8 +314,89 @@ func (ps *pstate) separate(marks []office.Mark) {
 		ps.fldDepth = 1
 	} else {
 		ps.skip("field:" + instr)
+		if url, _ := fieldTarget(instr); url != "" && !hasLink(marks) {
+			ps.active = append(ps.active, office.Mark{Kind: model.Link, URL: url, Key: fieldLinkKey})
+		}
 	}
 	ps.fldResult = true
+}
+
+// fieldLinkKey marks the link a HYPERLINK or REF \h field's result is.
+const fieldLinkKey = "fieldlink"
+
+func hasLink(marks []office.Mark) bool {
+	for _, m := range marks {
+		if m.Kind == model.Link {
+			return true
+		}
+	}
+	return false
+}
+
+// fieldTarget reads a field instruction that points somewhere: the link
+// its result is ("" when it is not one) and the bookmark it names.
+// HYPERLINK "url", HYPERLINK \l "name" and REF/PAGEREF/NOTEREF name (a
+// link with \h).
+func fieldTarget(instr string) (url, anchor string) {
+	args := fieldArgs(instr)
+	if len(args) < 2 {
+		return "", ""
+	}
+	switch strings.ToUpper(args[0]) {
+	case "HYPERLINK":
+		for i := 1; i < len(args); i++ {
+			switch {
+			case args[i] == `\l` && i+1 < len(args):
+				anchor = args[i+1]
+				i++
+			case strings.HasPrefix(args[i], `\`):
+				if i+1 < len(args) && !strings.HasPrefix(args[i+1], `\`) && args[i] != `\n` && args[i] != `\h` {
+					i++ // a switch with a value: \o "tip", \t "frame"
+				}
+			case url == "":
+				url = args[i]
+			}
+		}
+		if anchor != "" {
+			url += "#" + anchor
+		}
+		return url, anchor
+	case "REF", "PAGEREF", "NOTEREF":
+		anchor = args[1]
+		for _, a := range args[2:] {
+			if a == `\h` {
+				return "#" + anchor, anchor
+			}
+		}
+		return "", anchor
+	}
+	return "", ""
+}
+
+// fieldArgs splits a field instruction into words, a quoted one as one.
+func fieldArgs(instr string) []string {
+	var out []string
+	s := strings.TrimSpace(instr)
+	for s != "" {
+		if s[0] == '"' {
+			end := strings.IndexByte(s[1:], '"')
+			if end < 0 {
+				out = append(out, s[1:])
+				break
+			}
+			out = append(out, s[1:1+end])
+			s = strings.TrimSpace(s[end+2:])
+			continue
+		}
+		end := strings.IndexAny(s, " \t")
+		if end < 0 {
+			out = append(out, s)
+			break
+		}
+		out = append(out, s[:end])
+		s = strings.TrimSpace(s[end:])
+	}
+	return out
 }
 
 func (ps *pstate) comment(id string, marks []office.Mark) {

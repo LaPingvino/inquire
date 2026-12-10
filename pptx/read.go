@@ -454,6 +454,7 @@ func (d *source) textShape(s *slide, sh *rshape) {
 // package and an index of what was mapped are kept, so Export patches
 // it (DESIGN.md §7).
 func Read(data []byte) (*bundle.Bundle, error) {
+	data, _, _ = office.Transitional(data) // ISO Strict: its namespaces renamed
 	d, err := readDeck(data)
 	if err != nil {
 		return nil, err

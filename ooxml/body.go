@@ -83,7 +83,7 @@ func (r *reader) glueBookmarks(body *office.Node) map[*office.Node]string {
 	for _, e := range body.Elements() {
 		switch {
 		case e.Is(W, "bookmarkStart"):
-			if pending == "" && validID(e.Get(W, "name")) {
+			if pending == "" && r.validID(e.Get(W, "name")) {
 				pending = e.Get(W, "name")
 			}
 		case e.Name.Space == W && minor[e.Name.Local]:
@@ -99,10 +99,23 @@ func (r *reader) glueBookmarks(body *office.Node) map[*office.Node]string {
 }
 
 // collectBookmarks notes every bookmark name, so a made-up id never
-// takes one.
+// takes one, and the names links and reference fields point to.
 func (r *reader) collectBookmarks(n *office.Node) {
-	if n.Is(W, "bookmarkStart") {
+	switch {
+	case n.Is(W, "bookmarkStart"):
 		r.used[n.Get(W, "name")] = true
+	case n.Is(W, "hyperlink"):
+		if a := n.Get(W, "anchor"); a != "" {
+			r.linked[a] = true
+		}
+	case n.Is(W, "instrText"):
+		if _, a := fieldTarget(n.InnerText()); a != "" {
+			r.linked[a] = true
+		}
+	case n.Is(W, "fldSimple"):
+		if _, a := fieldTarget(n.Get(W, "instr")); a != "" {
+			r.linked[a] = true
+		}
 	}
 	for _, k := range n.Kids {
 		r.collectBookmarks(k)
@@ -403,14 +416,14 @@ func (r *reader) top(items []item) *model.Block {
 	case "li":
 		b = listOf(items)
 		for _, it := range items[1:] {
-			if it.bm != "" && validID(it.bm) {
+			if it.bm != "" && r.validID(it.bm) {
 				it.block.Attr.ID = it.bm
 			}
 		}
 	case "quote":
 		b = &model.Block{Kind: model.Quote}
 		for k, it := range items {
-			if k > 0 && it.bm != "" && validID(it.bm) {
+			if k > 0 && it.bm != "" && r.validID(it.bm) {
 				it.block.Attr.ID = it.bm
 			}
 			b.Children = append(b.Children, it.block)
@@ -427,7 +440,7 @@ func (r *reader) top(items []item) *model.Block {
 // setID gives a block its id: its bookmark's name, else (passthrough) one
 // made from its place in the body, p1, p2, …; made reports the latter.
 func (r *reader) setID(b *model.Block, bm string, slot int) bool {
-	if bm != "" && validID(bm) {
+	if bm != "" && r.validID(bm) {
 		if b.Kind == model.Heading && !r.opt.Passthrough && bm == model.Slug(model.PlainText(b.Inlines)) {
 			return false // the id it gets anyway
 		}
@@ -446,10 +459,10 @@ func (r *reader) setID(b *model.Block, bm string, slot int) bool {
 	return true
 }
 
-// validID reports whether a bookmark name can be a block id: visible (no
-// leading _) and of id characters.
-func validID(s string) bool {
-	if s == "" || s[0] == '_' {
+// validID reports whether a bookmark name can be a block id: of id
+// characters, and visible (no leading _) or the target of a link.
+func (r *reader) validID(s string) bool {
+	if s == "" || s[0] == '_' && !r.linked[s] {
 		return false
 	}
 	for _, c := range []byte(s) {

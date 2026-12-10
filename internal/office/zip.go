@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"hash/crc32"
 	"io"
+	"regexp"
+	"strings"
 )
 
 // Package is a zip package (DOCX, ODT) read from bytes.
@@ -149,4 +151,42 @@ func addStored(z *zip.Writer, h *zip.FileHeader, data []byte) error {
 	}
 	_, err = fw.Write(data)
 	return err
+}
+
+// strictNS is an ISO Strict OOXML namespace: http://purl.oclc.org/ooxml/
+// area/rest is the transitional http://schemas.openxmlformats.org/area/
+// 2006/rest (relationship types included).
+var strictNS = regexp.MustCompile(`http://purl\.oclc\.org/ooxml/([A-Za-z]+)/`)
+
+// Transitional is a Strict OOXML package with its namespaces and
+// relationship types renamed to the transitional ones the readers know;
+// ok is false (and data returned as it is) when the package is not
+// Strict. Strict-only value forms (percentages, measures with units)
+// stay as they are; a patch on it writes a transitional package.
+func Transitional(data []byte) (out []byte, ok bool, err error) {
+	p, err := OpenPackage(data)
+	if err != nil {
+		return data, false, err
+	}
+	changed := map[string][]byte{}
+	for _, f := range p.Files {
+		if !strings.HasSuffix(f.Name, ".xml") && !strings.HasSuffix(f.Name, ".rels") {
+			continue
+		}
+		d, err := p.Read(f.Name)
+		if err != nil || !strictNS.Match(d) {
+			continue
+		}
+		d = strictNS.ReplaceAll(d, []byte("http://schemas.openxmlformats.org/${1}/2006/"))
+		d = bytes.ReplaceAll(d, []byte("/relationships/extendedProperties"), []byte("/relationships/extended-properties"))
+		changed[f.Name] = d
+	}
+	if len(changed) == 0 {
+		return data, false, nil
+	}
+	var buf bytes.Buffer
+	if err := p.Rewrite(&buf, changed, nil); err != nil {
+		return data, false, err
+	}
+	return buf.Bytes(), true, nil
 }

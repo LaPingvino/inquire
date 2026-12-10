@@ -24,12 +24,24 @@ type prop struct {
 func twips(l *units.Length) string { return strconv.Itoa(int(math.Round(l.Pt() * 20))) }
 
 func fromTwips(s string) *units.Length {
-	f, err := strconv.ParseFloat(s, 64)
-	if err != nil {
+	f, ok := twipsPt(s)
+	if !ok {
 		return nil
 	}
-	l := units.Length(math.Round(f/20*100) / 100)
+	l := units.Length(math.Round(f*100) / 100)
 	return &l
+}
+
+// twipsPt reads a twips measure as points: a number of twips, or (as
+// ISO Strict writes them) a length with its unit, "36pt", "1in".
+func twipsPt(s string) (float64, bool) {
+	if f, err := strconv.ParseFloat(s, 64); err == nil {
+		return f / 20, true
+	}
+	if f, err := units.ParseLength(s); err == nil && s != "" && (s[len(s)-1] < '0' || s[len(s)-1] > '9') {
+		return f, true
+	}
+	return 0, false
 }
 
 func onOff(n *office.Node) *bool {
