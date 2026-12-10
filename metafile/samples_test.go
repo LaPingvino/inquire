@@ -2,6 +2,8 @@ package metafile
 
 import (
 	"os"
+
+	"github.com/LaPingvino/inquire/canvas"
 	"path/filepath"
 	"testing"
 )
@@ -36,5 +38,16 @@ func TestSamples(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(out, f.Name()+".png"), png, 0o644); err != nil {
 			t.Fatal(err)
 		}
+		doc := canvas.NewDocSize(pic.W, pic.H)
+		doc.AddPage()
+		pic.Draw(doc, 0, 0, pic.W, pic.H)
+		pf, err := os.Create(filepath.Join(out, f.Name()+".pdf"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := doc.Output(pf); err != nil {
+			t.Errorf("%s: pdf: %v", f.Name(), err)
+		}
+		pf.Close()
 	}
 }

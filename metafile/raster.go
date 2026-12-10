@@ -23,7 +23,7 @@ import (
 
 // maxPixels caps a PNG's size; a larger one is made at a lower
 // resolution.
-const maxPixels = 64 << 20
+const maxPixels = 16 << 20
 
 // ErrTooLarge is a picture with no size to paint.
 var ErrTooLarge = errors.New("metafile: picture has no size")
@@ -55,7 +55,7 @@ func (p *Picture) Image(dpi float64) (img *image.RGBA, err error) {
 		scale /= 2
 	}
 	w, h := max(1, int(math.Ceil(p.W*scale))), max(1, int(math.Ceil(p.H*scale)))
-	r := &painter{dst: image.NewRGBA(image.Rect(0, 0, w, h)), scale: scale, clips: map[*clip][]float32{}}
+	r := &painter{dst: image.NewRGBA(image.Rect(0, 0, w, h)), scale: scale}
 	for _, o := range p.ops {
 		r.paint(o)
 	}
@@ -66,12 +66,16 @@ func (p *Picture) Image(dpi float64) (img *image.RGBA, err error) {
 type painter struct {
 	dst   *image.RGBA
 	scale float64
-	clips map[*clip][]float32 // a clip's coverage, a value a pixel
-	cov   []float32           // the op's coverage, reused
+	cov   []float32 // the op's coverage, reused
+	// the last clip and its coverage
+	lastClip *clip
+	lastMask *clipMask
 }
 
 func (r *painter) paint(o op) {
-	defer func() { _ = recover() }() // a stroke rasterx cannot outline is left out
+	if recovering {
+		defer func() { _ = recover() }() // a stroke rasterx cannot outline is left out
+	}
 	switch o.Kind {
 	case opFill:
 		r.fill(r.polys(o.Path), o.EvenOdd, o.Clip, uniform(o.Fill))
@@ -383,32 +387,64 @@ func span(row []float32, x0, lo, hi int, xa, xb float64, w float32) {
 	}
 }
 
-// clipCov is a clip's coverage of the whole picture (nil: none).
-func (r *painter) clipCov(c *clip) []float32 {
+// clipMask is a clip's coverage of the box it leaves open (nil cov and
+// an empty box: nothing is open).
+type clipMask struct {
+	box image.Rectangle
+	cov []float32
+}
+
+// clipCov is a clip's coverage (nil: no clip); the last clip's is kept,
+// as ops sharing a clip come together.
+func (r *painter) clipCov(c *clip) *clipMask {
 	if c == nil {
 		return nil
 	}
-	if cv, ok := r.clips[c]; ok {
-		return cv
+	if r.lastClip == c {
+		return r.lastMask
 	}
-	b := r.dst.Bounds()
-	var acc []float32
+	box := r.dst.Bounds()
+	polys := make([][][]fpt, len(c.paths))
 	for i, p := range c.paths {
-		cv := make([]float32, b.Dx()*b.Dy())
-		coverage(r.polys(p), c.evenOdd[i], false, b, cv)
-		if acc == nil {
-			acc = cv
-			continue
+		polys[i] = r.polys(p)
+		box = box.Intersect(polyBox(polys[i]))
+	}
+	m := &clipMask{box: box}
+	if !box.Empty() {
+		var acc []float32
+		for i := range c.paths {
+			cv := make([]float32, box.Dx()*box.Dy())
+			coverage(polys[i], c.evenOdd[i], false, box, cv)
+			if acc == nil {
+				acc = cv
+				continue
+			}
+			for j := range acc {
+				acc[j] *= min(cv[j], 1)
+			}
 		}
 		for j := range acc {
-			acc[j] *= min(cv[j], 1)
+			acc[j] = min(acc[j], 1)
+		}
+		m.cov = acc
+	}
+	r.lastClip, r.lastMask = c, m
+	return m
+}
+
+// polyBox is the pixels polygons touch.
+func polyBox(polys [][]fpt) image.Rectangle {
+	lo, hi := fpt{math.Inf(1), math.Inf(1)}, fpt{math.Inf(-1), math.Inf(-1)}
+	for _, pl := range polys {
+		for _, a := range pl {
+			lo.X, lo.Y, hi.X, hi.Y = math.Min(lo.X, a.X), math.Min(lo.Y, a.Y), math.Max(hi.X, a.X), math.Max(hi.Y, a.Y)
 		}
 	}
-	for j := range acc {
-		acc[j] = min(acc[j], 1)
+	if lo.X > hi.X {
+		return image.Rectangle{}
 	}
-	r.clips[c] = acc
-	return acc
+	lim := func(v float64) int { return int(math.Max(-1e6, math.Min(1e6, v))) }
+	return image.Rect(lim(math.Floor(lo.X)), lim(math.Floor(lo.Y)), lim(math.Ceil(hi.X))+1, lim(math.Ceil(hi.Y))+1)
 }
 
 // fill paints polygons by a rule in a shade, within the clip.
@@ -426,15 +462,18 @@ func (r *painter) fillOutline(polys [][]fpt, evenOdd, open bool, c *clip, sh sha
 		r.cov = make([]float32, b.Dx()*b.Dy())
 	}
 	box := coverage(polys, evenOdd, open, b, r.cov)
-	cc := r.clipCov(c)
+	cm := r.clipCov(c)
 	stride := b.Dx()
 	for y := box.Min.Y; y < box.Max.Y; y++ {
 		for x := box.Min.X; x < box.Max.X; x++ {
 			i := y*stride + x
 			a := min(r.cov[i], 1)
 			r.cov[i] = 0
-			if cc != nil {
-				a *= cc[i]
+			if cm != nil {
+				if !(image.Point{x, y}).In(cm.box) {
+					continue
+				}
+				a *= cm.cov[(y-cm.box.Min.Y)*cm.box.Dx()+x-cm.box.Min.X]
 			}
 			if a <= 0 {
 				continue

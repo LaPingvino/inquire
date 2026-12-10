@@ -111,6 +111,10 @@ func pieces(f fontSpec, text string) []textPiece {
 			add(s, nil)
 			continue
 		}
+		if unicode.Is(unicode.Co, r) { // a private character: no font says what it is
+			add(" ", nil)
+			continue
+		}
 		file := sysFont(r, f.bold())
 		if file == nil {
 			add("?", nil)

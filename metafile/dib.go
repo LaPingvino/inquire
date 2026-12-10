@@ -32,6 +32,7 @@ type dibInfo struct {
 	palette     []color.RGBA
 	headerLen   int // the header with its masks and colour table
 	imageSize   int
+	alpha       bool // the alpha is meant, even if all 0
 }
 
 // readDIBInfo reads a DIB's header and colour table from b.
@@ -111,11 +112,18 @@ func readDIBInfo(b []byte) (*dibInfo, bool) {
 }
 
 // decodeDIB reads a DIB whose header (and colour table) is info and
-// pixels px; nil if it cannot.
-func decodeDIB(info, px []byte) image.Image {
+// pixels px; nil if it cannot. alpha: a 32-bit DIB's fourth byte is its
+// alpha (AlphaBlend's), bit fields or not.
+func decodeDIB(info, px []byte, alpha bool) image.Image {
 	d, ok := readDIBInfo(info)
 	if !ok {
 		return nil
+	}
+	if alpha && d.bpp == 32 {
+		d.alpha = true
+		if d.compression == 3 && d.masks[3] == 0 {
+			d.masks[3] = 0xFF000000
+		}
 	}
 	return d.decode(px)
 }
@@ -220,6 +228,9 @@ func (d *dibInfo) decode(px []byte) image.Image {
 // hasAlpha: the pixels' alpha is meant (a 32-bit DIB whose alpha bytes
 // are not all 0).
 func (d *dibInfo) hasAlpha(img *image.NRGBA, partial bool) bool {
+	if d.alpha {
+		return true
+	}
 	if d.bpp != 32 || (d.compression == 3 && d.masks[3] == 0) {
 		return false
 	}

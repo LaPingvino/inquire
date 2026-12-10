@@ -303,12 +303,15 @@ func (p *emfPlayer) patternBrush(rec []byte, r *reader) {
 }
 
 // emfDIB reads a DIB by its offsets (offBmi, cbBmi, offBits, cbBits).
-func emfDIB(rec []byte, r *reader) image.Image {
+func emfDIB(rec []byte, r *reader) image.Image { return emfDIBAlpha(rec, r, false) }
+
+// emfDIBAlpha is emfDIB, its 32-bit pixels' alpha meant if asked.
+func emfDIBAlpha(rec []byte, r *reader, alpha bool) image.Image {
 	offBmi, cbBmi, offBits, cbBits := int(r.u32()), int(r.u32()), int(r.u32()), int(r.u32())
 	if cbBmi == 0 || offBmi < 0 || offBits < 0 || offBmi+cbBmi > len(rec) || offBits+cbBits > len(rec) {
 		return nil
 	}
-	return decodeDIB(rec[offBmi:offBmi+cbBmi], rec[offBits:offBits+cbBits])
+	return decodeDIB(rec[offBmi:offBmi+cbBmi], rec[offBits:offBits+cbBits], alpha)
 }
 
 func (p *emfPlayer) arcRec(r *reader, kind int, to bool) {
@@ -599,7 +602,7 @@ func (p *emfPlayer) blt(rec []byte, r *reader, stretch, alpha bool) {
 		sw, sh = float64(r.i32()), float64(r.i32())
 	}
 	r.off = at
-	img := emfDIB(rec, r)
+	img := emfDIBAlpha(rec, r, alpha && rop>>24&1 != 0)
 	if img == nil {
 		if !alpha {
 			p.patBlt(pt{x, y}, pt{w, h}, rop)

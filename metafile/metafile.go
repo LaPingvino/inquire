@@ -79,8 +79,10 @@ func KindOf(data []byte) Kind {
 // file damaged after its header is read as far as it goes.
 func Decode(data []byte) (pic *Picture, err error) {
 	defer func() {
-		if r := recover(); r != nil {
-			pic, err = nil, ErrFormat
+		if recovering {
+			if r := recover(); r != nil {
+				pic, err = nil, ErrFormat
+			}
 		}
 	}()
 	switch KindOf(data) {
@@ -93,6 +95,10 @@ func Decode(data []byte) (pic *Picture, err error) {
 	}
 	return nil, ErrFormat
 }
+
+// recovering: a panic decoding or painting (a bug) is caught, the file
+// taken as damaged; tests fuzz with it off.
+var recovering = true
 
 // add appends an op, dropping one with no finite geometry.
 func (p *Picture) add(o op) {

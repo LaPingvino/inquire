@@ -33,11 +33,15 @@ var wingdings = map[rune]rune{
 	0xEF: '⇦', 0xF1: '⇧', 0xF2: '⇩', 0xE7: '←', 0xE9: '↑', 0xEA: '↓',
 }
 
+// openSymbol maps OpenSymbol's (StarSymbol's) private characters that
+// LibreOffice's formulas use to Unicode.
+var openSymbol = map[rune]rune{0xE083: '+'}
+
 // symbolRune is r of a face as Unicode: a symbol font's character mapped,
 // any other as it is.
 func symbolRune(family string, r rune) rune {
 	f := strings.ToLower(family)
-	sym := strings.HasPrefix(f, "symbol") || strings.HasPrefix(f, "opensymbol")
+	sym := strings.HasPrefix(f, "symbol") || strings.HasPrefix(f, "opensymbol") || strings.HasPrefix(f, "starsymbol")
 	wing := strings.HasPrefix(f, "wingdings")
 	if !sym && !wing {
 		return r
@@ -45,8 +49,11 @@ func symbolRune(family string, r rune) rune {
 	if r >= 0xF020 && r <= 0xF0FF {
 		r -= 0xF000
 	}
-	if strings.HasPrefix(f, "opensymbol") {
-		return r // OpenSymbol's characters are Unicode's
+	if strings.HasPrefix(f, "opensymbol") || strings.HasPrefix(f, "starsymbol") {
+		if u, ok := openSymbol[r]; ok {
+			return u
+		}
+		return r // OpenSymbol's characters are Unicode's, but for a few
 	}
 	m := symbolGreek
 	if wing {
