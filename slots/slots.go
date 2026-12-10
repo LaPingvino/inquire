@@ -109,6 +109,9 @@ type Sample struct {
 	Bundle *bundle.Bundle `json:"-"`
 	// Data is the sample's file
 	Data []byte `json:"-"`
+	// Layout are the boxes of the sample laid out: every block's,
+	// frame's and table cell's (render.Result.Boxes)
+	Layout []render.Box `json:"-"`
 }
 
 // Slot is the slot of an id (nil if none).

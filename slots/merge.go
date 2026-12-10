@@ -17,14 +17,15 @@ import (
 	"github.com/LaPingvino/inquire/ooxml"
 )
 
-// ErrByPlace is merge --by place before the PDF reader it needs.
-var ErrByPlace = errors.New("--by place fills slots from a PDF of the same layout by where its text is on the page: " +
-	"it needs the PDF reader moving here from Lexington (docs/TEMPLATES.md); not built yet")
+// ErrByPlace is Merge asked to go by place: the content by place is
+// FromPDF's, its blocks naming their slots, merged by role.
+var ErrByPlace = errors.New("merge by place: make the content with FromPDF (each block names its slot) and merge it by role")
 
 // Options are how a merge goes.
 type Options struct {
 	// By is how content goes to slots: "role" (the default), "order",
-	// "place" (not built: ErrByPlace)
+	// "place" (FromPDF's content, merged by role: Merge itself refuses
+	// it with ErrByPlace)
 	By string
 	// Map is --slots map.toml: slots given content by hand, styles
 	// mapped by hand

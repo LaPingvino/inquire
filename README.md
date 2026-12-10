@@ -406,6 +406,7 @@ inquire slots workbook-template.docx               # p4 body grows ~10 words a l
 inquire merge lesson.md --like workbook-template.docx -o lesson.docx --dryrun   # the report, nothing written
 inquire convert lesson.md lesson.docx --like workbook-template.docx
 inquire merge --like certificate.docx --data names.csv -o "cert-{{name}}.docx"  # mail merge: a file a row
+inquire merge reference.pdf --like template.docx --by place -o filled.docx      # each slot the PDF's text where it stands
 ```
 
 `{{title}}`, `{{data.name}}`, `{{#if x}}…{{/if}}`, Word's MERGEFIELDs and

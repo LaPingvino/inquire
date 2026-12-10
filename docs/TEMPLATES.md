@@ -222,7 +222,7 @@ sidebar holds about 80 words, the pull quote two lines of 30 characters"),
 the assistant writes text to fit, and `merge --dryrun` shows the result
 before anything is written.
 
-### Filling from a PDF of the same layout **[designed]**
+### Filling from a PDF of the same layout **[done]**
 
 A common case made for human work: the sample `.docx` holds only filler,
 and the real text — the reference language — exists only as a PDF of the
@@ -251,7 +251,35 @@ InQuire does it by place on the page:
 inquire merge reference.pdf --like template.docx --by place -o filled.docx
 ```
 
-Today `--by place` stops with a message that it needs the PDF reader.
+How it matches (`slots.FromPDF`, the PDF read by `pdfread.ReadLayout`):
+the running heads and feet are the lines in the page's margins (the
+first page's go to the header and footer slots, page numbers left
+out); a text box's slots take the lines standing inside the frame
+across the page, near where it is; picture slots the PDF's pictures in
+order (a running head's logo and artifacts left out); the main flow —
+the sample's top-level blocks in order, slots and its own text — is
+matched to the PDF's lines left in reading order by a dynamic
+programme, each block a run of lines next to each other, at the least
+cost of text unlike the block's style in size and weight, text standing
+outside the block across the page, a number of lines far from what the
+sample's layout gives, a slot left empty, a line left over. Exact
+coordinates are never needed, so a PDF from another program, with other
+fonts and line and page breaks, fills the same slots. Within a slot,
+lines join into paragraphs where the gap over a line is wide, a line is
+indented or its look changes; a list's marks start its items and are
+left out; a hyphen at a line's end is left out before a lower-case word
+(a compound's own kept, a soft hyphen dropped); text bolder or more
+slanted than its paragraph is strong or emphasis; a fill-in label's
+printed leader is left out (the sample's own leader stays). A table's
+lines are cut into its rows at the widest gaps and each run goes to the
+column it stands in (the columns found from where the PDF's runs
+start). The title's text fills `{{title}}`. Tested on the workbook's
+PDF made by InQuire and by LibreOffice (a tagged PDF, other fonts, a
+page break elsewhere): both give the filled workbook's text exactly.
+Not yet: a text box whose lines stand among the flow's across the page
+(it is told by its column), more than one picture per slot, OCR'd scans
+(read, but untested here), and a header in InQuire's own PDF (DOCX
+headers are not imported, so not printed).
 
 The filled document is then an ordinary source for translation
 **[done]**:

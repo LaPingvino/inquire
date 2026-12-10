@@ -80,9 +80,9 @@ func TestMergeCommand(t *testing.T) {
 	if _, e, code = run(t, string(csv), "merge", "--like", tdir+"certificate.docx", "--data", "-", "-o", filepath.Join(dir, "all.docx")); code != 0 {
 		t.Fatalf("combined: %s", e)
 	}
-	if _, e, code = run(t, "", "merge", "reference.pdf", "--like", tdir+"workbook-sample.docx", "--by", "place", "-o", out); code != 2 ||
-		!strings.Contains(e, "PDF reader") {
-		t.Errorf("--by place: %d %s", code, e)
+	if _, e, code = run(t, "", "merge", tdir+"workbook-content.dj", "--like", tdir+"workbook-sample.docx", "--by", "place", "-o", out); code != 2 ||
+		!strings.Contains(e, "filled PDF") {
+		t.Errorf("--by place from a .dj: %d %s", code, e)
 	}
 	twice := filepath.Join(dir, "twice.csv")
 	if err := os.WriteFile(twice, []byte("name\nAna\nAna\n"), 0o644); err != nil {

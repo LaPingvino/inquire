@@ -23,6 +23,7 @@ func measure(s *Sample) {
 		s.Notes = append(s.Notes, "not laid out: "+err.Error()+" (no boxes or capacity)")
 		return
 	}
+	s.Layout = res.Boxes
 	pw, _ := render.PageSize(b)
 	text := textWidth(res, pw)
 	for i := range s.Slots {

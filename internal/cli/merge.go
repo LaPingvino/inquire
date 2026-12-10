@@ -49,6 +49,8 @@ type mergeResult struct {
 	Outputs []mergeOutput `json:"outputs"`
 	Written bool          `json:"written"`
 	Notes   []string      `json:"notes,omitempty"`
+	// Place is what filling by place found in the PDF (--by place)
+	Place *slots.PlaceReport `json:"place,omitempty"`
 }
 
 type mergeOutput struct {
@@ -61,9 +63,9 @@ func runMerge(e *Env, c *ctx, j mergeJob) error {
 	switch {
 	case j.out == "":
 		return usage("merge needs -o OUT")
-	case j.by == "place":
-		return usage("%s", slots.ErrByPlace.Error())
-	case j.by != "role" && j.by != "order":
+	case j.by == "place" && !isPDF(j.content):
+		return usage("--by place: CONTENT is the filled PDF of the sample's layout")
+	case j.by != "role" && j.by != "order" && j.by != "place":
 		return usage("--by %s: role, order or place", j.by)
 	}
 	if isXLIFF(j.content) {
@@ -80,7 +82,16 @@ func runMerge(e *Env, c *ctx, j mergeJob) error {
 	if err != nil {
 		return err
 	}
-	if j.b == nil && j.content != "" {
+	var place *slots.PlaceReport
+	switch {
+	case j.by == "place":
+		ref, rerr := readReference(j.content)
+		if rerr != nil {
+			return rerr
+		}
+		j.b, place = slots.FromPDF(s, ref)
+		o.By = "role" // each block names its slot
+	case j.b == nil && j.content != "":
 		if j.b, err = formats.ReadFile(j.content, formatOptions(j.content, j.out, false)); err != nil {
 			return err
 		}
@@ -98,7 +109,8 @@ func runMerge(e *Env, c *ctx, j mergeJob) error {
 	if err != nil {
 		return err
 	}
-	return c.ok(e, res, mergeText(res, c.dryrun))
+	res.Place = place
+	return c.ok(e, res, placeText(place)+mergeText(res, c.dryrun))
 }
 
 func mergeOptions(j mergeJob) (slots.Options, error) {
@@ -319,4 +331,37 @@ func mergeTranslation(e *Env, c *ctx, j mergeJob) error {
 	list("in the file but not in the document (another version?)", rep.Unknown)
 	list("in the document but not in the file", rep.Missing)
 	return c.ok(e, map[string]any{"out": j.out, "written": !c.dryrun, "report": rep}, t.String())
+}
+
+func isPDF(path string) bool { return strings.EqualFold(filepath.Ext(path), ".pdf") }
+
+// placeText is what --by place found, as lines ("" without it).
+func placeText(r *slots.PlaceReport) string {
+	if r == nil {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("from the PDF, by place:\n")
+	for _, m := range r.Matched {
+		fmt.Fprintf(&b, "  %-12s ← %d lines, %d words (page %s)\n", m.Slot, m.Lines, m.Words, ints(m.Pages))
+	}
+	list := func(what string, xs []string) {
+		for _, x := range xs {
+			fmt.Fprintf(&b, "  %s: %s\n", what, x)
+		}
+	}
+	list("no PDF text for slot", r.Empty)
+	list("in no slot", r.Unplaced)
+	list("the sample's own text", r.Own)
+	list("running head or foot, not a slot", r.Running)
+	list("note", r.Notes)
+	return b.String()
+}
+
+func ints(xs []int) string {
+	var s []string
+	for _, x := range xs {
+		s = append(s, fmt.Sprint(x))
+	}
+	return strings.Join(s, ",")
 }
