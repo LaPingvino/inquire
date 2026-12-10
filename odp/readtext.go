@@ -81,6 +81,20 @@ func (d *deck) listLook(styleName string, depth int) look {
 	return bullet
 }
 
+// list is an empty list of the look.
+func (lk look) list() *model.Block {
+	l := &model.Block{Kind: model.List, Marker: "-"}
+	if lk.label == lblNumber {
+		l.Ordered, l.Marker, l.Start, l.Number = true, lk.marker, lk.start, lk.number
+	} else if lk.char != "" {
+		l.Attr.Set("bullet", lk.char)
+		if lk.font != "" {
+			l.Attr.Set("bullet-font", lk.font)
+		}
+	}
+	return l
+}
+
 // plainChars are the bullets a list gets anyway.
 var plainChars = map[string]bool{"•": true, "–": true, "◦": true, "▪": true, "-": true, "o": true, "\uf0a7": true, "●": true, "": true}
 
@@ -134,16 +148,7 @@ func (d *deck) list(e *office.Node, styleName string, depth int) *model.Block {
 	if s := e.Get(nsText, "style-name"); s != "" {
 		styleName = s
 	}
-	lk := d.listLook(styleName, depth)
-	l := &model.Block{Kind: model.List, Marker: "-"}
-	if lk.label == lblNumber {
-		l.Ordered, l.Marker, l.Start, l.Number = true, lk.marker, lk.start, lk.number
-	} else if lk.char != "" {
-		l.Attr.Set("bullet", lk.char)
-		if lk.font != "" {
-			l.Attr.Set("bullet-font", lk.font)
-		}
-	}
+	l := d.listLook(styleName, depth).list()
 	for _, li := range e.Elements() {
 		if !li.Is(nsText, "list-item") && !li.Is(nsText, "list-header") {
 			continue

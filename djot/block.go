@@ -2,6 +2,7 @@ package djot
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -59,7 +60,7 @@ func indent(s string) int {
 var (
 	headingRE   = regexp.MustCompile(`^(#{1,6})(?:[ \t]+(.*?))?[ \t]*$`)
 	breakRE     = regexp.MustCompile(`^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$`)
-	listRE      = regexp.MustCompile(`^( {0,3})([-*+]|(?:\d{1,9}|[a-zA-Z]|[ivxlcdm]+|[IVXLCDM]+)[.)]|\((?:\d{1,9}|[a-zA-Z]|[ivxlcdm]+|[IVXLCDM]+)\))([ \t]+|$)`)
+	listRE      = regexp.MustCompile(`^( {0,3})([-*+]|` + listLabel + `[.)]|\(` + listLabel + `\))([ \t]+|$)`)
 	fenceRE     = regexp.MustCompile("^( {0,3})(`{3,}|~{3,})[ \t]*([^`]*?)[ \t]*$")
 	divRE       = regexp.MustCompile(`^(:{3,})[ \t]*([\p{L}\p{N}_-]*)[ \t]*(\{.*\})?[ \t]*$`)
 	footnoteRE  = regexp.MustCompile(`^\[\^([^\]\s]+)\]:[ \t]?(.*)$`)
@@ -126,6 +127,10 @@ func startsBlock(s string) bool {
 	return false
 }
 
+// listLabel is an ordered list mark's number: digits, a letter, a roman
+// numeral.
+const listLabel = `(?:\d{1,9}|[a-zA-Z]|[ivxlcdm]+|[IVXLCDM]+)`
+
 func isDigit(c byte) bool { return c >= '0' && c <= '9' }
 
 func isAlnum(c byte) bool { return isDigit(c) || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' }
@@ -181,6 +186,17 @@ func numberAs(b *model.Block, number string) {
 	}
 }
 
+// narrow are the readings of a list's marks left with one more mark.
+func narrow(styles []listStyle, mark string) []listStyle {
+	var keep []listStyle
+	for _, st := range markStyles(mark) {
+		if slices.Contains(styles, st) {
+			keep = append(keep, st)
+		}
+	}
+	return keep
+}
+
 // markLabel is the label in an ordered list's mark: "iv" of "(iv)".
 func markLabel(mark string) string {
 	if mark[0] == '(' {
@@ -189,10 +205,11 @@ func markLabel(mark string) string {
 	return mark[:len(mark)-1]
 }
 
-//nolint:gocyclo,funlen // one case a kind of block
 // parseBlocks reads blocks; top: the document's own (they get their
 // source ranges), item: a list item's (where any list mark under the
 // item's first line starts a sublist).
+//
+//nolint:gocyclo,funlen // one case a kind of block
 func parseBlocks(ls []line, top, item bool) []*model.Block {
 	var out []*model.Block
 	var pending model.Attr
@@ -378,7 +395,7 @@ func parseBlocks(ls []line, top, item bool) []*model.Block {
 		default:
 			j := i + 1
 			for j < len(ls) && !blank(ls[j].text) && !startsBlock(ls[j].text) && !isAttrLine(ls[j].text) &&
-				!(item && listRE.MatchString(ls[j].text)) {
+				(!item || !listRE.MatchString(ls[j].text)) {
 				j++
 			}
 			var parts []string
@@ -396,7 +413,7 @@ func parseBlocks(ls []line, top, item bool) []*model.Block {
 // parseList reads the list starting at ls[i]: its items while their marks
 // are of its kind; j is the line after it.
 //
-//nolint:gocyclo // marks, continuation lines, laziness and looseness
+//nolint:gocyclo,funlen // marks (and their readings), continuation lines, laziness and looseness
 func parseList(ls []line, i int) (*model.Block, int) {
 	m := listRE.FindStringSubmatch(ls[i].text)
 	mark := m[2]
@@ -418,18 +435,9 @@ func parseList(ls []line, i int) (*model.Block, int) {
 			return 0, false
 		}
 		if b.Ordered {
-			var keep []listStyle
-			for _, st := range markStyles(mm[2]) {
-				for _, have := range styles {
-					if st == have {
-						keep = append(keep, st)
-					}
-				}
-			}
-			if len(keep) == 0 {
+			if next = narrow(styles, mm[2]); len(next) == 0 {
 				return 0, false
 			}
-			next = keep
 		} else if mm[2] != b.Marker {
 			return 0, false
 		}

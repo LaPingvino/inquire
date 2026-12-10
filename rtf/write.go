@@ -53,7 +53,8 @@ func (l *listDef) bulletOr(d int) string {
 }
 
 // rtfNfc are the lists' numberings as \levelnfc.
-var rtfNfc = map[string]string{model.Decimal: "0", model.UpperRoman: "1", model.LowerRoman: "2", model.UpperAlpha: "3", model.LowerAlpha: "4"}
+var rtfNfc = map[string]string{model.Decimal: "0", model.UpperRoman: "1", model.LowerRoman: "2",
+	model.UpperAlpha: "3", model.LowerAlpha: "4"}
 
 type writer struct {
 	b     *bundle.Bundle

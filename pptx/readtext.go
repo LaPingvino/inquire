@@ -110,7 +110,8 @@ func (d *source) blocks(pt *part, paras []*office.Node, bullets bool) ([]*model.
 		if nm, ok := autoNums[in.num]; ok {
 			number, marker = nm[0], nm[1]
 		}
-		if len(stack) > depth && stack[depth].Ordered == ordered && (!ordered || stack[depth].Number == number && stack[depth].Marker == marker) &&
+		if len(stack) > depth && stack[depth].Ordered == ordered &&
+			(!ordered || stack[depth].Number == number && stack[depth].Marker == marker) &&
 			(ordered || stack[depth].Attr.Get("bullet") == in.char) {
 			list = stack[depth]
 		} else {

@@ -11,15 +11,15 @@ import (
 func TestListNumbering(t *testing.T) {
 	for _, c := range []struct {
 		src, number, marker string
-		start, items      int
+		start, items        int
 	}{
 		{"a. one\nb. two\n", "a", ".", 1, 2},
 		{"A) one\nB) two\n", "A", ")", 1, 2},
 		{"i. one\nii. two\n", "i", ".", 1, 2},
 		{"IV. one\nV. two\n", "I", ".", 4, 2},
 		{"(1) one\n(2) two\n", "", "()", 1, 2},
-		{"(c) one\n", "i", "()", 100, 1}, // a roman letter alone: roman, as Djot reads it
-		{"i. one\nj. two\n", "a", ".", 9, 2},      // j settles it: letters
+		{"(c) one\n", "i", "()", 100, 1},     // a roman letter alone: roman, as Djot reads it
+		{"i. one\nj. two\n", "a", ".", 9, 2}, // j settles it: letters
 		{"v) one\nvi) two\n", "i", ")", 5, 2},
 		{"{number=a}\nc. one\nd. two\n", "a", ".", 3, 2},
 	} {

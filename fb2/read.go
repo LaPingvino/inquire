@@ -606,6 +606,33 @@ func listMark(b *model.Block) (depth int, label, marker string, ok bool) {
 	return 0, "", "", false
 }
 
+// reading is the numbering under which the most of a list's marks
+// follow on from its first (label, marker), its start, and how many do.
+func reading(bs []*model.Block, depth int, label, marker string) (number string, start, best int) {
+	best = -1
+	for _, num := range numberings(label) {
+		first, _ := numbered(label, num)
+		run, next := 0, first
+		for _, b := range bs {
+			d, lb, mk, ok := listMark(b)
+			if !ok || d < depth {
+				break
+			}
+			if d > depth {
+				continue
+			}
+			if k, ok := numbered(lb, num); !ok || k != next || mk != marker {
+				break
+			}
+			run, next = run+1, next+1
+		}
+		if run > best {
+			number, start, best = num, first, run
+		}
+	}
+	return number, start, best
+}
+
 // nested reports whether the paragraph after bs[0] is a deeper list
 // item (bs[0] then an item with a list under it).
 func nested(bs []*model.Block) bool {
@@ -651,28 +678,9 @@ func numbered(label, number string) (int, bool) {
 func list(bs []*model.Block, depth int) (l *model.Block, n int) {
 	_, label, marker, _ := listMark(bs[0])
 	l = &model.Block{Kind: model.List, Ordered: label != "", Marker: "-"}
-	if l.Ordered { // the reading under which the most marks follow on
-		best := -1
-		for _, number := range numberings(label) {
-			start, _ := numbered(label, number)
-			run, next := 0, start
-			for _, b := range bs {
-				d, lb, mk, ok := listMark(b)
-				if !ok || d < depth {
-					break
-				}
-				if d > depth {
-					continue
-				}
-				if k, ok := numbered(lb, number); !ok || k != next || mk != marker {
-					break
-				}
-				run, next = run+1, next+1
-			}
-			if run > best {
-				best, l.Number, l.Start = run, number, start
-			}
-		}
+	if l.Ordered {
+		var best int
+		l.Number, l.Start, best = reading(bs, depth, label, marker)
 		if depth == 0 && l.Number != model.Decimal && best < 2 && !nested(bs) {
 			return nil, 0 // "I. Overview" alone is a paragraph, not a list
 		}

@@ -397,19 +397,7 @@ func (r *reader) listOf(e *office.Node, styleName string, depth int, it *item, c
 			}
 			return nil, false
 		}
-		n, seen := r.listNo[li]
-		if !seen { // count the item: its level's count, the levels under it anew
-			if v := li.Get(Text, "start-value"); v != "" {
-				count[d] = max(atoi(v), 1) - lv.start
-			}
-			count[d]++
-			for k := d + 1; k < len(count); k++ {
-				count[k] = 0
-			}
-			n = lv.start + count[d] - 1
-			r.listNo[li] = n
-		}
-		if len(l.Children) == 0 && lv.ordered {
+		if n := r.itemNumber(li, d, lv.start, count); len(l.Children) == 0 && lv.ordered {
 			l.Start = n
 		}
 		bi := &model.Block{Kind: model.Item}
@@ -443,6 +431,25 @@ func (r *reader) listOf(e *office.Node, styleName string, depth int, it *item, c
 		l.Children = append(l.Children, bi)
 	}
 	return l, len(l.Children) > 0
+}
+
+// itemNumber is a list item's number at depth d (a list level starting
+// at start): its level's count goes on (from the item's start-value, if
+// it has one), the levels under it start anew.
+func (r *reader) itemNumber(li *office.Node, d, start int, count *[10]int) int {
+	if n, seen := r.listNo[li]; seen {
+		return n
+	}
+	if v := li.Get(Text, "start-value"); v != "" {
+		count[d] = max(atoi(v), 1) - start
+	}
+	count[d]++
+	for k := d + 1; k < len(count); k++ {
+		count[k] = 0
+	}
+	n := start + count[d] - 1
+	r.listNo[li] = n
+	return n
 }
 
 // rowsOf are a table's rows in order, header rows first; ok false when

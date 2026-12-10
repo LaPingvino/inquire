@@ -286,29 +286,36 @@ type listDef struct {
 	bullet  [9]rune // a bullet of its own (0: •)
 }
 
+// listDefOf is a list's definition: each level as the first list at its
+// depth says.
+func listDefOf(bl *model.Block) *listDef {
+	def := &listDef{}
+	var walk func(l *model.Block, d int)
+	seen := [9]bool{}
+	walk = func(l *model.Block, d int) {
+		if d < 9 && !seen[d] {
+			seen[d], def.ordered[d], def.number[d], def.marker[d], def.start[d] = true, l.Ordered, l.Number, l.Marker, l.Start
+			if c := []rune(l.Attr.Get("bullet")); len(c) == 1 && c[0] <= 0xFFFF && l.Attr.Get("bullet-font") == "" {
+				def.bullet[d] = c[0]
+			}
+		}
+		for _, it := range l.Children {
+			for _, k := range it.Children {
+				if k.Kind == model.List {
+					walk(k, d+1)
+				}
+			}
+		}
+	}
+	walk(bl, 0)
+	return def
+}
+
 // list writes a list: its items' first paragraphs numbered (ilfo from 1,
 // one a top-level list), their other blocks indented with them.
 func (w *writer) list(bl *model.Block, def *listDef, depth int, c ctx) {
 	if def == nil {
-		def = &listDef{}
-		var walk func(l *model.Block, d int)
-		seen := [9]bool{}
-		walk = func(l *model.Block, d int) {
-			if d < 9 && !seen[d] {
-				seen[d], def.ordered[d], def.number[d], def.marker[d], def.start[d] = true, l.Ordered, l.Number, l.Marker, l.Start
-				if c := []rune(l.Attr.Get("bullet")); len(c) == 1 && c[0] <= 0xFFFF && l.Attr.Get("bullet-font") == "" {
-					def.bullet[d] = c[0]
-				}
-			}
-			for _, it := range l.Children {
-				for _, k := range it.Children {
-					if k.Kind == model.List {
-						walk(k, d+1)
-					}
-				}
-			}
-		}
-		walk(bl, 0)
+		def = listDefOf(bl)
 		w.lists = append(w.lists, def)
 	}
 	ilfo := 0
