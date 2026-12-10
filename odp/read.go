@@ -55,12 +55,15 @@ const (
 	shGlue  = ""      // kept where it is, not in the text: empty placeholders, footers, decoration, charts
 	shNotes = "notes" // the page's presentation:notes
 	shPage  = "page"  // what belongs to the page, not a shape: animations, forms
+	shGroup = "group" // a draw:g: its shapes are read as the page's own (their bytes stay inside the group when patched)
 )
 
 // shape is a child element of a draw:page.
 type shape struct {
 	n     *office.Node
-	pos   int // its position among the page's child elements
+	pos   int // its position among its parent's child elements
+	top   int // the position of the page's child element it is (or is in)
+	kids  []*shape // a group's shapes
 	key   string
 	kind  string
 	class string         // presentation:class
@@ -283,55 +286,83 @@ func frameBox(n *office.Node) slides.Box {
 var nonKey = regexp.MustCompile(`[^A-Za-z0-9_-]`)
 
 // shapeKey is how the index knows a shape: its draw:id or xml:id, else
-// its position on the page.
-func shapeKey(n *office.Node, pos int, seen map[string]bool) string {
+// its position on the page (pos: "3", or "3.2" in a group).
+func shapeKey(n *office.Node, pos string, seen map[string]bool) string {
 	k := n.Get(nsDraw, "id")
 	if k == "" {
 		k = n.Get(nsXML, "id")
 	}
 	k = nonKey.ReplaceAllString(k, "_")
 	if k == "" || seen[k] {
-		k = strconv.Itoa(pos)
+		k = pos
 	}
 	seen[k] = true
 	return k
 }
 
-// readShapes sorts a page's child elements into the kinds.
+// readShapes sorts a page's child elements into the kinds; a group's
+// shapes are sorted as the page's own.
 func (d *deck) readShapes(p *page) {
 	seen := map[string]bool{}
 	p.byKey = map[string]*shape{}
 	for i, n := range p.node.Elements() {
-		sh := &shape{n: n, pos: i, key: shapeKey(n, i+1, seen), class: n.Get(nsPres, "class")}
-		p.shapes = append(p.shapes, sh)
-		p.byKey[sh.key] = sh
-		switch {
-		case n.Is(nsPres, "notes"):
-			sh.kind = shNotes
-			if p.notes == nil {
-				p.notes = sh
-				for _, f := range n.Children(nsDraw, "frame") {
-					if f.Get(nsPres, "class") == "notes" && f.Child(nsDraw, "text-box") != nil {
-						p.nbox = f.Child(nsDraw, "text-box")
-						p.nels = textEls(p.nbox)
-						break
-					}
-				}
-			}
-		case n.Name.Space != nsDraw || n.Name.Local == "page-thumbnail":
-			sh.kind = shPage // forms, animations, foreign elements
-		case n.Is(nsDraw, "frame"):
-			d.frame(p, sh)
-		case !n.Is(nsDraw, "g") && len(textEls(n)) > 0:
-			// a shape's own text (a custom shape, a rectangle, …) reads as
-			// a text box's
-			sh.kind, sh.box, sh.els = shText, n, textEls(n)
-		case strings.TrimSpace(n.InnerText()) != "":
-			sh.kind = shRaw // custom shapes, groups, … with text
-		default:
-			sh.kind = shGlue
+		p.shapes = append(p.shapes, d.readShape(p, n, i, i, strconv.Itoa(i+1), seen))
+	}
+}
+
+// all is the page's shapes with the groups' shapes in their place.
+func (p *page) all() []*shape {
+	var out []*shape
+	var walk func([]*shape)
+	walk = func(shs []*shape) {
+		for _, sh := range shs {
+			out = append(out, sh)
+			walk(sh.kids)
 		}
 	}
+	walk(p.shapes)
+	return out
+}
+
+func (d *deck) readShape(p *page, n *office.Node, pos, top int, where string, seen map[string]bool) *shape {
+	sh := &shape{n: n, pos: pos, top: top, key: shapeKey(n, where, seen), class: n.Get(nsPres, "class")}
+	p.byKey[sh.key] = sh
+	inGroup := strings.Contains(where, ".")
+	switch {
+	case n.Is(nsPres, "notes") && !inGroup:
+		sh.kind = shNotes
+		if p.notes == nil {
+			p.notes = sh
+			for _, f := range n.Children(nsDraw, "frame") {
+				if f.Get(nsPres, "class") == "notes" && f.Child(nsDraw, "text-box") != nil {
+					p.nbox = f.Child(nsDraw, "text-box")
+					p.nels = textEls(p.nbox)
+					break
+				}
+			}
+		}
+	case n.Name.Space != nsDraw || n.Name.Local == "page-thumbnail":
+		sh.kind = shPage // forms, animations, foreign elements
+		if inGroup {
+			sh.kind = shGlue
+		}
+	case n.Is(nsDraw, "g"):
+		sh.kind = shGroup
+		for j, k := range n.Elements() {
+			sh.kids = append(sh.kids, d.readShape(p, k, j, top, fmt.Sprintf("%s.%d", where, j+1), seen))
+		}
+	case n.Is(nsDraw, "frame"):
+		d.frame(p, sh)
+	case len(textEls(n)) > 0:
+		// a shape's own text (a custom shape, a rectangle, …) reads as
+		// a text box's
+		sh.kind, sh.box, sh.els = shText, n, textEls(n)
+	case strings.TrimSpace(n.InnerText()) != "":
+		sh.kind = shRaw // shapes with text that do not map
+	default:
+		sh.kind = shGlue
+	}
+	return sh
 }
 
 // fixed placeholders: not content
@@ -455,7 +486,7 @@ func (d *deck) slidePart(p *page) slides.Part {
 			sp.Title = append(sp.Title, d.flatInlines(e)...)
 		}
 	}
-	for _, sh := range p.shapes {
+	for _, sh := range p.all() {
 		switch sh.kind {
 		case shText:
 			for _, e := range sh.els {
@@ -577,7 +608,7 @@ func (d *deck) index(b *bundle.Bundle) (*office.Index, error) {
 			part = strconv.Itoa(p.n)
 		}
 		idx.Slides = append(idx.Slides, office.SlideEntry{ID: p.id, Part: part, Hash: slideHash(ss[i])})
-		for _, sh := range p.shapes {
+		for _, sh := range p.all() {
 			for k, bl0 := range sh.blocks {
 				bl := byID[bl0.Attr.ID]
 				if bl == nil {

@@ -338,7 +338,7 @@ func (pt *patcher) assign(pw *pageW, pg *page, cs slides.Slide) *plan {
 	last := -1
 	for _, sh := range []*shape{pg.title, pg.empty} {
 		if sh != nil {
-			last = sh.pos
+			last = sh.top
 		}
 	}
 	// new text before the first text shape goes into it, unless an empty
@@ -359,10 +359,10 @@ func (pt *patcher) assign(pw *pageW, pg *page, cs slides.Slide) *plan {
 				pending = nil
 			}
 			p.text[sh] = append(p.text[sh], bl)
-			lastText, last = sh, sh.pos
+			lastText, last = sh, sh.top
 		case sh != nil && p.keep[sh] == nil:
 			p.keep[sh] = bl
-			last = sh.pos
+			last = sh.top
 		case bl.Kind == model.Raw:
 		case isText(bl) && lastText != nil:
 			p.text[lastText] = append(p.text[lastText], bl)
@@ -463,6 +463,14 @@ func (pt *patcher) pageStart(prefix string, was, cs slides.Slide) string {
 //nolint:gocyclo // one case a kind of shape
 func (pt *patcher) shapeXML(pw *pageW, pg *page, cut office.Body, k int, sh *shape, p *plan, was, cs slides.Slide) string {
 	switch sh.kind {
+	case shGroup: // its shapes, each as a page's own, inside the group as written
+		gcut := cutIn(pt.src, sh.n, sh.n.Elements())
+		var x strings.Builder
+		x.WriteString(cut.Glue[k] + gcut.Prefix)
+		for j, m := range sh.kids {
+			x.WriteString(pt.shapeXML(pw, pg, gcut, j, m, p, was, cs))
+		}
+		return x.String() + gcut.Suffix
 	case shTitle:
 		switch {
 		case djot.WriteInlines(was.Title) == djot.WriteInlines(cs.Title):
