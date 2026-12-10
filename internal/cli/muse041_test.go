@@ -75,3 +75,50 @@ func TestMuseLangRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+// A bundle's meta reaches DOCX's core.xml and ODT's meta.xml in every
+// bundle form (a folder with data.toml, a folder whose content.dj has
+// front matter, a .inq), and the meta a package has no element for comes
+// back from custom properties.
+func TestMuseBundleMeta(t *testing.T) {
+	const meta = "title = \"Folder title\"\nauthor = \"Ana Autora\"\ndate = \"2026-11-30\"\nlang = \"nl\"\nkind = \"document\"\nslide-level = 2\n"
+	dir := t.TempDir()
+	folder := filepath.Join(dir, "folder")
+	front := filepath.Join(dir, "front")
+	for _, d := range []string{folder, front} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write := func(p, s string) {
+		if err := os.WriteFile(p, []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(folder, "content.dj"), "# Report\n\nText.\n")
+	write(filepath.Join(folder, "data.toml"), "[meta]\n"+meta)
+	write(filepath.Join(front, "content.dj"), "+++\n[meta]\n"+meta+"+++\n# Report\n\nText.\n")
+	inq := filepath.Join(dir, "zipped.inq")
+	if _, e, code := run(t, "", "convert", folder, inq); code != 0 {
+		t.Fatalf("convert to .inq: %s", e)
+	}
+	for _, src := range []string{folder, front, inq} {
+		for ext, want := range map[string][]string{
+			".docx": {"docProps/core.xml", "<dc:title>Folder title</dc:title>", "<dc:creator>Ana Autora</dc:creator>", "2026-11-30"},
+			".odt":  {"meta.xml", "<dc:title>Folder title</dc:title>", "<meta:initial-creator>Ana Autora</meta:initial-creator>", "2026-11-30"},
+		} {
+			dj, pkg := officeTrip(t, src, ext)
+			p := part(t, pkg, want[0])
+			for _, w := range want[1:] {
+				if !strings.Contains(p, w) {
+					t.Errorf("%s %s: %s has no %s:\n%s", filepath.Base(src), ext, want[0], w, p)
+				}
+			}
+			for _, line := range strings.Split(strings.TrimSpace(meta), "\n") {
+				if !strings.Contains(dj, line) {
+					t.Errorf("%s %s: %q did not come back:\n%s", filepath.Base(src), ext, line, dj)
+				}
+			}
+		}
+	}
+}

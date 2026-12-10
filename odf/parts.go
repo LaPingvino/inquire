@@ -68,7 +68,7 @@ func mediaType(p string) string {
 	return m
 }
 
-func metaXML(m bundle.Meta) []byte {
+func metaXML(m bundle.Meta, props []office.Prop) []byte {
 	title, author, date := m.Title, m.Author, m.Date
 	var b strings.Builder
 	b.WriteString(xmlHeader + `<office:document-meta ` + rootNS + `><office:meta>`)
@@ -84,6 +84,9 @@ func metaXML(m bundle.Meta) []byte {
 	}
 	if m.Lang != "" {
 		b.WriteString("<dc:language>" + office.Esc(m.Lang) + "</dc:language>")
+	}
+	for _, p := range props {
+		b.WriteString(`<meta:user-defined meta:name="` + office.Attr(p.Name) + `">` + office.Esc(p.Value) + "</meta:user-defined>")
 	}
 	b.WriteString("</office:meta></office:document-meta>")
 	return []byte(b.String())

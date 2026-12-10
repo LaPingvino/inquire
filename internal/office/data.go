@@ -47,11 +47,10 @@ func SetData(b *bundle.Bundle, values map[string]string) {
 	for k, v := range data {
 		all[k] = v
 	}
-	meta := map[string]any{}
-	for k, v := range map[string]string{"title": b.Meta.Title, "author": b.Meta.Author, "date": b.Meta.Date, "lang": b.Meta.Lang} {
-		if v != "" {
-			meta[k] = v
-		}
+	meta := map[string]any{} // every field the import found (empty ones left out)
+	var mb bytes.Buffer
+	if err := toml.NewEncoder(&mb).Encode(b.Meta); err == nil {
+		_, _ = toml.Decode(mb.String(), &meta)
 	}
 	if len(meta) > 0 {
 		all["meta"] = meta

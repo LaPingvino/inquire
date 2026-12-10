@@ -41,6 +41,7 @@ const (
 	relLink      = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink"
 	relCore      = "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties"
 	relApp       = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties"
+	relCustom    = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties"
 )
 
 const xmlHeader = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` + "\n"
@@ -162,6 +163,7 @@ func contentTypes(parts []string) []byte {
 		"/word/settings.xml":  "application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml",
 		"/docProps/core.xml":  "application/vnd.openxmlformats-package.core-properties+xml",
 		"/docProps/app.xml":   "application/vnd.openxmlformats-officedocument.extended-properties+xml",
+		"/docProps/custom.xml": "application/vnd.openxmlformats-officedocument.custom-properties+xml",
 	}
 	var b strings.Builder
 	b.WriteString(xmlHeader + `<Types xmlns="` + CT + `">`)
@@ -231,6 +233,19 @@ func coreXML(m bundle.Meta) []byte {
 		b.WriteString("<dc:language>" + office.Esc(m.Lang) + "</dc:language>")
 	}
 	b.WriteString("</cp:coreProperties>")
+	return []byte(b.String())
+}
+
+// customXML is docProps/custom.xml: custom properties, as text.
+func customXML(props []office.Prop) []byte {
+	var b strings.Builder
+	b.WriteString(xmlHeader + `<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" ` +
+		`xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">`)
+	for i, p := range props {
+		fmt.Fprintf(&b, `<property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="%d" name="%s"><vt:lpwstr>%s</vt:lpwstr></property>`,
+			i+2, office.Attr(p.Name), office.Esc(p.Value))
+	}
+	b.WriteString("</Properties>")
 	return []byte(b.String())
 }
 

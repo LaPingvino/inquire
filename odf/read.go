@@ -373,6 +373,9 @@ func (r *reader) readMeta(b *bundle.Bundle) {
 	if l := strings.TrimSpace(m.Child(DC, "language").InnerText()); l != "" {
 		b.Meta.Lang = l
 	}
+	for _, u := range m.Children(Meta, "user-defined") {
+		office.SetProp(b, u.Get(Meta, "name"), u.InnerText())
+	}
 }
 
 // asset is the bundle path of a package picture, read in once.

@@ -183,7 +183,7 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 	parts := []office.Part{
 		{Name: "content.xml", Data: []byte(c.String())},
 		{Name: "styles.xml", Data: stylesXML(w.sheet, w.pageLayout(), w.b.Meta.Lang)},
-		{Name: "meta.xml", Data: metaXML(b.Meta)},
+		{Name: "meta.xml", Data: metaXML(b.Meta, office.Props(b))},
 	}
 	parts = append(parts, w.newMedia...)
 	var names []string

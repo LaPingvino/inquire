@@ -284,6 +284,15 @@ func (r *reader) finish(blocks []*model.Block, src []byte) (*bundle.Bundle, erro
 }
 
 func (r *reader) readMeta(b *bundle.Bundle) {
+	if d, err := r.pkg.Read("docProps/custom.xml"); err == nil {
+		if t, err := office.Parse(d); err == nil && t.Root() != nil {
+			for _, p := range t.Root().Elements() {
+				if v := p.Elements(); len(v) > 0 {
+					office.SetProp(b, p.Get("", "name"), v[0].InnerText())
+				}
+			}
+		}
+	}
 	d, err := r.pkg.Read("docProps/core.xml")
 	if err != nil {
 		return
