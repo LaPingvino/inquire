@@ -69,3 +69,11 @@ references) and finds each element's text and pictures. An invisible
 glyph inside an ActualText span (rendering mode 3: a mark of where the
 text read stands, InQuire's Arabic) is never taken for a string shown
 over itself.
+
+A simple font's string is read code by code (a byte each), each code
+one Text drawn and advanced once, its text all the characters its
+ToUnicode gives (a ligature's "fi"). The characters were counted as
+codes: a ligature took the next code's width for its second letter and
+advanced twice, so in a TJ array (LibreOffice's) the text after it
+stood past where the next string started, and a word was read split
+("justifie d", "fla t").
