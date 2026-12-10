@@ -15,7 +15,8 @@ var inlineCommands = map[string]bool{
 	"LaTeX": true, "TeX": true, "today": true, "cite": true, "ref": true, "label": true, "hyperlink": true,
 	"textsc": true, "textrm": true, "textsf": true, "mbox": true, "bf": true, "it": true, "em": true, "tt": true,
 	"S": true, "P": true, "&": true, "%": true, "$": true, "#": true, "_": true, "{": true, "}": true, " ": true,
-	"LR": true, "RL": true, "textLR": true, "textRL": true, "textbackslash": true, "textasciitilde": true, "textasciicircum": true, ",": true, "-": true, "quad": true,
+	"LR": true, "RL": true, "textLR": true, "textRL": true,
+	"textbackslash": true, "textasciitilde": true, "textasciicircum": true, ",": true, "-": true, "quad": true,
 }
 
 // blocks reads a frame's (or an item's, a note's) body.
