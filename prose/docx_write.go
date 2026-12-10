@@ -382,7 +382,7 @@ func docxCoreProps(title string) string {
 	return xmlDecl + `<cp:coreProperties ` +
 		`xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" ` +
 		`xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>` + xmlEsc(title) + `</dc:title>` +
-		`<dc:creator>` + xmlEsc(Generator) + `</dc:creator></cp:coreProperties>`
+		`</cp:coreProperties>` // (no dc:creator: that is the author, not the program)
 }
 
 const docxTypes = xmlDecl + `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
