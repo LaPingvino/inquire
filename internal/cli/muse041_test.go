@@ -209,3 +209,25 @@ func TestMuseFrameIDs(t *testing.T) {
 		}
 	}
 }
+
+// Only what the document said comes back: page-numbers = false through
+// DOCX too, no default page (A4, an inch) and no word-processor page
+// settings an InQuire file did not have.
+func TestMusePageSettings(t *testing.T) {
+	plain := writeDJ(t, "plain.dj", "# Title\n\nText.\n")
+	flags := writeDJ(t, "flags.dj", "+++\n[layout.page]\npage-numbers = false\nspace-at-top = true\n+++\n# Title\n\nText.\n")
+	for _, ext := range []string{".docx", ".odt"} {
+		dj, _ := officeTrip(t, plain, ext)
+		for _, no := range []string{"[styles.page]", "[layout.page]", "page-numbers", "space-at-top", "margins", "paper"} {
+			if strings.Contains(dj, no) {
+				t.Errorf("%s: a plain document came back with %s:\n%s", ext, no, dj)
+			}
+		}
+		dj, _ = officeTrip(t, flags, ext)
+		for _, want := range []string{"page-numbers = false", "space-at-top = true"} {
+			if !strings.Contains(dj, want) {
+				t.Errorf("%s: no %s:\n%s", ext, want, dj)
+			}
+		}
+	}
+}

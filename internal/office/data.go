@@ -85,7 +85,7 @@ func PaperName(w, h float64) string {
 // Margins is four margins as styles.toml writes them (one value when
 // they are the same).
 func Margins(top, right, bottom, left float64) string {
-	box := []string{Pt(top), Pt(right), Pt(bottom), Pt(left)}
+	box := []string{units.Readable(top), units.Readable(right), units.Readable(bottom), units.Readable(left)}
 	if box[0] == box[1] && box[1] == box[2] && box[2] == box[3] {
 		return box[0]
 	}

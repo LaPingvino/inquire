@@ -5,6 +5,7 @@ package units
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 )
@@ -144,4 +145,35 @@ func Color(s string) (r, g, b uint8, ok bool) {
 		return 0, 0, 0, false
 	}
 	return uint8(v >> 16), uint8(v >> 8), uint8(v), true
+}
+
+// Readable writes a length in points the way a person would: in the
+// unit (pt, cm, mm or in) that says it with the fewest digits, close
+// enough for what an office file keeps (a twentieth of a point): 1cm
+// read back from a Word file as 28.35pt is "1cm" again, 6pt stays
+// "6pt".
+func Readable(pt float64) string {
+	const tol = 0.03
+	type cand struct {
+		unit   string
+		per    float64
+		places int
+	}
+	best, bestDigits := "", 0
+	for _, c := range []cand{{"pt", 1, 2}, {"cm", perUnit["cm"], 2}, {"mm", perUnit["mm"], 1}, {"in", perUnit["in"], 2}} {
+		for d := 0; d <= c.places; d++ {
+			p := math.Pow(10, float64(d))
+			v := math.Round(pt/c.per*p) / p
+			if math.Abs(v*c.per-pt) >= tol && !(c.unit == "pt" && d == c.places) {
+				continue
+			}
+			s := strconv.FormatFloat(v, 'f', -1, 64)
+			digits := len(strings.TrimLeft(strings.NewReplacer(".", "", "-", "").Replace(s), "0"))
+			if best == "" || digits < bestDigits || digits == bestDigits && len(s+c.unit) < len(best) {
+				best, bestDigits = s+c.unit, digits
+			}
+			break
+		}
+	}
+	return best
 }

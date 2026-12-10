@@ -146,7 +146,7 @@ func TestWriteRoundTrip(t *testing.T) {
 		t.Error("the picture did not come back as it was")
 	}
 	s := back.Styles
-	if s.Page["paper"] != "letter" || s.Page["margins"] != "72pt 72pt 72pt 108pt" {
+	if s.Page["paper"] != "letter" || s.Page["margins"] != "1in 1in 1in 1.5in" {
 		t.Errorf("page %v", s.Page)
 	}
 	d := s.Get(style.Paragraph, "Dialogue")

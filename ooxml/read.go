@@ -136,6 +136,9 @@ func (r *reader) load() error {
 		r.nums, _ = readNumbering(d)
 	}
 	r.props = office.PackageProps(r.pkg)
+	if pn, top, ok := office.PageFlags(r.props); ok { // InQuire's own file: as its layout had them
+		r.layout.Page.PageNumbers, r.layout.Page.SpaceAtTop = pn, top
+	}
 	r.readNotes("word/footnotes.xml", "footnote", r.notes)
 	r.readNotes("word/comments.xml", "comment", r.comments)
 	return nil
@@ -256,6 +259,7 @@ func (r *reader) finish(blocks []*model.Block, src []byte) (*bundle.Bundle, erro
 		r.idx.Data[k] = v
 	}
 	office.SetData(b, r.data)
+	office.DropDefaultPage(r.page)
 	if len(r.page) > 0 {
 		r.sheet.Page = r.page
 	}

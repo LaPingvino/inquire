@@ -34,6 +34,16 @@ func Props(b *bundle.Bundle) []Prop {
 	}
 	add("bibliography", m.Bibliography)
 	add("csl", m.CSL)
+	// the page settings of layout.toml a word processor has no word for,
+	// always: they also say the file is InQuire's (PageFlags)
+	pn, top := "auto", "false"
+	if l := b.Layout; l != nil {
+		if l.Page.PageNumbers != nil {
+			pn = strconv.FormatBool(*l.Page.PageNumbers)
+		}
+		top = strconv.FormatBool(l.Page.SpaceAtTop)
+	}
+	ps = append(ps, Prop{PropPrefix + "page-numbers", pn}, Prop{PropPrefix + "space-at-top", top})
 	model.Walk(b.Doc.Blocks, func(bl, _ *model.Block) bool { // a frame's id is not its name
 		if f := bl.Attr.Get("frame"); f != "" && bl.Attr.ID != "" && (bl.Kind == model.Div || bl.Kind == model.Para) {
 			ps = append(ps, Prop{FrameIDProp(f), bl.Attr.ID})
@@ -41,6 +51,21 @@ func Props(b *bundle.Bundle) []Prop {
 		return true
 	})
 	return ps
+}
+
+// PageFlags are layout.toml's page-numbers and space-at-top as the
+// custom properties give them; ok is false when they do not (a file
+// InQuire did not write), and a reader goes by the word processor's
+// ways.
+func PageFlags(props map[string]string) (pageNumbers *bool, spaceAtTop, ok bool) {
+	pn, ok := props[PropPrefix+"page-numbers"]
+	if !ok {
+		return nil, false, false
+	}
+	if v, err := strconv.ParseBool(pn); err == nil {
+		pageNumbers = &v
+	}
+	return pageNumbers, props[PropPrefix+"space-at-top"] == "true", true
 }
 
 // FrameIDProp is the custom property that keeps the id of the block of
