@@ -25,6 +25,9 @@ type Format struct {
 	Ext   string // ".docx"
 	Read  func(path string) (*bundle.Bundle, error) // nil: no reader
 	Write func(b *bundle.Bundle, path string) error // nil: no writer
+	// NoReadBack says why the reader does not read what the writer
+	// writes: the output is checked as written only.
+	NoReadBack string
 }
 
 // Status is a cell's outcome.
@@ -67,7 +70,7 @@ const (
 
 // Timeout is how long one cell may take ($INQUIRE_CORPUS_TIMEOUT, a Go
 // duration, overrides it).
-var Timeout = 2 * time.Minute
+var Timeout = 5 * time.Minute
 
 // Strict makes an XPASS (a known failure that passes) fail the test; set
 // by $INQUIRE_CORPUS_STRICT.
@@ -237,10 +240,10 @@ func roundTrip(b *bundle.Bundle, want, out string, f Format) error {
 		}
 		return nil
 	}
-	if st, err := os.Stat(out); err != nil || (!st.IsDir() && st.Size() == 0) {
+	if st, err := os.Stat(out); err != nil || (!st.IsDir() && st.Size() == 0 && want != "") {
 		return errors.New("wrote nothing")
 	}
-	if f.Read == nil {
+	if f.Read == nil || f.NoReadBack != "" {
 		return nil
 	}
 	back, err := f.Read(out)

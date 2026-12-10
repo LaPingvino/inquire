@@ -28,9 +28,9 @@ func Formats() []Format {
 		if len(f.Extensions) > 0 {
 			ext = f.Extensions[0]
 		}
-		c := Format{Name: f.Name, Ext: ext}
+		c := Format{Name: f.Name, Ext: ext, NoReadBack: noReadBack[f.Name]}
 		own := len(f.Extensions) > 0
-		if f.CanRead() && noReadBack[f.Name] == "" {
+		if f.CanRead() {
 			c.Read = reader(f, own)
 		}
 		if f.CanWrite() {

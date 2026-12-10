@@ -84,3 +84,1956 @@ known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: 
 known.epub = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"
 known.fb2 = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"
 known.html = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"
+[[file]]
+name = "pptx/pptxlib-slide-masters.pptx"
+url = "https://raw.githubusercontent.com/scanny/python-pptx/278b47b1dedd5b46ee84c286e77cdfb0bf4594be/features/steps/test_files/prs-slide-masters.pptx"
+source = "python-pptx https://github.com/scanny/python-pptx (licence https://github.com/scanny/python-pptx/blob/278b47b1dedd5b46ee84c286e77cdfb0bf4594be/LICENSE)"
+licence = "MIT"
+attribution = "Copyright (c) 2013 Steve Canny"
+stresses = ["masters", "layouts"]
+sha256 = "6f2a9083194f537179b582ba962c9fc324bba76fd18f50e8446e7760ffb5d7eb"
+size = 21528
+notes = "2 slide masters, 2 layouts, zero slides (edge case: deck without slides)"
+
+[[file]]
+name = "pptx/pptxlib-notes.pptx"
+url = "https://raw.githubusercontent.com/scanny/python-pptx/278b47b1dedd5b46ee84c286e77cdfb0bf4594be/features/steps/test_files/prs-notes.pptx"
+source = "python-pptx https://github.com/scanny/python-pptx (licence https://github.com/scanny/python-pptx/blob/278b47b1dedd5b46ee84c286e77cdfb0bf4594be/LICENSE)"
+licence = "MIT"
+attribution = "Copyright (c) 2013 Steve Canny"
+stresses = ["notes", "pictures", "images-png"]
+sha256 = "664dc13965c7ea24688256d1ecd869936ca51a2e94d2aefe0f614bb8554976ea"
+size = 86792
+notes = "1 slide with notes slide + notes master"
+
+[[file]]
+name = "pptx/pptxlib-pictures.pptx"
+url = "https://raw.githubusercontent.com/scanny/python-pptx/278b47b1dedd5b46ee84c286e77cdfb0bf4594be/features/steps/test_files/shp-picture.pptx"
+source = "python-pptx https://github.com/scanny/python-pptx (licence https://github.com/scanny/python-pptx/blob/278b47b1dedd5b46ee84c286e77cdfb0bf4594be/LICENSE)"
+licence = "MIT"
+attribution = "Copyright (c) 2013 Steve Canny"
+stresses = ["pictures", "images-png"]
+sha256 = "20b6295563e217804af81f8b5fee5e5cef9e766ac401d825d536ffe6d674edd0"
+size = 91730
+notes = "2 slides, 4 p:pic shapes over 2 PNGs"
+
+[[file]]
+name = "pptx/pptxlib-chart.pptx"
+url = "https://raw.githubusercontent.com/scanny/python-pptx/278b47b1dedd5b46ee84c286e77cdfb0bf4594be/features/steps/test_files/cht-charts.pptx"
+source = "python-pptx https://github.com/scanny/python-pptx (licence https://github.com/scanny/python-pptx/blob/278b47b1dedd5b46ee84c286e77cdfb0bf4594be/LICENSE)"
+licence = "MIT"
+attribution = "Copyright (c) 2013 Steve Canny"
+stresses = ["charts"]
+sha256 = "fce05dd2945e8566865a62b48e122e4d2be51f7ca55b124f9bd6821a50819218"
+size = 77751
+notes = "1 slide with a chart part + embedded xlsx workbook"
+
+[[file]]
+name = "pptx/poi-layouts.pptx"
+url = "https://raw.githubusercontent.com/apache/poi/0d74b63842846bab98681fba664a9153bdd288ae/test-data/slideshow/layouts.pptx"
+source = "Apache POI https://github.com/apache/poi (licence https://github.com/apache/poi/blob/0d74b63842846bab98681fba664a9153bdd288ae/legal/LICENSE)"
+licence = "Apache-2.0"
+attribution = "Copyright 2003-2026 The Apache Software Foundation"
+stresses = ["layouts", "masters", "notes", "pictures", "images-jpeg"]
+sha256 = "9c3d53afa3115de2ba72ec77637a616aeed505a6ff3b30a46db871c4edd32be5"
+size = 62901
+notes = "10 slides, one per standard layout (11 layouts), made by POI devs"
+
+[[file]]
+name = "pptx/poi-japanese.pptx"
+url = "https://raw.githubusercontent.com/apache/poi/0d74b63842846bab98681fba664a9153bdd288ae/test-data/slideshow/with_japanese.pptx"
+source = "Apache POI https://github.com/apache/poi (licence https://github.com/apache/poi/blob/0d74b63842846bab98681fba664a9153bdd288ae/legal/LICENSE)"
+licence = "Apache-2.0"
+attribution = "Copyright 2003-2026 The Apache Software Foundation"
+stresses = ["cjk", "slide-tables", "hyperlinks", "styles"]
+sha256 = "f0b1efbfbd70f7ee2395dc2505639f99449971ba404a6ec8cf1b97d82cf45c10"
+size = 48011
+notes = "Japanese text, Gothic (astral-plane) text, table, bold/italic/sub/superscript, bullets, numbered list, hyperlink, footnote"
+
+[[file]]
+name = "pptx/poi-shapes.pptx"
+url = "https://raw.githubusercontent.com/apache/poi/0d74b63842846bab98681fba664a9153bdd288ae/test-data/slideshow/shapes.pptx"
+source = "Apache POI https://github.com/apache/poi (licence https://github.com/apache/poi/blob/0d74b63842846bab98681fba664a9153bdd288ae/legal/LICENSE)"
+licence = "Apache-2.0"
+attribution = "Copyright 2003-2026 The Apache Software Foundation"
+stresses = ["slide-tables", "group-shapes", "pictures", "images-jpeg"]
+sha256 = "19fde9b87e33dd1a95fdbba0cf6abc2278bf03874f4665c7f8b88b6afe4a2571"
+size = 68822
+notes = "6 slides: autoshapes, 3 tables, a group, a picture"
+
+[[file]]
+name = "pptx/poi-themes.pptx"
+fetch = true
+url = "https://raw.githubusercontent.com/apache/poi/0d74b63842846bab98681fba664a9153bdd288ae/test-data/slideshow/themes.pptx"
+source = "Apache POI https://github.com/apache/poi (licence https://github.com/apache/poi/blob/0d74b63842846bab98681fba664a9153bdd288ae/legal/LICENSE)"
+licence = "Apache-2.0"
+attribution = "Copyright 2003-2026 The Apache Software Foundation"
+stresses = ["masters", "layouts", "styles", "pictures", "images-jpeg"]
+sha256 = "3ea86e4ee84a8bca6b99fe3a9f2a9a9186c0655df28ff92a2d02da24926c64ba"
+size = 322325
+notes = "10 slides, 7 slide masters / 77 layouts (one per built-in theme); 322 KB"
+
+[[file]]
+name = "pptx/tika-groups.pptx"
+url = "https://raw.githubusercontent.com/apache/tika/e974443f3932497ef7d5edf2cdfa9ea213b1dd94/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testPPT_groups.pptx"
+source = "Apache Tika https://github.com/apache/tika (licence https://github.com/apache/tika/blob/e974443f3932497ef7d5edf2cdfa9ea213b1dd94/LICENSE.txt)"
+licence = "Apache-2.0"
+attribution = "Copyright 2007-2026 The Apache Software Foundation"
+stresses = ["group-shapes", "slide-tables", "pictures", "images-jpeg", "hyperlinks"]
+sha256 = "e8d4cd55569be22849a584bff949d07e8c16abbd00b59feedc43f17c33b4061f"
+size = 59888
+notes = "2 slides, 5 (nested) group shapes, WordArt, table, hyperlink"
+
+[[file]]
+name = "pptx/shapecrawler-svg.pptx"
+url = "https://raw.githubusercontent.com/ShapeCrawler/ShapeCrawler/2ab474918ac89e7bbb8d7c649aca708d298171e2/ShapeCrawler.Tests/Assets/055_svg_with_text.pptx"
+source = "ShapeCrawler https://github.com/ShapeCrawler/ShapeCrawler (licence https://github.com/ShapeCrawler/ShapeCrawler/blob/2ab474918ac89e7bbb8d7c649aca708d298171e2/LICENSE)"
+licence = "MIT"
+attribution = "Copyright (c) 2019-2026 Adam Shakhabov"
+stresses = ["pictures", "images-svg", "images-png"]
+sha256 = "23c7b52deb92ecf2688fff8ab00aaddea0c199af3c84a8b6ceb57f87960f3933"
+size = 40784
+notes = "SVG picture via asvg:svgBlip extension with PNG fallback"
+
+[[file]]
+name = "pptx/oxsdk-zh-traditional.pptx"
+url = "https://raw.githubusercontent.com/dotnet/Open-XML-SDK/431ab05cf160248cc3885a4a766026d4f8243792/test/DocumentFormat.OpenXml.Tests.Assets/assets/TestDataStorage/v2FxTestFiles/presentation/AllSlidesConverterSC.pptx"
+source = "Open-XML-SDK https://github.com/dotnet/Open-XML-SDK (licence https://github.com/dotnet/Open-XML-SDK/blob/431ab05cf160248cc3885a4a766026d4f8243792/LICENSE)"
+licence = "MIT"
+attribution = "Copyright (c) .NET Foundation and Contributors"
+stresses = ["cjk", "notes"]
+sha256 = "8a885c758b1ca9a1b81b4250df3a171a4d71b6e83ca5eee4add15f31e0d469cf"
+size = 53655
+notes = "5 slides, Traditional Chinese (lang zh-TW) text in slides and notes"
+
+[[file]]
+name = "pptx/oxsdk-table-large.pptx"
+url = "https://raw.githubusercontent.com/dotnet/Open-XML-SDK/431ab05cf160248cc3885a4a766026d4f8243792/test/DocumentFormat.OpenXml.Tests.Assets/assets/TestDataStorage/v2FxTestFiles/presentation/Table_Large.pptx"
+source = "Open-XML-SDK https://github.com/dotnet/Open-XML-SDK (licence https://github.com/dotnet/Open-XML-SDK/blob/431ab05cf160248cc3885a4a766026d4f8243792/LICENSE)"
+licence = "MIT"
+attribution = "Copyright (c) .NET Foundation and Contributors"
+stresses = ["slide-tables", "notes"]
+sha256 = "07aa3b2665961a001e4a05e0de6348babd67080de38387e780768ac5fbb8eb06"
+size = 76194
+notes = "1 slide with one big table (63 cells), notes slide"
+
+[[file]]
+name = "pptx/oxsdk-strict-vertical.pptx"
+url = "https://raw.githubusercontent.com/dotnet/Open-XML-SDK/431ab05cf160248cc3885a4a766026d4f8243792/test/DocumentFormat.OpenXml.Tests.Assets/assets/TestDataStorage/O14ISOStrict/PowerPoint/wrapEAvert_bodyPrVert_VerticalTextEAvert.pptx"
+source = "Open-XML-SDK https://github.com/dotnet/Open-XML-SDK (licence https://github.com/dotnet/Open-XML-SDK/blob/431ab05cf160248cc3885a4a766026d4f8243792/LICENSE)"
+licence = "MIT"
+attribution = "Copyright (c) .NET Foundation and Contributors"
+stresses = ["styles", "strict-ooxml"]
+sha256 = "a8164fcd11ea7f9723ee3e1d1090ad337a4e1e1eb00835d00e032ec94c35a50c"
+size = 34159
+notes = "ISO/IEC 29500 Strict namespaces (purl.oclc.org/ooxml) instead of Transitional; vert=\"eaVert\" vertical text"
+
+[[file]]
+name = "pptx/oxsdk-typical-o12.pptx"
+fetch = true
+url = "https://raw.githubusercontent.com/dotnet/Open-XML-SDK/431ab05cf160248cc3885a4a766026d4f8243792/test/DocumentFormat.OpenXml.Tests.Assets/assets/TestDataStorage/v2FxTestFiles/bvt/O12Typical.pptx"
+source = "Open-XML-SDK https://github.com/dotnet/Open-XML-SDK (licence https://github.com/dotnet/Open-XML-SDK/blob/431ab05cf160248cc3885a4a766026d4f8243792/LICENSE)"
+licence = "MIT"
+attribution = "Copyright (c) .NET Foundation and Contributors"
+stresses = ["charts", "slide-tables", "layouts", "pictures", "images-jpeg"]
+sha256 = "9e577e380f7d19f4834639f35eaa0ea40ca3f287b99ea4fff0b697abeb66f034"
+size = 944497
+notes = "14-slide realistic deck (Office 2007 feature tour): 3 charts, table, content/picture-with-caption layouts; 944 KB"
+
+[[file]]
+name = "pptx/oxsdk-performance-o9.pptx"
+fetch = true
+url = "https://raw.githubusercontent.com/dotnet/Open-XML-SDK/431ab05cf160248cc3885a4a766026d4f8243792/test/DocumentFormat.OpenXml.Tests.Assets/assets/TestFiles/o09_Performance_typical.pptx"
+source = "Open-XML-SDK https://github.com/dotnet/Open-XML-SDK (licence https://github.com/dotnet/Open-XML-SDK/blob/431ab05cf160248cc3885a4a766026d4f8243792/LICENSE)"
+licence = "MIT"
+attribution = "Copyright (c) .NET Foundation and Contributors"
+stresses = ["images-emf", "pictures", "images-png", "images-jpeg", "group-shapes", "slide-tables", "notes"]
+sha256 = "7b24556c2bc71b59f2e25574a25e416a99f20f99e0a62b676ea5bf061def805f"
+size = 1517471
+notes = "11 slides upgraded from Office 2000: 2 EMF + 6 WMF + PNG/JPEG, OLE objects (.bin), WAV, 7 groups, table; 1.5 MB"
+
+[[file]]
+name = "pptx/pandoc-equations.pptx"
+fetch = true
+url = "https://raw.githubusercontent.com/jgm/pandoc/0d10656e3fa0a878aad379a9fb1b621d7c0ae677/test/pptx-reader/equations.pptx"
+source = "pandoc https://github.com/jgm/pandoc (licence https://github.com/jgm/pandoc/blob/0d10656e3fa0a878aad379a9fb1b621d7c0ae677/COPYING.md)"
+licence = "GPL-2.0-or-later"
+attribution = "Copyright (C) 2006-2026 John MacFarlane"
+stresses = ["math"]
+sha256 = "1ba8d6fed175a255b51c36cebbf996879a6b75c97154b218b3db7bd8e302f665"
+size = 9712
+notes = "4 m:oMath (OMML) equations inside mc:AlternateContent with fallback text"
+
+[[file]]
+name = "odp/odftoolkit-charts.odp"
+url = "https://raw.githubusercontent.com/tdf/odftoolkit/7cf7a0ba6432268628cf3c8c066234c9ede7e624/odfdom/src/test/resources/test-input/presentationWithEmbedDoc.odp"
+source = "Apache ODF Toolkit https://github.com/tdf/odftoolkit (licence https://github.com/tdf/odftoolkit/blob/7cf7a0ba6432268628cf3c8c066234c9ede7e624/LICENSE)"
+licence = "Apache-2.0"
+attribution = "Copyright 2011-2018 The Apache Software Foundation"
+stresses = ["charts"]
+sha256 = "33a34765258a24d1f7ce454d96b8a3bee756ff8e47840fefc2fe5f4b6ef07398"
+size = 19027
+notes = "3 pages, 2 embedded chart sub-documents (Object N/ with own content.xml) + replacement images"
+
+[[file]]
+name = "odp/odftoolkit-100-tables.odp"
+url = "https://raw.githubusercontent.com/tdf/odftoolkit/7cf7a0ba6432268628cf3c8c066234c9ede7e624/odfdom/src/test/resources/test-input/performance/Presentation7.odp"
+source = "Apache ODF Toolkit https://github.com/tdf/odftoolkit (licence https://github.com/tdf/odftoolkit/blob/7cf7a0ba6432268628cf3c8c066234c9ede7e624/LICENSE)"
+licence = "Apache-2.0"
+attribution = "Copyright 2011-2018 The Apache Software Foundation"
+stresses = ["large", "slide-tables", "pictures", "images-jpeg"]
+sha256 = "0e982ea4d27ad1964ded93043448fcd23604961a977953025d13f474210329af"
+size = 62877
+notes = "100 pages, 200 tables, 200 image frames (1 shared JPEG); performance test file, 63 KB"
+
+[[file]]
+name = "odp/odftoolkit-800-slides.odp"
+url = "https://raw.githubusercontent.com/tdf/odftoolkit/7cf7a0ba6432268628cf3c8c066234c9ede7e624/odfdom/src/test/resources/test-input/performance/Presentation5.odp"
+source = "Apache ODF Toolkit https://github.com/tdf/odftoolkit (licence https://github.com/tdf/odftoolkit/blob/7cf7a0ba6432268628cf3c8c066234c9ede7e624/LICENSE)"
+licence = "Apache-2.0"
+attribution = "Copyright 2011-2018 The Apache Software Foundation"
+stresses = ["large", "images-png"]
+sha256 = "a124141a1310025a0b63f8dc2c4574b8a65236b4cb90ca5ee331d47500974775"
+size = 67644
+notes = "800 pages of repeated text (performance test); only 67 KB"
+
+[[file]]
+name = "odp/odftoolkit-cjk-charts.odp"
+fetch = true
+url = "https://raw.githubusercontent.com/tdf/odftoolkit/7cf7a0ba6432268628cf3c8c066234c9ede7e624/odfdom/src/test/resources/test-input/Presentation2.odp"
+source = "Apache ODF Toolkit https://github.com/tdf/odftoolkit (licence https://github.com/tdf/odftoolkit/blob/7cf7a0ba6432268628cf3c8c066234c9ede7e624/LICENSE)"
+licence = "Apache-2.0"
+attribution = "Copyright 2011-2018 The Apache Software Foundation"
+stresses = ["large", "charts", "cjk", "slide-tables", "pictures", "images-jpeg", "masters"]
+sha256 = "417d2eeebb2ad96864c9e28b936d87571a409173019465f0a9cc22742161d6e0"
+size = 506928
+notes = "100 pages (Lotus Symphony), 15 embedded charts, 45 image frames, Chinese text, 2 masters; 507 KB"
+
+[[file]]
+name = "odp/odfdo-cjk-image.odp"
+url = "https://raw.githubusercontent.com/jdum/odfdo/5fd117cc8fc393d1c930626eeee6eafc729a9cd8/tests/samples/frame_image.odp"
+source = "odfdo https://github.com/jdum/odfdo (licence https://github.com/jdum/odfdo/blob/5fd117cc8fc393d1c930626eeee6eafc729a9cd8/LICENSE)"
+licence = "Apache-2.0"
+attribution = "odfdo contributors (Apache-2.0; LICENSE has no copyright line)"
+stresses = ["cjk", "pictures", "images-png"]
+sha256 = "04a0daaeaf9e6714a5be6c6361dd967c9aa864cec32b8a34b7d28bd2a9f8e3fe"
+size = 18999
+notes = "1 page, image frame with svg:title/svg:desc; Chinese + accented Latin text"
+
+[[file]]
+name = "odp/lo-html-export.odp"
+fetch = true
+url = "https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/sd/qa/unit/data/HtmlExportTestDocument.odp"
+source = "LibreOffice core https://github.com/LibreOffice/core (licence https://github.com/LibreOffice/core/blob/ada0541b7caba722463e2b0e03ffec29843b7223/COPYING.MPL)"
+licence = "MPL-2.0"
+stresses = ["slide-tables", "pictures", "images-png"]
+sha256 = "f9c294924fb1ac35e5dc0c27723d058c63a07a825b05529859398196ea29c4d4"
+size = 25480
+notes = "4 pages: title, table, nested lists, image (PNG + SVM metafile)"
+
+[[file]]
+name = "odp/lo-math.odp"
+fetch = true
+url = "https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/sd/qa/unit/data/odp/math.odp"
+source = "LibreOffice core https://github.com/LibreOffice/core (licence https://github.com/LibreOffice/core/blob/ada0541b7caba722463e2b0e03ffec29843b7223/COPYING.MPL)"
+licence = "MPL-2.0"
+stresses = ["math"]
+sha256 = "b26e237edd0cf2b2a3f39efa91b7a136e405b99144203569084dcd42124472a0"
+size = 12269
+notes = "embedded Math (MathML formula) object with replacement image"
+
+[[file]]
+name = "odp/lo-svg-image.odp"
+fetch = true
+url = "https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/sd/qa/unit/data/odp/SvgImageTest.odp"
+source = "LibreOffice core https://github.com/LibreOffice/core (licence https://github.com/LibreOffice/core/blob/ada0541b7caba722463e2b0e03ffec29843b7223/COPYING.MPL)"
+licence = "MPL-2.0"
+stresses = ["pictures", "images-svg", "images-png"]
+sha256 = "28e5ce7843f25f9ed8979b70aed0365730e29b912ffe04f653cdafc4c8fc1bbd"
+size = 15922
+notes = "SVG image with PNG fallback in one draw:frame"
+
+[[file]]
+name = "odp/lo-multi-master.odp"
+fetch = true
+url = "https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/sd/qa/unit/data/odp/tdf161430.odp"
+source = "LibreOffice core https://github.com/LibreOffice/core (licence https://github.com/LibreOffice/core/blob/ada0541b7caba722463e2b0e03ffec29843b7223/COPYING.MPL)"
+licence = "MPL-2.0"
+stresses = ["masters", "pictures", "images-svg", "images-png"]
+sha256 = "d8114486b7825ac93a6cf0381d75930e351cf04c0795444b199f2e1f7035d976"
+size = 109149
+notes = "5-page real deck (Collabora Online), 8 master pages, header/footer fields, SVG+PNG"
+
+[[file]]
+name = "odp/lo-cjk-vertical.odp"
+fetch = true
+url = "https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/sd/qa/unit/data/odp/tdf149551_tbrl90.odp"
+source = "LibreOffice core https://github.com/LibreOffice/core (licence https://github.com/LibreOffice/core/blob/ada0541b7caba722463e2b0e03ffec29843b7223/COPYING.MPL)"
+licence = "MPL-2.0"
+stresses = ["cjk"]
+sha256 = "6b46ea3c712e2a66336004f824cf10cd1d74fb708d1208470f485f1fe20dd527"
+size = 13234
+notes = "Japanese text in tb-rl90 vertical writing mode"
+
+[[file]]
+name = "odp/lo-notes.odp"
+fetch = true
+url = "https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/sd/qa/unit/data/odp/search-all-notes.odp"
+source = "LibreOffice core https://github.com/LibreOffice/core (licence https://github.com/LibreOffice/core/blob/ada0541b7caba722463e2b0e03ffec29843b7223/COPYING.MPL)"
+licence = "MPL-2.0"
+stresses = ["notes"]
+sha256 = "d76b50633e908514d3fec7b22af6ed9455f0483b8d71c893db1e65dc80eb2c21"
+size = 12018
+notes = "speaker notes with text (curly quotes)"
+
+[[file]]
+name = "tex/beamer-conference-talk.tex"
+fetch = true
+url = "https://raw.githubusercontent.com/josephwright/beamer/e9e99b8fdc3084d9f118a761264be37184899e4b/doc/examples/a-conference-talk/beamerexample-conference-talk.tex"
+source = "beamer https://github.com/josephwright/beamer (licence https://github.com/josephwright/beamer/blob/e9e99b8fdc3084d9f118a761264be37184899e4b/LICENSE.md)"
+licence = "LPPL-1.3c"
+attribution = "Copyright 2007 by Till Tantau"
+stresses = ["math", "columns", "blocks", "overlays", "incremental"]
+sha256 = "858a5607467a926ce619965d9db966fd640316f00a6b588562972fedc0899fa2"
+size = 20741
+notes = "22 frames; theorems/proofs, tikz, tabular, overprint, columns; ISO-8859-1 encoded (inputenc latin1); self-contained (standard TeX packages only); dual licensed LPPL-1.3c or GPL-2.0-or-later"
+known.docx = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
+known.odt = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
+
+[[file]]
+name = "tex/beamer-solution-conference.tex"
+fetch = true
+url = "https://raw.githubusercontent.com/josephwright/beamer/e9e99b8fdc3084d9f118a761264be37184899e4b/doc/solutions/conference-talks/conference-ornate-20min.en.tex"
+source = "beamer https://github.com/josephwright/beamer (licence https://github.com/josephwright/beamer/blob/e9e99b8fdc3084d9f118a761264be37184899e4b/LICENSE.md)"
+licence = "GPL-2.0-only"
+attribution = "Copyright 2004 by Till Tantau"
+stresses = ["overlays", "incremental"]
+sha256 = "81bd1846e47ca3fc41190b04f62b7ade2520abad6e6d5ff813a0bc62cf01adb7"
+size = 6858
+notes = "solution template: 15 frames, sections/subsections, \\pause, <n-> overlays, \\uncover; self-contained; header grants extra permission when used as a template"
+known.docx = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
+known.odt = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
+
+[[file]]
+name = "tex/metropolis-demo.tex"
+fetch = true
+url = "https://raw.githubusercontent.com/matze/mtheme/2fa6084b9d34fec9d2d5470eb9a17d0bf712b6c8/demo/demo.tex"
+source = "metropolis (mtheme) https://github.com/matze/mtheme (licence statement https://github.com/matze/mtheme/blob/2fa6084b9d34fec9d2d5470eb9a17d0bf712b6c8/README.md#license)"
+licence = "CC-BY-SA-4.0"
+attribution = "Copyright Matthias Vogelgesang"
+stresses = ["math", "columns", "blocks", "charts", "slide-tables"]
+sha256 = "6e7a98ba3d402c4e660f71111abdbdbb07ebb38e0e0e1d56ef471d04570be553"
+size = 9175
+notes = "metropolis theme demo; pgfplots charts, booktabs table, alert/example blocks, columns, \\only; needs demo.bib (\\bibliography{demo}) and the metropolis theme"
+known.docx = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
+known.odt = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
+
+[[file]]
+name = "tex/arguelles-demo.tex"
+url = "https://raw.githubusercontent.com/piazzai/arguelles/868676d153dfb5f6a92dfe0c243135aa480d9bf8/demo-arguelles.tex"
+source = "Arguelles beamer theme https://github.com/piazzai/arguelles (licence https://github.com/piazzai/arguelles/blob/868676d153dfb5f6a92dfe0c243135aa480d9bf8/LICENSE)"
+licence = "MIT"
+attribution = "Copyright (c) 2020 Michele Piazzai"
+stresses = ["math", "slide-tables"]
+sha256 = "f60fcc2637e7971c12847dfb2a860546db002f9a1a5b8b32ca4187d4d6955644"
+size = 3737
+notes = "6 frames; align*, table; needs the Arguelles theme .sty files from the same repo"
+known.docx = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
+known.odt = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
+
+[[file]]
+name = "tex/sustech-zh.tex"
+url = "https://raw.githubusercontent.com/SunYanCN/Latex-Beamer-Template/241613926b9f5966de37911104bfd1255f902f66/slides.tex"
+source = "Latex-Beamer-Template https://github.com/SunYanCN/Latex-Beamer-Template (licence https://github.com/SunYanCN/Latex-Beamer-Template/blob/241613926b9f5966de37911104bfd1255f902f66/LICENSE)"
+licence = "MIT"
+attribution = "Copyright (c) 2018 SunYan"
+stresses = ["cjk", "math", "columns", "blocks", "overlays", "slide-tables"]
+sha256 = "dbcdbe196553b61e7fbe445d344ed5a8188533073f3d675703b0489ebb05b559"
+size = 9426
+notes = "15 frames, Chinese via xeCJK (SimHei font), <0-> overlays, algorithm2e, listings; NOT self-contained: needs beamercolorthemesustech.sty, figures/sustech.pdf, HOSVD.py (\\lstinputlisting)"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+known.docx = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
+known.odt = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
+
+[[file]]
+name = "tex/ruc-zh.tex"
+url = "https://raw.githubusercontent.com/GohUnTsuan/RUC-Beamer-Theme/cb04e44c9f66ba000a63615993d052ed389200ea/slide.tex"
+source = "RUC-Beamer-Theme https://github.com/GohUnTsuan/RUC-Beamer-Theme (licence https://github.com/GohUnTsuan/RUC-Beamer-Theme/blob/cb04e44c9f66ba000a63615993d052ed389200ea/LICENSE)"
+licence = "MIT"
+attribution = "Copyright (c) 2021 WUWENQUAN"
+stresses = ["cjk", "math", "columns", "blocks", "incremental", "slide-tables"]
+sha256 = "d769cc4bd59954d032efb959351cde47ef77213f2f4ce69bde9561e80ec5764b"
+size = 12609
+notes = "17 frames, Chinese via ctex, equation/align, exampleblocks, \\pause; NOT self-contained: needs RenminUniv.sty, pic/*.pdf|eps, ref.bib"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+known.docx = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
+known.odt = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
+
+[[file]]
+name = "tex/persian-xepersian.tex"
+url = "https://raw.githubusercontent.com/mhayeri1994/hello-tex/34f69668c350b5ad9d3b94404f625e5251ab89ec/hello-beamer-xepersian/main.tex"
+source = "hello-tex https://github.com/mhayeri1994/hello-tex (licence https://github.com/mhayeri1994/hello-tex/blob/34f69668c350b5ad9d3b94404f625e5251ab89ec/LICENSE)"
+licence = "MIT"
+attribution = "Copyright (c) 2024 matrixgram"
+stresses = ["rtl-arabic", "blocks"]
+sha256 = "6abb9905197673526d5c0ef20dd39df8dac7c093bc8a4274d6da073d012943bb"
+size = 2429
+notes = "Persian (Arabic script, RTL) via xepersian, sections/TOC, block+alertblock, ZWNJ characters; self-contained but needs Yas + Times New Roman fonts"
+known.docx = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
+known.markdown = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+known.odt = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
+
+[[file]]
+name = "tex/arabic-polyglossia.tex"
+fetch = true
+url = "https://raw.githubusercontent.com/NibrasAz7/LaTeX-Arabic-Book-Resources/26995c125a1c10919f8d22522d043cb458cbd9e3/examples/ch10/arabic-beamer-rtl/main.tex"
+source = "LaTeX-Arabic-Book-Resources https://github.com/NibrasAz7/LaTeX-Arabic-Book-Resources (licence https://github.com/NibrasAz7/LaTeX-Arabic-Book-Resources/blob/26995c125a1c10919f8d22522d043cb458cbd9e3/LICENSE)"
+licence = "CC-BY-SA-4.0"
+attribution = "NibrasAz7 (LaTeX-Arabic-Book-Resources), CC BY-SA 4.0"
+stresses = ["rtl-arabic"]
+sha256 = "b81146f8e9f54c687961a4edb6b533889561b04f9ba5c56e0cc0cd52a3fe1c5a"
+size = 1727
+notes = "Arabic (vowelled) via polyglossia + bidi, \\LR{} embedded Latin; starts with a UTF-8 BOM; self-contained, needs the Amiri font"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+known.markdown = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+
+[[file]]
+name = "md/pandoc-academic.md"
+url = "https://raw.githubusercontent.com/maehr/academic-pandoc-template/b029b8645bbf2406757935c5b5a686c5dfd9967f/presentation/presentation.md"
+source = "academic-pandoc-template https://github.com/maehr/academic-pandoc-template (licence https://github.com/maehr/academic-pandoc-template/blob/b029b8645bbf2406757935c5b5a686c5dfd9967f/LICENSE.md)"
+licence = "MIT"
+attribution = "Copyright (c) 2018 Moritz Mähr"
+stresses = ["notes", "columns", "slide-tables", "pictures"]
+sha256 = "0786f6efb82e7aa9ec6cfad955c26545d0cded7b2177735d01dfd397cd889e54"
+size = 6652
+notes = "pandoc slides: # / ## slide levels, ::: notes, ::: columns, pipe tables, [@cite] citations, ::: {lang=en} div; images by relative path (not included)"
+known.check = "the Markdown names pictures beside it that are not part of the corpus"
+known.beamer = "Beamer round trip loses text: the writer takes the first heading for the deck title and drops it; slide notes, tables and raw blocks are not all read back"
+known.epub = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"
+known.fb2 = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out; FB2 round trip turns picture titles/captions into body text"
+known.html = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"
+
+[[file]]
+name = "md/pandoc-simple.md"
+url = "https://raw.githubusercontent.com/jmablog/simple-presentations-generator/ec0d86268295f2888d233fc41c5e05524435a43c/Example-Input/Example-Input.md"
+source = "simple-presentations-generator https://github.com/jmablog/simple-presentations-generator (licence https://github.com/jmablog/simple-presentations-generator/blob/ec0d86268295f2888d233fc41c5e05524435a43c/LICENSE)"
+licence = "MIT"
+attribution = "Copyright (c) 2022 jmablog"
+stresses = ["notes", "columns", "incremental"]
+sha256 = "4e2c2c4578638ebe18c9316a0ce58894404236f97e181f192d124e25f8c1ceef"
+size = 644
+notes = "small pandoc deck: YAML title block, section vs slide headings, ::: incremental, ::: notes, ::: {.column}, raw <mark> HTML; imgs/cat.png not included"
+known.check = "the Markdown names pictures beside it that are not part of the corpus"
+known.epub = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"
+known.fb2 = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"
+known.html = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"
+
+[[file]]
+name = "md/inst126-functions.md"
+url = "https://raw.githubusercontent.com/edsu/inst126/a14f2c6901759f87b1f199f79ed1b8a5c03c688d/modules/05/slides.md"
+source = "inst126 https://github.com/edsu/inst126 (licence https://github.com/edsu/inst126/blob/a14f2c6901759f87b1f199f79ed1b8a5c03c688d/LICENSE)"
+licence = "CC-BY-4.0"
+attribution = "edsu/inst126 course materials (github.com/edsu/inst126), CC BY 4.0"
+stresses = ["columns", "incremental", "overlays", "notes"]
+sha256 = "57f4f6bdc34c8cce55088e4bad086e92e3820f78a2df353465ed1b94ad00b01f"
+size = 5168
+notes = "real course deck (pandoc -> reveal.js): nested ::: columns / :::: column, ::: fragment, ::: incremental, ::: notes, code blocks"
+known.docx = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
+known.epub = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"
+known.fb2 = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"
+known.html = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"
+known.odt = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
+
+[[file]]
+name = "md/marp-neobeam.md"
+url = "https://raw.githubusercontent.com/mikael-ros/neobeam/15b9deea62724811b28f38ef826043d850d82d15/example/example.md"
+source = "neobeam https://github.com/mikael-ros/neobeam (licence https://github.com/mikael-ros/neobeam/blob/15b9deea62724811b28f38ef826043d850d82d15/LICENSE)"
+licence = "MIT"
+attribution = "Copyright (c) 2024 Embracket"
+stresses = ["math", "slide-tables", "pictures", "images-svg", "styles"]
+sha256 = "72cf8554275882f7c11c5361ca147c756992217a76120c0c0a5f241bc56711db"
+size = 2887
+notes = "Marp deck: front-matter (marp: true, math: katex), <!-- _class --> / <!-- header --> directives, KaTeX $$ math, aligned table, raw HTML incl. <audio>; images are a remote URL and ../assets path (not included)"
+known.check = "the Markdown names pictures beside it that are not part of the corpus"
+known.beamer = "Beamer round trip loses text: the writer takes the first heading for the deck title and drops it; slide notes, tables and raw blocks are not all read back"
+known.docx = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
+known.epub = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"
+known.fb2 = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"
+known.html = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"
+known.odt = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
+known.rtf = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
+
+[[file]]
+name = "md/slidev-starter.md"
+url = "https://raw.githubusercontent.com/slidevjs/slidev/dd05e1d93e4fd1aa23ff68714f25886abac92be2/demo/starter/slides.md"
+source = "Slidev https://github.com/slidevjs/slidev (licence https://github.com/slidevjs/slidev/blob/dd05e1d93e4fd1aa23ff68714f25886abac92be2/LICENSE)"
+licence = "MIT"
+attribution = "Copyright (c) 2020-PRESENT Anthony Fu"
+stresses = ["incremental", "layouts", "math", "notes", "columns"]
+sha256 = "e6cccc7fb09dbefc2cbc161734f22864dd9cf753065ed5eb80878bfef99f44a1"
+size = 14816
+notes = "Slidev starter: per-slide YAML front-matter between --- separators, layout: two-cols/image-right, v-click, <!-- --> presenter notes, $$ math, Vue components; imports pages/imported-slides.md (not included); Slidev dialect, neither pandoc nor Marp"
+known.docx = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
+known.epub = "raw HTML in the Markdown becomes real content after an HTML/EPUB round trip (expected)"
+known.html = "raw HTML in the Markdown becomes real content after an HTML/EPUB round trip (expected)"
+known.odt = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
+
+[[file]]
+name = "md/revealjs-markdown.md"
+url = "https://raw.githubusercontent.com/hakimel/reveal.js/e240e175232fa2de660a02bc0d7bf5f655b159bb/examples/markdown.md"
+source = "reveal.js https://github.com/hakimel/reveal.js (licence https://github.com/hakimel/reveal.js/blob/e240e175232fa2de660a02bc0d7bf5f655b159bb/LICENSE)"
+licence = "MIT"
+attribution = "Copyright (C) 2011-2026 Hakim El Hattab and reveal.js contributors"
+stresses = ["notes", "math", "pictures"]
+sha256 = "661768cad3ee7d0273f906c8fd3351a62f2e007c6fe928e1f45d658ab13b6fd9"
+size = 398
+notes = "reveal.js external markdown: slides split by blank-line separators configured in the HTML (data-separator), \"Note:\" speaker notes, $$ math, remote image"
+known.docx = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+known.fb2 = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+known.odt = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+known.rtf = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+
+[[file]]
+name = "pptx/lo-rtl-hebrew.pptx"
+fetch = true
+url = "https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/sd/qa/unit/data/pptx/tdf134862.pptx"
+source = "LibreOffice core https://github.com/LibreOffice/core (licence https://github.com/LibreOffice/core/blob/ada0541b7caba722463e2b0e03ffec29843b7223/COPYING.MPL)"
+licence = "MPL-2.0"
+stresses = ["rtl-hebrew"]
+sha256 = "e9cad5e8b3a0bcabb47488800dafc43fd6722bdfc3d7160a044448b8a96701fa"
+size = 32601
+notes = "a:pPr rtl=\"1\" algn=\"r\" paragraph with Hebrew list-style text (only a few Hebrew characters); RTL paragraph direction"
+
+[[file]]
+name = "pptx/lo-ole-emf.pptx"
+fetch = true
+url = "https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/sd/qa/unit/data/pptx/ole-emf_min.pptx"
+source = "LibreOffice core https://github.com/LibreOffice/core (licence https://github.com/LibreOffice/core/blob/ada0541b7caba722463e2b0e03ffec29843b7223/COPYING.MPL)"
+licence = "MPL-2.0"
+stresses = ["images-emf"]
+sha256 = "99d27ff56b7c2f2568bac1fb4fb4d5ece7c6a97aeb7e949db4e0a9c541f027d0"
+size = 36796
+notes = "minimal: OLE object with EMF preview image"
+
+[[file]]
+name = "odp/lo-group-rotation.odp"
+fetch = true
+url = "https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/sd/qa/unit/data/odp/group_rotation.odp"
+source = "LibreOffice core https://github.com/LibreOffice/core (licence https://github.com/LibreOffice/core/blob/ada0541b7caba722463e2b0e03ffec29843b7223/COPYING.MPL)"
+licence = "MPL-2.0"
+stresses = ["group-shapes"]
+sha256 = "15f00cff8c5326f3b58932bb38217bcf350a3d4c1f45e09098b1a8d16dc92eb7"
+size = 10429
+notes = "one rotated draw:g group"
+
+[[file]]
+name = "md/marp-cli-demo.md"
+url = "https://raw.githubusercontent.com/marp-team/marp-cli/ffc4128626cbc64965fe1cc805717c6d4438c384/docs/demo.md"
+source = "Marp CLI https://github.com/marp-team/marp-cli (licence https://github.com/marp-team/marp-cli/blob/ffc4128626cbc64965fe1cc805717c6d4438c384/LICENSE)"
+licence = "MIT"
+attribution = "Copyright (c) 2018 Marp team"
+stresses = ["notes", "styles", "emoji"]
+sha256 = "293757a58bc72c5b52e028a6fb3a6f80a3e2a48a7dba11d8ff31c4698c89ce88"
+size = 334
+notes = "official Marp demo: front-matter (marp: true, theme), presenter notes in HTML comments, <!-- backgroundColor --> directive, <!--fit--> heading, :+1: emoji shortcode"
+known.beamer = "Beamer round trip loses text: the writer takes the first heading for the deck title and drops it; slide notes, tables and raw blocks are not all read back"
+known.epub = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"
+known.fb2 = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"
+known.html = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"
+
+[[file]]
+name = "epub/idpf-regime-anticancer-arabic.epub"
+fetch = true
+url = "https://github.com/IDPF/epub3-samples/releases/download/20230704/regime-anticancer-arabic.epub"
+source = "IDPF epub3-samples release 20230704 https://github.com/IDPF/epub3-samples"
+licence = "CC-BY-SA-3.0"
+attribution = "IDPF EPUB 3 Samples Project contributors"
+stresses = ["cover", "nav", "toc", "rtl-arabic", "images-jpeg", "epub3", "prose"]
+sha256 = "5d10bf6a73f461b7b23294b6e34b72f2a1184c9543a424b4a0f737ed33967e96"
+size = 110694
+notes = "Arabic text, no embedded fonts; NCX alongside nav; licence: https://github.com/IDPF/epub3-samples/blob/main/README.md#licensing (CC-BY-SA 3.0 unless the sample table says otherwise; table checked http://idpf.github.io/epub3-samples/30/samples.html)"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+
+[[file]]
+name = "epub/idpf-wasteland.epub"
+fetch = true
+url = "https://github.com/IDPF/epub3-samples/releases/download/20230704/wasteland.epub"
+source = "IDPF epub3-samples release 20230704 https://github.com/IDPF/epub3-samples"
+licence = "CC-BY-SA-3.0"
+attribution = "IDPF EPUB 3 Samples Project contributors"
+stresses = ["cover", "nav", "toc", "notes", "endnotes", "poetry", "images-jpeg", "styles", "epub3"]
+sha256 = "1653b9fbe225b89a008f980744d6b89940504a4533b9036821f9d99daf8f6c9c"
+size = 101904
+notes = "The Waste Land in one XHTML with epub:type note apparatus; day/night alternate stylesheets; EPUB 2 NCX + cover meta for compat; licence: https://github.com/IDPF/epub3-samples/blob/main/README.md#licensing (CC-BY-SA 3.0 unless the sample table says otherwise; table checked http://idpf.github.io/epub3-samples/30/samples.html)"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+
+[[file]]
+name = "epub/idpf-childrens-literature.epub"
+fetch = true
+url = "https://github.com/IDPF/epub3-samples/releases/download/20230704/childrens-literature.epub"
+source = "IDPF epub3-samples release 20230704 https://github.com/IDPF/epub3-samples"
+licence = "CC-BY-SA-3.0"
+attribution = "IDPF EPUB 3 Samples Project contributors"
+stresses = ["cover", "nav", "toc", "images-png", "epub3", "prose"]
+sha256 = "191d14d07bcaefde647e494256f73d789f265c8edc46c404320641b23c86b76a"
+size = 161291
+notes = "span headings in nav toc, toc in spine, hidden page-list; OPF dc:rights says Public domain in the USA but the sample is under the repo CC-BY-SA-3.0; licence: https://github.com/IDPF/epub3-samples/blob/main/README.md#licensing (CC-BY-SA 3.0 unless the sample table says otherwise; table checked http://idpf.github.io/epub3-samples/30/samples.html)"
+
+[[file]]
+name = "epub/idpf-israelsailing.epub"
+fetch = true
+url = "https://github.com/IDPF/epub3-samples/releases/download/20230704/israelsailing.epub"
+source = "IDPF epub3-samples release 20230704 https://github.com/IDPF/epub3-samples"
+licence = "CC-BY-SA-3.0"
+attribution = "IDPF EPUB 3 Samples Project contributors"
+stresses = ["cover", "nav", "toc", "rtl-hebrew", "images-jpeg", "images-png", "epub3", "large"]
+sha256 = "10c397036d2eb54db172d05c9e3cda4382d04e8e9ce3ddd8741ba7058c3dcd4a"
+size = 1358190
+notes = "Hebrew, BIDI, page-progression-direction rtl; OPF dc:rights says CC-BY-SA 2.5; licence: https://github.com/IDPF/epub3-samples/blob/main/README.md#licensing (CC-BY-SA 3.0 unless the sample table says otherwise; table checked http://idpf.github.io/epub3-samples/30/samples.html)"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+
+[[file]]
+name = "epub/idpf-kusamakura-preview.epub"
+fetch = true
+url = "https://github.com/IDPF/epub3-samples/releases/download/20230704/kusamakura-preview.epub"
+source = "IDPF epub3-samples release 20230704 https://github.com/IDPF/epub3-samples"
+licence = "CC-BY-SA-3.0"
+attribution = "IDPF EPUB 3 Samples Project contributors"
+stresses = ["nav", "toc", "cjk", "cjk-vertical", "images-jpeg", "images-png", "epub3", "large"]
+sha256 = "805582bc9680a92deef0bcfef218f5ed91b93c9a686db68c8b7431d97fc37a3b"
+size = 9995446
+notes = "Natsume Soseki Kusamakura preview: vertical-rl (css/vertical.css), ruby, emphasis dots, media overlays (mp3+smil), non-ASCII file names, page-progression rtl, embedded font; licence: https://github.com/IDPF/epub3-samples/blob/main/README.md#licensing (CC-BY-SA 3.0 unless the sample table says otherwise; table checked http://idpf.github.io/epub3-samples/30/samples.html)"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+
+[[file]]
+name = "epub/idpf-mahabharata.epub"
+fetch = true
+url = "https://github.com/IDPF/epub3-samples/releases/download/20230704/mahabharata.epub"
+source = "IDPF epub3-samples release 20230704 https://github.com/IDPF/epub3-samples"
+licence = "CC-BY-SA-3.0"
+attribution = "IDPF EPUB 3 Samples Project contributors"
+stresses = ["cover", "nav", "devanagari", "images-jpeg", "epub3", "large"]
+sha256 = "fd1b19a1258857fe31081e2a22b3013e84663501c731d88a27bc06cf476a8a06"
+size = 11118097
+notes = "Sanskrit in Devanagari, no embedded fonts (tests native shaping); licence: https://github.com/IDPF/epub3-samples/blob/main/README.md#licensing (CC-BY-SA 3.0 unless the sample table says otherwise; table checked http://idpf.github.io/epub3-samples/30/samples.html)"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+
+[[file]]
+name = "epub/idpf-moby-dick.epub"
+fetch = true
+url = "https://github.com/IDPF/epub3-samples/releases/download/20230704/moby-dick.epub"
+source = "IDPF epub3-samples release 20230704 https://github.com/IDPF/epub3-samples"
+licence = "CC-BY-SA-3.0"
+attribution = "IDPF EPUB 3 Samples Project contributors"
+stresses = ["cover", "nav", "toc", "notes", "images-jpeg", "styles", "epub3", "large", "prose"]
+sha256 = "81bc079841a38e91a02a7776d04786a2fc311cfd300064e9fc533ce7c54cf7b4"
+size = 1628868
+notes = "one spine item per chapter, embedded OpenType fonts, epub:type semantics; licence: https://github.com/IDPF/epub3-samples/blob/main/README.md#licensing (CC-BY-SA 3.0 unless the sample table says otherwise; table checked http://idpf.github.io/epub3-samples/30/samples.html)"
+known.check = "EPUB reader turns links to another spine document without a fragment into '#'"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+
+[[file]]
+name = "epub/idpf-epub30-spec.epub"
+fetch = true
+url = "https://github.com/IDPF/epub3-samples/releases/download/20230704/epub30-spec.epub"
+source = "IDPF epub3-samples release 20230704 https://github.com/IDPF/epub3-samples"
+licence = "CC-BY-SA-3.0"
+attribution = "IDPF EPUB 3 Samples Project contributors"
+stresses = ["cover", "nav", "toc", "tables", "footnotes", "code", "hyperlinks", "images-jpeg", "epub3", "large"]
+sha256 = "def6a7a1d2302689c77d7c04585f9eb2da825a7ef546888cfe2f5fbba92d51ce"
+size = 227821
+notes = "the EPUB 3.0 spec as EPUB: many tables, cross links, code samples; licence: https://github.com/IDPF/epub3-samples/blob/main/README.md#licensing (CC-BY-SA 3.0 unless the sample table says otherwise; table checked http://idpf.github.io/epub3-samples/30/samples.html)"
+known.check = "EPUB reader: links to ids in other spine documents (and ids on inline elements) dangle"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+known.odt = "ODT round trip loses about 30-45% of list and quote items in these large W3C/EPUB documents (544 -> 295 list/quote lines on jlreq); DOCX keeps them"
+
+[[file]]
+name = "epub/idpf-linear-algebra.epub"
+fetch = true
+url = "https://github.com/IDPF/epub3-samples/releases/download/20230704/linear-algebra.epub"
+source = "IDPF epub3-samples release 20230704 https://github.com/IDPF/epub3-samples"
+licence = "GFDL-1.2-only"
+attribution = "IDPF EPUB 3 Samples Project contributors"
+stresses = ["nav", "math", "tables", "epub3", "large"]
+sha256 = "87e523d8e16c2d1f4b211b47c0495841687a3573c828d3ef36b1f77f91b2abd4"
+size = 1075489
+notes = "A First Course in Linear Algebra (Beezer): heavy MathML; sample table and OPF say GNU FDL 1.2 (not CC-BY-SA); licence: https://github.com/IDPF/epub3-samples/blob/main/README.md#licensing (CC-BY-SA 3.0 unless the sample table says otherwise; table checked http://idpf.github.io/epub3-samples/30/samples.html)"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+
+[[file]]
+name = "epub/idpf-svg-in-spine.epub"
+fetch = true
+url = "https://github.com/IDPF/epub3-samples/releases/download/20230704/svg-in-spine.epub"
+source = "IDPF epub3-samples release 20230704 https://github.com/IDPF/epub3-samples"
+licence = "CC-BY-SA-3.0"
+attribution = "IDPF EPUB 3 Samples Project contributors"
+stresses = ["cover", "nav", "images-svg", "images-png", "images-jpeg", "epub3", "large"]
+sha256 = "ed6b1b9e99245ac7747ced1a2f90bad1acab558280cffc7daed3e54ee48e49bb"
+size = 687362
+notes = "fixed layout with SVG spine items and page-spread-* properties; licence: https://github.com/IDPF/epub3-samples/blob/main/README.md#licensing (CC-BY-SA 3.0 unless the sample table says otherwise; table checked http://idpf.github.io/epub3-samples/30/samples.html)"
+known.read = "spine items are SVG documents (fixed layout): the EPUB reader reads XHTML spine items only"
+
+[[file]]
+name = "epub/epubjs-alice.epub"
+fetch = true
+url = "https://raw.githubusercontent.com/futurepress/epub.js/eee359d0790002115a1156a9833c54f4bcd44c1d/test/fixtures/alice.epub"
+source = "futurepress/epub.js test fixture https://github.com/futurepress/epub.js"
+licence = "PD"
+attribution = "Lewis Carroll; ill. Gordon Robinson"
+stresses = ["cover", "nav", "images-jpeg", "epub3", "prose"]
+sha256 = "deeca92b3705f7a23dad92f2d59d37369450a4336d7931aa5a28d5641f5f4f3c"
+size = 536540
+notes = "Alice in Wonderland ill. Gordon Robinson; OPF dc:rights Public domain in the USA, dc:source gutenberg.org ebook 19033 (no PG licence text inside); repo licence BSD-2-Clause https://github.com/futurepress/epub.js/blob/master/license"
+
+[[file]]
+name = "epub/feedbooks-6816.epub"
+fetch = true
+url = "https://raw.githubusercontent.com/readium/go-toolkit/531b88490864bb16cb1d88288238b9e5fe72bce4/test/feedbooks_book_6816.epub"
+source = "readium/go-toolkit test file https://github.com/readium/go-toolkit"
+licence = "PD"
+attribution = "Feedbooks edition; text by Francois-Rene de Chateaubriand"
+stresses = ["cover", "toc", "images-png", "epub2", "large", "prose"]
+sha256 = "e5a610f4b242b3aad0f097915c6917d7fb7b24ce265d61fbdd77a0c9a85c97fd"
+size = 3142284
+notes = "real-world EPUB 2.0 (Feedbooks 2013 edition, NCX only): Chateaubriand, Memoires d outre-tombe (French, 1850); text PD; repo licence BSD-3-Clause https://github.com/readium/go-toolkit/blob/develop/LICENSE"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+
+[[file]]
+name = "epub/tika-testepub.epub"
+url = "https://raw.githubusercontent.com/apache/tika/e974443f3932497ef7d5edf2cdfa9ea213b1dd94/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-miscoffice-module/src/test/resources/test-documents/testEPUB.epub"
+source = "Apache Tika test documents https://github.com/apache/tika"
+licence = "Apache-2.0"
+attribution = "Apache Tika, The Apache Software Foundation; test file by Bart Hanssens"
+stresses = ["cover", "toc", "tables", "images-jpeg", "epub2"]
+sha256 = "a4cc54d0311911edab12911168ce9277d8a20d45f3445f93eac61d0e5fd88d2e"
+size = 30552
+notes = "EPUB 2.0 written for Tika (An ePub for Tika, 2009), HTML TOC page plus NCX; licence https://github.com/apache/tika/blob/main/LICENSE.txt"
+known.beamer = "Beamer round trip loses text: the writer takes the first heading for the deck title and drops it; slide notes, tables and raw blocks are not all read back"
+
+[[file]]
+name = "epub/versone-typical-epub2.epub"
+url = "https://raw.githubusercontent.com/vers-one/EpubReader/84124237658ed442e4e51b6cde4d617b6aba7fce/Source/VersOne.Epub.Test/Integration/TestCases/Typical/EPUB2/test.epub"
+source = "vers-one/EpubReader integration test https://github.com/vers-one/EpubReader"
+licence = "Unlicense"
+stresses = ["cover", "toc", "images-jpeg", "styles", "epub2"]
+sha256 = "c00b976b263cab393078bab48a5a8127cbcce6b2547b7163a8748aae792ad92a"
+size = 5450
+notes = "synthetic but complete EPUB 2 fixture (two titles/creators, mp3, font, cover); OPF has test dc:rights values incl. All rights reserved (fixture text; repo is Unlicense https://github.com/vers-one/EpubReader/blob/master/LICENSE)"
+known.beamer = "Beamer round trip loses text: the writer takes the first heading for the deck title and drops it; slide notes, tables and raw blocks are not all read back"
+
+[[file]]
+name = "epub/versone-typical-epub3.epub"
+url = "https://raw.githubusercontent.com/vers-one/EpubReader/84124237658ed442e4e51b6cde4d617b6aba7fce/Source/VersOne.Epub.Test/Integration/TestCases/Typical/EPUB3/test.epub"
+source = "vers-one/EpubReader integration test https://github.com/vers-one/EpubReader"
+licence = "Unlicense"
+stresses = ["cover", "nav", "toc", "images-jpeg", "styles", "epub3"]
+sha256 = "89aa6addd1bf81046b6fedae5f8aeba4e419a6dd7baa6c814c02bc227e7cb8ff"
+size = 6992
+notes = "synthetic but complete EPUB 3 fixture (two titles/creators, mp3, font, cover); OPF has test dc:rights values incl. All rights reserved (fixture text; repo is Unlicense https://github.com/vers-one/EpubReader/blob/master/LICENSE)"
+known.beamer = "Beamer round trip loses text: the writer takes the first heading for the deck title and drops it; slide notes, tables and raw blocks are not all read back"
+
+[[file]]
+name = "fb2/vivliostyle-demo.fb2"
+fetch = true
+url = "https://raw.githubusercontent.com/vivliostyle/vivliostyle_doc/484a3176134a196c695fdd7434e9f7ac4a09dc94/samples/adaptive-layout/fb2/demo.fb2"
+source = "vivliostyle_doc samples https://github.com/vivliostyle/vivliostyle_doc"
+licence = "0BSD"
+attribution = "Dmitry Gribov (FictionBook demo); vivliostyle_doc"
+stresses = ["cyrillic", "poetry", "notes", "footnotes", "tables", "images-jpeg", "styles"]
+sha256 = "1ed0c974a70f5730840d61ff093eb6ad827733843482bbd9dc2dd61827c29e61"
+size = 99929
+notes = "Dmitry Gribov FictionBook 2.0 demo file (War and Peace excerpts, Tolstoy 1869, PD): 2 bodies (notes), 2 jpeg binaries, poem, epigraph, table, embedded stylesheet; Apache Tika test.fb2 is a shorter variant; repo LICENSE (0BSD, https://github.com/vivliostyle/vivliostyle_doc/blob/gh-pages/LICENSE) covers the Vivliostyle software and does not mention third-party samples, so fetch-only to be safe"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+
+[[file]]
+name = "fb2/fictionbook-frost.fb2"
+url = "https://raw.githubusercontent.com/yuchdev/FictionBook/6316428af9b982e97f58c993401d3669ff6270f1/test/assets/frost.fb2"
+source = "yuchdev/FictionBook test asset https://github.com/yuchdev/FictionBook"
+licence = "PD"
+attribution = "Anton Chekhov, tr. Constance Garnett"
+stresses = ["prose"]
+sha256 = "6a93804c2838eabdf41936cde1235305a9cdebb83e269852b38b6d6886447923"
+size = 18721
+notes = "Chekhov Frost, Constance Garnett translation (The Tales of Chekhov vol. 10, 1920s, PD in US; confirmed at https://en.wikisource.org/wiki/The_Tales_of_Chekhov/Volume_10/Frost; translator not named in file); minimal description, whitespace-padded elements; odd: fete appears as fte (valid UTF-8, the accented letter was dropped upstream); repo MIT https://github.com/yuchdev/FictionBook"
+
+[[file]]
+name = "fb2/fileviewer-format-matrix.fb2"
+url = "https://raw.githubusercontent.com/flyfish-dev/file-viewer/7a559c2c39745237774ec03d277cf88affaad45e/apps/viewer-demo/public/example/format-matrix.fb2"
+source = "flyfish-dev/file-viewer demo fixture https://github.com/flyfish-dev/file-viewer"
+licence = "Apache-2.0"
+attribution = "file-viewer contributors"
+stresses = ["notes", "images-png"]
+sha256 = "51524f854bfdbe7c2736df45cc941dccde141b3cfed7cc01abd774d52a363097"
+size = 1181
+notes = "tiny synthetic fixture: notes body + png binary; repo licence Apache-2.0 https://github.com/flyfish-dev/file-viewer (GitHub metadata)"
+known.beamer = "Beamer round trip loses text: the writer takes the first heading for the deck title and drops it; slide notes, tables and raw blocks are not all read back"
+
+[[file]]
+name = "fb2/rga-wasteland.fb2"
+fetch = true
+url = "https://raw.githubusercontent.com/phiresky/ripgrep-all/fce1a28683142b3dbd6ea2f7b719d89c90aee227/exampledir/wasteland.fb2"
+source = "ripgrep-all example dir https://github.com/phiresky/ripgrep-all"
+licence = "AGPL-3.0-or-later"
+attribution = "ripgrep-all contributors"
+stresses = ["notes", "images-jpeg", "poetry"]
+sha256 = "fa42a06d4581b25ba6f6e25542370059fb2a7042e0c6963465bc8366556bd48a"
+size = 182038
+notes = "pandoc-generated FB2 of The Waste Land (text PD): notes body, jpeg cover binary; verse as plain paragraphs, no <poem>; repo AGPL https://github.com/phiresky/ripgrep-all/blob/master/LICENSE.md"
+known.check = "the file's links still name EPUB files (wasteland-content.xhtml#ln20): broken in the source"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+
+[[file]]
+name = "fb2/pandoc-writer.fb2"
+fetch = true
+url = "https://raw.githubusercontent.com/jgm/pandoc/0d10656e3fa0a878aad379a9fb1b621d7c0ae677/test/writer.fb2"
+source = "pandoc test suite https://github.com/jgm/pandoc"
+licence = "GPL-2.0-or-later"
+attribution = "John MacFarlane and pandoc contributors"
+stresses = ["notes", "footnotes", "code", "hyperlinks"]
+sha256 = "d74149e2ea56515be942ed5e97c04574ca21a212127f466c3e191710308080e5"
+size = 16398
+notes = "pandoc writer golden output: 2 bodies (notes), 36 <code>, 35 links, lists flattened to paragraphs (FB2 has no list element); licence https://github.com/jgm/pandoc/blob/main/COPYRIGHT"
+known.check = "the file names pictures image1/image2 but has no <binary> for them (pandoc's test output)"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+
+[[file]]
+name = "fb2/pandoc-tables.fb2"
+fetch = true
+url = "https://raw.githubusercontent.com/jgm/pandoc/0d10656e3fa0a878aad379a9fb1b621d7c0ae677/test/tables.fb2"
+source = "pandoc test suite https://github.com/jgm/pandoc"
+licence = "GPL-2.0-or-later"
+attribution = "John MacFarlane and pandoc contributors"
+stresses = ["tables"]
+sha256 = "ad3059ec41154700347650b695706de1330dc438d02dc785840fa15ee50283be"
+size = 3949
+notes = "pandoc FB2 table output (alignment, captions); licence https://github.com/jgm/pandoc/blob/main/COPYRIGHT"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+
+[[file]]
+name = "fb2/fbreader-minihelp-zh.fb2"
+fetch = true
+url = "https://raw.githubusercontent.com/geometer/FBReaderJ/e83aec9f94084aa59d39e33876bdb6fdc275c95e/obsolete/help/MiniHelp.zh.fb2"
+source = "FBReaderJ help files https://github.com/geometer/FBReaderJ"
+licence = "GPL-2.0-or-later"
+attribution = "FBReader team"
+stresses = ["cjk"]
+sha256 = "b62c411397f62af664ce2aee09e37fa8215fc40112e77b3031c5ac51eae1bafe"
+size = 2217
+notes = "FBReader help in Simplified Chinese; no LICENSE file in repo, GPL-2.0-or-later per source headers e.g. fbreader/app/src/main/java/com/paragon/dictionary/fbreader/OpenDictionaryActivity.java at the same commit"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+
+[[file]]
+name = "fb2/fbreader-minihelp-uk.fb2"
+fetch = true
+url = "https://raw.githubusercontent.com/geometer/FBReaderJ/e83aec9f94084aa59d39e33876bdb6fdc275c95e/obsolete/help/MiniHelp.uk.fb2"
+source = "FBReaderJ help files https://github.com/geometer/FBReaderJ"
+licence = "GPL-2.0-or-later"
+attribution = "FBReader team"
+stresses = ["cyrillic"]
+sha256 = "1f7836f6b5f1e52429abc49609a145bd43d4c7cef3849494e55d0cf10e5ebd30"
+size = 2854
+notes = "FBReader help in Ukrainian; no LICENSE file in repo, GPL-2.0-or-later per source headers e.g. fbreader/app/src/main/java/com/paragon/dictionary/fbreader/OpenDictionaryActivity.java at the same commit"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+
+[[file]]
+name = "html/wp-en-euler-identity.html"
+fetch = true
+url = "https://en.wikipedia.org/api/rest_v1/page/html/Euler%27s_identity/1388094100"
+source = "Wikipedia (en) https://en.wikipedia.org"
+licence = "CC-BY-SA-4.0"
+attribution = "Wikipedia contributors, Euler's identity, revision 1388094100, en.wikipedia.org"
+stresses = ["math", "footnotes", "hyperlinks", "tables"]
+sha256 = "d6922c4a8615b3d0cae302cb4b3a30c97477af383043e33f10f357be68ee7eb2"
+size = 132379
+notes = "MathML + SVG fallback images; Wikipedia REST /api/rest_v1/page/html/<title>/<revid>: identical sha256 on two fetches 2026-12-10, but old revisions are re-rendered with current templates/Parsoid so bytes may drift later; images are remote URLs; licence https://creativecommons.org/licenses/by-sa/4.0/"
+known.check = "pictures are protocol-relative URLs (//upload.wikimedia.org/…): check (and the readers) take them for missing local files"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+known.markdown = "Markdown writer writes a superscript link as ^[...](...)^, which reads back as pandoc's inline-note syntax ^[...]: the link is lost"
+
+[[file]]
+name = "html/wp-en-periodic-table.html"
+fetch = true
+url = "https://en.wikipedia.org/api/rest_v1/page/html/Periodic_table/1386639974"
+source = "Wikipedia (en) https://en.wikipedia.org"
+licence = "CC-BY-SA-4.0"
+attribution = "Wikipedia contributors, Periodic table, revision 1386639974, en.wikipedia.org"
+stresses = ["tables", "footnotes", "hyperlinks", "large"]
+sha256 = "e16f5fc41b4e2d44ae0ce4b9d5018a982506469c4f2f9f0cdb5d6680b557b396"
+size = 1972219
+notes = "huge colour-coded tables; Wikipedia REST /api/rest_v1/page/html/<title>/<revid>: identical sha256 on two fetches 2026-12-10, but old revisions are re-rendered with current templates/Parsoid so bytes may drift later; images are remote URLs; licence https://creativecommons.org/licenses/by-sa/4.0/"
+known.check = "pictures are protocol-relative URLs (//upload.wikimedia.org/…): check (and the readers) take them for missing local files"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+known.markdown = "Markdown writer writes a superscript link as ^[...](...)^, which reads back as pandoc's inline-note syntax ^[...]: the link is lost"
+known.rtf = "a span whose text starts with a superscript is written [^x^]{.Style}, which djot reads back as a footnote reference (djot writer ambiguity, seen through RTF)"
+
+[[file]]
+name = "html/wp-en-emoji.html"
+fetch = true
+url = "https://en.wikipedia.org/api/rest_v1/page/html/Emoji/1388870547"
+source = "Wikipedia (en) https://en.wikipedia.org"
+licence = "CC-BY-SA-4.0"
+attribution = "Wikipedia contributors, Emoji, revision 1388870547, en.wikipedia.org"
+stresses = ["emoji", "cjk", "tables", "footnotes", "large"]
+sha256 = "add02b3d37914e9b17a6d605624f70f0e64332c6af24303f60b791bb68d6bcb9"
+size = 844287
+notes = "Wikipedia REST /api/rest_v1/page/html/<title>/<revid>: identical sha256 on two fetches 2026-12-10, but old revisions are re-rendered with current templates/Parsoid so bytes may drift later; images are remote URLs; licence https://creativecommons.org/licenses/by-sa/4.0/"
+known.check = "pictures are protocol-relative URLs (//upload.wikimedia.org/…): check (and the readers) take them for missing local files"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+known.markdown = "Markdown writer writes a superscript link as ^[...](...)^, which reads back as pandoc's inline-note syntax ^[...]: the link is lost"
+known.rtf = "a span whose text starts with a superscript is written [^x^]{.Style}, which djot reads back as a footnote reference (djot writer ambiguity, seen through RTF)"
+
+[[file]]
+name = "html/wp-ar-arabic-language.html"
+fetch = true
+url = "https://ar.wikipedia.org/api/rest_v1/page/html/%D8%A7%D9%84%D9%84%D8%BA%D8%A9_%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A%D8%A9/78314368"
+source = "Wikipedia (ar) https://ar.wikipedia.org"
+licence = "CC-BY-SA-4.0"
+attribution = "Wikipedia contributors, اللغة العربية, revision 78314368, ar.wikipedia.org"
+stresses = ["rtl-arabic", "tables", "footnotes", "large"]
+sha256 = "13aed0581f19857bd1dbfde756db74c3bc39c7329c3cefaf15c25ff6a909a540"
+size = 1079309
+notes = "Wikipedia REST /api/rest_v1/page/html/<title>/<revid>: identical sha256 on two fetches 2026-12-10, but old revisions are re-rendered with current templates/Parsoid so bytes may drift later; images are remote URLs; licence https://creativecommons.org/licenses/by-sa/4.0/"
+known.check = "pictures are protocol-relative URLs (//upload.wikimedia.org/…): check (and the readers) take them for missing local files"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+known.markdown = "Markdown writer writes a superscript link as ^[...](...)^, which reads back as pandoc's inline-note syntax ^[...]: the link is lost"
+known.rtf = "a span whose text starts with a superscript is written [^x^]{.Style}, which djot reads back as a footnote reference (djot writer ambiguity, seen through RTF)"
+
+[[file]]
+name = "html/wp-he-hebrew-language.html"
+fetch = true
+url = "https://he.wikipedia.org/api/rest_v1/page/html/%D7%A2%D7%91%D7%A8%D7%99%D7%AA/44355244"
+source = "Wikipedia (he) https://he.wikipedia.org"
+licence = "CC-BY-SA-4.0"
+attribution = "Wikipedia contributors, עברית, revision 44355244, he.wikipedia.org"
+stresses = ["rtl-hebrew", "tables", "footnotes", "large"]
+sha256 = "8c927221adb0edf1cd661c3757a0fd101d674be8e013adfffb3c0255dcec26ca"
+size = 302953
+notes = "Wikipedia REST /api/rest_v1/page/html/<title>/<revid>: identical sha256 on two fetches 2026-12-10, but old revisions are re-rendered with current templates/Parsoid so bytes may drift later; images are remote URLs; licence https://creativecommons.org/licenses/by-sa/4.0/"
+known.check = "pictures are protocol-relative URLs (//upload.wikimedia.org/…): check (and the readers) take them for missing local files"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+
+[[file]]
+name = "html/wp-zh-chinese-characters.html"
+fetch = true
+url = "https://zh.wikipedia.org/api/rest_v1/page/html/%E6%B1%89%E5%AD%97/95716291"
+source = "Wikipedia (zh) https://zh.wikipedia.org"
+licence = "CC-BY-SA-4.0"
+attribution = "Wikipedia contributors, 汉字, revision 95716291, zh.wikipedia.org"
+stresses = ["cjk", "tables", "footnotes", "large"]
+sha256 = "0a90538a75d3f284c1ac0621f84d675197612eb2a4665f0ba210bf6af1b3d6a2"
+size = 802440
+notes = "zh variant conversion not applied (raw mixed-script source); Wikipedia REST /api/rest_v1/page/html/<title>/<revid>: identical sha256 on two fetches 2026-12-10, but old revisions are re-rendered with current templates/Parsoid so bytes may drift later; images are remote URLs; licence https://creativecommons.org/licenses/by-sa/4.0/"
+known.check = "pictures are protocol-relative URLs (//upload.wikimedia.org/…): check (and the readers) take them for missing local files"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+
+[[file]]
+name = "html/wp-ja-haiku.html"
+fetch = true
+url = "https://ja.wikipedia.org/api/rest_v1/page/html/%E4%BF%B3%E5%8F%A5/111389635"
+source = "Wikipedia (ja) https://ja.wikipedia.org"
+licence = "CC-BY-SA-4.0"
+attribution = "Wikipedia contributors, 俳句, revision 111389635, ja.wikipedia.org"
+stresses = ["cjk", "poetry", "tables", "footnotes", "large"]
+sha256 = "6d966a21833a3c987a0433af0216f054a43b9a13ea686064ac22fcfbe63e12ae"
+size = 264929
+notes = "Wikipedia REST /api/rest_v1/page/html/<title>/<revid>: identical sha256 on two fetches 2026-12-10, but old revisions are re-rendered with current templates/Parsoid so bytes may drift later; images are remote URLs; licence https://creativecommons.org/licenses/by-sa/4.0/"
+known.check = "pictures are protocol-relative URLs (//upload.wikimedia.org/…): check (and the readers) take them for missing local files"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+
+[[file]]
+name = "html/wp-hi-hindi.html"
+fetch = true
+url = "https://hi.wikipedia.org/api/rest_v1/page/html/%E0%A4%B9%E0%A4%BF%E0%A4%A8%E0%A5%8D%E0%A4%A6%E0%A5%80/6655028"
+source = "Wikipedia (hi) https://hi.wikipedia.org"
+licence = "CC-BY-SA-4.0"
+attribution = "Wikipedia contributors, हिन्दी, revision 6655028, hi.wikipedia.org"
+stresses = ["devanagari", "tables", "footnotes", "large"]
+sha256 = "333ef3cbe73b2e42da07f67158d4f5a4ba2eddc52222c5850876215a8e8687c8"
+size = 593311
+notes = "Wikipedia REST /api/rest_v1/page/html/<title>/<revid>: identical sha256 on two fetches 2026-12-10, but old revisions are re-rendered with current templates/Parsoid so bytes may drift later; images are remote URLs; licence https://creativecommons.org/licenses/by-sa/4.0/"
+known.check = "pictures are protocol-relative URLs (//upload.wikimedia.org/…): check (and the readers) take them for missing local files"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+
+[[file]]
+name = "html/w3c-ilreq.html"
+url = "https://www.w3.org/TR/2020/WD-ilreq-20200529/"
+source = "W3C Indic Layout Requirements (WD 2020-05-29) https://www.w3.org/TR/ilreq/"
+licence = "W3C-20150513"
+attribution = "Copyright © 2014-2020 W3C® (MIT, ERCIM, Keio, Beihang)"
+stresses = ["devanagari", "tables", "images-png", "images-jpeg", "hyperlinks"]
+sha256 = "eb5ba20674118a3ae47530b5bb7b96063ea124e9dcd2bf5ae6f1fac71cdc43ea"
+size = 91379
+notes = "relative images not included; licence W3C Software and Document Notice and License 2015 https://www.w3.org/Consortium/Legal/2015/copyright-software-and-document"
+known.check = "the page names pictures beside it (images/…) that are not part of the corpus"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+known.docx = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+known.fb2 = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+known.odt = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+known.rtf = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+
+[[file]]
+name = "html/w3c-jlreq.html"
+fetch = true
+url = "https://www.w3.org/TR/2020/NOTE-jlreq-20200811/"
+source = "W3C Requirements for Japanese Text Layout (Note 2020-08-11) https://www.w3.org/TR/jlreq/"
+licence = "W3C-20150513"
+attribution = "Copyright © 2020 W3C® (MIT, ERCIM, Keio, Beihang)"
+stresses = ["cjk", "tables", "images-png", "footnotes", "hyperlinks", "large"]
+sha256 = "cfb1def5bf1594d59080a26d8d03c2670bb3116490ab57ef6e131b166a7c832f"
+size = 2318308
+notes = "bilingual ja/en with its-locale-filter-list; licence W3C Software and Document Notice and License 2015 https://www.w3.org/Consortium/Legal/2015/copyright-software-and-document"
+known.check = "HTML reader drops ids on table rows (<tr id=term.composition>): links to them dangle"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+known.docx = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+known.fb2 = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+known.odt = "ODT round trip loses about 30-45% of list and quote items in these large W3C/EPUB documents (544 -> 295 list/quote lines on jlreq); DOCX keeps them"
+known.rtf = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+
+[[file]]
+name = "html/w3c-alreq.html"
+fetch = true
+url = "https://www.w3.org/TR/2025/DNOTE-alreq-20251002/"
+source = "W3C Arabic & Persian Layout Requirements (Draft Note 2025-10-02) https://www.w3.org/TR/alreq/"
+licence = "LicenseRef-W3C-Software-Document-2023"
+attribution = "Copyright © 2015-2025 World Wide Web Consortium"
+stresses = ["rtl-arabic", "tables", "images-png", "images-jpeg", "hyperlinks", "large"]
+sha256 = "69493c88b73588fee1521c1715cc0252cb49345918a0fd1a90228ac168c19db9"
+size = 380214
+notes = "Arabic + Persian examples, 769 dir=rtl; licence W3C Software and Document License 2023 https://www.w3.org/copyright/software-license-2023/ (same terms as W3C-20150513; no SPDX id of its own)"
+known.check = "the page names pictures beside it (images/…) that are not part of the corpus"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+known.docx = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+known.fb2 = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+known.odt = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+known.rtf = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+
+[[file]]
+name = "html/w3c-mathml-core.html"
+fetch = true
+url = "https://www.w3.org/TR/2025/CR-mathml-core-20250624/"
+source = "W3C MathML Core (CR 2025-06-24) https://www.w3.org/TR/mathml-core/"
+licence = "LicenseRef-W3C-Software-Document-2023"
+attribution = "Copyright © 2025 World Wide Web Consortium"
+stresses = ["math", "tables", "code", "images-svg", "hyperlinks", "large"]
+sha256 = "f61ebea74ba54c489646e6969983ef977f448c26602edff75ec4e3ba77216373"
+size = 1127295
+notes = "licence W3C Software and Document License 2023 https://www.w3.org/copyright/software-license-2023/ (same terms as W3C-20150513; no SPDX id of its own)"
+known.check = "the page names pictures beside it (examples/…) that are not part of the corpus"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+known.docx = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+known.fb2 = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+known.odt = "ODT round trip loses about 30-45% of list and quote items in these large W3C/EPUB documents (544 -> 295 list/quote lines on jlreq); DOCX keeps them"
+known.rtf = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+
+[[file]]
+name = "html/usgov-constitution.html"
+fetch = true
+url = "https://www.govinfo.gov/content/pkg/CDOC-110hdoc50/html/CDOC-110hdoc50.htm"
+source = "US GPO govinfo, House Document 110-50 https://www.govinfo.gov/app/details/CDOC-110hdoc50"
+licence = "PD"
+attribution = "U.S. Government Publishing Office"
+stresses = ["prose", "large"]
+sha256 = "e8a9606e762ea07e1975dad91574e1c69b42b0caf37d8f6e3d193b207e8721da"
+size = 298236
+notes = "US Constitution as amended; whole document is one <pre> block (plain text in HTML edge case); US federal government work (17 USC 105)"
+
+[[file]]
+name = "html/usgov-uscode-17-107.html"
+url = "https://www.govinfo.gov/content/pkg/USCODE-2023-title17/html/USCODE-2023-title17-chap1-sec107.htm"
+source = "US GPO govinfo, US Code 2023 ed. Title 17 sec. 107 https://www.govinfo.gov/app/collection/uscode"
+licence = "PD"
+attribution = "U.S. Government Publishing Office"
+stresses = ["styles", "prose"]
+sha256 = "34fbcb0f35836bd39f2aee05f1af910d43f30c163039469e4b80e96bdce02fcf"
+size = 35757
+notes = "class-styled paragraphs (statutory-body-1em, note-body etc.), headings; US federal government work (17 USC 105)"
+
+[[file]]
+name = "html/se-eliot-poetry.html"
+url = "https://raw.githubusercontent.com/standardebooks/t-s-eliot_poetry/e16f7ef73b834745b5a4a8a0bf6f4f4b130d5d7e/src/epub/text/poetry.xhtml"
+source = "Standard Ebooks, T. S. Eliot Poetry https://github.com/standardebooks/t-s-eliot_poetry"
+licence = "CC0-1.0"
+attribution = "Standard Ebooks (CC0); poems by T. S. Eliot (US PD)"
+stresses = ["poetry", "endnotes", "hyperlinks", "styles"]
+sha256 = "d70d8bb4c9e7bd9a6d334c3b18a103f6b4a21c2130d3d394c4dcc6677ced7282"
+size = 161776
+notes = "43 z3998:poem sections, 53 noterefs to endnotes.xhtml; Standard Ebooks source XHTML (EPUB content document; external CSS not included), saved as .html (cross-links between poetry and endnotes still point at the original .xhtml names); Standard Ebooks .epub downloads not used because standardebooks.org robots.txt disallows /ebooks/*/downloads/* for claude-user; licence https://github.com/standardebooks/t-s-eliot_poetry/blob/master/LICENSE.md"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+
+[[file]]
+name = "html/se-eliot-endnotes.html"
+url = "https://raw.githubusercontent.com/standardebooks/t-s-eliot_poetry/e16f7ef73b834745b5a4a8a0bf6f4f4b130d5d7e/src/epub/text/endnotes.xhtml"
+source = "Standard Ebooks, T. S. Eliot Poetry https://github.com/standardebooks/t-s-eliot_poetry"
+licence = "CC0-1.0"
+attribution = "Standard Ebooks (CC0)"
+stresses = ["endnotes", "hyperlinks"]
+sha256 = "d409d3105c3bea92dc421deffce1f0753a403d5489d9570f049be0799b33f386"
+size = 22253
+notes = "endnote list with backlinks into poetry.xhtml; Standard Ebooks source XHTML (EPUB content document; external CSS not included), saved as .html (cross-links between poetry and endnotes still point at the original .xhtml names); Standard Ebooks .epub downloads not used because standardebooks.org robots.txt disallows /ebooks/*/downloads/* for claude-user; licence https://github.com/standardebooks/t-s-eliot_poetry/blob/master/LICENSE.md"
+known.beamer = "the page is an endnotes list whose references are in another file: the HTML reader makes uncited footnotes, which every writer drops"
+known.docx = "the page is an endnotes list whose references are in another file: the HTML reader makes uncited footnotes, which every writer drops"
+known.epub = "the page is an endnotes list whose references are in another file: the HTML reader makes uncited footnotes, which every writer drops"
+known.fb2 = "the page is an endnotes list whose references are in another file: the HTML reader makes uncited footnotes, which every writer drops"
+known.html = "the page is an endnotes list whose references are in another file: the HTML reader makes uncited footnotes, which every writer drops"
+known.markdown = "the page is an endnotes list whose references are in another file: the HTML reader makes uncited footnotes, which every writer drops"
+known.odt = "the page is an endnotes list whose references are in another file: the HTML reader makes uncited footnotes, which every writer drops"
+known.rtf = "the page is an endnotes list whose references are in another file: the HTML reader makes uncited footnotes, which every writer drops"
+
+[[file]]
+name = "md/jsalgo-readme-ar.md"
+url = "https://raw.githubusercontent.com/trekhleb/javascript-algorithms/85293e3e2b88f4d2ce330d956b139cf628aa1e82/README.ar-AR.md"
+source = "trekhleb/javascript-algorithms https://github.com/trekhleb/javascript-algorithms"
+licence = "MIT"
+attribution = "Copyright (c) 2018 Oleksii Trekhleb"
+stresses = ["rtl-arabic", "tables", "nested-lists", "hyperlinks", "code", "images-png"]
+sha256 = "f93561c0793995efc8fb46d9848c9d6635cc0da2bb6839a09dc5fe7a15bbdedb"
+size = 25701
+notes = "translated README; long nested link lists, tables, inline HTML; images referenced by URL/relative path (not present); licence https://github.com/trekhleb/javascript-algorithms/blob/master/LICENSE"
+known.check = "the Markdown names pictures beside it that are not part of the corpus"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+known.docx = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+known.fb2 = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+known.odt = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+known.rtf = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+
+[[file]]
+name = "md/jsalgo-readme-he.md"
+url = "https://raw.githubusercontent.com/trekhleb/javascript-algorithms/85293e3e2b88f4d2ce330d956b139cf628aa1e82/README.he-IL.md"
+source = "trekhleb/javascript-algorithms https://github.com/trekhleb/javascript-algorithms"
+licence = "MIT"
+attribution = "Copyright (c) 2018 Oleksii Trekhleb"
+stresses = ["rtl-hebrew", "tables", "nested-lists", "hyperlinks", "code", "images-png"]
+sha256 = "103cee854fd6b7c7aee89c7e86993f2d0f1c5d83ea0c0c6392ea96042bd60670"
+size = 29515
+notes = "translated README; long nested link lists, tables, inline HTML; images referenced by URL/relative path (not present); licence https://github.com/trekhleb/javascript-algorithms/blob/master/LICENSE"
+known.check = "the Markdown names pictures beside it that are not part of the corpus"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+known.docx = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+known.fb2 = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+known.odt = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+known.rtf = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+
+[[file]]
+name = "md/jsalgo-readme-ja.md"
+url = "https://raw.githubusercontent.com/trekhleb/javascript-algorithms/85293e3e2b88f4d2ce330d956b139cf628aa1e82/README.ja-JP.md"
+source = "trekhleb/javascript-algorithms https://github.com/trekhleb/javascript-algorithms"
+licence = "MIT"
+attribution = "Copyright (c) 2018 Oleksii Trekhleb"
+stresses = ["cjk", "tables", "nested-lists", "hyperlinks", "code", "images-png"]
+sha256 = "bfff9814ce73e13e500463b117d921fb9e9b525174b37c70ffd5c3ba2e6fa462"
+size = 23340
+notes = "translated README; long nested link lists, tables, inline HTML; images referenced by URL/relative path (not present); licence https://github.com/trekhleb/javascript-algorithms/blob/master/LICENSE"
+known.check = "the Markdown names pictures beside it that are not part of the corpus"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+known.docx = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+known.fb2 = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+known.odt = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+known.rtf = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+
+[[file]]
+name = "md/jsalgo-readme-zh.md"
+url = "https://raw.githubusercontent.com/trekhleb/javascript-algorithms/85293e3e2b88f4d2ce330d956b139cf628aa1e82/README.zh-CN.md"
+source = "trekhleb/javascript-algorithms https://github.com/trekhleb/javascript-algorithms"
+licence = "MIT"
+attribution = "Copyright (c) 2018 Oleksii Trekhleb"
+stresses = ["cjk", "tables", "nested-lists", "hyperlinks", "code", "images-png"]
+sha256 = "e383d1878339f8423851a19fa19546d7c47911c081734c4b5d2cae8c2d3702e1"
+size = 18910
+notes = "translated README; long nested link lists, tables, inline HTML; images referenced by URL/relative path (not present); licence https://github.com/trekhleb/javascript-algorithms/blob/master/LICENSE"
+known.check = "the Markdown names pictures beside it that are not part of the corpus"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+known.docx = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+known.fb2 = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+known.odt = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+known.rtf = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+
+[[file]]
+name = "md/ghdocs-math.md"
+url = "https://raw.githubusercontent.com/github/docs/ae46c6db260490a6b8d738d65a011d901eb8899b/content/get-started/writing-on-github/working-with-advanced-formatting/writing-mathematical-expressions.md"
+source = "GitHub Docs https://github.com/github/docs"
+licence = "CC-BY-4.0"
+attribution = "GitHub, Inc. and GitHub Docs contributors"
+stresses = ["math", "code"]
+sha256 = "e0440dca59c2f45a6489e065c891416a82cd9ace595d70a91816ca73e23fb684"
+size = 5006
+notes = "$...$, $$...$$ and ```math blocks; YAML front matter + Liquid {% data %} tags; relative images not present; licence CC-BY-4.0 https://github.com/github/docs/blob/main/LICENSE"
+known.check = "the Markdown names pictures beside it that are not part of the corpus"
+known.beamer = "Beamer round trip loses text: the writer takes the first heading for the deck title and drops it; slide notes, tables and raw blocks are not all read back"
+known.docx = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
+known.fb2 = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
+known.odt = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
+known.rtf = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
+
+[[file]]
+name = "md/ghdocs-basic-syntax.md"
+url = "https://raw.githubusercontent.com/github/docs/ae46c6db260490a6b8d738d65a011d901eb8899b/content/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax.md"
+source = "GitHub Docs https://github.com/github/docs"
+licence = "CC-BY-4.0"
+attribution = "GitHub, Inc. and GitHub Docs contributors"
+stresses = ["footnotes", "tables", "nested-lists", "code", "emoji", "hyperlinks", "images-png"]
+sha256 = "fe4c6aaeffac8eafbc493c49aaa24f8f2fbb24ba03fb36851df33a1c66c6f143"
+size = 24659
+notes = "GFM footnotes, alerts, task lists, emoji shortcodes; YAML front matter + Liquid {% data %} tags; relative images not present; licence CC-BY-4.0 https://github.com/github/docs/blob/main/LICENSE"
+known.check = "the Markdown names pictures beside it that are not part of the corpus"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+known.docx = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
+known.fb2 = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
+known.odt = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
+known.rtf = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
+
+[[file]]
+name = "md/ghdocs-tables.md"
+url = "https://raw.githubusercontent.com/github/docs/ae46c6db260490a6b8d738d65a011d901eb8899b/content/get-started/writing-on-github/working-with-advanced-formatting/organizing-information-with-tables.md"
+source = "GitHub Docs https://github.com/github/docs"
+licence = "CC-BY-4.0"
+attribution = "GitHub, Inc. and GitHub Docs contributors"
+stresses = ["tables", "code"]
+sha256 = "0fb07a98f984271fae926731efa64f8cfe35de15b8d0215fd341a1948d2adfd0"
+size = 4020
+notes = "GFM tables with alignment, escaped pipes; YAML front matter + Liquid {% data %} tags; relative images not present; licence CC-BY-4.0 https://github.com/github/docs/blob/main/LICENSE"
+known.check = "the Markdown names pictures beside it that are not part of the corpus"
+known.beamer = "Beamer round trip loses text: the writer takes the first heading for the deck title and drops it; slide notes, tables and raw blocks are not all read back"
+known.docx = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
+known.fb2 = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
+known.odt = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
+known.rtf = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
+
+[[file]]
+name = "md/awesome-readme.md"
+url = "https://raw.githubusercontent.com/sindresorhus/awesome/bc98e517ddca672f55f9857d714fc3ea3c3540b2/readme.md"
+source = "sindresorhus/awesome https://github.com/sindresorhus/awesome"
+licence = "CC0-1.0"
+stresses = ["nested-lists", "hyperlinks"]
+sha256 = "465cd781335e44587d238f666800104b63d4fc8ba2395d6422974dcba421c616"
+size = 78330
+notes = "very long nested link lists, inline HTML header with remote images; licence https://github.com/sindresorhus/awesome/blob/main/license"
+known.docx = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
+known.odt = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
+
+[[file]]
+name = "md/dsfb-stats-probability-hi.md"
+url = "https://raw.githubusercontent.com/microsoft/Data-Science-For-Beginners/b2afb1de2dae60484a05fc5c58a8ee1889e799a4/translations/hi/1-Introduction/04-stats-and-probability/README.md"
+source = "Microsoft Data Science for Beginners (Hindi translation) https://github.com/microsoft/Data-Science-For-Beginners"
+licence = "MIT"
+attribution = "Copyright (c) Microsoft Corporation"
+stresses = ["devanagari", "tables", "code", "emoji", "hyperlinks", "images-png"]
+sha256 = "b2eb724ef8cf17f25b347c62d80252a92206a0ac6e78bec2056d877f27b75e91"
+size = 51553
+notes = "machine-assisted Hindi translation; formulas are images (no $ math); relative images (webp/png) not present; licence https://github.com/microsoft/Data-Science-For-Beginners/blob/main/LICENSE"
+known.check = "the Markdown names pictures beside it that are not part of the corpus"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+
+[[file]]
+name = "md/commonmark-spec.md"
+fetch = true
+url = "https://raw.githubusercontent.com/commonmark/commonmark-spec/8a5f7646e9f67c3004f023d262b3e6b596afc2ed/spec.txt"
+source = "CommonMark spec https://github.com/commonmark/commonmark-spec"
+licence = "CC-BY-SA-4.0"
+attribution = "Copyright (C) 2014-16 John MacFarlane"
+stresses = ["code", "nested-lists", "hyperlinks", "large"]
+sha256 = "695b4b2137292a32ab2bf1f009fc0ff2097687c7a8ce0b1b2ffebbd87caaccad"
+size = 206234
+notes = "spec.txt (Markdown with YAML header and ```example blocks using a tab arrow); licence https://github.com/commonmark/commonmark-spec/blob/master/LICENSE"
+known.check = "the spec defines its anchors with its own [term](@) syntax, which only its build tooling turns into ids: the links dangle in the Markdown itself"
+
+[[file]]
+name = "docx/poi-complex-numbered-lists.docx"
+url = "https://raw.githubusercontent.com/apache/poi/0d74b63842846bab98681fba664a9153bdd288ae/test-data/document/ComplexNumberedLists.docx"
+source = "Apache POI https://github.com/apache/poi (licence: https://raw.githubusercontent.com/apache/poi/0d74b63842846bab98681fba664a9153bdd288ae/legal/LICENSE)"
+licence = "Apache-2.0"
+attribution = "The Apache Software Foundation"
+stresses = ["numbering", "nested-lists"]
+sha256 = "297a085a7d433af2eeee7661e8db21539452cb585096484774a1e9f5f258b0b6"
+size = 14458
+notes = "list restarts, start-at overrides and jumps between lists"
+
+[[file]]
+name = "docx/poi-tracked-changes-wikipedia.docx"
+fetch = true
+url = "https://raw.githubusercontent.com/apache/poi/0d74b63842846bab98681fba664a9153bdd288ae/test-data/document/delins.docx"
+source = "Apache POI https://github.com/apache/poi (licence: https://raw.githubusercontent.com/apache/poi/0d74b63842846bab98681fba664a9153bdd288ae/legal/LICENSE)"
+licence = "CC-BY-SA-3.0"
+attribution = "The Apache Software Foundation; text: Wikipedia contributors"
+stresses = ["tracked-changes", "numbering", "fields", "hyperlinks", "prose"]
+sha256 = "7ecad102602586be7f1371f117fc567ea47f3ed0ca703b353e003002f1ff8d3f"
+size = 17720
+notes = "32 insertions/4 deletions; body text is the English Wikipedia 'Tika' disambiguation page (CC-BY-SA), hence fetch-only; Apache-2.0 file in POI whose body text is from Wikipedia (CC-BY-SA-3.0)"
+
+[[file]]
+name = "docx/poi-rtl-arabic-wikipedia.docx"
+fetch = true
+url = "https://raw.githubusercontent.com/apache/poi/0d74b63842846bab98681fba664a9153bdd288ae/test-data/document/rtl.docx"
+source = "Apache POI https://github.com/apache/poi (licence: https://raw.githubusercontent.com/apache/poi/0d74b63842846bab98681fba664a9153bdd288ae/legal/LICENSE)"
+licence = "CC-BY-SA-3.0"
+attribution = "The Apache Software Foundation; text: Wikipedia contributors"
+stresses = ["rtl-arabic", "hyperlinks", "bookmarks", "prose"]
+sha256 = "d159b6ac6734f14a9ecf8e97ca5029bdcddbfae2d33ba0128aa774924e0b190d"
+size = 6838
+notes = "Arabic paragraph with w:rtl runs and many links; text is from Arabic Wikipedia 'Spain' article (CC-BY-SA), hence fetch-only; Apache-2.0 file in POI whose body text is from Wikipedia (CC-BY-SA-3.0)"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+
+[[file]]
+name = "docx/poi-various-pictures.docx"
+url = "https://raw.githubusercontent.com/apache/poi/0d74b63842846bab98681fba664a9153bdd288ae/test-data/document/VariousPictures.docx"
+source = "Apache POI https://github.com/apache/poi (licence: https://raw.githubusercontent.com/apache/poi/0d74b63842846bab98681fba664a9153bdd288ae/legal/LICENSE)"
+licence = "Apache-2.0"
+attribution = "The Apache Software Foundation"
+stresses = ["images-png", "images-jpeg", "images-emf"]
+sha256 = "c1eecbca7de9f99e21c677e1d5b045eaa1d5a442eff4c82f0cbe9af93726a070"
+size = 103677
+notes = "word/media holds EMF, WMF, JPEG and PNG"
+known.rtf = "RTF round trip turns pictures' names (santa, wmfcow, …) into text"
+
+[[file]]
+name = "docx/tika-endnote-table.docx"
+url = "https://raw.githubusercontent.com/apache/tika/e974443f3932497ef7d5edf2cdfa9ea213b1dd94/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testWORD_endnote_table.docx"
+source = "Apache Tika https://github.com/apache/tika (licence: https://raw.githubusercontent.com/apache/tika/e974443f3932497ef7d5edf2cdfa9ea213b1dd94/LICENSE.txt)"
+licence = "Apache-2.0"
+attribution = "The Apache Software Foundation"
+stresses = ["endnotes", "tables"]
+sha256 = "105709ab279ee6d5642edddf8b5e32257ff9b9cf54c2e886d7d251cb29e39c34"
+size = 18504
+notes = "table inside an endnote; ~10.7k words of lorem ipsum body"
+
+[[file]]
+name = "docx/tika-ref-fields.docx"
+url = "https://raw.githubusercontent.com/apache/tika/e974443f3932497ef7d5edf2cdfa9ea213b1dd94/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testWORD_refFields.docx"
+source = "Apache Tika https://github.com/apache/tika (licence: https://raw.githubusercontent.com/apache/tika/e974443f3932497ef7d5edf2cdfa9ea213b1dd94/LICENSE.txt)"
+licence = "Apache-2.0"
+attribution = "The Apache Software Foundation"
+stresses = ["fields", "bookmarks", "hyperlinks"]
+sha256 = "9bebf723b3c9f8ee4c7bbaf2670c287d7419f4393eacca96e793e7a45a4bd6cf"
+size = 1261
+notes = "minimal package (document.xml only); REF/PAGEREF/SEQ/HYPERLINK \\l complex fields, fldSimple, nested and unclosed field variants"
+known.check = "DOCX reader drops bookmarks (w:bookmarkStart): REF/hyperlink anchors #_Ref… dangle"
+known.beamer = "Beamer round trip loses text: the writer takes the first heading for the deck title and drops it; slide notes, tables and raw blocks are not all read back"
+
+[[file]]
+name = "docx/tika-comments-tracked.docx"
+url = "https://raw.githubusercontent.com/apache/tika/e974443f3932497ef7d5edf2cdfa9ea213b1dd94/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testWORD_features.docx"
+source = "Apache Tika https://github.com/apache/tika (licence: https://raw.githubusercontent.com/apache/tika/e974443f3932497ef7d5edf2cdfa9ea213b1dd94/LICENSE.txt)"
+licence = "Apache-2.0"
+attribution = "The Apache Software Foundation"
+stresses = ["comments", "tracked-changes"]
+sha256 = "b0920ec3e38521c02ca75ef0b1ed1b2b19fabcd701b75366e89b818228094e25"
+size = 8169
+notes = "two comments plus insertions/deletions around lorem paragraphs"
+
+[[file]]
+name = "docx/tika-numbered-list.docx"
+url = "https://raw.githubusercontent.com/apache/tika/e974443f3932497ef7d5edf2cdfa9ea213b1dd94/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testWORD_numbered_list.docx"
+source = "Apache Tika https://github.com/apache/tika (licence: https://raw.githubusercontent.com/apache/tika/e974443f3932497ef7d5edf2cdfa9ea213b1dd94/LICENSE.txt)"
+licence = "Apache-2.0"
+attribution = "The Apache Software Foundation"
+stresses = ["numbering", "nested-lists", "comments", "footnotes", "tables"]
+sha256 = "3e500410c6ce4f56f871bd55beff2476152fc3d0b7049cf5a93781ae7946ff5b"
+size = 24696
+notes = "multi-level lists interrupted by tables, restart at 6, custom level formats"
+
+[[file]]
+name = "docx/tika-omml.docx"
+url = "https://raw.githubusercontent.com/apache/tika/e974443f3932497ef7d5edf2cdfa9ea213b1dd94/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testWORD_omml.docx"
+source = "Apache Tika https://github.com/apache/tika (licence: https://raw.githubusercontent.com/apache/tika/e974443f3932497ef7d5edf2cdfa9ea213b1dd94/LICENSE.txt)"
+licence = "Apache-2.0"
+attribution = "The Apache Software Foundation"
+stresses = ["math"]
+sha256 = "582bfbbba4c3be4d3e11577beaa54e53bf4c6fec420755e20d0b1c364f170966"
+size = 2027
+notes = "minimal package (document.xml only); 27 OMML equations: fractions, radicals, n-ary, limits, matrices, accents, boxes"
+
+[[file]]
+name = "docx/tika-various.docx"
+url = "https://raw.githubusercontent.com/apache/tika/e974443f3932497ef7d5edf2cdfa9ea213b1dd94/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testWORD_various.docx"
+source = "Apache Tika https://github.com/apache/tika (licence: https://raw.githubusercontent.com/apache/tika/e974443f3932497ef7d5edf2cdfa9ea213b1dd94/LICENSE.txt)"
+licence = "Apache-2.0"
+attribution = "The Apache Software Foundation"
+stresses = ["styles", "numbering", "footnotes", "headers-footers", "tables", "fields", "hyperlinks", "bookmarks", "columns", "sections"]
+sha256 = "f7761e3893d795ed09f12f89a16d3265c3919da549adf00127b0f7094bccd0ee"
+size = 14470
+notes = "text box, character formatting mix, 2-column section"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+
+[[file]]
+name = "docx/tika-phonetic-ruby.docx"
+url = "https://raw.githubusercontent.com/apache/tika/e974443f3932497ef7d5edf2cdfa9ea213b1dd94/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testWORD_phonetic.docx"
+source = "Apache Tika https://github.com/apache/tika (licence: https://raw.githubusercontent.com/apache/tika/e974443f3932497ef7d5edf2cdfa9ea213b1dd94/LICENSE.txt)"
+licence = "Apache-2.0"
+attribution = "The Apache Software Foundation"
+stresses = ["cjk"]
+sha256 = "abda850b3685027eef32a4c583b2b5f7f20f243026d8c453cdb3315348ed6ff0"
+size = 12523
+notes = "Japanese ruby/furigana (w:ruby) over Tokyo"
+known.check = "DOCX reader drops ruby (w:ruby) runs: base text 東京 and reading とうきょう are lost, the document comes out empty"
+
+[[file]]
+name = "docx/docx4j-getting-started.docx"
+url = "https://raw.githubusercontent.com/plutext/docx4j/568acb4171238d85e6a3301bdba5efe2be3222df/docs/Docx4j_GettingStarted.docx"
+source = "docx4j https://github.com/plutext/docx4j (licence: https://raw.githubusercontent.com/plutext/docx4j/568acb4171238d85e6a3301bdba5efe2be3222df/legals/LICENSE)"
+licence = "Apache-2.0"
+attribution = "Plutext Pty Ltd"
+stresses = ["prose", "styles", "toc", "numbering", "nested-lists", "footnotes", "fields", "tables", "merged-cells", "hyperlinks", "bookmarks", "images-png", "headers-footers", "sections", "columns"]
+sha256 = "03cf4116acd78975c10cc36f4cd7f9a498b35b401dc0282cfdf90505bcdd3f57"
+size = 185021
+notes = "docx4j's own manual (~23k words, project-authored); 1000+ bookmarks, 170 hyperlinks"
+
+[[file]]
+name = "docx/docx4j-review-for-word.docx"
+url = "https://raw.githubusercontent.com/plutext/docx4j/568acb4171238d85e6a3301bdba5efe2be3222df/docx4j-core-tests/src/test/resources/revisions/editor/review/review-for-word.docx"
+source = "docx4j https://github.com/plutext/docx4j (licence: https://raw.githubusercontent.com/plutext/docx4j/568acb4171238d85e6a3301bdba5efe2be3222df/legals/LICENSE)"
+licence = "Apache-2.0"
+attribution = "Plutext Pty Ltd"
+stresses = ["tracked-changes", "comments", "footnotes", "numbering", "tables", "prose"]
+sha256 = "a13a456b2b0a8b6f4aac8e975ef0d748c009d92cd7cd87ef12d7d3db71d33268"
+size = 11829
+notes = "project-authored review file: revisions by several authors, 5 comments"
+known.beamer = "a footnote whose reference sits in a tracked deletion: accepting the change drops it (expected); the harness counts the note's text"
+known.epub = "a footnote whose reference sits in a tracked deletion: accepting the change drops it (expected); the harness counts the note's text"
+known.fb2 = "a footnote whose reference sits in a tracked deletion: accepting the change drops it (expected); the harness counts the note's text"
+known.html = "a footnote whose reference sits in a tracked deletion: accepting the change drops it (expected); the harness counts the note's text"
+known.markdown = "a footnote whose reference sits in a tracked deletion: accepting the change drops it (expected); the harness counts the note's text"
+known.odt = "a footnote whose reference sits in a tracked deletion: accepting the change drops it (expected); the harness counts the note's text"
+known.rtf = "a footnote whose reference sits in a tracked deletion: accepting the change drops it (expected); the harness counts the note's text"
+
+[[file]]
+name = "docx/docx4j-tracked-changes-equations.docx"
+url = "https://raw.githubusercontent.com/plutext/docx4j/568acb4171238d85e6a3301bdba5efe2be3222df/docx4j-core-tests/src/test/resources/tracked-changes-equations.docx"
+source = "docx4j https://github.com/plutext/docx4j (licence: https://raw.githubusercontent.com/plutext/docx4j/568acb4171238d85e6a3301bdba5efe2be3222df/legals/LICENSE)"
+licence = "Apache-2.0"
+attribution = "Plutext Pty Ltd"
+stresses = ["math", "tracked-changes", "numbering", "prose"]
+sha256 = "bb9e7b6325ce5fa89fadb4b08b8849e05257c93d0d03a259c13a418f195e385b"
+size = 17241
+notes = "core.xml creator Jason Harrop (docx4j lead), used by docx4j CR-010; wind-energy notation prose; tracked changes inside and around OMML"
+
+[[file]]
+name = "docx/docx4j-strict-sample.docx"
+url = "https://raw.githubusercontent.com/plutext/docx4j/568acb4171238d85e6a3301bdba5efe2be3222df/docx4j-core-tests/src/test/resources/strict/strict-sample-docx.docx"
+source = "docx4j https://github.com/plutext/docx4j (licence: https://raw.githubusercontent.com/plutext/docx4j/568acb4171238d85e6a3301bdba5efe2be3222df/legals/LICENSE)"
+licence = "Apache-2.0"
+attribution = "Plutext Pty Ltd"
+stresses = ["styles", "numbering", "tables", "merged-cells", "tracked-changes", "images-png", "images-jpeg", "headers-footers", "hyperlinks", "strict-ooxml"]
+sha256 = "b54ddf707f00656da0f6816ac62f40efd18554a601f818bf0cb395f8a5d82249"
+size = 143069
+notes = "ISO/IEC 29500 Strict namespaces (purl.oclc.org/ooxml) (not Transitional); also a GIF"
+known.read = "ISO Strict OOXML (purl.oclc.org namespaces): the DOCX reader knows the transitional namespaces only"
+
+[[file]]
+name = "docx/python-docx-merged-cells.docx"
+url = "https://raw.githubusercontent.com/python-openxml/python-docx/e45454602b53e8e572b179ccf1c91093ec9f4ed7/features/steps/test_files/tbl-cell-access.docx"
+source = "python-docx https://github.com/python-openxml/python-docx (licence: https://raw.githubusercontent.com/python-openxml/python-docx/e45454602b53e8e572b179ccf1c91093ec9f4ed7/LICENSE)"
+licence = "MIT"
+attribution = "Copyright (c) 2013 Steve Canny"
+stresses = ["tables", "merged-cells"]
+sha256 = "dc01708a24c5e940c94b99b7ee496606e5f17152bc41cec211c9f8c72334cb22"
+size = 36051
+notes = "gridSpan and vMerge cell-access fixture"
+
+[[file]]
+name = "docx/lo-arabic-hebrew-numbering.docx"
+fetch = true
+url = "https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/sw/qa/extras/ooxmlexport/data/tdf141231_arabicHebrewNumbering.docx"
+source = "LibreOffice core sw/qa https://github.com/LibreOffice/core (licence: https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/COPYING.MPL)"
+licence = "MPL-2.0"
+attribution = "The LibreOffice contributors (The Document Foundation)"
+stresses = ["numbering", "footnotes", "endnotes", "headers-footers", "fields"]
+sha256 = "e76c807a4720c03febd0ea50ab29c43cf5d3bbc935fd87c6dda2f2dc8dded46e"
+size = 20367
+notes = "bug attachment tdf141231; Arabic abjad and Hebrew letter numbering for lists, footnotes, endnotes, page numbers (little running RTL text)"
+
+[[file]]
+name = "docx/lo-svg-toc.docx"
+fetch = true
+url = "https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/sw/qa/extras/uiwriter/data/tdf157131.docx"
+source = "LibreOffice core sw/qa https://github.com/LibreOffice/core (licence: https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/COPYING.MPL)"
+licence = "MPL-2.0"
+attribution = "The LibreOffice contributors (The Document Foundation)"
+stresses = ["images-svg", "images-png", "toc", "numbering", "nested-lists", "fields", "hyperlinks", "bookmarks", "headers-footers", "sections"]
+sha256 = "71890ab32a9fc3aec74c40bbf059f2b09da6d11a443051489608d4ce83a8e2e4"
+size = 60272
+notes = "bug attachment tdf157131; German template-style doc with SVG logo and PNG fallback"
+known.check = "DOCX reader drops bookmarks (w:bookmarkStart): TOC links to #_Toc… dangle"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+
+[[file]]
+name = "docx/lo-persian-prose-footnotes.docx"
+fetch = true
+url = "https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/sw/qa/extras/uiwriter/data/tdf104649.docx"
+source = "LibreOffice core sw/qa https://github.com/LibreOffice/core (licence: https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/COPYING.MPL)"
+licence = "MPL-2.0"
+attribution = "The LibreOffice contributors (The Document Foundation)"
+stresses = ["rtl-arabic", "prose", "footnotes", "tables"]
+sha256 = "f3228a625a4f4bef6d26c6ced321ad53c7cb554effd0d38915c5f38ffda4a090"
+size = 75971
+notes = "bug attachment tdf104649; ~18.7k words of Persian/Arabic religious prose, 28 footnotes"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+
+[[file]]
+name = "docx/lo-unbalanced-columns.docx"
+fetch = true
+url = "https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/sw/qa/extras/ooxmlexport/data/unbalanced-columns.docx"
+source = "LibreOffice core sw/qa https://github.com/LibreOffice/core (licence: https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/COPYING.MPL)"
+licence = "MPL-2.0"
+attribution = "The LibreOffice contributors (The Document Foundation)"
+stresses = ["columns", "sections"]
+sha256 = "569d1b680b3afd82bc127a39a6bb6efab551fe57cc72812320a3d71d4c77e944"
+size = 12820
+notes = "2-column section then 1-column sections"
+
+[[file]]
+name = "doc/poi-footnote-endnote-comment.doc"
+url = "https://raw.githubusercontent.com/apache/poi/0d74b63842846bab98681fba664a9153bdd288ae/test-data/document/footnote.doc"
+source = "Apache POI https://github.com/apache/poi (licence: https://raw.githubusercontent.com/apache/poi/0d74b63842846bab98681fba664a9153bdd288ae/legal/LICENSE)"
+licence = "Apache-2.0"
+attribution = "The Apache Software Foundation"
+stresses = ["footnotes", "endnotes", "comments"]
+sha256 = "81a18ac63010789ca08c28de107658a308c758a3cfc667a6edf11ffe888d3e13"
+size = 9728
+notes = "tiny; strings TestFootnote/TestComment/TestEndnote; saved by LibreOffice"
+
+[[file]]
+name = "doc/poi-lists.doc"
+url = "https://raw.githubusercontent.com/apache/poi/0d74b63842846bab98681fba664a9153bdd288ae/test-data/document/Lists.doc"
+source = "Apache POI https://github.com/apache/poi (licence: https://raw.githubusercontent.com/apache/poi/0d74b63842846bab98681fba664a9153bdd288ae/legal/LICENSE)"
+licence = "Apache-2.0"
+attribution = "The Apache Software Foundation"
+stresses = ["numbering", "nested-lists"]
+sha256 = "82b235ece31662a9b1b414f32a556d203261296e22689470a79007f0b29c37fa"
+size = 27648
+notes = "ordered/unordered, custom bullets, 5-level lists (text visible in file)"
+known.beamer = "Beamer round trip loses text: the writer takes the first heading for the deck title and drops it; slide notes, tables and raw blocks are not all read back"
+
+[[file]]
+name = "doc/poi-table-merges.doc"
+url = "https://raw.githubusercontent.com/apache/poi/0d74b63842846bab98681fba664a9153bdd288ae/test-data/document/table-merges.doc"
+source = "Apache POI https://github.com/apache/poi (licence: https://raw.githubusercontent.com/apache/poi/0d74b63842846bab98681fba664a9153bdd288ae/legal/LICENSE)"
+licence = "Apache-2.0"
+attribution = "The Apache Software Foundation"
+stresses = ["tables", "merged-cells"]
+sha256 = "bceea684bbf492fae57da88a133c3fd7ea9abd8355a89c6b9f31b9b0e2d68d3e"
+size = 11264
+notes = "merges per POI test name; not verified from bytes"
+
+[[file]]
+name = "doc/poi-equation-odf.doc"
+url = "https://raw.githubusercontent.com/apache/poi/0d74b63842846bab98681fba664a9153bdd288ae/test-data/document/equation.doc"
+source = "Apache POI https://github.com/apache/poi (licence: https://raw.githubusercontent.com/apache/poi/0d74b63842846bab98681fba664a9153bdd288ae/legal/LICENSE)"
+licence = "Apache-2.0"
+attribution = "The Apache Software Foundation"
+stresses = ["math"]
+sha256 = "eccab1c32bf3ef27e36dfeb46b3ebfba4981666e0fe9364eef05fa55f6463980"
+size = 13824
+notes = "EMBED opendocument.MathDocument.1 OLE object holding an ODF formula"
+known.check = "the document is one embedded equation object: the .doc reader reads neither OLE objects nor pictures, so nothing is left"
+
+[[file]]
+name = "doc/poi-two-images.doc"
+url = "https://raw.githubusercontent.com/apache/poi/0d74b63842846bab98681fba664a9153bdd288ae/test-data/document/two_images.doc"
+source = "Apache POI https://github.com/apache/poi (licence: https://raw.githubusercontent.com/apache/poi/0d74b63842846bab98681fba664a9153bdd288ae/legal/LICENSE)"
+licence = "Apache-2.0"
+attribution = "The Apache Software Foundation"
+stresses = ["images-png", "images-jpeg"]
+sha256 = "a2c2f835d2ab986ae367a787fcad04c2fa24c5135ae477bf934e7c074895312e"
+size = 24064
+notes = "one PNG and one JPEG BLIP"
+
+[[file]]
+name = "doc/poi-vector-image-emf.doc"
+url = "https://raw.githubusercontent.com/apache/poi/0d74b63842846bab98681fba664a9153bdd288ae/test-data/document/vector_image.doc"
+source = "Apache POI https://github.com/apache/poi (licence: https://raw.githubusercontent.com/apache/poi/0d74b63842846bab98681fba664a9153bdd288ae/legal/LICENSE)"
+licence = "Apache-2.0"
+attribution = "The Apache Software Foundation"
+stresses = ["images-emf"]
+sha256 = "747eb4c44a9ff7ac646f267fad6d4006b596a8beaec211fe27cb67f018800850"
+size = 24064
+notes = "EMF BLIP record (0xF01A)"
+known.check = "the document is one EMF picture: the .doc reader leaves pictures out (lossy by design)"
+
+[[file]]
+name = "doc/poi-word95.doc"
+url = "https://raw.githubusercontent.com/apache/poi/0d74b63842846bab98681fba664a9153bdd288ae/test-data/document/Word95.doc"
+source = "Apache POI https://github.com/apache/poi (licence: https://raw.githubusercontent.com/apache/poi/0d74b63842846bab98681fba664a9153bdd288ae/legal/LICENSE)"
+licence = "Apache-2.0"
+attribution = "The Apache Software Foundation"
+stresses = ["legacy-word6", "styles"]
+sha256 = "a7b9557e917daf29cfee6baaa90226fbfa7900ffa05cc35bdc03aafdefef5789"
+size = 102400
+notes = "Word 6.0/95 binary format (Word.Document.6), coloured/bold runs"
+known.read = "Word 95 (Word 6 format): the reader reads Word 97-2003 only"
+
+[[file]]
+name = "doc/poi-encrypted-cryptoapi.doc"
+url = "https://raw.githubusercontent.com/apache/poi/0d74b63842846bab98681fba664a9153bdd288ae/test-data/document/password_password_cryptoapi.doc"
+source = "Apache POI https://github.com/apache/poi (licence: https://raw.githubusercontent.com/apache/poi/0d74b63842846bab98681fba664a9153bdd288ae/legal/LICENSE)"
+licence = "Apache-2.0"
+attribution = "The Apache Software Foundation"
+stresses = ["encrypted"]
+sha256 = "f2d0dc59ad7ec2356695ad5dc550057052a4017d5f1eb46e887297f5089896fb"
+size = 27136
+notes = "password: password (CryptoAPI RC4)"
+known.read = "encrypted (password \"password\"): no decryption; fails cleanly"
+
+[[file]]
+name = "doc/tika-various.doc"
+url = "https://raw.githubusercontent.com/apache/tika/e974443f3932497ef7d5edf2cdfa9ea213b1dd94/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testWORD_various.doc"
+source = "Apache Tika https://github.com/apache/tika (licence: https://raw.githubusercontent.com/apache/tika/e974443f3932497ef7d5edf2cdfa9ea213b1dd94/LICENSE.txt)"
+licence = "Apache-2.0"
+attribution = "The Apache Software Foundation"
+stresses = ["styles", "numbering", "footnotes", "headers-footers", "tables", "fields", "hyperlinks"]
+sha256 = "87a69bd33b7d6134f802b54d95ae0cadb7a9f4bda0d8bab96daa9abde42be180"
+size = 17408
+notes = "per Tika WordParserTest: header/footer, footnote, text box, citation field, caption, two tables, hyperlink, list"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+
+[[file]]
+name = "doc/lo-chinese-table-btlr.doc"
+fetch = true
+url = "https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/sw/qa/core/txtnode/data/btlr-cell-chinese.doc"
+source = "LibreOffice core sw/qa https://github.com/LibreOffice/core (licence: https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/COPYING.MPL)"
+licence = "MPL-2.0"
+attribution = "The LibreOffice contributors (The Document Foundation)"
+stresses = ["cjk", "tables"]
+sha256 = "0fe4681626a1b8050b1a8aea5841505e9190740a2cb2d8a9fd8b310af22cf493"
+size = 38912
+notes = "Traditional Chinese (UTF-16 text and style names, e.g. 第一條) in a table with bottom-to-top vertical cell text"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+
+[[file]]
+name = "doc/lo-changes-in-footnote.doc"
+fetch = true
+url = "https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/sw/qa/extras/ww8import/data/changes-in-footnote.doc"
+source = "LibreOffice core sw/qa https://github.com/LibreOffice/core (licence: https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/COPYING.MPL)"
+licence = "MPL-2.0"
+attribution = "The LibreOffice contributors (The Document Foundation)"
+stresses = ["tracked-changes", "footnotes"]
+sha256 = "96acd04bd4a8c196e8d18df0f7b15aadd40c3c7a67b60828f95203877eb848c1"
+size = 13312
+notes = "tracked changes inside a footnote (per LO ww8import test name); Polish style names"
+
+[[file]]
+name = "doc/lo-inline-endnote-and-columns.doc"
+fetch = true
+url = "https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/sw/qa/core/layout/data/inline-endnote-and-columns.doc"
+source = "LibreOffice core sw/qa https://github.com/LibreOffice/core (licence: https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/COPYING.MPL)"
+licence = "MPL-2.0"
+attribution = "The LibreOffice contributors (The Document Foundation)"
+stresses = ["endnotes", "columns", "sections"]
+sha256 = "0fdd579afa0848f40c6c2e53ce83944d08e174fe94ce39d8c1bf24e32b051207"
+size = 9728
+notes = "endnotes collected inline in a multi-column section (per LO test name)"
+
+[[file]]
+name = "doc/lo-redline-malformed.doc"
+fetch = true
+url = "https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/sw/qa/core/data/ww8/fail/redline-1.doc"
+source = "LibreOffice core sw/qa https://github.com/LibreOffice/core (licence: https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/COPYING.MPL)"
+licence = "MPL-2.0"
+attribution = "The LibreOffice contributors (The Document Foundation)"
+stresses = ["malformed", "tracked-changes"]
+sha256 = "f57ccfbddd6399a3b337219e89a7070dd0a05568a43291529b23c3b44d1df63d"
+size = 8319
+notes = "from LO ww8/fail must-not-crash set; file(1) says Can't read SAT"
+known.read = "malformed on purpose (bad FAT); fails cleanly"
+
+[[file]]
+name = "rtf/tika-various.rtf"
+url = "https://raw.githubusercontent.com/apache/tika/e974443f3932497ef7d5edf2cdfa9ea213b1dd94/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testRTFVarious.rtf"
+source = "Apache Tika https://github.com/apache/tika (licence: https://raw.githubusercontent.com/apache/tika/e974443f3932497ef7d5edf2cdfa9ea213b1dd94/LICENSE.txt)"
+licence = "Apache-2.0"
+attribution = "The Apache Software Foundation"
+stresses = ["styles", "footnotes", "fields", "hyperlinks", "columns", "sections", "tables", "numbering", "headers-footers"]
+sha256 = "cf00c56fe7099d14b820a0d751324e415f2c09af580f2c96f08614a2aec42c1e"
+size = 65517
+notes = "Word-saved RTF of the Tika various-features document"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+
+[[file]]
+name = "rtf/tika-japanese.rtf"
+url = "https://raw.githubusercontent.com/apache/tika/e974443f3932497ef7d5edf2cdfa9ea213b1dd94/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testRTFJapanese.rtf"
+source = "Apache Tika https://github.com/apache/tika (licence: https://raw.githubusercontent.com/apache/tika/e974443f3932497ef7d5edf2cdfa9ea213b1dd94/LICENSE.txt)"
+licence = "Apache-2.0"
+attribution = "The Apache Software Foundation"
+stresses = ["cjk", "numbering", "tables", "headers-footers"]
+sha256 = "99dc05c1bcbddf00e3421b04fabd6014c62194ea4fe82b67b25045667a90669b"
+size = 24956
+notes = "Japanese text via \\'xx DBCS escapes"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+
+[[file]]
+name = "rtf/tika-list-msword.rtf"
+url = "https://raw.githubusercontent.com/apache/tika/e974443f3932497ef7d5edf2cdfa9ea213b1dd94/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testRTFListMicrosoftWord.rtf"
+source = "Apache Tika https://github.com/apache/tika (licence: https://raw.githubusercontent.com/apache/tika/e974443f3932497ef7d5edf2cdfa9ea213b1dd94/LICENSE.txt)"
+licence = "Apache-2.0"
+attribution = "The Apache Software Foundation"
+stresses = ["numbering", "nested-lists"]
+sha256 = "e57b9bfba4d11d1b8b15dd347ed514beab04ccb54146a882e9398ca843afb43d"
+size = 45942
+notes = "Word list table with overrides"
+
+[[file]]
+name = "rtf/tika-hyperlink-styles.rtf"
+url = "https://raw.githubusercontent.com/apache/tika/e974443f3932497ef7d5edf2cdfa9ea213b1dd94/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testRTFHyperlinkAndStyles.rtf"
+source = "Apache Tika https://github.com/apache/tika (licence: https://raw.githubusercontent.com/apache/tika/e974443f3932497ef7d5edf2cdfa9ea213b1dd94/LICENSE.txt)"
+licence = "Apache-2.0"
+attribution = "The Apache Software Foundation"
+stresses = ["hyperlinks", "fields", "styles"]
+sha256 = "2596ff8161679b8d36032ff12684bd053ab73f87f522e1e9dff9ca4f0ec02882"
+size = 1793
+notes = "HYPERLINK fields with character styles"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+
+[[file]]
+name = "rtf/tika-regular-images.rtf"
+url = "https://raw.githubusercontent.com/apache/tika/e974443f3932497ef7d5edf2cdfa9ea213b1dd94/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testRTFRegularImages.rtf"
+source = "Apache Tika https://github.com/apache/tika (licence: https://raw.githubusercontent.com/apache/tika/e974443f3932497ef7d5edf2cdfa9ea213b1dd94/LICENSE.txt)"
+licence = "Apache-2.0"
+attribution = "The Apache Software Foundation"
+stresses = ["images-jpeg", "images-emf"]
+sha256 = "72e21862e0d72073f6c0678edb7af8a9b82d4b1e785705a3f6ba589fb1961152"
+size = 172843
+notes = "\\jpegblip and \\wmetafile (WMF) pictures"
+
+[[file]]
+name = "rtf/tika-comment.rtf"
+url = "https://raw.githubusercontent.com/apache/tika/e974443f3932497ef7d5edf2cdfa9ea213b1dd94/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testComment.rtf"
+source = "Apache Tika https://github.com/apache/tika (licence: https://raw.githubusercontent.com/apache/tika/e974443f3932497ef7d5edf2cdfa9ea213b1dd94/LICENSE.txt)"
+licence = "Apache-2.0"
+attribution = "The Apache Software Foundation"
+stresses = ["comments"]
+sha256 = "742ec05361e5c9bfc128ae3f1885acd558ef1a48a9b3a92bb843d7d54cfc3844"
+size = 33481
+notes = "\\atnid annotation"
+
+[[file]]
+name = "rtf/tika-embedded-files.rtf"
+fetch = true
+url = "https://raw.githubusercontent.com/apache/tika/e974443f3932497ef7d5edf2cdfa9ea213b1dd94/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testRTFEmbeddedFiles.rtf"
+source = "Apache Tika https://github.com/apache/tika (licence: https://raw.githubusercontent.com/apache/tika/e974443f3932497ef7d5edf2cdfa9ea213b1dd94/LICENSE.txt)"
+licence = "Apache-2.0"
+attribution = "The Apache Software Foundation"
+stresses = ["images-emf", "large"]
+sha256 = "98c43e4364197125640bdfff5ca8bf56a7bdec42cfd0e8883632bca583345a8e"
+size = 1234084
+notes = "1.2 MB; 14 embedded \\object items with EMF and WMF previews (fetch-only for size)"
+known.check = "the content is embedded objects (\\object): the RTF reader skips them, nothing is left"
+
+[[file]]
+name = "rtf/lo-tracked-changes.rtf"
+fetch = true
+url = "https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/sw/qa/extras/rtfexport/data/text-change-tracking.rtf"
+source = "LibreOffice core sw/qa https://github.com/LibreOffice/core (licence: https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/COPYING.MPL)"
+licence = "MPL-2.0"
+attribution = "The LibreOffice contributors (The Document Foundation)"
+stresses = ["tracked-changes"]
+sha256 = "68b54f6e3f003670c5c952db9b734080d33856011812b7141e47f74d006e339b"
+size = 2297
+notes = "\\revised and \\deleted runs with revision table"
+
+[[file]]
+name = "rtf/lo-math-eqarray.rtf"
+fetch = true
+url = "https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/sw/qa/extras/rtfexport/data/math-eqarray.rtf"
+source = "LibreOffice core sw/qa https://github.com/LibreOffice/core (licence: https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/COPYING.MPL)"
+licence = "MPL-2.0"
+attribution = "The LibreOffice contributors (The Document Foundation)"
+stresses = ["math"]
+sha256 = "b39793c042d3eb99160d0a799570b88994434137aaddc2f104097a6eca42b935"
+size = 3752
+notes = "OMML-in-RTF (\\moMath) equation array"
+known.check = "the document is one equation (\\mmath): the RTF reader skips math, nothing is left"
+
+[[file]]
+name = "rtf/lo-hebrew-cp1255.rtf"
+fetch = true
+url = "https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/sw/qa/extras/rtfexport/data/fdo56512.rtf"
+source = "LibreOffice core sw/qa https://github.com/LibreOffice/core (licence: https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/COPYING.MPL)"
+licence = "MPL-2.0"
+attribution = "The LibreOffice contributors (The Document Foundation)"
+stresses = ["rtl-hebrew"]
+sha256 = "023879ee5a6cc9e001e053afba1c431bff7acf478d3dad59ebe117e553947fa9"
+size = 201
+notes = "bug fdo56512; raw cp1255 Hebrew (\\ansicpg1255) in a drawing-object textbox, tiny"
+known.check = "the Hebrew text is in a drawing-object text box (\\do…\\dptxbxtext): the RTF reader skips it"
+
+[[file]]
+name = "rtf/lo-merged-cells.rtf"
+fetch = true
+url = "https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/sw/qa/extras/rtfexport/data/fdo44715.rtf"
+source = "LibreOffice core sw/qa https://github.com/LibreOffice/core (licence: https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/COPYING.MPL)"
+licence = "MPL-2.0"
+attribution = "The LibreOffice contributors (The Document Foundation)"
+stresses = ["tables", "merged-cells"]
+sha256 = "35748ed0ef9671c133c661a7e0709683f8554b98e47dde8d1ddf2760e487692a"
+size = 1782
+notes = "bug fdo44715; \\clvmgf vertical merges, \\ansicpg1251"
+
+[[file]]
+name = "rtf/lo-endnote-section-end.rtf"
+fetch = true
+url = "https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/sw/qa/writerfilter/rtftok/data/endnote-at-section-end.rtf"
+source = "LibreOffice core sw/qa https://github.com/LibreOffice/core (licence: https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/COPYING.MPL)"
+licence = "MPL-2.0"
+attribution = "The LibreOffice contributors (The Document Foundation)"
+stresses = ["endnotes", "sections"]
+sha256 = "ab7d93f3ec4d363e835a3a5e9a3415c19d39768ee71410c062d241bcc55c4402"
+size = 253
+notes = "\\ftnalt endnote collected at section end"
+
+[[file]]
+name = "rtf/pandoc-writer.rtf"
+fetch = true
+url = "https://raw.githubusercontent.com/jgm/pandoc/0d10656e3fa0a878aad379a9fb1b621d7c0ae677/test/writer.rtf"
+source = "pandoc https://github.com/jgm/pandoc (licence: https://raw.githubusercontent.com/jgm/pandoc/0d10656e3fa0a878aad379a9fb1b621d7c0ae677/COPYRIGHT)"
+licence = "GPL-2.0-or-later"
+attribution = "John MacFarlane and pandoc contributors"
+stresses = ["prose", "footnotes", "hyperlinks", "numbering", "nested-lists", "fields", "images-jpeg"]
+sha256 = "0deb1c73c5dd7ce64cf44b1947d9bef2cc52be0ccb24a32e621efc2ab426053c"
+size = 76166
+notes = "pandoc test-suite document rendered by pandoc's RTF writer"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+
+[[file]]
+name = "odt/tika-ooo3-features.odt"
+url = "https://raw.githubusercontent.com/apache/tika/e974443f3932497ef7d5edf2cdfa9ea213b1dd94/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-miscoffice-module/src/test/resources/test-documents/testODFwithOOo3.odt"
+source = "Apache Tika https://github.com/apache/tika (licence: https://raw.githubusercontent.com/apache/tika/e974443f3932497ef7d5edf2cdfa9ea213b1dd94/LICENSE.txt)"
+licence = "Apache-2.0"
+attribution = "The Apache Software Foundation"
+stresses = ["tracked-changes", "comments", "footnotes", "math", "bookmarks", "numbering", "hyperlinks"]
+sha256 = "b6cd74b570a98fcb6d838dd85ab869604e0711812d9533d5ecde0000b24ba7ef"
+size = 24286
+notes = "OOo 3 file with an embedded ODF formula object (MathML) and an embedded spreadsheet object"
+known.beamer = "Beamer round trip loses text: the writer takes the first heading for the deck title and drops it; slide notes, tables and raw blocks are not all read back"
+known.rtf = "RTF writer leaves out picture types RTF has no keyword for (GIF, SVG, …)"
+
+[[file]]
+name = "odt/odftoolkit-noaa-merged-table.odt"
+url = "https://raw.githubusercontent.com/tdf/odftoolkit/7cf7a0ba6432268628cf3c8c066234c9ede7e624/odfdom/src/test/resources/test-input/tableComplex_DOC_LO41.odt"
+source = "ODF Toolkit https://github.com/tdf/odftoolkit (licence: https://raw.githubusercontent.com/tdf/odftoolkit/7cf7a0ba6432268628cf3c8c066234c9ede7e624/LICENSE)"
+licence = "Apache-2.0"
+attribution = "The Apache Software Foundation (ODF Toolkit)"
+stresses = ["tables", "merged-cells", "bookmarks", "headers-footers"]
+sha256 = "ee0e36e46d4ba75ac86345cdf3a04de2068d8a7e820e4ec968ed5c2cd8620a79"
+size = 18506
+notes = "NOAA tsunami program matrix (US federal content) with 46 covered cells and dingbat marks"
+
+[[file]]
+name = "odt/odftoolkit-bullets-numbering.odt"
+url = "https://raw.githubusercontent.com/tdf/odftoolkit/7cf7a0ba6432268628cf3c8c066234c9ede7e624/odfdom/src/test/resources/test-input/feature_bullets_numbering.odt"
+source = "ODF Toolkit https://github.com/tdf/odftoolkit (licence: https://raw.githubusercontent.com/tdf/odftoolkit/7cf7a0ba6432268628cf3c8c066234c9ede7e624/LICENSE)"
+licence = "Apache-2.0"
+attribution = "The Apache Software Foundation (ODF Toolkit)"
+stresses = ["numbering", "nested-lists"]
+sha256 = "0dcd395c8b64944e46536b16b9de685ff4d959db28b865ad0b8719e75aaa8387"
+size = 14924
+notes = "bullet and numbering variants incl. GIF picture bullets, lorem paragraphs"
+
+[[file]]
+name = "odt/odftoolkit-images.odt"
+url = "https://raw.githubusercontent.com/tdf/odftoolkit/7cf7a0ba6432268628cf3c8c066234c9ede7e624/odfdom/src/test/resources/test-input/feature_images.odt"
+source = "ODF Toolkit https://github.com/tdf/odftoolkit (licence: https://raw.githubusercontent.com/tdf/odftoolkit/7cf7a0ba6432268628cf3c8c066234c9ede7e624/LICENSE)"
+licence = "Apache-2.0"
+attribution = "The Apache Software Foundation (ODF Toolkit)"
+stresses = ["images-png"]
+sha256 = "c474449e9347d06f2232e375529442f3c6a0fe4c7cb16ba70737780b77ca5219"
+size = 95768
+notes = "image alignment and wrap variants; PNG and GIF"
+
+[[file]]
+name = "odt/odftoolkit-footnote-endnote.odt"
+url = "https://raw.githubusercontent.com/tdf/odftoolkit/7cf7a0ba6432268628cf3c8c066234c9ede7e624/odfdom/src/test/resources/test-input/footnote.odt"
+source = "ODF Toolkit https://github.com/tdf/odftoolkit (licence: https://raw.githubusercontent.com/tdf/odftoolkit/7cf7a0ba6432268628cf3c8c066234c9ede7e624/LICENSE)"
+licence = "Apache-2.0"
+attribution = "The Apache Software Foundation (ODF Toolkit)"
+stresses = ["footnotes", "endnotes"]
+sha256 = "65a3ee27ac1da3b0eb8bc26c7953d4744bcbe58256a8423e718316b3cd6fe1eb"
+size = 8775
+notes = "one footnote, one endnote"
+
+[[file]]
+name = "odt/odftoolkit-ooo-spec.odt"
+fetch = true
+url = "https://raw.githubusercontent.com/tdf/odftoolkit/7cf7a0ba6432268628cf3c8c066234c9ede7e624/odfdom/src/test/resources/test-input/test1.odt"
+source = "ODF Toolkit https://github.com/tdf/odftoolkit (licence: https://raw.githubusercontent.com/tdf/odftoolkit/7cf7a0ba6432268628cf3c8c066234c9ede7e624/LICENSE)"
+licence = "Apache-2.0"
+attribution = "The Apache Software Foundation (ODF Toolkit)"
+stresses = ["prose", "toc", "tables", "merged-cells", "numbering", "hyperlinks", "sections", "headers-footers", "fields", "large"]
+sha256 = "796241c4c1448b42df9c4e8901b983237bda2d00069e0cff3ef0fb9921f83a86"
+size = 474500
+notes = "474 KB OpenOffice.org specification document; embedded objects, SVM images (fetch-only for size)"
+known.rtf = "RTF writer leaves out picture types RTF has no keyword for (GIF, SVG, …)"
+
+[[file]]
+name = "odt/lo-hebrew-book.odt"
+fetch = true
+url = "https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/sw/qa/uitest/data/tdf113284.odt"
+source = "LibreOffice core sw/qa https://github.com/LibreOffice/core (licence: https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/COPYING.MPL)"
+licence = "MPL-2.0"
+attribution = "The LibreOffice contributors (The Document Foundation)"
+stresses = ["rtl-hebrew", "prose", "footnotes", "toc", "columns", "bookmarks", "hyperlinks", "numbering", "headers-footers", "images-jpeg"]
+sha256 = "85e4db4f0c22b0a463bbd2639365150565153079c0579f93784a6324e0261f5b"
+size = 144880
+notes = "bug attachment tdf113284; Hebrew book (~28.7k words) on unvocalized Hebrew spelling"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+
+[[file]]
+name = "odt/lo-japanese-tables.odt"
+fetch = true
+url = "https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/sw/qa/extras/cjk/data/tdf115079.odt"
+source = "LibreOffice core sw/qa https://github.com/LibreOffice/core (licence: https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/COPYING.MPL)"
+licence = "MPL-2.0"
+attribution = "The LibreOffice contributors (The Document Foundation)"
+stresses = ["cjk", "tables", "merged-cells", "numbering"]
+sha256 = "c67cf75d6da23fd62b2aa8b49278c3ea5a77a0f3e3c24553b7afffc2ca326a00"
+size = 23033
+notes = "bug attachment tdf115079; Japanese config-spec tables with 90 covered cells"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+
+[[file]]
+name = "odt/lo-emoji.odt"
+fetch = true
+url = "https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/sw/qa/extras/cjk/data/tdf167455.odt"
+source = "LibreOffice core sw/qa https://github.com/LibreOffice/core (licence: https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/COPYING.MPL)"
+licence = "MPL-2.0"
+attribution = "The LibreOffice contributors (The Document Foundation)"
+stresses = ["emoji"]
+sha256 = "a7a6579c111e2179009ab3adc982843781fa668336d928f84b5f98dd97e51aef"
+size = 14229
+notes = "bug attachment tdf167455; emoji-labelled admonitions (lightbulb, traffic light, siren, firecracker, construction)"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
+
+[[file]]
+name = "odt/lo-svg-image.odt"
+fetch = true
+url = "https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/sw/qa/extras/globalfilter/data/SvgImageTest.odt"
+source = "LibreOffice core sw/qa https://github.com/LibreOffice/core (licence: https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/COPYING.MPL)"
+licence = "MPL-2.0"
+attribution = "The LibreOffice contributors (The Document Foundation)"
+stresses = ["images-svg", "images-png"]
+sha256 = "6fdfba233af6e4bac60fd6b78b789af802f6e923531cd52a019ed9ea57af2edc"
+size = 13608
+notes = "SVG image with PNG fallback"
+known.check = "the document is one SVG picture in an empty paragraph: the ODT reader makes no block of it"
+
+[[file]]
+name = "odt/lo-comment-replies.odt"
+fetch = true
+url = "https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/sw/qa/extras/ooxmlexport/data/comment_with_children.odt"
+source = "LibreOffice core sw/qa https://github.com/LibreOffice/core (licence: https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/COPYING.MPL)"
+licence = "MPL-2.0"
+attribution = "The LibreOffice contributors (The Document Foundation)"
+stresses = ["comments"]
+sha256 = "564f5f1dfe5fa671744f96672aef8240a73e03d566474e9654e746a6500de64d"
+size = 9499
+notes = "threaded comment replies (reply to reply)"
+
+[[file]]
+name = "odt/lo-columns-sections-footnotes.odt"
+fetch = true
+url = "https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/sw/qa/extras/layout/data/tdf54465_ColumnsWithFootnoteDoNotOccupyEntirePage_New.odt"
+source = "LibreOffice core sw/qa https://github.com/LibreOffice/core (licence: https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/COPYING.MPL)"
+licence = "MPL-2.0"
+attribution = "The LibreOffice contributors (The Document Foundation)"
+stresses = ["columns", "sections", "footnotes"]
+sha256 = "f8c6d10e2ca0ba661192e92fe0c469602dff4c2582b747aca76c869a71144c45"
+size = 10799
+notes = "bug attachment tdf54465; footnotes in multi-column sections"
+known.check = "ODT reader skips text inside <text:section>: 47 paragraphs, empty document"

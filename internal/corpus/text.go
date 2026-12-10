@@ -140,11 +140,14 @@ func Compare(want, got string) (recall, precision float64, lost, gained []string
 	return recall, precision, lost, gained
 }
 
-// Pictures counts a document's pictures.
+// Pictures counts a document's pictures that a writer can carry: those
+// in the bundle and those named by URL (not files the source names but
+// does not include).
 func Pictures(b *bundle.Bundle) int {
 	n := 0
 	model.WalkInlines(b.Doc.Blocks, func(in *model.Inline) {
-		if in.Kind == model.Image {
+		_, have := b.Files[in.URL]
+		if in.Kind == model.Image && (have || strings.Contains(in.URL, "://") || strings.HasPrefix(in.URL, "data:")) {
 			n++
 		}
 	})

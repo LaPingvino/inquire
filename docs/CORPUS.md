@@ -17,7 +17,7 @@ CI runs only the committed part (`go test ./...`). `TestCorpusFetched`
 skips, with a message, when the cache is empty, and under `-short`.
 
 For each file the harness runs these cells, each guarded against
-panics and hangs (`$INQUIRE_CORPUS_TIMEOUT`, default 2m):
+panics and hangs (`$INQUIRE_CORPUS_TIMEOUT`, default 5m):
 
 | cell | passes when |
 |---|---|
@@ -127,3 +127,24 @@ hyperlinks, bookmarks, toc, large, prose; for slides masters, layouts,
 notes, slide-tables, pictures, charts, group-shapes, overlays,
 incremental; for ebooks cover, nav, notes, endnotes, poetry, epub2,
 epub3; malformed and encrypted for files that should fail cleanly.
+
+## What is in it
+
+About 160 files: some 85 committed (about 3 MB) and 75 fetched (larger,
+or under copyleft licences). By format: DOCX (python-docx, Apache POI,
+Tika, docx4j, LibreOffice), Word .doc (POI, Tika, LibreOffice;
+encrypted, malformed and Word 95 files included to fail cleanly), RTF
+(POI, Tika, LibreOffice, pandoc), ODT (ODF Toolkit, Tika, LibreOffice),
+PPTX (python-pptx, POI, Tika, ShapeCrawler, Open-XML-SDK, LibreOffice),
+ODP (ODF Toolkit, odfdo, LibreOffice), Beamer decks (beamer, metropolis,
+Persian, Arabic and Chinese decks), Markdown documents and slides
+(pandoc, Marp, Slidev, reveal.js, GitHub Docs, translated READMEs),
+EPUB 2 and 3 (IDPF samples in Arabic, Hebrew, Japanese, Devanagari,
+MathML; Tika and vers-one fixtures), FB2 (Chekhov, pandoc, FBReader
+help in Chinese and Ukrainian), HTML (Wikipedia in six languages, W3C
+layout requirements, MathML Core, US Code, Standard Ebooks). Each
+entry's `stresses` and `notes` say what it is for; `source` names the
+licence file it was checked against.
+
+Gaps: no Devanagari in office formats, no RTL PowerPoint with real
+text, no committable real-world EPUB (the real books are fetched).

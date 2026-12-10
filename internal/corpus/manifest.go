@@ -34,16 +34,17 @@ const MaxCommittedTotal = 8 << 20
 // files are fetched, never committed.
 var Committable = map[string]bool{
 	"PD": true, "CC0-1.0": true, "MIT": true, "BSD-2-Clause": true, "BSD-3-Clause": true,
-	"Apache-2.0": true, "CC-BY-3.0": true, "CC-BY-4.0": true, "Unlicense": true,
+	"Apache-2.0": true, "CC-BY-3.0": true, "CC-BY-4.0": true, "Unlicense": true, "0BSD": true,
+	"W3C-20150513": true, "LicenseRef-W3C-Software-Document-2023": true, // W3C's document licence: copy with its notice
 	"InQuire": true, // hand-made for this repository, MIT like the rest of it
 }
 
 // Fetchable are the licences a fetched file may have: the committable
 // ones and copyleft licences that allow redistribution.
 var Fetchable = map[string]bool{
-	"GPL-2.0-or-later": true, "GPL-3.0-or-later": true, "LGPL-3.0-or-later": true,
+	"GPL-2.0-only": true, "GPL-2.0-or-later": true, "GPL-3.0-or-later": true, "LGPL-3.0-or-later": true,
 	"MPL-2.0": true, "CC-BY-SA-3.0": true, "CC-BY-SA-4.0": true, "LPPL-1.3c": true,
-	"OFL-1.1": true,
+	"OFL-1.1": true, "AGPL-3.0-or-later": true, "GFDL-1.2-only": true,
 }
 
 // Manifest lists the corpus.
