@@ -99,3 +99,54 @@ func TestGetSection(t *testing.T) {
 		t.Errorf("--depth 1: %+v", r)
 	}
 }
+
+func TestInsertReportsAddresses(t *testing.T) {
+	doc := writeDJ(t, "d.dj", "## Summary {#summary}\n\n{#summary-text}\nWe propose a pilot.\n\nA second paragraph.\n\n| a | b |\n|---|---|\n| 1 | 2 |\n")
+	out, errOut, code := run(t, "Inserted.", "insert", doc, "--after", "#summary-text")
+	if code != 0 || !strings.Contains(out, "written #summary/2") || !strings.Contains(out, "moved   #summary/3 → #summary/4") {
+		t.Errorf("insert: %q %q", out, errOut)
+	}
+	if strings.Contains(errOut, "positional") {
+		t.Errorf("an id address warned: %s", errOut)
+	}
+	// a positional address warns, on stderr and in --json
+	_, errOut, _ = run(t, "", "delete", doc, "summary/2")
+	if !strings.Contains(errOut, "positional address") {
+		t.Errorf("no warning: %q", errOut)
+	}
+	out, _, _ = run(t, "Pinned.", "insert", doc, "--before", "summary/2", "--pin", "--json")
+	var res struct {
+		Result struct {
+			Warnings []string
+			Effect   struct{ Written []string }
+		}
+	}
+	if err := json.Unmarshal([]byte(out), &res); err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Result.Warnings) != 1 || len(res.Result.Effect.Written) != 1 || !strings.HasPrefix(res.Result.Effect.Written[0], "#para-") {
+		t.Errorf("insert --pin --json: %s", out)
+	}
+	// the pinned id is made from the text: the same text gets the same id
+	src, _ := os.ReadFile(doc)
+	if !strings.Contains(string(src), "{"+res.Result.Effect.Written[0]+"}\nPinned.") {
+		t.Errorf("pinned: %s", src)
+	}
+	// apply: per-step positional flag and written addresses
+	out, _, _ = run(t, `[{"op":"insert","after":"#summary/1","text":"Batch."},{"op":"delete","at":"#summary-text"}]`, "apply", doc, "-", "--json")
+	var ar struct {
+		Result struct {
+			Steps []struct {
+				Positional bool
+				Written    []string
+			}
+			Warnings []string
+		}
+	}
+	if err := json.Unmarshal([]byte(out), &ar); err != nil {
+		t.Fatal(err)
+	}
+	if s := ar.Result.Steps; len(s) != 2 || !s[0].Positional || s[1].Positional || len(s[0].Written) != 1 || len(ar.Result.Warnings) != 1 {
+		t.Errorf("apply --json: %s", out)
+	}
+}

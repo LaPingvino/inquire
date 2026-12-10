@@ -194,6 +194,20 @@ with `-2`, `-3`). Other blocks can be reached by position under a heading,
 id #market-size/2 budget` pins an explicit id onto that block. `outline`
 lists every block with its address.
 
+Because they shift, every edit says what it did to the addresses
+**[done]**: `set`, `insert`, `delete` and `apply` print the blocks they
+wrote (`written #summary/2`), removed, and the blocks after them whose
+positional address moved (`moved #summary/3 → #summary/4`); in `--json`
+as `effect: {written, removed, moved: [{from, to}]}`, and per step of
+`apply` as `written`. An edit whose address was positional warns on
+stderr (`warnings` in `--json`; `positional: true` on an `apply` step),
+`id` excepted, whose purpose it is. `insert --pin` (`pin = true` on an
+`apply` step) gives each new block without an id one made from its text,
+as change ids are: its kind and six hex digits of the SHA-256 of its
+source (`{#para-3fa91b}`), `-2`, `-3` when taken. It is a flag rather
+than the default because insert otherwise writes the text it is given
+byte for byte.
+
 ### 3.5 Example
 
 ```
@@ -770,7 +784,7 @@ prints a unified diff of what would change and exits 0 without writing.
 | `inquire get DOC #id` | the block's source text (Djot), exactly as in the file |
 | `inquire get DOC #heading --section` / `--depth N` | the heading and its section in one piece (up to the next heading of its level or higher), as written; `--depth N` keeps sub-sections down to N levels deeper and leaves deeper ones out whole (named on stderr, `omitted` in `--json`; 0: the heading's own text) |
 | `inquire set DOC #id < text` | replaces the block's source with stdin; keeps the id unless the new text sets another |
-| `inquire insert DOC --after #id < text` / `--before` | adds blocks |
+| `inquire insert DOC --after #id < text` / `--before` / `--end` | adds blocks; `--pin` gives them ids (§3.4) |
 | `inquire delete DOC #id` | removes a block |
 | `inquire id DOC ADDRESS NEWID` | pins an id on a block reached by position |
 | `inquire apply DOC EDITS` | a batch of `set`/`insert`/`delete`/`id`/`accept`/`reject` steps from a TOML or JSON file (`-`: stdin), all or none (§13) |

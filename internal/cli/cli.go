@@ -48,7 +48,7 @@ func init() {
 		{"outline", "DOC [ADDRESS]", "every block with its address, kind, style and first words", cmdOutline},
 		{"get", "DOC ADDRESS [--section|--depth N]", "a block's source text; a heading's whole section", cmdGet},
 		{"set", "DOC ADDRESS < text", "replace a block with stdin (its id kept)", cmdSet},
-		{"insert", "DOC (--after|--before) ADDRESS < text", "add blocks from stdin; --end to append", cmdInsert},
+		{"insert", "DOC (--after|--before) ADDRESS [--pin] < text", "add blocks from stdin; --end to append", cmdInsert},
 		{"delete", "DOC ADDRESS", "remove a block", cmdDelete},
 		{"id", "DOC ADDRESS NEWID", "pin an explicit id on a block", cmdID},
 		{"apply", "DOC EDITS", "a batch of steps from a .toml/.json file (- stdin), all or none", cmdApply},
@@ -256,6 +256,8 @@ func (c *ctx) saveWith(e *Env, b *bundle.Bundle, extra map[string]any) error {
 	result["written"] = true
 	if c.json {
 		writeJSON(e.Stdout, map[string]any{"ok": true, "result": result})
+	} else if ef, ok := extra["effect"].(edit.Effect); ok {
+		fmt.Fprint(e.Stdout, ef.String())
 	}
 	// a new problem the edit made (a duplicate id) is said at once
 	for _, p := range check.Run(b) {
@@ -443,6 +445,38 @@ func cmdGet(e *Env, c *ctx) error {
 	return c.ok(e, map[string]any{"address": c.args[1], "source": src, "changes": changes}, src+"\n")
 }
 
+// edited saves an edit made by addresses: what it wrote, removed and
+// moved (addresses after the edit) is printed, and an address that named
+// its block by place is warned of on stderr ("warnings" in --json).
+func (c *ctx) edited(e *Env, b *bundle.Bundle, oldContent string, old *model.Doc, pin bool, addrs ...string) error {
+	ef := edit.Affected(oldContent, old, b)
+	if pin {
+		var err error
+		if ef, err = edit.PinWritten(b, oldContent, old); err != nil {
+			return err
+		}
+	}
+	extra := map[string]any{"effect": ef}
+	var warns []string
+	for _, a := range addrs {
+		if edit.Positional(a) {
+			warns = append(warns, fmt.Sprintf("%s is a positional address: it names another block once blocks before it move; pin an id (inquire id DOC %s NAME) to keep it", a, a))
+		}
+	}
+	if len(warns) > 0 {
+		extra["warnings"] = warns
+		if !c.json {
+			for _, w := range warns {
+				fmt.Fprintln(e.Stderr, "inquire: warning:", w)
+			}
+		}
+	}
+	if c.dryrun && !c.json {
+		fmt.Fprint(e.Stderr, ef.String())
+	}
+	return c.saveWith(e, b, extra)
+}
+
 func readStdin(e *Env) (string, error) {
 	data, err := io.ReadAll(e.Stdin)
 	return string(data), err
@@ -460,16 +494,18 @@ func cmdSet(e *Env, c *ctx) error {
 	if err != nil {
 		return err
 	}
+	oldC, old := b.Content, b.Doc
 	if err := edit.Set(b, c.args[1], text); err != nil {
 		return err
 	}
-	return c.save(e, b)
+	return c.edited(e, b, oldC, old, false, c.args[1])
 }
 
 func cmdInsert(e *Env, c *ctx) error {
 	after := c.flags.String("after", "", "insert after this address")
 	before := c.flags.String("before", "", "insert before this address")
 	end := c.flags.Bool("end", false, "append at the end")
+	pin := c.flags.Bool("pin", false, "give each new block without an id one made from its text (kind-hash)")
 	if err := c.parse(1, 1); err != nil {
 		return err
 	}
@@ -484,18 +520,22 @@ func cmdInsert(e *Env, c *ctx) error {
 	if err != nil {
 		return err
 	}
+	oldC, old := b.Content, b.Doc
+	at := *after
 	switch {
 	case *end:
 		edit.Append(b, text)
+		at = ""
 	case *after != "":
 		err = edit.Insert(b, *after, text, true)
 	default:
+		at = *before
 		err = edit.Insert(b, *before, text, false)
 	}
 	if err != nil {
 		return err
 	}
-	return c.save(e, b)
+	return c.edited(e, b, oldC, old, *pin, at)
 }
 
 func cmdDelete(e *Env, c *ctx) error {
@@ -506,10 +546,11 @@ func cmdDelete(e *Env, c *ctx) error {
 	if err != nil {
 		return err
 	}
+	oldC, old := b.Content, b.Doc
 	if err := edit.Delete(b, c.args[1]); err != nil {
 		return err
 	}
-	return c.save(e, b)
+	return c.edited(e, b, oldC, old, false, c.args[1])
 }
 
 func cmdID(e *Env, c *ctx) error {
@@ -638,6 +679,7 @@ nothing is written and the error names the step (from 1). TOML:
   op = "insert"              # insert: text + one of after, before, end = true
   after = "#intro"
   text = "Another paragraph."
+  pin = true                 # optional: new blocks get an id from their text
 
   [[step]]
   op = "delete"              # delete: at
@@ -658,6 +700,10 @@ JSON: the same steps as a list, or {"steps": [...]}:
 Tracked changes ({++ins++} {--del--} {~~old~>new~~} {>>comment<<}) have ids:
 an explicit {#id} right after the change, else kind-hash of its own text
 (ins-3fa91b), which other edits leave alone; outline and get show them.
+
+Addresses: each step's result names the blocks it wrote as they were
+right after it; a step whose address was positional (#heading/N, #/N)
+is flagged and warned of, since blocks inserted before it move it.
 `
 
 func cmdApply(e *Env, c *ctx) error {
@@ -688,11 +734,27 @@ func cmdApply(e *Env, c *ctx) error {
 	if err != nil {
 		return err
 	}
+	oldC, old := b.Content, b.Doc
 	done, err := edit.Apply(b, steps)
 	if err != nil {
 		return err
 	}
-	return c.saveWith(e, b, map[string]any{"steps": done})
+	extra := map[string]any{"steps": done, "effect": edit.Affected(oldC, old, b)}
+	var warns []string
+	for _, d := range done {
+		if d.Positional {
+			warns = append(warns, fmt.Sprintf("step %d: %s is a positional address (resolved at that step)", d.Step, d.At))
+		}
+	}
+	if len(warns) > 0 {
+		extra["warnings"] = warns
+		if !c.json {
+			for _, w := range warns {
+				fmt.Fprintln(e.Stderr, "inquire: warning:", w)
+			}
+		}
+	}
+	return c.saveWith(e, b, extra)
 }
 
 func cmdAccept(e *Env, c *ctx) error { return settle(e, c, true) }

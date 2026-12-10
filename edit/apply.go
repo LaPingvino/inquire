@@ -36,6 +36,7 @@ type Step struct {
 	ID     string   `json:"id,omitempty" toml:"id"`   // id: the id to pin
 	IDs    []string `json:"ids,omitempty" toml:"ids"` // accept, reject: the changes
 	All    bool     `json:"all,omitempty" toml:"all"` // accept, reject: every change
+	Pin    bool     `json:"pin,omitempty" toml:"pin"` // insert, set: new blocks without an id get one (PinWritten)
 }
 
 // StepResult is a step done.
@@ -44,6 +45,11 @@ type StepResult struct {
 	Op   string   `json:"op"`
 	At   string   `json:"at,omitempty"`
 	IDs  []string `json:"ids,omitempty"` // the changes accept and reject settled
+	// Positional: At named its block by place (at this step)
+	Positional bool `json:"positional,omitempty"`
+	// Written are the addresses of the blocks the step wrote, as they
+	// were right after it
+	Written []string `json:"written,omitempty"`
 }
 
 // StepError is the step a batch failed at (from 1).
@@ -117,10 +123,18 @@ func Apply(b *bundle.Bundle, steps []Step) ([]StepResult, error) {
 	var out []StepResult
 	for i, st := range steps {
 		before := IDCounts(b.Doc)
+		oldC, old := b.Content, b.Doc
 		r, err := applyStep(b, st)
+		if err == nil && st.Pin {
+			_, err = PinWritten(b, oldC, old)
+		}
 		if err == nil {
 			err = newDuplicate(before, IDCounts(b.Doc))
 		}
+		if err == nil && st.Op != "accept" && st.Op != "reject" {
+			r.Written = Affected(oldC, old, b).Written
+		}
+		r.Positional = st.Op != "id" && Positional(r.At)
 		if err != nil {
 			return out, &StepError{Step: i + 1, Op: st.Op, Err: err}
 		}
