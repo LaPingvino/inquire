@@ -895,10 +895,17 @@ func paraCuts(ls []RefLine) [][2]int {
 		if x, ok := left[l.page]; !ok || l.X0 < x {
 			left[l.page] = l.X0
 		}
-		right[l.page] = math.Max(right[l.page], l.X1)
-		if k > 0 && l.page == ls[k-1].page && l.Y0 > ls[k-1].Y0 { // not across a page or a column
-			pitches = append(pitches, l.Y0-ls[k-1].Y0)
+		// not across a page or a column, nor a raised line's step
+		if d := l.Y0 - ls[max(k-1, 0)].Y0; k > 0 && l.page == ls[k-1].page && d > 0.5*l.size() {
+			pitches = append(pitches, d)
 		}
+	}
+	measure := 0.0 // the widest line's width, on any page: a page's own lines may all be short
+	for _, l := range ls {
+		measure = math.Max(measure, l.X1-left[l.page])
+	}
+	for pg, x := range left {
+		right[pg] = x + measure
 	}
 	pitch := quartile(pitches) // a line's pitch: in a few short paragraphs the gaps between them may be half the pitches
 	var out [][2]int

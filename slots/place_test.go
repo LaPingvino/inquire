@@ -75,6 +75,8 @@ func TestParagraphOverPages(t *testing.T) {
 		{"indented", []RefLine{on(1, full(700, "The water runs on and on through the hills and")),
 			on(1, full(714, "down into the valley, where it slows and spreads")), on(2, full(72, "out over the fields.")),
 			on(2, line(86, run1(90, "Indented, a new one.")))}, 2},
+		{"a short paragraph alone at a page's foot", []RefLine{on(1, line(724, run1(72, "Short."))),
+			on(2, full(72, "A new paragraph starts on the next page and")), on(2, line(86, run1(72, "goes on.")))}, 2},
 		{"indented after a page", []RefLine{on(1, full(700, "The water runs on and on through the hills and")),
 			on(1, full(714, "down into the valley, where it slows and spreads")), on(2, line(72, run1(90, "A new one, indented."))),
 			on(2, full(86, "It goes on here to the measure's end, as lines do"))}, 2},
