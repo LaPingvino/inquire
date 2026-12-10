@@ -17,6 +17,7 @@ import (
 	"github.com/LaPingvino/inquire/edit"
 	"github.com/LaPingvino/inquire/formats"
 	"github.com/LaPingvino/inquire/model"
+	"github.com/LaPingvino/inquire/sexpr"
 	"github.com/LaPingvino/inquire/style"
 	"github.com/LaPingvino/inquire/xliff"
 )
@@ -47,10 +48,10 @@ var commands []command
 func init() {
 	commands = []command{
 		{"new", "[--slides|--template] PATH", "make a fresh document (folder, .inq or .dj)", cmdNew},
-		{"outline", "DOC [ADDRESS]", "every block with its address, kind, style and first words", cmdOutline},
-		{"get", "DOC ADDRESS [--section|--depth N]", "a block's source text; a heading's whole section", cmdGet},
-		{"set", "DOC ADDRESS < text", "replace a block with stdin (its id kept)", cmdSet},
-		{"insert", "DOC (--after|--before) ADDRESS [--pin] < text", "add blocks from stdin; --end to append", cmdInsert},
+		{"outline", "DOC [ADDRESS] [--inqs]", "every block with its address, kind, style and first words; --inqs: the tree", cmdOutline},
+		{"get", "DOC ADDRESS [--section|--depth N|--inqs]", "a block's source text; a heading's whole section; --inqs: its tree", cmdGet},
+		{"set", "DOC ADDRESS [--inqs] < text", "replace a block with stdin (its id kept); --inqs: an s-expression tree", cmdSet},
+		{"insert", "DOC (--after|--before) ADDRESS [--pin] [--inqs] < text", "add blocks from stdin; --end to append", cmdInsert},
 		{"delete", "DOC ADDRESS", "remove a block", cmdDelete},
 		{"id", "DOC ADDRESS NEWID", "pin an explicit id on a block", cmdID},
 		{"apply", "DOC EDITS", "a batch of steps from a .toml/.json file (- stdin), all or none", cmdApply},
@@ -454,12 +455,16 @@ value from the data: this copy is for {{data.audience}}.
 
 func cmdOutline(e *Env, c *ctx) error {
 	words := c.flags.Int("words", 10, "words of text shown per block (0: all)")
+	inqs := c.flags.Bool("inqs", false, "the document (or the block ADDRESS names) as an s-expression tree")
 	if err := c.parse(1, 2); err != nil {
 		return err
 	}
 	b, err := load(c.args[0])
 	if err != nil {
 		return err
+	}
+	if *inqs {
+		return printInqs(e, c, b)
 	}
 	es := edit.OutlineOf(b, *words)
 	if len(c.args) == 2 { // one section: the heading and what is under it
@@ -486,12 +491,16 @@ func cmdOutline(e *Env, c *ctx) error {
 func cmdGet(e *Env, c *ctx) error {
 	section := c.flags.Bool("section", false, "a heading with everything under it, in one piece")
 	depth := c.flags.Int("depth", -1, "a heading with its section, sub-sections down to N levels deeper (0: its own text only)")
+	inqs := c.flags.Bool("inqs", false, "the block as an s-expression tree (.inqs form)")
 	if err := c.parse(2, 2); err != nil {
 		return err
 	}
 	b, err := load(c.args[0])
 	if err != nil {
 		return err
+	}
+	if *inqs {
+		return printInqs(e, c, b)
 	}
 	if *section || *depth >= 0 {
 		sec, serr := edit.GetSection(b, c.args[1], *depth)
@@ -568,7 +577,32 @@ func readStdin(e *Env) (string, error) {
 	return string(data), err
 }
 
+// printInqs prints the document, or the block c.args[1] names, as an
+// s-expression tree.
+func printInqs(e *Env, c *ctx, b *bundle.Bundle) error {
+	if len(c.args) < 2 {
+		text := sexpr.WriteDoc(b.Doc.Blocks)
+		return c.ok(e, map[string]any{"inqs": text}, text)
+	}
+	text, err := edit.GetInqs(b.Doc, c.args[1])
+	if err != nil {
+		return err
+	}
+	return c.ok(e, map[string]any{"address": c.args[1], "inqs": text}, text+"\n")
+}
+
+// stdinText is stdin's text; with inqs an s-expression tree, given as
+// the bundle's text for it.
+func stdinText(e *Env, b *bundle.Bundle, inqs bool) (string, error) {
+	text, err := readStdin(e)
+	if err != nil || !inqs {
+		return text, err
+	}
+	return edit.ReadInqs(b, text)
+}
+
 func cmdSet(e *Env, c *ctx) error {
+	inqs := c.flags.Bool("inqs", false, "stdin is an s-expression tree (.inqs forms): a whole list, table or frame replaced as a tree")
 	if err := c.parse(2, 2); err != nil {
 		return err
 	}
@@ -576,7 +610,7 @@ func cmdSet(e *Env, c *ctx) error {
 	if err != nil {
 		return err
 	}
-	text, err := readStdin(e)
+	text, err := stdinText(e, b, *inqs)
 	if err != nil {
 		return err
 	}
@@ -592,6 +626,7 @@ func cmdInsert(e *Env, c *ctx) error {
 	before := c.flags.String("before", "", "insert before this address")
 	end := c.flags.Bool("end", false, "append at the end")
 	pin := c.flags.Bool("pin", false, "give each new block without an id one made from its text (kind-hash)")
+	inqs := c.flags.Bool("inqs", false, "stdin is an s-expression tree (.inqs forms)")
 	if err := c.parse(1, 1); err != nil {
 		return err
 	}
@@ -602,7 +637,7 @@ func cmdInsert(e *Env, c *ctx) error {
 	if err != nil {
 		return err
 	}
-	text, err := readStdin(e)
+	text, err := stdinText(e, b, *inqs)
 	if err != nil {
 		return err
 	}
@@ -806,6 +841,7 @@ nothing is written and the error names the step (from 1). TOML:
   after = "#intro"
   text = "Another paragraph."
   pin = true                 # optional: new blocks get an id from their text
+  # inqs = true              # optional (set, insert): text is an s-expression tree
 
   [[step]]
   op = "delete"              # delete: at
@@ -828,8 +864,9 @@ an explicit {#id} right after the change, else kind-hash of its own text
 (ins-3fa91b), which other edits leave alone; outline and get show them.
 
 Addresses: each step's result names the blocks it wrote as they were
-right after it; a step whose address was positional (#heading/N, #/N)
-is flagged and warned of, since blocks inserted before it move it.
+right after it; a step whose address was positional (#heading/N, #/N,
+or a path with an index, steps/0/1) is flagged and warned of, since
+blocks inserted before it move it.
 `
 
 func cmdApply(e *Env, c *ctx) error {

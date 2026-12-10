@@ -14,7 +14,13 @@ import (
 // (#heading/N or #/N) rather than by id: such an address names another
 // block once blocks are inserted or deleted before it.
 func Positional(addr string) bool {
-	return strings.Contains(strings.TrimPrefix(strings.TrimSpace(addr), "#"), "/")
+	segs := strings.Split(strings.TrimPrefix(strings.TrimSpace(addr), "#"), "/")
+	for _, s := range segs[1:] { // a path of ids only names its block wherever it goes
+		if _, err := strconv.Atoi(s); err == nil || s == "" {
+			return true
+		}
+	}
+	return false
 }
 
 // Moved is a block whose positional address an edit changed.
