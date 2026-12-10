@@ -11,7 +11,9 @@ import (
 func TestNestedParagraphInContentControl(t *testing.T) {
 	para := func(s string) string { return `<w:p>` + s + `</w:p>` }
 	run := func(s string) string { return `<w:r><w:t xml:space="preserve">` + s + `</w:t></w:r>` }
-	sdt := func(s string) string { return `<w:sdt><w:sdtPr><w:citation/></w:sdtPr><w:sdtContent>` + s + `</w:sdtContent></w:sdt>` }
+	sdt := func(s string) string {
+		return `<w:sdt><w:sdtPr><w:citation/></w:sdtPr><w:sdtContent>` + s + `</w:sdtContent></w:sdt>`
+	}
 	field := func(instr, result string) string {
 		return `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> ` + instr +
 			` </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>` + run(result) + `<w:r><w:fldChar w:fldCharType="end"/></w:r>`

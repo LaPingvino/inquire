@@ -32,6 +32,9 @@ func frameDrawing(c *office.Node) *office.Node {
 			d = ch.Child(W, "drawing")
 		}
 	}
+	if isVMLBox(d) {
+		return d
+	}
 	if d == nil || !d.Is(W, "drawing") {
 		return nil
 	}
@@ -49,7 +52,7 @@ func frameDrawing(c *office.Node) *office.Node {
 // drawingKind is what a drawing holds that maps: "text", "picture", "".
 func drawingKind(d *office.Node) string {
 	switch {
-	case d.Find(WPS, "txbx") != nil && d.Find(W, "txbxContent") != nil:
+	case d.Find(WPS, "txbx") != nil && d.Find(W, "txbxContent") != nil, isVMLBox(d):
 		return "text"
 	case d.Find(PIC, "pic") != nil && d.Find(A, "blip") != nil:
 		return "picture"
@@ -90,6 +93,9 @@ var relIn = map[string]string{"page": "page", "margin": "margin", "leftMargin": 
 
 // geometry is an anchored drawing's place, size and look.
 func (r *reader) geometry(d *office.Node, name string) layout.Frame {
+	if isVMLBox(d) {
+		return vmlGeometry(d, name)
+	}
 	lf := layout.Frame{Name: name, Anchor: layout.AnchorParagraph}
 	ext := d.Find(WP, "extent")
 	lf.W, lf.H = emu(ext.Get("", "cx")), emu(ext.Get("", "cy"))
@@ -191,6 +197,7 @@ func (r *reader) frameItem(c *office.Node, nth int) (item, bool) {
 	name := r.frameName(d)
 	lf := r.geometry(d, name)
 	fe := office.FrameEntry{Name: name, Nth: nth}
+	vml := isVMLBox(d)
 	var b *model.Block
 	switch drawingKind(d) {
 	case "picture":
@@ -211,10 +218,14 @@ func (r *reader) frameItem(c *office.Node, nth int) (item, bool) {
 	r.layout.AnchoredFrames = append(r.layout.AnchoredFrames, lf)
 	r.frameNodes[name] = c
 	it := item{kind: "frame", block: b}
-	if r.inFrame { // a text box in a text box: kept in its paragraph, not patched
+	switch {
+	case r.inFrame: // a text box in a text box: kept in its paragraph, not patched
 		r.unpatched = append(r.unpatched, name)
 		it.opaque = []string{"w:drawing in a text box (an edit is not exported)"}
-	} else {
+	case vml: // a VML text box: written back with its paragraph as it was
+		r.unpatched = append(r.unpatched, name)
+		it.opaque = []string{"w:pict text box (an edit is not exported)"}
+	default:
 		r.idx.Frames = append(r.idx.Frames, fe)
 	}
 	return it, true
@@ -248,7 +259,7 @@ func (r *reader) hostParagraph(e *office.Node, slot int) item {
 		}
 		if it, ok := r.frameItem(c, len(frames)); ok {
 			r.hosted[c] = true
-			if !r.inFrame {
+			if !r.inFrame && !isVMLBox(c) {
 				r.idx.Frames[len(r.idx.Frames)-1].Host = slot
 			}
 			frames = append(frames, it)
