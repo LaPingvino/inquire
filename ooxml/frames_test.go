@@ -73,7 +73,7 @@ func TestDocxFramesImport(t *testing.T) {
 	}
 	side, ok := b.Layout.Anchored("Sidebar")
 	if !ok || side.Anchor != layout.AnchorParagraph || side.HPos != "right" || side.HRel != "margin" || layout.Cm(side.Y) != "0.353cm" ||
-		layout.Cm(side.W) != "5.5cm" || side.Wrap != layout.WrapLeft || !side.Grow || side.Background != "#e4f2f4" || side.Border != "1pt #469fbe" ||
+		layout.Cm(side.W) != "5.5cm" || side.Wrap != layout.WrapLeft || !side.Grow || side.Background != "#E4F2F4" || side.Border != "1pt #469FBE" ||
 		layout.Cm(side.Padding) != "0.254cm" {
 		t.Errorf("Sidebar: %+v", side)
 	}
@@ -151,7 +151,7 @@ func TestDocxFramesFresh(t *testing.T) {
 		t.Errorf("columns read back: %+v", back.Layout.Page)
 	}
 	side, _ := back.Layout.Anchored("Sidebar")
-	if side.HPos != "right" || side.Wrap != layout.WrapLeft || side.Background != "#e4f2f4" {
+	if side.HPos != "right" || side.Wrap != layout.WrapLeft || side.Background != "#E4F2F4" {
 		t.Errorf("Sidebar back: %+v", side)
 	}
 }

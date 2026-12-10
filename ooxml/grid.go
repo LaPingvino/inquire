@@ -214,7 +214,7 @@ func cellLook(pr *office.Node, a *model.Attr) {
 		}
 		color := "#000000"
 		if c := b.Get(W, "color"); c != "" && c != "auto" {
-			color = "#" + strings.ToLower(c)
+			color = "#" + c
 		}
 		a.Set("border-"+s.side, strconv.FormatFloat(float64(max(atoiW(b.Get(W, "sz")), 2))/8, 'f', -1, 64)+"pt "+color)
 	}

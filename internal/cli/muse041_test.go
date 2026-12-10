@@ -283,3 +283,18 @@ func TestMuseNamedMaster(t *testing.T) {
 		}
 	}
 }
+
+// Colours keep their case through DOCX as through ODT.
+func TestMuseColourCase(t *testing.T) {
+	doc := writeDJ(t, "colour.dj", "+++\n[styles.paragraph.Heading1]\nbased-on = \"Normal\"\ncolor = \"#1F3A5F\"\nbackground = \"#abcDEF\"\n\n"+
+		"[[layout.frames]]\nname = \"Box\"\nanchor = \"page\"\npage = 1\nx = \"2cm\"\ny = \"3cm\"\nw = \"5cm\"\nh = \"2cm\"\nbackground = \"#E4f2F4\"\n+++\n"+
+		"# Title\n\n::: {frame=Box}\nBoxed\n:::\n")
+	for _, ext := range []string{".docx", ".odt"} {
+		dj, _ := officeTrip(t, doc, ext)
+		for _, w := range []string{`"#1F3A5F"`, `"#abcDEF"`, `"#E4f2F4"`} {
+			if !strings.Contains(dj, w) {
+				t.Errorf("%s: no %s:\n%s", ext, w, dj)
+			}
+		}
+	}
+}

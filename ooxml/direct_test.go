@@ -29,7 +29,7 @@ func masthead(t *testing.T) []byte {
 }
 
 const mastheadWant = `{.Masthead #p1 align=center line-height=18pt}
-Volume 3	Issue 2	[May]{font=Arial size=10pt color="#ffffff"}
+Volume 3	Issue 2	[May]{font=Arial size=10pt color="#FFFFFF"}
 
 {=raw #p2 kind=w:p size=11pt}
 
@@ -71,7 +71,7 @@ func TestDirectFormattingUnchangedIsIdentical(t *testing.T) {
 func TestDirectFormattingEdit(t *testing.T) {
 	removed, added, _ := edited(t, masthead(t), func(b *bundle.Bundle) {
 		b.Content = strings.Replace(b.Content, "align=center line-height=18pt", "align=right line-height=18pt", 1)
-		b.Content = strings.Replace(b.Content, `color="#ffffff"`, `color="#ff0000"`, 1)
+		b.Content = strings.Replace(b.Content, `color="#FFFFFF"`, `color="#FF0000"`, 1)
 		b.Reparse()
 	})
 	if len(removed) != 1 || len(added) != 1 {
@@ -95,7 +95,7 @@ func TestDirectFormattingFresh(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"align=center line-height=18pt}\nVolume 3\tIssue 2\t[May]{font=Arial size=10pt color=\"#ffffff\"}",
+	for _, want := range []string{"align=center line-height=18pt}\nVolume 3\tIssue 2\t[May]{font=Arial size=10pt color=\"#FFFFFF\"}",
 		"line-height=\"at-least 12pt\" tabs=\"17cm right .\"}\nChapter one\t7"} {
 		if !strings.Contains(b2.Content, want) {
 			t.Errorf("read back lacks\n%s\nin\n%s", want, b2.Content)

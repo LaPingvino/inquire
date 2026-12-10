@@ -107,10 +107,10 @@ var props = []prop{
 		if p.Color == nil {
 			return ""
 		}
-		return `<w:color w:val="` + strings.ToUpper(strings.TrimPrefix(*p.Color, "#")) + `"/>`
+		return `<w:color w:val="` + strings.TrimPrefix(*p.Color, "#") + `"/>`
 	}, func(n *office.Node, p *style.Props) {
 		if c := n.Child(W, "color"); c != nil && c.Get(W, "val") != "auto" && c.Get(W, "val") != "" {
-			s := "#" + strings.ToLower(c.Get(W, "val"))
+			s := "#" + c.Get(W, "val")
 			p.Color = &s
 		}
 	}},
@@ -147,7 +147,7 @@ func shd(c *string) string {
 	if c == nil {
 		return ""
 	}
-	return `<w:shd w:val="clear" w:color="auto" w:fill="` + strings.ToUpper(strings.TrimPrefix(*c, "#")) + `"/>`
+	return `<w:shd w:val="clear" w:color="auto" w:fill="` + strings.TrimPrefix(*c, "#") + `"/>`
 }
 
 func getShd(n *office.Node) *string {
@@ -155,7 +155,7 @@ func getShd(n *office.Node) *string {
 	if s == nil || s.Get(W, "fill") == "" || s.Get(W, "fill") == "auto" {
 		return nil
 	}
-	c := "#" + strings.ToLower(s.Get(W, "fill"))
+	c := "#" + s.Get(W, "fill")
 	return &c
 }
 
@@ -382,7 +382,7 @@ func borderSpec(s string) (int, string) {
 	sz, color := 4, "auto"
 	for _, f := range strings.Fields(s) {
 		if strings.HasPrefix(f, "#") {
-			color = strings.ToUpper(f[1:])
+			color = f[1:]
 		} else if pt, err := units.ParseLength(f); err == nil {
 			sz = max(2, int(math.Round(pt*8)))
 		}
@@ -398,7 +398,7 @@ func readBorder(tblPr *office.Node) *string {
 	sz, _ := strconv.ParseFloat(top.Get(W, "sz"), 64)
 	s := strconv.FormatFloat(sz/8, 'f', -1, 64) + "pt"
 	if c := top.Get(W, "color"); c != "" && c != "auto" {
-		s += " #" + strings.ToLower(c)
+		s += " #" + c
 	}
 	return &s
 }

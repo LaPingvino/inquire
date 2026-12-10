@@ -148,7 +148,7 @@ func (r *reader) geometry(d *office.Node, name string) layout.Frame {
 func shapeLook(lf *layout.Frame, d *office.Node) {
 	if sp := d.Find(WPS, "spPr"); sp != nil {
 		if c := sp.Child(A, "solidFill").Child(A, "srgbClr").Get("", "val"); c != "" {
-			lf.Background = "#" + strings.ToLower(c)
+			lf.Background = "#" + c
 		}
 		if ln := sp.Child(A, "ln"); ln != nil && ln.Child(A, "noFill") == nil {
 			w := emu(ln.Get("", "w"))
@@ -159,7 +159,7 @@ func shapeLook(lf *layout.Frame, d *office.Node) {
 			if c == "" {
 				c = "000000"
 			}
-			lf.Border = strconv.FormatFloat(math.Round(w.Pt()*100)/100, 'f', -1, 64) + "pt #" + strings.ToLower(c)
+			lf.Border = strconv.FormatFloat(math.Round(w.Pt()*100)/100, 'f', -1, 64) + "pt #" + c
 		}
 	}
 	if bp := d.Find(WPS, "bodyPr"); bp != nil {
