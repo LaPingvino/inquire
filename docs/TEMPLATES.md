@@ -92,6 +92,59 @@ content, two content, picture with caption, blank), by the layout's type
 (`p:sldLayout type=…`) first, its name second. The sample's own slides are
 dropped unless marked to keep (a closing "Thank you" slide).
 
+## Samples full of Lorem Ipsum: slots
+
+Most real samples — brochures, newsletters, flyers, CVs, slide decks from a
+template gallery — have no `{{content}}` marks. They hold *filler*: Lorem
+Ipsum in the body, "Click here to enter a title", "Company Name", a grey
+picture, each in its own place, styled by hand and often in a text box.
+Replacing that text automatically is where tools fail: they don't know
+where one slot ends, what it is for, or how much fits in it.
+
+InQuire turns filler into **slots**:
+
+1. **Find the filler.** Known filler text (Lorem Ipsum and its many
+   generators' vocabularies, in any order; the "Click here…/Type your…/
+   Insert…" prompts in the languages templates ship in), and the formats'
+   own placeholder marks: Word content controls showing their placeholder
+   (`w:showingPlcHdr`), ODF `text:placeholder`, PowerPoint placeholder
+   shapes (`p:ph`) with their prompt text, picture placeholders. Real Latin
+   is not filler: detection needs the known vocabulary, not just
+   "not the document's language".
+2. **Cut it into slots.** A slot is a run of filler in one container (a
+   paragraph range in the main flow, a text box or frame, a table cell, a
+   shape) with:
+   - an **id** (the container's, or a generated stable one);
+   - a **role** guessed from its style, size, place and neighbours —
+     title, subtitle, heading, body, sidebar, pull quote, caption, name,
+     date, address, button, picture;
+   - a **capacity**, measured by laying it out: fixed slots (frames, cells,
+     shapes) hold about *n* words or lines in their style; the main flow
+     and threaded frames are elastic;
+   - the **sample's own text before and after**, which stays.
+3. **Fill them.** Content blocks go to slots by an explicit
+   `{slot=sidebar}` on a block, else by role (title → the title slot, the
+   body → the main flow, a quote → the pull-quote slot, pictures → picture
+   slots with the frame's size and crop), else in reading order. Each slot
+   keeps the style of the filler it replaces, including direct formatting
+   on the filler's first run.
+4. **Say what didn't fit.** Overflowing slots, slots left with filler, and
+   content with nowhere to go are reported (principle 7), never cut off or
+   left as Lorem Ipsum silently.
+
+The inference is a guess, so it is visible and correctable:
+
+```
+inquire slots brochure.docx            # id, role, capacity, sample text
+inquire slots brochure.docx --json     # the same for an assistant
+inquire merge text.md --like brochure.docx --slots map.toml -o out.docx
+```
+
+This is where an assistant and InQuire meet: InQuire measures ("the
+sidebar holds about 80 words, the pull quote two lines of 30 characters"),
+the assistant writes text to fit, and `merge --dryrun` shows the result
+before anything is written.
+
 ## The other way: restyling
 
 `inquire restyle doc.docx --like house-style.docx` keeps a document's text
