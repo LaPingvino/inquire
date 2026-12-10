@@ -77,6 +77,13 @@ type Placement struct {
 	Words    int      `json:"words"`
 	Capacity int      `json:"capacity,omitempty"` // a fixed slot's words
 	Over     bool     `json:"over,omitempty"`     // more words than the slot holds
+	// SampleWords and SampleLines are what an elastic slot's Lorem Ipsum
+	// took; Lines what the text takes at the slot's words a line;
+	// Longer: noticeably more than the sample's (Longer)
+	SampleWords int  `json:"sample_words,omitempty"`
+	SampleLines int  `json:"sample_lines,omitempty"`
+	Lines       int  `json:"lines,omitempty"`
+	Longer      bool `json:"longer,omitempty"`
 	Appended bool     `json:"appended,omitempty"` // content with no slot of its own went on here
 }
 
@@ -515,6 +522,7 @@ func (m *merger) plan(c *bundle.Bundle) {
 			pl.Capacity = sl.Capacity.Words
 			pl.Over = pl.Words > sl.Capacity.Words
 		}
+		longer(&pl, sl)
 		m.rep.Placed = append(m.rep.Placed, pl)
 		if phase1(sl) {
 			m.flow[sl.ID] = got
@@ -535,6 +543,23 @@ func (m *merger) plan(c *bundle.Bundle) {
 		m.rep.Homeless = append(m.rep.Homeless, u.Name())
 	}
 	m.leftFiller()
+}
+
+// longer measures a placement into an elastic slot of Lorem Ipsum
+// against the filler it replaces: the lines the text takes at the
+// slot's words a line against the lines the filler took. Longer is
+// half again as many lines and two more at least (a one-line subtitle
+// may take two; a four-line body seven, not six). A prompt or a
+// control holds no size ("Click here to enter text." asks for any
+// length), and a fixed slot has its capacity (Over) instead.
+func longer(pl *Placement, sl *Slot) {
+	c := sl.Capacity
+	if !c.Elastic || c.PerLine <= 0 || c.Lines <= 0 || sl.Filler != Lorem {
+		return
+	}
+	pl.SampleWords, pl.SampleLines = c.Words, c.Lines
+	pl.Lines = (pl.Words + c.PerLine - 1) / c.PerLine
+	pl.Longer = pl.Lines >= c.Lines+2 && 2*pl.Lines >= 3*c.Lines
 }
 
 // fillFlow fills the slots of the main flow and the text boxes in the

@@ -238,6 +238,9 @@ func reportText(b *strings.Builder, r *slots.Report) {
 			fmt.Fprintf(b, "; holds ~%d: too long", p.Capacity)
 		case p.Capacity > 0:
 			fmt.Fprintf(b, "; holds ~%d", p.Capacity)
+		case p.Longer:
+			fmt.Fprintf(b, "; ~%d %s where the sample's took %d: longer than the sample's", p.Lines, plural("line", p.Lines),
+				p.SampleLines)
 		}
 		if p.Appended {
 			b.WriteString("; with content that had no slot of its own")

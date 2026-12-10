@@ -135,7 +135,13 @@ sample written to a `.docx`, `.odt` or `.pptx` becomes a document.
 
 The report (text, or `--json`) says per output what went where (slot,
 role, the content's blocks, words against the slot's capacity: too long
-when over), what had no slot of its own and went on after the block
+when over a fixed slot's; for an elastic slot of Lorem Ipsum — the
+flow, a table cell — the lines the text takes at the slot's words a
+line against the lines the filler took, *longer than the sample's*
+when it is half again as many and two more at least: a note, not an
+error, since the flow and the cell grow, but the layout was drawn for
+the filler's length; a prompt or control has no length to measure
+against), what had no slot of its own and went on after the block
 before it, the filler left, the content with nowhere to go (a table's
 cells past the sample's table too), every field filled or left, the
 styles mapped, and the parts changed. `--dryrun` shows it and writes

@@ -573,3 +573,51 @@ func TestMergeUnknownSlot(t *testing.T) {
 		t.Errorf("p98 not said: %q %q", rep.Warnings, rep.Homeless)
 	}
 }
+
+// A text clearly longer than the Lorem Ipsum of the flow slot it goes
+// to is said (longer, not too long: the flow grows); one about as long
+// is not, nor one into a prompt.
+func TestMergeLonger(t *testing.T) {
+	s := sample(t, "workbook-sample.docx")
+	body := s.Slot("p4")
+	if body == nil || body.Capacity.PerLine == 0 || body.Capacity.Lines < 2 {
+		t.Fatalf("p4 %+v", body)
+	}
+	dir := t.TempDir()
+	long := strings.TrimSpace(strings.Repeat("The river runs on. ", body.Capacity.PerLine*(body.Capacity.Lines*2+2)/4))
+	short := strings.TrimSpace(strings.Repeat("The river runs on. ", body.Capacity.Words/4))
+	for _, c := range []struct {
+		text string
+		want bool
+	}{{long, true}, {short, false}} {
+		if err := os.WriteFile(filepath.Join(dir, "c.dj"), []byte("{slot=p4}\n"+c.text+"\n\n{slot=p11}\n"+long+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_, rep, err := Merge(s, content(t, filepath.Join(dir, "c.dj")), Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range rep.Placed {
+			switch p.Slot {
+			case "p4":
+				if p.Longer != c.want || p.SampleLines != body.Capacity.Lines || p.Over {
+					t.Errorf("%d words: %+v, want longer %v", p.Words, p, c.want)
+				}
+			case "p11":
+				if p.Longer {
+					t.Errorf("a prompt's slot said longer: %+v", p)
+				}
+			}
+		}
+	}
+	// the workbook's own text is about as long as its filler
+	_, rep, err := Merge(s, content(t, filepath.Join(templates, "workbook-content.dj")), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range rep.Placed {
+		if p.Longer {
+			t.Errorf("the workbook's text said longer: %+v", p)
+		}
+	}
+}
