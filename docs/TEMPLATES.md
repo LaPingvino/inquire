@@ -356,8 +356,9 @@ source's where a place was left untranslated, a quotation awaiting its
 authorised translation for one), and the report lists what was left,
 what is still to be put in and what the two sides do not share. The
 document's title and language become the translation's: in a `.dj`'s
-front matter, in a DOCX's `docProps/core.xml` and default run language
-(those parts change only then). A
+front matter, in a DOCX's `docProps/core.xml` and default run language,
+in an ODT's `meta.xml` and default paragraph style (those parts change
+only then). A
 quotation's target is never put in, even when the translator (or a tool
 filling every target) gave one, or took its `translate="no"` off: the
 place stays in the source language, is listed among the quotations
