@@ -64,6 +64,7 @@ func (mw *mdWriter) front() string {
 	add("lang", m.Lang)
 	add("bibliography", m.Bibliography) // pandoc --citeproc reads [@key] with these
 	add("csl", m.CSL)
+	add("nocite", m.Nocite)
 	if m.Slides() {
 		switch {
 		case m.SlideLevel > 0:

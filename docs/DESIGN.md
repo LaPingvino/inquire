@@ -511,6 +511,19 @@ What styles.toml does not express (theme fonts, latent styles, numbering
 definitions, style links, conditional table formatting) stays in the
 imported `styles.xml`, which InQuire keeps and patches (§7).
 
+**Written back canonically.** An import writes `styles.toml` in one
+form, whatever form the source had: only the styles that differ from
+the defaults (a default style as InQuire writes it to the office file
+is not repeated); the properties in the order the table above has them;
+a length always with a unit, in the shortest one that gives it exactly
+enough for an office file (`"1cm"` read back as 28.35 points is `"1cm"`
+again, `13` is `"13pt"`, `"6pt"` stays `"6pt"`); `leading` as written,
+except that ODT has only its `fo:line-height` share, which reads back as
+`line-height = "130%"` (the same line). The block form is canonical in
+the same way: a quote in the default `Quote` style is `> text`, so
+`{.Quote}` on a paragraph reads back as a quote; a quote in another
+style keeps its class.
+
 ## 5. Layer 3: layout (`layout.toml`)
 
 Without a layout file the document flows: one text frame per page inside

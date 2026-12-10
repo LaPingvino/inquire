@@ -281,7 +281,7 @@ func needs(bs []*model.Block, handDown bool) bool {
 // ODT). The bundle given is not changed; with nothing to do it is
 // returned.
 func View(b *bundle.Bundle, m Mode, handDown bool) *bundle.Bundle {
-	if b == nil || b.Doc == nil || !needs(b.Doc.Blocks, handDown) {
+	if b == nil || b.Doc == nil || !needs(b.Doc.Blocks, handDown) && b.Meta.Nocite == "" {
 		return b
 	}
 	nb := *b
@@ -345,7 +345,8 @@ func handDownLang(bs []*model.Block, lang string) {
 // citeView sets the citations of nb (a copy) and adds its bibliography.
 func citeView(nb *bundle.Bundle, lib *cite.Library, m Mode) {
 	occs := occurrences(nb.Doc.Blocks, lib)
-	if len(occs) == 0 {
+	nocite := Nocite(nb.Meta.Nocite)
+	if len(occs) == 0 && len(nocite) == 0 {
 		return
 	}
 	st := Style(nb, lib)
@@ -356,7 +357,7 @@ func citeView(nb *bundle.Bundle, lib *cite.Library, m Mode) {
 	body := strings.Join(lines, "\n")
 	switch m {
 	case Resolve:
-		texts := &setTexts{written: lines, set: strings.Split(cite.RenderWith(body, lib, nil, st), "\n")}
+		texts := &setTexts{written: lines, set: strings.Split(cite.RenderWith(body, lib, nocite, st), "\n")}
 		replaceCitations(nb.Doc.Blocks, lib, func(_ syntax.Citation, written string) []model.Inline {
 			if set, ok := texts.of(written); ok {
 				return mdInlines(set)
@@ -374,7 +375,7 @@ func citeView(nb *bundle.Bundle, lib *cite.Library, m Mode) {
 			return []model.Inline{{Kind: model.RawInline, URL: "latex", Text: "\\cite{" + c.Keys[0].Key + "}"}}
 		})
 	}
-	refs := cite.References(body, lib, nil, st)
+	refs := cite.References(body, lib, nocite, st)
 	if len(refs) == 0 {
 		return
 	}
@@ -396,6 +397,17 @@ func citeView(nb *bundle.Bundle, lib *cite.Library, m Mode) {
 		return
 	}
 	placeEntries(nb, entries)
+}
+
+// Nocite are meta's nocite keys ("@a, @b"; "*" for every work).
+func Nocite(s string) []string {
+	var out []string
+	for _, f := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ';' || r == ' ' || r == '\n' }) {
+		if k := strings.TrimPrefix(f, "@"); k != "" {
+			out = append(out, k)
+		}
+	}
+	return out
 }
 
 // placeEntries puts the bibliography into the ::: {#refs} div, else at

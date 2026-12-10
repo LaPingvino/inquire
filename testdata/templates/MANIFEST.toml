@@ -53,7 +53,7 @@ notes = "the picture workbook-content.dj shows"
 [[file]]
 name = "workbook-filled.inquire.pdf"
 made = "inquire render workbook-filled.docx -o workbook-filled.inquire.pdf"
-notes = "InQuire's own rendering: no header or footer yet (DOCX headers are not imported, DESIGN §7), the picture content control left out (a raw block)"
+notes = "InQuire's own rendering, its header the page's running head; the picture content control left out (a raw block)"
 
 [[file]]
 name = "workbook-filled.soffice.pdf"

@@ -67,10 +67,21 @@ func TestTranslateRoundTrip(t *testing.T) {
 	}
 	was, now := parts(book), parts(out)
 	for name, b := range was {
-		// the body, its language in the styles, and its relationships (a
-		// picture in a translated paragraph is named anew) change
-		if name != "word/document.xml" && name != "word/styles.xml" && name != "word/_rels/document.xml.rels" && !bytes.Equal(now[name], b) {
+		// the body, the header and footer, the language in the styles, and
+		// their relationships (a picture in a translated paragraph is named
+		// anew) change
+		switch name {
+		case "word/document.xml", "word/styles.xml", "word/_rels/document.xml.rels",
+			"word/header1.xml", "word/_rels/header1.xml.rels", "word/footer1.xml":
+			continue
+		}
+		if !bytes.Equal(now[name], b) {
 			t.Errorf("%s changed", name)
+		}
+	}
+	for _, p := range []string{"word/header1.xml", "word/footer1.xml"} {
+		if !strings.Contains(string(now[p]), "NL: ") {
+			t.Errorf("%s not translated:\n%s", p, now[p])
 		}
 	}
 	body := string(now["word/document.xml"])

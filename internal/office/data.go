@@ -47,11 +47,10 @@ func SetData(b *bundle.Bundle, values map[string]string) {
 	for k, v := range data {
 		all[k] = v
 	}
-	meta := map[string]any{}
-	for k, v := range map[string]string{"title": b.Meta.Title, "author": b.Meta.Author, "date": b.Meta.Date, "lang": b.Meta.Lang} {
-		if v != "" {
-			meta[k] = v
-		}
+	meta := map[string]any{} // every field the import found (empty ones left out)
+	var mb bytes.Buffer
+	if err := toml.NewEncoder(&mb).Encode(b.Meta); err == nil {
+		_, _ = toml.Decode(mb.String(), &meta)
 	}
 	if len(meta) > 0 {
 		all["meta"] = meta
@@ -86,7 +85,7 @@ func PaperName(w, h float64) string {
 // Margins is four margins as styles.toml writes them (one value when
 // they are the same).
 func Margins(top, right, bottom, left float64) string {
-	box := []string{Pt(top), Pt(right), Pt(bottom), Pt(left)}
+	box := []string{units.Readable(top), units.Readable(right), units.Readable(bottom), units.Readable(left)}
 	if box[0] == box[1] && box[1] == box[2] && box[2] == box[3] {
 		return box[0]
 	}

@@ -1,0 +1,189 @@
+package office
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/model"
+)
+
+// PropPrefix starts the names of the custom document properties (DOCX
+// docProps/custom.xml, ODT meta:user-defined) that carry the meta a
+// package has no element of its own for (docs/DESIGN.md §1.7: the
+// native equivalent first, else kept beside it).
+const PropPrefix = "inquire:"
+
+// Prop is one custom document property.
+type Prop struct{ Name, Value string }
+
+// Props are the custom properties a document's meta gives, in a fixed
+// order.
+func Props(b *bundle.Bundle) []Prop {
+	var ps []Prop
+	add := func(k, v string) {
+		if v != "" {
+			ps = append(ps, Prop{PropPrefix + k, v})
+		}
+	}
+	m := b.Meta
+	add("kind", m.Kind)
+	add("paper", m.Paper)
+	if m.SlideLevel != 0 {
+		add("slide-level", strconv.Itoa(m.SlideLevel))
+	}
+	add("bibliography", m.Bibliography)
+	add("csl", m.CSL)
+	// the page settings of layout.toml a word processor has no word for,
+	// always: they also say the file is InQuire's (PageFlags)
+	pn, top := "auto", "false"
+	if l := b.Layout; l != nil {
+		if l.Page.PageNumbers != nil {
+			pn = strconv.FormatBool(*l.Page.PageNumbers)
+		}
+		top = strconv.FormatBool(l.Page.SpaceAtTop)
+	}
+	ps = append(ps, Prop{PropPrefix + "page-numbers", pn}, Prop{PropPrefix + "space-at-top", top})
+	if l := b.Layout; l != nil { // the name of page 1's master, when it has a background to carry
+		if n := l.MasterOf(1); n != "" && n != "Default" && l.Masters[n] != nil && (l.Masters[n].Image != "" || l.Masters[n].Background != "") {
+			add("master", n)
+		}
+	}
+	model.Walk(b.Doc.Blocks, func(bl, _ *model.Block) bool { // a frame's id is not its name
+		if f := bl.Attr.Get("frame"); f != "" && bl.Attr.ID != "" && (bl.Kind == model.Div || bl.Kind == model.Para) {
+			ps = append(ps, Prop{FrameIDProp(f), bl.Attr.ID})
+		}
+		return true
+	})
+	return ps
+}
+
+// PageFlags are layout.toml's page-numbers and space-at-top as the
+// custom properties give them; ok is false when they do not (a file
+// InQuire did not write), and a reader goes by the word processor's
+// ways.
+func PageFlags(props map[string]string) (pageNumbers *bool, spaceAtTop, ok bool) {
+	pn, ok := props[PropPrefix+"page-numbers"]
+	if !ok {
+		return nil, false, false
+	}
+	if v, err := strconv.ParseBool(pn); err == nil {
+		pageNumbers = &v
+	}
+	return pageNumbers, props[PropPrefix+"space-at-top"] == "true", true
+}
+
+// StandIn is the block an element InQuire does not model becomes when
+// its package is not kept (docs/DESIGN.md §1.7, a visual stand-in): its
+// text as a paragraph, unmapped=kind saying what it was; nil when it
+// has no text.
+func StandIn(kind, text string) *model.Block {
+	text = strings.Join(strings.Fields(text), " ")
+	if text == "" {
+		return nil
+	}
+	b := &model.Block{Kind: model.Para, Inlines: []model.Inline{model.T(text)}}
+	b.Attr.Set("unmapped", kind)
+	return b
+}
+
+// FrameIDProp is the custom property that keeps the id of the block of
+// the anchored frame named name.
+func FrameIDProp(name string) string { return PropPrefix + "frame-id:" + name }
+
+// PackageProps are a package's custom properties by name: DOCX
+// docProps/custom.xml's, ODT meta.xml's meta:user-defined.
+func PackageProps(p *Package) map[string]string {
+	out := map[string]string{}
+	if d, err := p.Read("docProps/custom.xml"); err == nil {
+		if t, err := Parse(d); err == nil && t.Root() != nil {
+			for _, k := range t.Root().Elements() {
+				if v := k.Elements(); len(v) > 0 {
+					out[k.Get("", "name")] = v[0].InnerText()
+				}
+			}
+		}
+	}
+	if d, err := p.Read("meta.xml"); err == nil {
+		if t, err := Parse(d); err == nil {
+			if m := t.Find(nsOfficeODF, "meta"); m != nil {
+				for _, u := range m.Children(nsMetaODF, "user-defined") {
+					out[u.Get(nsMetaODF, "name")] = u.InnerText()
+				}
+			}
+		}
+	}
+	return out
+}
+
+// the ODF namespaces PackageProps reads
+const (
+	nsOfficeODF = "urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+	nsMetaODF   = "urn:oasis:names:tc:opendocument:xmlns:meta:1.0"
+)
+
+// SetProp takes one custom property into the bundle; false when it is
+// not one of InQuire's.
+func SetProp(b *bundle.Bundle, name, value string) bool {
+	k, ok := strings.CutPrefix(name, PropPrefix)
+	if !ok {
+		return false
+	}
+	value = strings.TrimSpace(value)
+	m := &b.Meta
+	switch k {
+	case "kind":
+		m.Kind = value
+	case "paper":
+		m.Paper = value
+	case "slide-level":
+		m.SlideLevel, _ = strconv.Atoi(value)
+	case "bibliography":
+		m.Bibliography = value
+	case "csl":
+		m.CSL = value
+	default:
+		return false
+	}
+	return true
+}
+
+// LangTag splits a language tag ("pt-BR", "sr-Latn-RS") into its
+// language, script and country, as ODF's fo:language, fo:script and
+// fo:country have them.
+func LangTag(tag string) (lang, script, country string) {
+	parts := strings.Split(tag, "-")
+	lang = strings.ToLower(parts[0])
+	for _, p := range parts[1:] {
+		switch {
+		case len(p) == 2 || len(p) == 3 && p[0] >= '0' && p[0] <= '9':
+			country = strings.ToUpper(p)
+		case len(p) == 4:
+			script = p
+		}
+	}
+	return lang, script, country
+}
+
+// JoinLang is LangTag's reverse ("" for no language, or ODF's "none"
+// and "zxx").
+func JoinLang(lang, script, country string) string {
+	if lang == "" || lang == "none" || lang == "zxx" {
+		return ""
+	}
+	tag := lang
+	if script != "" {
+		tag += "-" + script
+	}
+	if country != "" && country != "none" {
+		tag += "-" + country
+	}
+	return tag
+}
+
+// SourceStyle reports whether a paragraph style is a quote's source's
+// (Attribution, "Quote Source"): based on a quote style, it is no quote.
+func SourceStyle(name string) bool {
+	n := strings.ToLower(name)
+	return strings.Contains(n, "attribution") || strings.Contains(n, "source")
+}

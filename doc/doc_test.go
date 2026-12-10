@@ -103,8 +103,8 @@ After.
 	if b.Content != want {
 		t.Errorf("content:\n%s\nwant:\n%s", b.Content, want)
 	}
-	for _, s := range []string{"[paragraph.Heading1]", "keep-with-next = true", "size = 16.0", "[paragraph.BlockText]",
-		`align = "center"`, "[character.KeyWord]", "italic = true", "[character.Underline]", "underline = true", "size = 12.0"} {
+	for _, s := range []string{"[paragraph.Heading1]", "keep-with-next = true", `size = "16pt"`, "[paragraph.BlockText]",
+		`align = "center"`, "[character.KeyWord]", "italic = true", "[character.Underline]", "underline = true", `size = "12pt"`} {
 		if !strings.Contains(b.StylesTOML, s) {
 			t.Errorf("styles lack %q:\n%s", s, b.StylesTOML)
 		}

@@ -169,6 +169,8 @@ func (b *Bundle) parseYAMLFront() error {
 			b.Meta.Bibliography = yamlText(v)
 		case "csl":
 			b.Meta.CSL = yamlText(v)
+		case "nocite":
+			b.Meta.Nocite = yamlText(v)
 		case "kind":
 			b.Meta.Kind = yamlText(v)
 		case "paper":
@@ -236,6 +238,7 @@ func mergeMeta(a, b Meta) Meta {
 	set(&a.Paper, b.Paper)
 	set(&a.Bibliography, b.Bibliography)
 	set(&a.CSL, b.CSL)
+	set(&a.Nocite, b.Nocite)
 	if b.SlideLevel != 0 {
 		a.SlideLevel = b.SlideLevel
 	}

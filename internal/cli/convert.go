@@ -180,7 +180,16 @@ func writeOut(e *Env, c *ctx, b *bundle.Bundle, out string, opt formats.Options)
 	if err := formats.WriteFile(b, out, opt); err != nil {
 		return err
 	}
-	return c.ok(e, map[string]any{"out": out, "written": true}, "")
+	res := map[string]any{"out": out, "written": true}
+	if len(b.Notes) > 0 { // what the read could not keep: said, never silent
+		res["warnings"] = b.Notes
+		if !c.json {
+			for _, n := range b.Notes {
+				fmt.Fprintln(e.Stderr, "inquire: warning:", n)
+			}
+		}
+	}
+	return c.ok(e, res, "")
 }
 
 // regroup is convert --to slides|doc; set by the slides package.

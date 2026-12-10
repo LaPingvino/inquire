@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/internal/office"
 )
 
@@ -67,7 +68,8 @@ func mediaType(p string) string {
 	return m
 }
 
-func metaXML(title, author, date string) []byte {
+func metaXML(m bundle.Meta, props []office.Prop) []byte {
+	title, author, date := m.Title, m.Author, m.Date
 	var b strings.Builder
 	b.WriteString(xmlHeader + `<office:document-meta ` + rootNS + `><office:meta>`)
 	b.WriteString(`<meta:generator>` + office.Esc(office.Generator) + `</meta:generator>`)
@@ -79,6 +81,12 @@ func metaXML(title, author, date string) []byte {
 	}
 	if date != "" {
 		b.WriteString("<meta:creation-date>" + office.Esc(dateTime(date)) + "</meta:creation-date>")
+	}
+	if m.Lang != "" {
+		b.WriteString("<dc:language>" + office.Esc(m.Lang) + "</dc:language>")
+	}
+	for _, p := range props {
+		b.WriteString(`<meta:user-defined meta:name="` + office.Attr(p.Name) + `">` + office.Esc(p.Value) + "</meta:user-defined>")
 	}
 	b.WriteString("</office:meta></office:document-meta>")
 	return []byte(b.String())

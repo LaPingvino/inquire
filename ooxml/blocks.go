@@ -37,10 +37,21 @@ func (t *tmpl) bytes(n *office.Node) string {
 }
 
 // unitXML is one body element.
+//
+//nolint:gocyclo // one case a kind of unit
 func (w *writer) unitXML(u unit, t *tmpl) string {
 	if isFrame(u.b) {
 		if w.hostedNames[layout.FrameOf(u.b)] {
 			return "" // its host paragraph has it
+		}
+		if f := w.frameOf(u.b); f.Region != "" && f.Anchor == layout.AnchorPage {
+			if w.regions != nil { // a header or footer: its own part (regionParts)
+				w.regions = append(w.regions, u.b)
+				return ""
+			}
+			if w.existing != nil {
+				return "" // patched: the package keeps its own as they were
+			}
 		}
 		hold, waiting := w.holdFrames, w.pending
 		w.holdFrames, w.pending = false, nil // a frame in a frame stands in a paragraph of its own;
@@ -138,6 +149,8 @@ func styleOf(u unit) string {
 		return "ListNumber"
 	case u.level >= 0 && !u.cont:
 		return "ListBullet"
+	case u.quote && u.qstyle != "":
+		return u.qstyle
 	case u.quote:
 		return "Quote"
 	}

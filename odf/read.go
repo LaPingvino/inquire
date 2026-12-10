@@ -49,7 +49,10 @@ type reader struct {
 	// stdNormal: the document's default paragraph style "Standard" is
 	// InQuire's Normal (it has no "Normal" of its own)
 	stdNormal bool
-	lists     map[string]*office.Node // list styles by name
+	// defLang is the language of the default paragraph style
+	defLang string
+	props   map[string]string       // the custom document properties
+	lists   map[string]*office.Node // list styles by name
 	// lists' item counts so far, by list style and by xml:id (what a
 	// continuing list goes on from), and each item's number
 	listCounts, listIDs map[string]*[10]int
@@ -80,6 +83,7 @@ type reader struct {
 	pageLayouts  map[string]*office.Node
 	region       bool
 	unpatched    []string // the frames in frames, written with their host
+	losses       []string // what the read could not keep (bundle.Notes)
 }
 
 // entry is a top-level block read and the body elements it came from.
@@ -125,6 +129,7 @@ func (r *reader) load() (*office.Node, error) {
 		return nil, fmt.Errorf("odt: content.xml: %w", err)
 	}
 	r.sheet = style.Default()
+	r.props = office.PackageProps(r.pkg)
 	if d, err := r.pkg.Read("styles.xml"); err == nil {
 		if t, err := office.Parse(d); err == nil && t.Root() != nil {
 			r.styles(t.Root())
@@ -138,6 +143,10 @@ func (r *reader) load() (*office.Node, error) {
 		return nil, fmt.Errorf("odt: no office:text")
 	}
 	r.readRegions(text.Child(Text, "tracked-changes"))
+	if pn, top, ok := office.PageFlags(r.props); ok { // InQuire's own file: as its layout had them
+		r.layout.Page.PageNumbers, r.layout.Page.SpaceAtTop = pn, top
+		return text, nil
+	}
 	no := false
 	r.layout.Page.PageNumbers = &no // its footers have its page numbers
 	r.layout.Page.SpaceAtTop = true
@@ -174,10 +183,18 @@ func (r *reader) styles(root *office.Node) {
 		r.pageLayouts[k.Get(Style, "name")] = k
 	}
 	r.masterStyles = root.Child(Office, "master-styles")
+	if pl := root.Path(Office, "automatic-styles").Child(Style, "page-layout"); pl != nil {
+		if pp := pl.Child(Style, "page-layout-properties"); pp != nil {
+			r.readPageBackground(pp)
+		}
+	}
 	r.stdNormal = r.named["paragraph/Standard"] != nil && r.named["paragraph/Normal"] == nil
 	base := officeBase()
 	for _, d := range root.Path(Office, "styles").Children(Style, "default-style") {
 		if d.Get(Style, "family") == "paragraph" {
+			if tp := d.Child(Style, "text-properties"); tp != nil {
+				r.defLang = office.JoinLang(tp.Get(FO, "language"), tp.Get(FO, "script"), tp.Get(FO, "country"))
+			}
 			readProps(d, &base)
 			r.family(&base)
 		}
@@ -202,12 +219,29 @@ func (r *reader) styles(root *office.Node) {
 		if p.Next == name {
 			p.Next = ""
 		}
-		r.idx.Styles[fam+"/"+name] = propsHash(&p)
-		if d := r.sheet.Get(fam, name); d != nil && propsHash(d) == propsHash(&p) {
+		r.idx.Styles[fam+"/"+name] = propsHash(style.Rounded(&p))
+		if d := r.sheet.Get(fam, name); d != nil && (propsHash(d) == propsHash(&p) || sameStyle(fam, name, d, &p)) {
+			// the default style as InQuire writes it: styles.toml need not
+			// say it, and the default is what the index knows it as
+			r.idx.Styles[fam+"/"+name] = propsHash(d)
 			continue
 		}
 		r.sheet.Set(fam, name, &p)
 	}
+}
+
+// sameStyle reports whether a style read is the default one as an ODT
+// has it (the same style:style; a root style over officeBase, as read).
+func sameStyle(fam, name string, def, read *style.Props) bool {
+	want := *def
+	if fam == style.Paragraph && want.BasedOn == "" {
+		want = style.Over(officeBase(), want)
+		want.BasedOn, want.Next = def.BasedOn, def.Next
+	}
+	if want.Next == name {
+		want.Next = ""
+	}
+	return styleXML(fam, name, &want, "", nil) == styleXML(fam, name, read, "", nil)
 }
 
 // officeBase is what an office document's paragraphs have unless its
@@ -313,13 +347,16 @@ func (r *reader) readRegions(tc *office.Node) {
 func (r *reader) finish(blocks []*model.Block, src []byte) (*bundle.Bundle, error) {
 	blocks = append(blocks, r.notes...)
 	b := bundle.New("")
+	b.Notes = r.losses
 	b.Content = djot.Write(blocks)
 	b.Reparse()
+	b.Meta.Lang = r.defLang
 	r.readMeta(b)
 	for k, v := range r.data {
 		r.idx.Data[k] = v
 	}
 	office.SetData(b, r.data)
+	office.DropDefaultPage(r.page)
 	if len(r.page) > 0 {
 		r.sheet.Page = r.page
 	}
@@ -368,6 +405,12 @@ func (r *reader) readMeta(b *bundle.Bundle) {
 		b.Meta.Author = strings.TrimSpace(m.Child(DC, "creator").InnerText())
 	}
 	b.Meta.Date = plainDate(strings.TrimSpace(m.Child(Meta, "creation-date").InnerText()))
+	if l := strings.TrimSpace(m.Child(DC, "language").InnerText()); l != "" {
+		b.Meta.Lang = l
+	}
+	for name, v := range r.props {
+		office.SetProp(b, name, v)
+	}
 }
 
 // asset is the bundle path of a package picture, read in once.

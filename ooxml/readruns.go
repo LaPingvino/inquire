@@ -24,13 +24,17 @@ type pstate struct {
 	bmID    string
 	opaque  []string
 	content bool // something that does not map holds content (a chart, a text box)
+	nested  int  // the paragraphs read inside this one (an inline content control's)
 	sawText bool
 
 	fldDepth  int
 	fldInstr  strings.Builder
 	fldResult bool
-	fldKnown  string // the field being read, when InQuire knows it
+	fldKnown  string          // the field being read, when InQuire knows it
 	fldShown  strings.Builder // a mail merge field's result: the value it shows
+	// bib: the paragraph is (in) Word's bibliography, which the document's
+	// own, made from the same sources, stands for; bibStart: it starts it
+	bib, bibStart bool
 
 	field      string // a named field's bookmark is open: its name
 	fieldID    string
@@ -40,7 +44,11 @@ type pstate struct {
 
 func (r *reader) inlinesOf(p *office.Node) *pstate {
 	ps := &pstate{r: r, base: r.paraBase(r.paraStyle(p.Child(W, "pPr")))}
+	if r.inBib { // a paragraph of Word's bibliography (its field's result)
+		ps.fldDepth, ps.fldResult, ps.fldKnown, ps.bib = 1, true, "bibliography", true
+	}
 	ps.walk(p, nil)
+	r.inBib = ps.bib && ps.fldDepth > 0
 	return ps
 }
 
@@ -100,10 +108,21 @@ func (ps *pstate) walk(n *office.Node, marks []office.Mark) {
 			ps.walk(k, marks)
 		case "sdt":
 			ps.skip("w:sdt")
+			saved := ps.nested
+			ps.nested = 0 // its paragraphs: a line break between them, none before
 			ps.walk(k.Child(W, "sdtContent"), marks)
+			ps.nested = saved
+		case "p": // a paragraph in an inline content control (Word's citations): its runs in the line
+			if ps.nested > 0 {
+				ps.leaf(model.Inline{Kind: model.HardBreak}, marks)
+			}
+			ps.nested++
+			ps.walk(k, marks)
 		case "fldSimple":
 			if name := knownField(k.Get(W, "instr")); name != "" {
 				ps.leaf(model.Inline{Kind: model.Field, Text: name}, marks)
+			} else if c := ps.r.citation(k.Get(W, "instr")); c != "" {
+				ps.leaf(model.Inline{Kind: model.Text, Text: c}, marks) // the citation, its result the style's
 			} else {
 				ps.skip("field:" + strings.TrimSpace(k.Get(W, "instr")))
 				if url, _ := fieldTarget(k.Get(W, "instr")); url != "" && !hasLink(marks) && (url[0] != '#' || ps.r.isTarget(url[1:])) {
@@ -287,6 +306,12 @@ func (ps *pstate) run(k *office.Node, marks []office.Mark) {
 			ps.leaf(model.Inline{Kind: model.HardBreak}, marks)
 		case "drawing":
 			ps.drawing(c, marks)
+		case "object": // an embedded object: its picture, the object kept for passthrough
+			ps.skip("w:object")
+			ps.content = true
+			if in, ok := ps.r.objectPicture(c); ok {
+				ps.leaf(in, marks)
+			}
 		case "ruby":
 			// the base text, the reading as the span's ruby attribute
 			ps.skip("w:ruby")
@@ -357,7 +382,14 @@ func (ps *pstate) keepShown() {
 func (ps *pstate) separate(marks []office.Mark) {
 	instr := strings.TrimSpace(ps.fldInstr.String())
 	ps.fldKnown = knownField(instr)
-	if ps.fldKnown != "" {
+	if ps.r.bibliography(instr) {
+		ps.fldKnown, ps.bib, ps.bibStart = "bibliography", true, true
+	} else if c := ps.r.citation(instr); c != "" { // the citation, its result the style's
+		ps.fldKnown = "citation"
+		ps.fldDepth = 0
+		ps.leaf(model.Inline{Kind: model.Text, Text: c}, marks)
+		ps.fldDepth = 1
+	} else if ps.fldKnown != "" {
 		ps.fldDepth = 0
 		ps.leaf(model.Inline{Kind: model.Field, Text: ps.fldKnown}, marks)
 		ps.fldDepth = 1
@@ -505,6 +537,10 @@ func commentHash(in *model.Inline) string {
 
 // drawing reads a picture; anything else drawn is kept opaque.
 func (ps *pstate) drawing(d *office.Node, marks []office.Mark) {
+	if isMasterDrawing(d) { // a layout master's background: the master has it
+		ps.skip("w:drawing")
+		return
+	}
 	in, ok := ps.r.pictureOf(d)
 	if !ok {
 		ps.skip("w:drawing")

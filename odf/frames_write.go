@@ -23,6 +23,15 @@ func (w *writer) frameOf(b *model.Block) layout.Frame {
 	return layout.Frame{Name: name, Anchor: layout.AnchorParagraph, W: units.Length(6 * 72 / 2.54), Grow: true, Wrap: layout.WrapNone}
 }
 
+// zIndex is a frame's draw:z-index: a negative z (behind the text, its
+// style's run-through background) counts up from 0 again.
+func zIndex(z int) int {
+	if z < 0 {
+		return -z - 1
+	}
+	return z
+}
+
 var wrapOut = map[string]string{layout.WrapNone: "none", layout.WrapLeft: "left", layout.WrapRight: "right",
 	layout.WrapAround: "biggest", layout.WrapThrough: "run-through"}
 
@@ -31,9 +40,9 @@ func (w *writer) graphicStyle(f layout.Frame, picture bool) string {
 	var a strings.Builder
 	if v := wrapOut[f.Wrap]; v != "" {
 		a.WriteString(` style:wrap="` + v + `"`)
-		if v == "run-through" && f.Z < 0 {
-			a.WriteString(` style:run-through="background"`)
-		}
+	}
+	if f.Z < 0 { // behind the text: z -1, -2, … are z-index 0, 1, … in the background
+		a.WriteString(` style:run-through="background"`)
 	}
 	rel := "paragraph"
 	if f.Anchor == layout.AnchorPage {
@@ -98,6 +107,10 @@ func (w *writer) freshFrame(b *model.Block) string {
 	if f.VPos == "" {
 		s.WriteString(` svg:y="` + l(f.Y) + `"`)
 	}
+	if f.W <= 0 { // no width given: the text's
+		pw, _, m := office.Page(w.b, w.sheet)
+		f.W = units.Length(pw - m[1] - m[3])
+	}
 	if f.FitWidth && !picture {
 		s.WriteString(` fo:min-width="` + l(f.W) + `"`) // as wide as its text
 	} else {
@@ -106,7 +119,7 @@ func (w *writer) freshFrame(b *model.Block) string {
 	if !f.Grow && f.H > 0 {
 		s.WriteString(` svg:height="` + l(f.H) + `"`)
 	}
-	s.WriteString(` draw:z-index="` + strconv.Itoa(max(f.Z, 0)) + `">`)
+	s.WriteString(` draw:z-index="` + strconv.Itoa(zIndex(f.Z)) + `">`)
 	if picture {
 		img := ""
 		for _, in := range b.Inlines {

@@ -58,6 +58,9 @@ type writer struct {
 	picOf     func(f *office.Node) (model.Inline, bool) // a picture frame as the import read it
 	// keepRegions: a patched package keeps its headers and footers
 	keepRegions bool
+	// regions: a fresh document's header and footer frames, written into
+	// its master page (regionsXML)
+	regions []*model.Block
 	// stdNormal: the package's default paragraph style "Standard" is
 	// styles.toml's Normal
 	stdNormal bool
@@ -171,7 +174,9 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 	w := newWriter(b)
 	w.holdFrames = true
 	w.inLine = markedFrames(b.Doc.Blocks)
+	w.regions = []*model.Block{}
 	body := w.body()
+	regions, regionAutos, regionMedia := w.regionsXML()
 	var c strings.Builder
 	c.WriteString(xmlHeader + `<office:document-content ` + rootNS + `><office:automatic-styles>`)
 	c.WriteString(strings.Join(w.autoXML, ""))
@@ -182,10 +187,11 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 	c.WriteString(body + `</office:text></office:body></office:document-content>`)
 	parts := []office.Part{
 		{Name: "content.xml", Data: []byte(c.String())},
-		{Name: "styles.xml", Data: stylesXML(w.sheet, w.pageLayout(), w.b.Meta.Lang)},
-		{Name: "meta.xml", Data: metaXML(b.Meta.Title, b.Meta.Author, b.Meta.Date)},
+		{Name: "styles.xml", Data: stylesXML(w.sheet, w.pageLayout()+regionAutos, w.b.Meta.Lang, regions)},
+		{Name: "meta.xml", Data: metaXML(b.Meta, office.Props(b))},
 	}
 	parts = append(parts, w.newMedia...)
+	parts = append(parts, regionMedia...)
 	var names []string
 	for _, p := range parts {
 		names = append(names, p.Name)
@@ -203,33 +209,24 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 	return z.Close()
 }
 
-// pageLayout is the page: size and margins from styles.toml's [page] or
-// the document's paper.
+// pageLayout is the page: its size and margins (office.Page: layout.toml's
+// [page], styles.toml's, the document's paper), its columns and the
+// master's background.
 func (w *writer) pageLayout() string {
-	paper, _ := w.sheet.Page["paper"].(string)
-	if paper == "" {
-		paper = w.b.Meta.Paper
-	}
-	pw, ph, err := units.Paper(paper)
-	if err != nil {
-		pw, ph, _ = units.Paper("a4")
-	}
-	m := units.Box{72, 72, 72, 72}
-	if v, ok := w.sheet.Page["margins"]; ok {
-		if bx, err := units.ParseBox(v); err == nil {
-			m = bx
-		}
-	}
+	pw, ph, m := office.Page(w.b, w.sheet)
 	l := func(f float64) string { x := units.Length(f); return ptLen(&x) }
-	cols := "/>"
+	bgAttrs, inner := w.pageBackground()
 	if lay := w.b.Layout; lay != nil && lay.Page.Columns > 1 {
 		gap := lay.Page.ColumnGap
-		cols = fmt.Sprintf(`><style:columns fo:column-count="%d" fo:column-gap="%s"/></style:page-layout-properties>`,
-			lay.Page.Columns, ptLen(&gap))
+		inner += fmt.Sprintf(`<style:columns fo:column-count="%d" fo:column-gap="%s"/>`, lay.Page.Columns, ptLen(&gap))
+	}
+	end := "/>"
+	if inner != "" {
+		end = ">" + inner + "</style:page-layout-properties>"
 	}
 	return fmt.Sprintf(`<style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="%s" fo:page-height="%s" `+
-		`fo:margin-top="%s" fo:margin-right="%s" fo:margin-bottom="%s" fo:margin-left="%s"%s</style:page-layout>`,
-		l(pw), l(ph), l(m[0]), l(m[1]), l(m[2]), l(m[3]), cols)
+		`fo:margin-top="%s" fo:margin-right="%s" fo:margin-bottom="%s" fo:margin-left="%s"%s%s</style:page-layout>`,
+		l(pw), l(ph), l(m[0]), l(m[1]), l(m[2]), l(m[3]), bgAttrs, end)
 }
 
 // unit is what one body element holds: a paragraph, heading, code
@@ -241,11 +238,14 @@ type unit struct {
 	quote bool
 	id    string
 	code  *string // a code block's line: ODT has a paragraph a line
+	// qstyle is the style of the quote the unit is in, when it has one
+	qstyle string
 }
 
 func unitsOf(top *model.Block) []unit {
 	var out []unit
 	var walk func(b *model.Block, quote bool)
+	qstyle := "" // a quote's own style (its class), for its paragraphs
 	walk = func(b *model.Block, quote bool) {
 		switch {
 		case isFrame(b), isGrid(b):
@@ -254,9 +254,14 @@ func unitsOf(top *model.Block) []unit {
 		}
 		switch b.Kind {
 		case model.Quote, model.Div:
+			saved := qstyle
+			if b.Kind == model.Quote && b.Attr.Style() != "" {
+				qstyle = b.Attr.Style()
+			}
 			for _, c := range b.Children {
 				walk(c, quote || b.Kind == model.Quote)
 			}
+			qstyle = saved
 		case model.Footnote, model.Pause:
 		case model.Code:
 			if strings.HasPrefix(b.Lang, "=") { // raw content: one unit, written or left out whole
@@ -271,7 +276,7 @@ func unitsOf(top *model.Block) []unit {
 				out = append(out, u)
 			}
 		default:
-			out = append(out, unit{b: b, top: top, quote: quote, id: b.Attr.ID})
+			out = append(out, unit{b: b, top: top, quote: quote, qstyle: qstyle, id: b.Attr.ID})
 		}
 	}
 	walk(top, false)

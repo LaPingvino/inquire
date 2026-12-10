@@ -13,7 +13,6 @@ import (
 	"github.com/LaPingvino/inquire/metafile"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
-	"github.com/LaPingvino/inquire/units"
 )
 
 // Source is where an imported DOCX is kept in a bundle.
@@ -56,6 +55,9 @@ type writer struct {
 	holdFrames  bool
 	pending     []string
 	hostedNames map[string]bool
+	// regions: a fresh document's header and footer frames, written as
+	// its header and footer parts (nil: patching, the package keeps its own)
+	regions []*model.Block
 }
 
 func newWriter(b *bundle.Bundle) *writer {
@@ -112,13 +114,21 @@ func (w *writer) body() string {
 func fresh(b *bundle.Bundle, out io.Writer) error {
 	w := newWriter(b)
 	w.holdFrames = true
+	w.regions = []*model.Block{}
 	body := w.body()
-	doc := xmlHeader + `<w:document ` + docNS + `><w:body>` + body + w.sectPr() + `</w:body></w:document>`
+	pw, ph, _ := office.Page(w.b, w.sheet)
+	hdrRef, titlePg, hdrParts := w.regionParts(pw, ph)
+	if titlePg {
+		hdrRef += "<w:titlePg/>"
+	}
+	bg := w.masterBackground()
+	doc := xmlHeader + `<w:document ` + docNS + `>` + bg + `<w:body>` + body + w.sectPr(hdrRef) + `</w:body></w:document>`
 	parts := []office.Part{{Name: "word/document.xml", Data: []byte(doc)}}
+	parts = append(parts, hdrParts...)
 	w.docRels.id(relStyles, "styles.xml", false)
 	parts = append(parts, office.Part{Name: "word/styles.xml", Data: stylesXML(w.sheet, w.b.Meta.Lang)})
 	w.docRels.id(relSettings, "settings.xml", false)
-	parts = append(parts, office.Part{Name: "word/settings.xml", Data: []byte(settingsXML)})
+	parts = append(parts, office.Part{Name: "word/settings.xml", Data: settingsXML(w.b.Meta.Lang, bg != "")})
 	if len(w.num.nums) > 0 {
 		w.docRels.id(relNumbering, "numbering.xml", false)
 		parts = append(parts, office.Part{Name: "word/numbering.xml", Data: w.num.xml()})
@@ -134,14 +144,22 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 		w.docRels.id(relComments, "comments.xml", false)
 		parts = append(parts, office.Part{Name: "word/comments.xml", Data: commentsXML(w.comments)})
 	}
+	if src := sourcesPart(b); src != nil { // the bibliography, as Word keeps its sources
+		w.docRels.id(relCustomXML, "../customXml/item1.xml", false)
+		parts = append(parts, src...)
+	}
 	parts = append(parts, office.Part{Name: "word/_rels/document.xml.rels", Data: w.docRels.xml()})
 	parts = append(parts, w.mediaParts...)
 	pkgRels := newRels("rId")
 	pkgRels.id(relDoc, "word/document.xml", false)
 	pkgRels.id(relCore, "docProps/core.xml", false)
 	pkgRels.id(relApp, "docProps/app.xml", false)
+	if props := office.Props(b); len(props) > 0 {
+		pkgRels.id(relCustom, "docProps/custom.xml", false)
+		parts = append(parts, office.Part{Name: "docProps/custom.xml", Data: customXML(props)})
+	}
 	parts = append(parts, office.Part{Name: "_rels/.rels", Data: pkgRels.xml()},
-		office.Part{Name: "docProps/core.xml", Data: coreXML(b.Meta.Title, b.Meta.Author, b.Meta.Date)},
+		office.Part{Name: "docProps/core.xml", Data: coreXML(b.Meta)},
 		office.Part{Name: "docProps/app.xml", Data: []byte(appXML())})
 	var names []string
 	for _, p := range parts {
@@ -159,29 +177,16 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 	return z.Close()
 }
 
-// sectPr is the page: its size and margins from styles.toml's [page] or
-// the document's paper.
-func (w *writer) sectPr() string {
-	paper, _ := w.sheet.Page["paper"].(string)
-	if paper == "" {
-		paper = w.b.Meta.Paper
-	}
-	pw, ph, err := units.Paper(paper)
-	if err != nil {
-		pw, ph, _ = units.Paper("a4")
-	}
-	m := units.Box{72, 72, 72, 72}
-	if v, ok := w.sheet.Page["margins"]; ok {
-		if bx, err := units.ParseBox(v); err == nil {
-			m = bx
-		}
-	}
+// sectPr is the page: its size and margins (office.Page: layout.toml's
+// [page], styles.toml's, the document's paper), its header.
+func (w *writer) sectPr(hdrRef string) string {
+	pw, ph, m := office.Page(w.b, w.sheet)
 	tw := func(pt float64) int { return int(pt*20 + 0.5) }
 	cols := ""
 	if lay := w.b.Layout; lay != nil && lay.Page.Columns > 1 {
 		cols = fmt.Sprintf(`<w:cols w:num="%d" w:space="%d"/>`, lay.Page.Columns, tw(lay.Page.ColumnGap.Pt()))
 	}
-	return fmt.Sprintf(`<w:sectPr><w:pgSz w:w="%d" w:h="%d"/><w:pgMar w:top="%d" w:right="%d" w:bottom="%d" w:left="%d" `+
+	return fmt.Sprintf(`<w:sectPr>`+hdrRef+`<w:pgSz w:w="%d" w:h="%d"/><w:pgMar w:top="%d" w:right="%d" w:bottom="%d" w:left="%d" `+
 		`w:header="708" w:footer="708" w:gutter="0"/>%s</w:sectPr>`, tw(pw), tw(ph), tw(m[0]), tw(m[1]), tw(m[2]), tw(m[3]), cols)
 }
 

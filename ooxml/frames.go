@@ -32,7 +32,10 @@ func frameDrawing(c *office.Node) *office.Node {
 			d = ch.Child(W, "drawing")
 		}
 	}
-	if d == nil || !d.Is(W, "drawing") {
+	if isVMLBox(d) {
+		return d
+	}
+	if d == nil || !d.Is(W, "drawing") || isMasterDrawing(d) {
 		return nil
 	}
 	switch drawingKind(d) {
@@ -49,7 +52,7 @@ func frameDrawing(c *office.Node) *office.Node {
 // drawingKind is what a drawing holds that maps: "text", "picture", "".
 func drawingKind(d *office.Node) string {
 	switch {
-	case d.Find(WPS, "txbx") != nil && d.Find(W, "txbxContent") != nil:
+	case d.Find(WPS, "txbx") != nil && d.Find(W, "txbxContent") != nil, isVMLBox(d):
 		return "text"
 	case d.Find(PIC, "pic") != nil && d.Find(A, "blip") != nil:
 		return "picture"
@@ -88,11 +91,29 @@ func emu(s string) units.Length {
 var relIn = map[string]string{"page": "page", "margin": "margin", "leftMargin": "page", "rightMargin": "page",
 	"topMargin": "page", "bottomMargin": "page", "insideMargin": "page", "outsideMargin": "page"}
 
+// cmpLen is a, or b when a is zero.
+func cmpLen(a, b units.Length) units.Length {
+	if a != 0 {
+		return a
+	}
+	return b
+}
+
 // geometry is an anchored drawing's place, size and look.
+//
+//nolint:gocyclo // one step a property of the anchor
 func (r *reader) geometry(d *office.Node, name string) layout.Frame {
+	if isVMLBox(d) {
+		return vmlGeometry(d, name)
+	}
 	lf := layout.Frame{Name: name, Anchor: layout.AnchorParagraph}
 	ext := d.Find(WP, "extent")
 	lf.W, lf.H = emu(ext.Get("", "cx")), emu(ext.Get("", "cy"))
+	if lf.W == 0 || lf.H == 0 { // no extent: the shape's own size
+		if x := d.Find(A, "xfrm").Child(A, "ext"); x != nil {
+			lf.W, lf.H = cmpLen(lf.W, emu(x.Get("", "cx"))), cmpLen(lf.H, emu(x.Get("", "cy")))
+		}
+	}
 	a := d.Child(WP, "anchor")
 	if a == nil { // an inline text box: in its line
 		lf.Anchor = layout.AnchorChar
@@ -127,8 +148,8 @@ func (r *reader) geometry(d *office.Node, name string) layout.Frame {
 		}
 	}
 	lf.Z, _ = strconv.Atoi(a.Get("", "relativeHeight"))
-	if a.Get("", "behindDoc") == "1" {
-		lf.Z = -lf.Z
+	if b := a.Get("", "behindDoc"); b == "1" || b == "true" {
+		lf.Z = -max(lf.Z, 1) // behind the text, even at height 0
 	}
 	var m []string
 	nonzero := false
@@ -148,7 +169,7 @@ func (r *reader) geometry(d *office.Node, name string) layout.Frame {
 func shapeLook(lf *layout.Frame, d *office.Node) {
 	if sp := d.Find(WPS, "spPr"); sp != nil {
 		if c := sp.Child(A, "solidFill").Child(A, "srgbClr").Get("", "val"); c != "" {
-			lf.Background = "#" + strings.ToLower(c)
+			lf.Background = "#" + c
 		}
 		if ln := sp.Child(A, "ln"); ln != nil && ln.Child(A, "noFill") == nil {
 			w := emu(ln.Get("", "w"))
@@ -159,7 +180,7 @@ func shapeLook(lf *layout.Frame, d *office.Node) {
 			if c == "" {
 				c = "000000"
 			}
-			lf.Border = strconv.FormatFloat(math.Round(w.Pt()*100)/100, 'f', -1, 64) + "pt #" + strings.ToLower(c)
+			lf.Border = strconv.FormatFloat(math.Round(w.Pt()*100)/100, 'f', -1, 64) + "pt #" + c
 		}
 	}
 	if bp := d.Find(WPS, "bodyPr"); bp != nil {
@@ -191,6 +212,7 @@ func (r *reader) frameItem(c *office.Node, nth int) (item, bool) {
 	name := r.frameName(d)
 	lf := r.geometry(d, name)
 	fe := office.FrameEntry{Name: name, Nth: nth}
+	vml := isVMLBox(d)
 	var b *model.Block
 	switch drawingKind(d) {
 	case "picture":
@@ -211,10 +233,14 @@ func (r *reader) frameItem(c *office.Node, nth int) (item, bool) {
 	r.layout.AnchoredFrames = append(r.layout.AnchoredFrames, lf)
 	r.frameNodes[name] = c
 	it := item{kind: "frame", block: b}
-	if r.inFrame { // a text box in a text box: kept in its paragraph, not patched
+	switch {
+	case r.inFrame: // a text box in a text box: kept in its paragraph, not patched
 		r.unpatched = append(r.unpatched, name)
 		it.opaque = []string{"w:drawing in a text box (an edit is not exported)"}
-	} else {
+	case vml: // a VML text box: written back with its paragraph as it was
+		r.unpatched = append(r.unpatched, name)
+		it.opaque = []string{"w:pict text box (an edit is not exported)"}
+	default:
 		r.idx.Frames = append(r.idx.Frames, fe)
 	}
 	return it, true
@@ -248,7 +274,7 @@ func (r *reader) hostParagraph(e *office.Node, slot int) item {
 		}
 		if it, ok := r.frameItem(c, len(frames)); ok {
 			r.hosted[c] = true
-			if !r.inFrame {
+			if !r.inFrame && !isVMLBox(c) {
 				r.idx.Frames[len(r.idx.Frames)-1].Host = slot
 			}
 			frames = append(frames, it)
@@ -256,6 +282,9 @@ func (r *reader) hostParagraph(e *office.Node, slot int) item {
 	}
 	it := r.paragraph(e)
 	it.frames = frames
+	if it.kind == "raw" && len(frames) > 0 {
+		it.block.Text = "" // its text is its frames'
+	}
 	return it
 }
 
@@ -329,12 +358,12 @@ func anchorXML(f layout.Frame, id int, g string) string {
 	}
 	wrap := map[string]string{layout.WrapNone: `<wp:wrapTopAndBottom/>`, layout.WrapLeft: `<wp:wrapSquare wrapText="left"/>`,
 		layout.WrapRight: `<wp:wrapSquare wrapText="right"/>`, layout.WrapAround: `<wp:wrapSquare wrapText="bothSides"/>`}[f.Wrap]
-	behind := "0"
 	if wrap == "" {
 		wrap = `<wp:wrapNone/>`
-		if f.Z < 0 {
-			behind = "1"
-		}
+	}
+	behind := "0"
+	if f.Z < 0 { // behind the text, whatever the wrapping: the sign of z kept
+		behind = "1"
 	}
 	d := [4]int64{}
 	if f.Margin != nil {

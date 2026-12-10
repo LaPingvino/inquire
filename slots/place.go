@@ -179,14 +179,36 @@ func (p *placer) flat() {
 		}
 	}
 	p.top, p.foot = math.Inf(1), 0
+	running := runningFrames(p.s)
 	for _, bx := range p.s.Layout {
-		if bx.W > 0 && bx.H > 0 {
+		if bx.W > 0 && bx.H > 0 && !running(bx.ID) { // the main flow's: headers and footers stand outside it
 			p.top = math.Min(p.top, bx.Y)
 			p.foot = math.Max(p.foot, bx.Y+bx.H)
 		}
 	}
 	if math.IsInf(p.top, 1) {
 		p.top, p.foot = 72, 0
+	}
+}
+
+// runningFrames reports whether a layout box's id is a header's or a
+// footer's (the frame's, or a block in it).
+func runningFrames(s *Sample) func(id string) bool {
+	var names []string
+	if s.Bundle.Layout != nil {
+		for _, lf := range s.Bundle.Layout.AnchoredFrames {
+			if lf.Region != "" {
+				names = append(names, lf.Name)
+			}
+		}
+	}
+	return func(id string) bool {
+		for _, n := range names {
+			if id == n || strings.HasPrefix(id, n+"-") {
+				return true
+			}
+		}
+		return false
 	}
 }
 

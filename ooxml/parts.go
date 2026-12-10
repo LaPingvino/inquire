@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/internal/office"
 )
 
@@ -40,6 +41,8 @@ const (
 	relLink      = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink"
 	relCore      = "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties"
 	relApp       = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties"
+	relCustom    = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties"
+	relCustomXML = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXml"
 )
 
 const xmlHeader = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` + "\n"
@@ -153,14 +156,16 @@ func readRels(data []byte, prefix string) *rels {
 func contentTypes(parts []string) []byte {
 	defaults := map[string]string{"rels": "application/vnd.openxmlformats-package.relationships+xml", "xml": "application/xml"}
 	over := map[string]string{
-		"/word/document.xml":  "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml",
-		"/word/styles.xml":    "application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml",
-		"/word/numbering.xml": "application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml",
-		"/word/footnotes.xml": "application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml",
-		"/word/comments.xml":  "application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml",
-		"/word/settings.xml":  "application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml",
-		"/docProps/core.xml":  "application/vnd.openxmlformats-package.core-properties+xml",
-		"/docProps/app.xml":   "application/vnd.openxmlformats-officedocument.extended-properties+xml",
+		"/word/document.xml":        "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml",
+		"/word/styles.xml":          "application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml",
+		"/word/numbering.xml":       "application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml",
+		"/word/footnotes.xml":       "application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml",
+		"/word/comments.xml":        "application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml",
+		"/word/settings.xml":        "application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml",
+		"/docProps/core.xml":        "application/vnd.openxmlformats-package.core-properties+xml",
+		"/docProps/app.xml":         "application/vnd.openxmlformats-officedocument.extended-properties+xml",
+		"/docProps/custom.xml":      "application/vnd.openxmlformats-officedocument.custom-properties+xml",
+		"/customXml/itemProps1.xml": "application/vnd.openxmlformats-officedocument.customXmlProperties+xml",
 	}
 	var b strings.Builder
 	b.WriteString(xmlHeader + `<Types xmlns="` + CT + `">`)
@@ -185,6 +190,12 @@ func contentTypes(parts []string) []byte {
 		fmt.Fprintf(&b, `<Default Extension="%s" ContentType="%s"/>`, e, ct)
 	}
 	for _, p := range parts {
+		switch {
+		case strings.HasPrefix(p, "word/header") && strings.HasSuffix(p, ".xml"):
+			over["/"+p] = "application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"
+		case strings.HasPrefix(p, "word/footer") && strings.HasSuffix(p, ".xml"):
+			over["/"+p] = "application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"
+		}
 		if ct, ok := over["/"+p]; ok {
 			fmt.Fprintf(&b, `<Override PartName="/%s" ContentType="%s"/>`, p, ct)
 		}
@@ -199,11 +210,24 @@ func mediaType(ext string) string {
 		"emf": "image/x-emf", "wmf": "image/x-wmf"}[strings.ToLower(ext)]
 }
 
-const settingsXML = xmlHeader + `<w:settings xmlns:w="` + W + `"><w:footnotePr><w:footnote w:id="-1"/><w:footnote w:id="0"/>` +
-	`</w:footnotePr><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" ` +
-	`w:val="15"/></w:compat></w:settings>`
+// settingsXML is a fresh settings.xml; lang (meta's) is the language
+// Word's theme fonts are chosen for.
+func settingsXML(lang string, background bool) []byte {
+	themeLang := ""
+	if lang != "" {
+		themeLang = `<w:themeFontLang w:val="` + office.Attr(lang) + `"/>`
+	}
+	bg := ""
+	if background { // Word shows the document's background colour
+		bg = `<w:displayBackgroundShape/>`
+	}
+	return []byte(xmlHeader + `<w:settings xmlns:w="` + W + `">` + bg + `<w:footnotePr><w:footnote w:id="-1"/><w:footnote w:id="0"/>` +
+		`</w:footnotePr><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" ` +
+		`w:val="15"/></w:compat>` + themeLang + `</w:settings>`)
+}
 
-func coreXML(title, author, date string) []byte {
+func coreXML(m bundle.Meta) []byte {
+	title, author, date := m.Title, m.Author, m.Date
 	var b strings.Builder
 	b.WriteString(xmlHeader + `<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" ` +
 		`xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" ` +
@@ -217,7 +241,23 @@ func coreXML(title, author, date string) []byte {
 	if date != "" {
 		b.WriteString(`<dcterms:created xsi:type="dcterms:W3CDTF">` + office.Esc(dateTime(date)) + "</dcterms:created>")
 	}
+	if m.Lang != "" {
+		b.WriteString("<dc:language>" + office.Esc(m.Lang) + "</dc:language>")
+	}
 	b.WriteString("</cp:coreProperties>")
+	return []byte(b.String())
+}
+
+// customXML is docProps/custom.xml: custom properties, as text.
+func customXML(props []office.Prop) []byte {
+	var b strings.Builder
+	b.WriteString(xmlHeader + `<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" ` +
+		`xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">`)
+	for i, p := range props {
+		fmt.Fprintf(&b, `<property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="%d" name="%s"><vt:lpwstr>%s</vt:lpwstr></property>`,
+			i+2, office.Attr(p.Name), office.Esc(p.Value))
+	}
+	b.WriteString("</Properties>")
 	return []byte(b.String())
 }
 

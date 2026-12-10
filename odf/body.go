@@ -188,6 +188,36 @@ func class(sid, kind string, level int) string {
 	return office.StyleName(sid)
 }
 
+// quoteLike reports whether a style is based on a quote style: its
+// paragraphs are a quote in that style. A quote's source (Attribution,
+// "Quote Source") is not one: it stands under its quote.
+func (r *reader) quoteLike(sid string) bool {
+	if office.SourceStyle(sid) {
+		return false
+	}
+	chain := r.sheet.Chain(style.Paragraph, sid)
+	for _, n := range chain[min(1, len(chain)):] {
+		if quoteStyles[n] {
+			return true
+		}
+	}
+	return false
+}
+
+// dropClass is classes without c.
+func dropClass(cs []string, c string) []string {
+	if c == "" {
+		return cs
+	}
+	var out []string
+	for _, x := range cs {
+		if x != c {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
 func classes(c string) []string {
 	if c == "" {
 		return nil
@@ -225,7 +255,7 @@ func (r *reader) paragraph(e *office.Node) item {
 			lvl = 1
 		}
 		it.kind, it.block.Kind, it.block.Level = "h", model.Heading, min(lvl, 6)
-	case quoteStyles[sid]:
+	case quoteStyles[sid] || r.quoteLike(sid):
 		it.kind = "quote"
 	}
 	it.block.Attr.Classes = classes(class(sid, it.kind, it.block.Level))
@@ -544,8 +574,8 @@ func (r *reader) group(items []item) []*model.Block {
 	var out []*model.Block
 	for i := 0; i < len(items); {
 		j := i + 1
-		if k := items[i].kind; k == "quote" || k == "code" {
-			for j < len(items) && items[j].kind == k {
+		if k := items[i].kind; k == "quote" || k == "code" { // a quote a style
+			for j < len(items) && items[j].kind == k && (k != "quote" || items[j].block.Attr.Style() == items[i].block.Attr.Style()) {
 				j++
 			}
 		}
@@ -555,6 +585,15 @@ func (r *reader) group(items []item) []*model.Block {
 			}
 		}
 		if items[i].kind == "raw" && !r.opt.Passthrough {
+			if e := items[i].el; len(items[i].frames) == 0 && e != nil {
+				if e.Is(Text, "table-of-content") {
+					r.losses = append(r.losses, "the table of contents (made from the headings) left out")
+				} else if sb := office.StandIn(items[i].block.Attr.Get("kind"), e.InnerText()); sb != nil {
+					r.losses = append(r.losses, fmt.Sprintf("a %s InQuire does not model kept as plain text: %q",
+						items[i].block.Attr.Get("kind"), preview(model.PlainText(sb.Inlines))))
+					out = append(out, sb)
+				}
+			}
 			i = j
 			continue
 		}
@@ -580,7 +619,10 @@ func (r *reader) top(items []item) *model.Block {
 	}
 	if items[0].kind == "quote" {
 		b = &model.Block{Kind: model.Quote}
+		cls := items[0].block.Attr.Style()
+		b.Attr.Classes = classes(cls)
 		for k, it := range items {
+			it.block.Attr.Classes = dropClass(it.block.Attr.Classes, cls)
 			if k > 0 && validID(it.bm) {
 				it.block.Attr.ID = it.bm
 			}
@@ -589,7 +631,9 @@ func (r *reader) top(items []item) *model.Block {
 	}
 	if items[0].kind == "frame" {
 		e.made = true // its name, never written as a bookmark
-		if !r.opt.Passthrough {
+		if id := r.props[office.FrameIDProp(b.Attr.Get("frame"))]; id != "" && validID(id) {
+			b.Attr.ID = id // the id the document gave it
+		} else if !r.opt.Passthrough {
 			b.Attr.ID = ""
 		}
 	} else {

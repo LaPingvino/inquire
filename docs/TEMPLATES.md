@@ -278,8 +278,9 @@ PDF made by InQuire and by LibreOffice (a tagged PDF, other fonts, a
 page break elsewhere): both give the filled workbook's text exactly.
 Not yet: a text box whose lines stand among the flow's across the page
 (it is told by its column), more than one picture per slot, OCR'd scans
-(read, but untested here), and a header in InQuire's own PDF (DOCX
-headers are not imported, so not printed).
+(read, but untested here). The header's running head fills its slot
+from either PDF (DOCX headers and footers are read as header and footer
+frames, and InQuire prints them).
 
 The filled document is then an ordinary source for translation
 **[done]**:

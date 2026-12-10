@@ -353,7 +353,7 @@ const extraStyles = `<style:style style:name="HorizontalLine" style:display-name
 	`<style:paragraph-properties fo:border-bottom="0.5pt solid #808080" fo:padding="0pt" fo:margin-bottom="6pt"/></style:style>`
 
 // stylesXML is a fresh styles.xml: the sheet's styles, the page.
-func stylesXML(s *style.Sheet, page, lang string) []byte {
+func stylesXML(s *style.Sheet, page, lang, regions string) []byte {
 	var b strings.Builder
 	b.WriteString(xmlHeader + `<office:document-styles ` + rootNS + `><office:styles>`)
 	if lang != "" { // the document's language (meta's)
@@ -366,7 +366,8 @@ func stylesXML(s *style.Sheet, page, lang string) []byte {
 	}
 	b.WriteString(extraStyles)
 	b.WriteString(`</office:styles><office:automatic-styles>` + page + `</office:automatic-styles>`)
-	b.WriteString(`<office:master-styles><style:master-page style:name="Standard" style:page-layout-name="pm1"/></office:master-styles>`)
+	b.WriteString(`<office:master-styles><style:master-page style:name="Standard" style:page-layout-name="pm1">` + regions +
+		`</style:master-page></office:master-styles>`)
 	b.WriteString(`</office:document-styles>`)
 	return []byte(b.String())
 }
@@ -377,6 +378,6 @@ func propsHash(p *style.Props) string {
 		return ""
 	}
 	s := style.Sheet{Paragraph: map[string]*style.Props{"x": p}, Own: map[string]map[string]bool{style.Paragraph: {"x": true}}}
-	t, _ := s.Encode()
+	t, _ := s.HashText()
 	return office.Key(t)
 }

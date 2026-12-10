@@ -79,7 +79,7 @@ func TestStrict(t *testing.T) {
 	if !strings.Contains(b.Content, "Strict text") {
 		t.Errorf("content:\n%s", b.Content)
 	}
-	if p := b.Styles.Page; p["paper"] != "a4" || p["margins"] != "36pt" {
+	if p := b.Styles.Page; p["paper"] != nil || p["margins"] != "0.5in" { // A4 is the default
 		t.Errorf("page %v", p)
 	}
 }

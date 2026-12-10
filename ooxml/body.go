@@ -208,7 +208,7 @@ func rawItem(e *office.Node) item {
 	if e.Name.Space == W {
 		kind = "w:" + kind
 	}
-	b := &model.Block{Kind: model.Raw, Lang: "raw", Text: preview(e.InnerText())}
+	b := &model.Block{Kind: model.Raw, Lang: "raw", Text: preview(wText(e))}
 	b.Attr.Set("kind", kind)
 	return item{kind: "raw", block: b}
 }
@@ -242,6 +242,42 @@ func (r *reader) chain(id string) []*styleInfo {
 		id = si.basedOn
 	}
 	return out
+}
+
+// quoteOf is a quote block in a style ("": the default Quote).
+func quoteOf(cls string) *model.Block {
+	b := &model.Block{Kind: model.Quote}
+	b.Attr.Classes = classes(cls)
+	return b
+}
+
+// dropClass is classes without c.
+func dropClass(cs []string, c string) []string {
+	if c == "" {
+		return cs
+	}
+	var out []string
+	for _, x := range cs {
+		if x != c {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+// quoteLike reports whether a style is based on a quote style: its
+// paragraphs are a quote in that style. A quote's source (Attribution,
+// "Quote Source") is not one: it stands under its quote.
+func (r *reader) quoteLike(sid string) bool {
+	if office.SourceStyle(sid) {
+		return false
+	}
+	for _, si := range r.chain(sid)[min(1, len(r.chain(sid))):] {
+		if quoteStyles[office.StyleName(si.id)] {
+			return true
+		}
+	}
+	return false
 }
 
 func (r *reader) headingOf(sid string) int {
@@ -307,6 +343,12 @@ func (r *reader) paragraph(e *office.Node) item {
 		return item{kind: "code", block: b, bm: ps.bm}
 	}
 	ps := r.inlinesOf(e)
+	if ps.bib { // Word's bibliography: the document's own in its place
+		if ps.bibStart {
+			return item{kind: "p", block: &model.Block{Kind: model.Div, Attr: model.Attr{ID: "refs"}}}
+		}
+		return item{kind: "drop", block: &model.Block{Kind: model.Para}}
+	}
 	ins := ps.inlines()
 	if len(ins) == 0 {
 		if pPr.Path(W, "pBdr", "bottom") != nil && !ps.content {
@@ -330,7 +372,7 @@ func (r *reader) paragraph(e *office.Node) item {
 	case r.headingOf(sid) > 0:
 		it.kind = "h"
 		it.block.Kind, it.block.Level = model.Heading, r.headingOf(sid)
-	case quoteStyles[sid]:
+	case quoteStyles[sid] || r.quoteLike(sid):
 		it.kind = "quote"
 	default:
 		it.kind = "p"
@@ -467,8 +509,8 @@ func (r *reader) group(items []item) []*model.Block {
 				items[j].kind == "p" && items[j].indented) {
 				j++
 			}
-		case "quote":
-			for j < len(items) && items[j].kind == "quote" {
+		case "quote": // a quote a style
+			for j < len(items) && items[j].kind == "quote" && items[j].block.Attr.Style() == items[i].block.Attr.Style() {
 				j++
 			}
 		}
@@ -478,7 +520,14 @@ func (r *reader) group(items []item) []*model.Block {
 				out = append(out, r.top([]item{f}))
 			}
 		}
+		if items[i].kind == "drop" {
+			i = j
+			continue
+		}
 		if items[i].kind == "raw" && !r.opt.Passthrough {
+			if sb := r.standIn(items[i]); sb != nil {
+				out = append(out, sb)
+			}
 			i = j
 			continue
 		}
@@ -486,6 +535,46 @@ func (r *reader) group(items []item) []*model.Block {
 		i = j
 	}
 	return out
+}
+
+// standIn is what a raw element becomes without passthrough: its text
+// as a plain paragraph, or nothing; what is lost is noted.
+func (r *reader) standIn(it item) *model.Block {
+	kind, e := it.block.Attr.Get("kind"), it.el
+	switch {
+	case e == nil || kind == "w:sectPr":
+		return nil
+	case e.Is(W, "sdt") && isTOC(e):
+		r.losses = append(r.losses, "Word's table of contents (made from the headings) left out")
+		return nil
+	}
+	if len(it.frames) > 0 { // its text is its frames'
+		return nil
+	}
+	if sb := office.StandIn(kind, wText(e)); sb != nil {
+		r.losses = append(r.losses, fmt.Sprintf("a %s InQuire does not model kept as plain text: %q", kind, preview(model.PlainText(sb.Inlines))))
+		return sb
+	}
+	if what := unmodelled(e); what != "" {
+		r.losses = append(r.losses, what+" left out")
+	}
+	return nil
+}
+
+// unmodelled names what a paragraph without text holds that InQuire
+// does not model ("" for nothing: an empty paragraph).
+func unmodelled(e *office.Node) string {
+	switch {
+	case e.Find(W, "object") != nil:
+		return "an embedded object (w:object)"
+	case e.Find(A, "graphicData") != nil:
+		return "a drawing (" + e.Find(A, "graphicData").Get("", "uri") + ")"
+	case e.Find(W, "pict") != nil:
+		return "a VML drawing (w:pict)"
+	case e.Find(MC, "AlternateContent") != nil:
+		return "a drawing (mc:AlternateContent)"
+	}
+	return ""
 }
 
 // top is the top-level block of a group of items, with its id.
@@ -505,8 +594,9 @@ func (r *reader) top(items []item) *model.Block {
 			}
 		}
 	case "quote":
-		b = &model.Block{Kind: model.Quote}
+		b = quoteOf(items[0].block.Attr.Style())
 		for k, it := range items {
+			it.block.Attr.Classes = dropClass(it.block.Attr.Classes, b.Attr.Style())
 			if k > 0 && it.bm != "" && r.validID(it.bm) {
 				it.block.Attr.ID = it.bm
 			}
@@ -518,7 +608,9 @@ func (r *reader) top(items []item) *model.Block {
 	e.block = b
 	if items[0].kind == "frame" {
 		e.made = true // its name, never written as a bookmark
-		if !r.opt.Passthrough {
+		if id := r.props[office.FrameIDProp(b.Attr.Get("frame"))]; id != "" && r.validID(id) {
+			b.Attr.ID = id // the id the document gave it
+		} else if !r.opt.Passthrough {
 			b.Attr.ID = ""
 		}
 	} else {

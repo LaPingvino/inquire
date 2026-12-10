@@ -1,6 +1,7 @@
 package ooxml
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"path"
@@ -76,7 +77,7 @@ func patch(b *bundle.Bundle, src []byte, idx *office.Index, out io.Writer) error
 		changed: map[string][]byte{}, newNotes: map[string]string{}, usedCom: map[int]bool{},
 		hostXML: map[int]string{}, hostDone: map[int]bool{}}
 	p.setup()
-	if len(idx.Frames) > 0 {
+	if len(idx.Frames) > 0 || bytes.Contains(r.docData, []byte("<v:textbox")) {
 		r.body(body) // which frames the import read, where
 		p.hostedNames = map[string]bool{}
 		for _, fe := range idx.Frames {
@@ -86,6 +87,16 @@ func patch(b *bundle.Bundle, src []byte, idx *office.Index, out io.Writer) error
 			p.hostedNames[name] = true
 		}
 		p.hostedFramesXML()
+	}
+	var sect *office.Node
+	if s := body.Elements(); len(s) > 0 && s[len(s)-1].Is(W, "sectPr") {
+		sect = s[len(s)-1]
+	}
+	if hasRegions(b) {
+		if p.hostedNames == nil {
+			r.body(body) // the ids the import took, as it took them
+		}
+		p.patchRegions(sect)
 	}
 	text := p.body()
 	if text != string(r.docData) {

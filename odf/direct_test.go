@@ -168,11 +168,9 @@ func TestDirectFormattingFresh(t *testing.T) {
 			t.Errorf("read back lacks\n%s\nin\n%s", want, b2.Content)
 		}
 	}
-	// the header, a frame on the page, before the first paragraph, where
-	// office readers look for it
+	// the header is the master page's header again
 	_, parts := officetest.Parts(t, export(t, b))
-	c := string(parts["content.xml"])
-	if i, j := strings.Index(c, `text:anchor-type="page"`), strings.Index(c, "A centred lead"); i < 0 || i > j {
-		t.Errorf("the page frame does not come first:\n%s", c)
+	if s := string(parts["styles.xml"]); !strings.Contains(s, "<style:header>") || strings.Contains(string(parts["content.xml"]), "Volume 3") {
+		t.Errorf("the header is not the master page's:\n%s", s)
 	}
 }

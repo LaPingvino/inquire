@@ -49,6 +49,8 @@ type reader struct {
 	rels     *rels
 	styles   map[string]*styleInfo
 	defPara  string
+	defLang  string            // the language of docDefaults' runs
+	props    map[string]string // the custom document properties
 	nums     numDefs
 	counts   map[string]*[9]int      // list items counted so far, by numbering
 	listNo   map[*office.Node]int    // a list paragraph's number
@@ -60,11 +62,18 @@ type reader struct {
 	files    map[string][]byte
 	assetOf  map[string]string // media part → asset path
 	used     map[string]bool   // ids taken
-	linked   map[string]bool   // bookmark names a link or reference field points to
-	sheet    *style.Sheet
-	idx      *office.Index
-	page     map[string]any
-	entries  []entry
+	// regionSrc: the header and footer frames' parts, by frame name
+	regionSrc map[string]regionPart
+	// sources: Word's bibliography (b:Sources), BibTeX's fields by tag
+	sources map[string]map[string]string
+	// inBib: Word's bibliography field goes on into the next paragraph;
+	// bibSeen: the document has one (it lists every source)
+	inBib, bibSeen bool
+	linked  map[string]bool // bookmark names a link or reference field points to
+	sheet   *style.Sheet
+	idx     *office.Index
+	page    map[string]any
+	entries []entry
 	// glueNames are the bookmarks at body level that name a block
 	glueNames []string
 	// anchored frames (frames.go): their layout, the entries of each text
@@ -78,6 +87,7 @@ type reader struct {
 	hosted       map[*office.Node]bool
 	frameNodes   map[string]*office.Node
 	unpatched    []string // the text boxes in text boxes, written with their host
+	losses       []string // what the read could not keep (bundle.Notes)
 }
 
 // Read reads DOCX bytes into a bundle.
@@ -102,14 +112,24 @@ func Read(data []byte, opt Options) (*bundle.Bundle, error) {
 	if body == nil {
 		return nil, fmt.Errorf("docx: no body")
 	}
+	var sect *office.Node
+	if s := body.Elements(); len(s) > 0 && s[len(s)-1].Is(W, "sectPr") {
+		sect = s[len(s)-1]
+		r.readMaster(doc.Root(), sect)
+	}
 	blocks := r.body(body)
+	if sect != nil {
+		blocks = append(blocks, r.headerFooters(sect)...) // after the body, as an ODT's
+	}
+	r.otherHeaders(body)
 	return r.finish(blocks, data)
 }
 
 func newReader(pkg *office.Package, opt Options) *reader {
 	return &reader{opt: opt, pkg: pkg, styles: map[string]*styleInfo{}, notes: map[string]*office.Node{},
 		comments: map[string]*office.Node{}, noteLbl: map[string]string{}, data: map[string]string{},
-		files: map[string][]byte{}, assetOf: map[string]string{}, used: map[string]bool{}, linked: map[string]bool{}, page: map[string]any{},
+		files: map[string][]byte{}, assetOf: map[string]string{}, used: map[string]bool{},
+		regionSrc: map[string]regionPart{}, linked: map[string]bool{}, page: map[string]any{},
 		layout: &layout.Layout{Masters: map[string]*layout.Master{}}, frameEntries: map[string][]entry{},
 		hosted: map[*office.Node]bool{}, frameNodes: map[string]*office.Node{},
 		idx: &office.Index{Format: "docx", Styles: map[string]string{}, Notes: map[string]office.Note{}, Data: map[string]string{}}}
@@ -134,6 +154,11 @@ func (r *reader) load() error {
 	}
 	if d, err := r.pkg.Read("word/numbering.xml"); err == nil {
 		r.nums, _ = readNumbering(d)
+	}
+	r.props = office.PackageProps(r.pkg)
+	r.readSources()
+	if pn, top, ok := office.PageFlags(r.props); ok { // InQuire's own file: as its layout had them
+		r.layout.Page.PageNumbers, r.layout.Page.SpaceAtTop = pn, top
 	}
 	r.readNotes("word/footnotes.xml", "footnote", r.notes)
 	r.readNotes("word/comments.xml", "comment", r.comments)
@@ -163,6 +188,7 @@ func (r *reader) readStyles(data []byte) {
 	var defaults style.Props
 	if dd := t.Root().Child(W, "docDefaults"); dd != nil {
 		readProps(dd.Path(W, "pPrDefault", "pPr"), dd.Path(W, "rPrDefault", "rPr"), &defaults)
+		r.defLang = dd.Path(W, "rPrDefault", "rPr", "lang").Get(W, "val")
 	}
 	for _, s := range t.Root().Children(W, "style") {
 		si := &styleInfo{typ: s.Get(W, "type"), id: office.StyleName(s.Get(W, "styleId")), name: s.Child(W, "name").Get(W, "val"),
@@ -183,7 +209,7 @@ func (r *reader) readStyles(data []byte) {
 			p = style.Over(defaults, p)
 			p.BasedOn, p.Next = r.styleRef(si.basedOn), r.styleRef(si.n.Child(W, "next").Get(W, "val"))
 		}
-		r.idx.Styles[fam+"/"+si.id] = propsHash(&p)
+		r.idx.Styles[fam+"/"+si.id] = propsHash(style.Rounded(&p))
 		if d := r.sheet.Get(fam, si.id); d != nil && propsHash(d) == propsHash(&p) {
 			continue // as the defaults have it
 		}
@@ -246,13 +272,20 @@ func (r *reader) finish(blocks []*model.Block, src []byte) (*bundle.Bundle, erro
 		blocks = append(blocks, fb)
 	}
 	b := bundle.New("")
+	b.Notes = r.losses
 	b.Content = djot.Write(blocks)
 	b.Reparse()
+	b.Meta.Lang = r.defLang
 	r.readMeta(b)
 	for k, v := range r.data {
 		r.idx.Data[k] = v
 	}
+	r.sourcesData()
+	if r.bibSeen && b.Meta.Nocite == "" {
+		b.Meta.Nocite = "@*" // Word's bibliography lists every source, cited or not
+	}
 	office.SetData(b, r.data)
+	office.DropDefaultPage(r.page)
 	if len(r.page) > 0 {
 		r.sheet.Page = r.page
 	}
@@ -283,6 +316,9 @@ func (r *reader) finish(blocks []*model.Block, src []byte) (*bundle.Bundle, erro
 }
 
 func (r *reader) readMeta(b *bundle.Bundle) {
+	for name, v := range r.props {
+		office.SetProp(b, name, v)
+	}
 	d, err := r.pkg.Read("docProps/core.xml")
 	if err != nil {
 		return
@@ -299,6 +335,10 @@ func (r *reader) readMeta(b *bundle.Bundle) {
 			b.Meta.Author = strings.TrimSpace(k.InnerText())
 		case "created":
 			b.Meta.Date = plainDate(strings.TrimSpace(k.InnerText()))
+		case "language":
+			if l := strings.TrimSpace(k.InnerText()); l != "" {
+				b.Meta.Lang = l
+			}
 		}
 	}
 }

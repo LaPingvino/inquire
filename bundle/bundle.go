@@ -63,6 +63,9 @@ type Meta struct {
 	// citation style (a name of the cite package's, or a .csl file).
 	Bibliography string `toml:"bibliography,omitempty"`
 	CSL          string `toml:"csl,omitempty"`
+	// Nocite are works the bibliography lists though the text does not
+	// cite them, pandoc's way: "@key, @key", "@*" for every one
+	Nocite string `toml:"nocite,omitempty"`
 }
 
 // TitleLines are a title page's lines (layout.toml's title-page): the
@@ -119,6 +122,10 @@ type Bundle struct {
 	Data   map[string]any
 	Styles *style.Sheet
 	Layout *layout.Layout
+
+	// Notes are what a read could not keep as it was, said (convert
+	// reports them; they are not saved)
+	Notes []string
 
 	// Files are the bundle's other files (assets/…, passthrough/…), by
 	// their path in it with / separators.
