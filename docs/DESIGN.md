@@ -212,7 +212,11 @@ The [grant]{.Term #grant-word} runs until 2027.
   `keep-with-next`, `page-break-before`, `frame` (the frame a block goes
   into, §5), `slide` and `notes` (§10), `lang` (§3.5), `source` and
   `source-lang` (on a quote, §3.5), `author`/`date` (on CriticMarkup),
-  `width` (pictures).
+  `width` (pictures), `linked=true` (a picture linked, not embedded:
+  its file stays beside the document; read from a word processor's
+  linked picture, DOCX `r:link`, ODT/ODP `xlink:href` outside the
+  package, PPTX `r:link`, and written back as a link by the formats
+  that can link, though the bundle holds the file's bytes to draw it).
 * **Direct formatting** is the styles.toml keys as attributes, over the
   block's or span's style: on a paragraph `font size bold italic
   underline strike color background align space-before space-after

@@ -329,6 +329,9 @@ func (r *reader) pictureOf(k *office.Node) (model.Inline, bool) {
 		return model.Inline{}, false
 	}
 	in := model.Inline{Kind: model.Image, URL: asset, Text: k.Child(SVG, "desc").InnerText(), Title: k.Child(SVG, "title").InnerText()}
+	if strings.HasPrefix(href, "../") && asset == strings.TrimPrefix(href, "../") {
+		in.Attr.Set("linked", "true") // a file beside the document: kept a link
+	}
 	if in.Text == "" {
 		in.Text = k.Get(SVG, "title")
 	}

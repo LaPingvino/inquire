@@ -374,7 +374,7 @@ func (p *pageW) picture(rg slides.Region) string {
 	p.build(rg.Step, id)
 	box := rg.Box
 	href := ""
-	if data, ext, ok := slides.PictureData(p.b, pic.URL); ok {
+	if data, ext, ok := slides.PictureData(p.b, pic.URL); ok && !pic.Linked() {
 		box = slides.Fit(box, data, ext)
 		name, ok := p.pictures[pic.URL]
 		if !ok {

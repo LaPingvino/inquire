@@ -679,6 +679,7 @@ func (d *source) picture(s *slide, sh *rshape) []model.Inline {
 	nv := cNvPr(sh.n)
 	alt := nv.Get("", "descr")
 	url := d.kept(s, nv)
+	linked := false
 	if blip := sh.n.Find(nsA, "blip"); blip != nil && url == "" {
 		id := blip.Get(nsR, "embed")
 		for _, k := range blip.Path(nsA, "extLst").Children(nsA, "ext") {
@@ -691,13 +692,16 @@ func (d *source) picture(s *slide, sh *rshape) []model.Inline {
 		if r, ok := s.p.rels[id]; ok && !r.External {
 			url = d.asset(r.Target)
 		} else if r, ok := s.p.rels[blip.Get(nsR, "link")]; ok && r.External {
-			url = r.Target
+			url, linked = r.Target, !strings.Contains(r.Target, ":")
 		}
 	}
 	if p, ok := strings.CutPrefix(nv.Get("", "name"), PlaceholderPrefix); ok && sh.n.Is(nsP, "sp") && url == "" {
 		url = p
 	}
 	img := model.Inline{Kind: model.Image, Text: alt, URL: url}
+	if linked { // a file beside the deck: kept a link
+		img.Attr.Set("linked", "true")
+	}
 	if h := nv.Child(nsA, "hlinkClick"); h != nil {
 		if r, ok := s.p.rels[h.Get(nsR, "id")]; ok && r.External && r.Target != "" {
 			return []model.Inline{{Kind: model.Link, URL: r.Target, Children: []model.Inline{img}}}

@@ -294,7 +294,7 @@ func (w *writer) picture(in *model.Inline) string {
 	data, ok := w.b.Files[in.URL]
 	var href string
 	switch {
-	case ok:
+	case ok && !in.Linked():
 		part, ok := w.media[in.URL]
 		if !ok {
 			part = w.mediaName(in.URL)

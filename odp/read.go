@@ -580,10 +580,14 @@ func (d *deck) picture(sh *shape) []model.Inline {
 	}
 	href := n.Child(nsDraw, "image").Get(nsXLink, "href")
 	url := d.asset(href)
+	img := model.Inline{Kind: model.Image, Text: alt}
 	if url == "" {
 		url = outside(href)
+		if strings.HasPrefix(href, "../") && url != "" { // a file beside the deck: kept a link
+			img.Attr.Set("linked", "true")
+		}
 	}
-	img := model.Inline{Kind: model.Image, Text: alt, URL: url}
+	img.URL = url
 	if sh.link != "" {
 		return []model.Inline{{Kind: model.Link, URL: sh.link, Children: []model.Inline{img}}}
 	}
