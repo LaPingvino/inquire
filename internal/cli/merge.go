@@ -276,15 +276,15 @@ func reportText(b *strings.Builder, r *slots.Report) {
 
 // mergeKind is what a translation merged into path is written as: an
 // InQuire bundle in any of its shapes (the same model and package), else
-// a file of path's format ("" none).
-func mergeKind(path string) string {
+// a file of path's format; kind "" none.
+func mergeKind(path string) (kind, what string) {
 	if formats.IsBundle(path) {
-		return "an InQuire bundle (a folder, .inq, .dj or .md)"
+		return "bundle", "an InQuire bundle (a folder, .inq, .dj or .md)"
 	}
 	if f, ok := formats.ForPath(path); ok && f.CanRead() && f.CanWrite() {
-		return "a " + strings.ToLower(filepath.Ext(path)) + " file"
+		return f.Name, "a " + strings.ToLower(filepath.Ext(path)) + " file"
 	}
-	return ""
+	return "", ""
 }
 
 func isXLIFF(path string) bool {
@@ -300,12 +300,12 @@ func mergeTranslation(e *Env, c *ctx, j mergeJob) error {
 	if j.data != "" || j.slots != "" || j.by != "role" {
 		return usage("merge FILE.xlf --like SAMPLE: --data, --slots and --by do not apply to a translation")
 	}
-	in, out := mergeKind(j.like), mergeKind(j.out)
+	in, what := mergeKind(j.like)
 	if in == "" {
 		return usage("%s: a translation is merged into a document InQuire reads and writes back", filepath.Base(j.like))
 	}
-	if in != out {
-		return usage("%s: a translation merged into %s is written as %s too", filepath.Base(j.out), filepath.Base(j.like), in)
+	if out, _ := mergeKind(j.out); in != out {
+		return usage("%s: a translation merged into %s is written as %s too", filepath.Base(j.out), filepath.Base(j.like), what)
 	}
 	raw, err := os.ReadFile(j.content)
 	if err != nil {
