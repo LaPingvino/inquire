@@ -368,6 +368,7 @@ type pdfWriter struct {
 	// block's first line needs (its last two lines go with it); cutTold:
 	// the page a fixed frame's overflow was told for
 	mark               string
+	lang               string // the language of the block's element, opened next
 	usedPage, tailKeep float64
 	cutTold            int
 	// origin is the text's left edge where the block being laid out
@@ -1782,6 +1783,7 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 	body := style{size: textSize, italic: quoted}
 	look := b.Look
 	p.breakBefore(look)
+	p.lang = b.Lang
 	if b.Mark != "" && p.collect == nil && !p.fixed {
 		p.markStart(b.Mark)
 		defer p.markStart("") // a block without lines (a picture) starts where it was
@@ -1933,7 +1935,11 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 // open opens an element of the PDF's structure (what a screen reader
 // reads), and is what closes it.
 func (p *pdfWriter) open(typ string) func() {
-	p.tag.OpenStruct(typ)
+	e := p.tag.OpenStruct(typ)
+	if e != nil && p.lang != "" && p.lang != p.doc.Lang {
+		e.Lang = p.lang
+	}
+	p.lang = "" // the block's own element only
 	return p.tag.CloseStruct
 }
 

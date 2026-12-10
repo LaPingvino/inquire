@@ -41,8 +41,11 @@ func (w *writer) unitXML(u unit, t *tmpl) string {
 	case model.Raw:
 		return ""
 	}
-	saved := w.tmplRun
-	defer func() { w.tmplRun = saved }()
+	saved, savedLang := w.tmplRun, w.lang
+	defer func() { w.tmplRun, w.lang = saved, savedLang }()
+	if l := u.b.Attr.Get("lang"); l != "" {
+		w.lang = l
+	}
 	pPr := ""
 	if t != nil && t.n.Is(W, "p") && t.item == (u.level >= 0 && !u.cont) {
 		pPr = w.keptPPr(u, t)

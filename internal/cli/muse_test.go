@@ -228,3 +228,22 @@ func TestRenderReportAndFit(t *testing.T) {
 		t.Errorf("--fit 20 failed")
 	}
 }
+
+func TestCheckCitations(t *testing.T) {
+	doc := writeDJ(t, "c.dj", "+++\n[meta]\nbibliography = \"refs.bib\"\n+++\n# C\n\nSee [@known] and [@unknown].\n")
+	out, _, code := run(t, "", "check", doc)
+	if code != 1 || !strings.Contains(out, "error bibliography") {
+		t.Errorf("a missing bibliography: %d %s", code, out)
+	}
+	if err := os.WriteFile(filepath.Join(filepath.Dir(doc), "refs.bib"), []byte("@book{known, title={K}, author={A, B}, year={2000}}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, _, code = run(t, "", "check", doc)
+	if code != 0 || !strings.Contains(out, "warning unknown_citation #c/1: [@unknown]") || strings.Contains(out, "[@known]") {
+		t.Errorf("an unknown key: %d %s", code, out)
+	}
+	doc = writeDJ(t, "n.dj", "# N\n\nSee [@nobody]; mail me@example.org.\n")
+	if out, _, _ := run(t, "", "check", doc); !strings.Contains(out, "has no bibliography") || strings.Contains(out, "example") {
+		t.Errorf("no bibliography: %s", out)
+	}
+}

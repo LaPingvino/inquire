@@ -54,6 +54,11 @@ type Meta struct {
 	Paper  string `toml:"paper,omitempty"`
 	// SlideLevel is the heading level that starts a slide (0: found)
 	SlideLevel int `toml:"slide-level,omitzero"`
+	// Bibliography is the file [@key] citations are looked up in
+	// (BibTeX .bib, CSL-JSON .json), beside the document; CSL the
+	// citation style (a name of the cite package's, or a .csl file).
+	Bibliography string `toml:"bibliography,omitempty"`
+	CSL          string `toml:"csl,omitempty"`
 }
 
 // Slides reports whether the document is a presentation.
@@ -262,7 +267,30 @@ func (b *Bundle) loadSiblingAssets(dir string) error {
 			b.Files[in.URL] = data
 		}
 	})
+	for _, name := range []string{b.Meta.Bibliography, b.Meta.CSL} { // files the meta names
+		if name == "" || !Inside(name) {
+			continue
+		}
+		if data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(name))); err == nil {
+			b.Files[name] = data
+		}
+	}
 	return nil
+}
+
+// Inside reports whether a file name the document gives stays inside
+// its folder: relative, no .. step.
+func Inside(name string) bool {
+	n := filepath.ToSlash(name)
+	if n == "" || strings.HasPrefix(n, "/") || filepath.IsAbs(name) || filepath.VolumeName(name) != "" {
+		return false
+	}
+	for _, part := range strings.Split(n, "/") {
+		if part == ".." {
+			return false
+		}
+	}
+	return true
 }
 
 // front matter's tables
@@ -481,8 +509,8 @@ func (b *Bundle) SaveAs(path string, form Form) error {
 			return err
 		}
 		dir := filepath.Dir(path)
-		for name, data := range b.Files { // assets beside it
-			if !strings.HasPrefix(name, "assets/") {
+		for name, data := range b.Files { // assets beside it, and the bibliography
+			if !strings.HasPrefix(name, "assets/") && (name != b.Meta.Bibliography && name != b.Meta.CSL || !Inside(name)) {
 				continue
 			}
 			if err := writeFile(filepath.Join(dir, filepath.FromSlash(name)), data); err != nil {

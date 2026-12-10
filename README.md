@@ -53,9 +53,13 @@ We propose a pilot of _six weeks_ with *two* teams.[^cost]
 ```
 
 The same document as a folder (`report/content.dj`, `styles.toml`,
-`layout.toml`, `data.toml`, `assets/`) or zipped (`report.inq`):
+`layout.toml`, `data.toml`, `assets/`) or zipped (`report.inq`); the
+front matter's tables move into the files and back as written (comments
+and key order kept), so `.dj` → folder → `.dj` gives the same bytes:
 
 ```sh
+inquire new report/                    # a fresh bundle (styles.toml with the common settings commented)
+inquire new --template report.dj       # a starter with a lead paragraph, a footnote, a quote with its source
 inquire convert report.dj report/      # split into a bundle folder
 inquire convert report/ report.inq     # zip it
 inquire convert report.inq report.dj   # back to one file
@@ -71,9 +75,10 @@ saves quoting it in a shell.
 ```sh
 inquire outline report.dj              # every block, its address, style, first words
 inquire get report.dj summary-text     # the block's source, exactly as written
+inquire get report.dj summary --section  # a heading with its whole section (--depth N: N levels down)
 echo 'We propose a pilot of *eight* weeks.' | inquire set report.dj summary-text --dryrun
 echo 'We propose a pilot of *eight* weeks.' | inquire set report.dj summary-text
-inquire insert report.dj --after summary-text < more.dj
+inquire insert report.dj --after summary-text < more.dj   # --pin: new blocks get ids
 inquire delete report.dj summary/3
 inquire id report.dj summary/2 budget  # pin an id on a block reached by place
 inquire apply report.dj edits.toml     # a batch of steps, all or none
@@ -100,6 +105,13 @@ op = "accept"
 ids = ["c3"]
 ```
 
+Every edit prints what it did to the addresses: the blocks it wrote
+(`written #summary/2`), removed, and those whose place moved
+(`moved #summary/3 → #summary/4`), and warns on stderr when it was given a
+positional address (`#summary/3`), which names another block once blocks
+before it move. `insert --pin` gives the new blocks ids made from their
+text. `outline --json` has each block's whole text in `full_text`.
+
 Tracked changes (`{++…++}`, `{--…--}`, `{~~old~>new~~}`, comments) are
 listed under their block by `outline`, each with an id: its own `{#id}`
 if it has one, else one made from its text (`ins-3fa91b`) that other
@@ -120,8 +132,9 @@ $ inquire get report.dj nope --json
 ## Checking and comparing
 
 ```sh
-inquire check report.dj    # duplicate ids, unknown styles, missing pictures,
-                           # unknown fields, broken #links, notes, overflowing frames
+inquire check report.dj    # duplicate ids, unknown styles, missing pictures, unknown
+                           # fields, broken #links, notes, unknown citations, overflow
+                           # (a full slide or a running foot too long: not page breaks)
 inquire styles report.dj   # resolved styles (after based-on) and where they are used
 inquire diff old.dj new.dj # block-level changes keyed by id: changed, added, removed, moved
 ```
@@ -133,7 +146,13 @@ inquire render report.dj                  # report.pdf
 inquire render report.dj --final          # tracked changes accepted, comments left out
 inquire render report.dj --png 1          # page 1 as report-1.png, to look at the layout
 inquire render report.dj --png 2 --scale 2 -o page2.png
+inquire render report.dj --report         # what each page starts with, how full it is
+inquire render program.dj --fit 1         # exit 1 if it takes more than one page, saying by how much
 ```
+
+`--fit` never shrinks anything; it says what to cut: `does not fit on 1
+page: it takes 2; the 1 page past it holds 107pt ≈ 7.5 lines of text, the
+first 1 page has 43pt ≈ 3.0 lines free; cut about 5–8 lines to fit`.
 
 The PDF is laid out by the prose writer with Noto Sans: each
 paragraph in the look its style resolves to, footnotes at the page foot,
@@ -152,6 +171,33 @@ frames = [
     text = "{{title}} — {{page}}/{{pages}}", style = "Footer" },
 ]
 ```
+
+## Citations, sources, languages
+
+```
++++
+[meta]
+lang = "pt-PT"
+bibliography = "refs.bib"      # BibTeX or CSL-JSON beside the document (optional)
+
+[data.references.reis1950]     # or works written in the document itself
+author = ["Reis, Tomas", "Lopes, Ana"]
+title = "Sayings of the Harbour"
+year = 1950
++++
+O pão partido em conjunto é o tratado mais antigo [@reis1950, p. 14].
+
+{lang=en source="Ines Varela, The Lamp and the Road, ch. 2"}
+> Let every house keep one lamp burning toward the road.
+```
+
+PDF, DOCX, ODT, HTML and EPUB get the citations in the style (meta's
+`csl`: `apa`, `ieee`, …; by default an author-date style) and a
+bibliography; Markdown and LaTeX keep `[@key]`/`\cite` and list the works
+too. A quote's `source` stands under it (style `Attribution`), kept on the
+page with the quote's last lines. `lang=` marks a block's language for
+screen readers and office suites (PDF `/Lang`, DOCX `w:lang`, ODT
+`fo:language`, HTML `lang`). `check` warns of unknown keys.
 
 ## Slides
 

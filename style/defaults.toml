@@ -69,6 +69,20 @@ based-on = "Normal"
 italic = true
 indent-left = "0.5in"
 
+# a quote's source (source= on the quote), under it at its indent
+[paragraph.Attribution]
+based-on = "Quote"
+italic = false
+size = 10
+space-before = "0pt"
+color = "#444444"
+
+# a bibliography's entries, with a hanging indent
+[paragraph.Bibliography]
+based-on = "Normal"
+indent-left = "0.4in"
+indent-first = "-0.4in"
+
 [paragraph.Code]
 based-on = "Normal"
 mono = true

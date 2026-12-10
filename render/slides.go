@@ -57,7 +57,7 @@ func slidesPDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
 	res := &Result{}
 	slide, cont := -1, false
 	masterOfPage := map[int]string{}
-	doc := &prose.Doc{Title: b.Meta.Title, Blocks: blocks, Layout: &prose.Layout{W: pw, H: ph}}
+	doc := &prose.Doc{Title: b.Meta.Title, Lang: b.Meta.Lang, Blocks: blocks, Layout: &prose.Layout{W: pw, H: ph}}
 	doc.Layout.Frames = func(n int) []prose.Frame {
 		if !cont || slide < 0 {
 			slide++

@@ -84,32 +84,14 @@ func cmdRender(e *Env, c *ctx) error {
 	if fitRes != nil {
 		result["fit"] = fitRes
 	}
+	out, data, err := renderOutput(c, res, &pdfBuf, *pngPage, *scale)
+	if err != nil {
+		return err
+	}
 	var text strings.Builder
-	base := strings.TrimSuffix(filepath.Clean(c.args[0]), filepath.Ext(c.args[0]))
-	out := c.out
-	var data []byte
 	if *pngPage > 0 {
-		n := *pngPage
-		if len(res.Slides) > 0 { // N is a slide: its first page
-			if n > len(res.Slides) {
-				return fmt.Errorf("no slide %d: the presentation has %d", n, len(res.Slides))
-			}
-			n = res.Slides[n-1]
-		}
-		if out == "" {
-			out = base + "-" + strconv.Itoa(*pngPage) + ".png"
-		}
-		var buf bytes.Buffer
-		if err := render.PNG(res, n, *scale, &buf); err != nil {
-			return err
-		}
-		data = buf.Bytes()
 		text.WriteString(out + "\n")
 	} else {
-		if out == "" {
-			out = base + ".pdf"
-		}
-		data = pdfBuf.Bytes()
 		fmt.Fprintf(&text, "%s (%d pages, %d words)\n", out, len(res.Drawing.Pages), res.Words)
 	}
 	result["out"], result["written"] = out, false
@@ -135,6 +117,34 @@ func cmdRender(e *Env, c *ctx) error {
 		return errProblems
 	}
 	return nil
+}
+
+// renderOutput is where render writes and what: the PDF, or page N as a
+// PNG.
+func renderOutput(c *ctx, res *render.Result, pdfBuf *bytes.Buffer, pngPage int, scale float64) (string, []byte, error) {
+	base := strings.TrimSuffix(filepath.Clean(c.args[0]), filepath.Ext(c.args[0]))
+	out := c.out
+	if pngPage > 0 {
+		n := pngPage
+		if len(res.Slides) > 0 { // N is a slide: its first page
+			if n > len(res.Slides) {
+				return "", nil, fmt.Errorf("no slide %d: the presentation has %d", n, len(res.Slides))
+			}
+			n = res.Slides[n-1]
+		}
+		if out == "" {
+			out = base + "-" + strconv.Itoa(pngPage) + ".png"
+		}
+		var buf bytes.Buffer
+		if err := render.PNG(res, n, scale, &buf); err != nil {
+			return "", nil, err
+		}
+		return out, buf.Bytes(), nil
+	}
+	if out == "" {
+		out = base + ".pdf"
+	}
+	return out, pdfBuf.Bytes(), nil
 }
 
 // pageReport is what each page holds, a line a page.
@@ -231,7 +241,8 @@ func fitOf(res *render.Result, want int) *fitResult {
 	f.CutLinesMax = int(math.Ceil(f.Over/line - 0.05))
 	f.CutLinesMin = max(int(math.Ceil((f.Over-f.Free)/line-0.05)), 1)
 	extra := f.Pages - want
-	f.Message = fmt.Sprintf("does not fit on %d %s: it takes %d; the %d %s past it %s %s of text, the first %d %s %s free; cut about %d–%d lines to fit",
+	f.Message = fmt.Sprintf("does not fit on %d %s: it takes %d; the %d %s past it %s %s of text, "+
+		"the first %d %s %s free; cut about %d–%d lines to fit",
 		want, pl(want, "page", "pages"), f.Pages, extra, pl(extra, "page", "pages"), pl(extra, "holds", "hold"), lines(f.Over, line),
 		want, pl(want, "page has", "pages have"), lines(f.Free, line), f.CutLinesMin, f.CutLinesMax)
 	if f.CutLinesMin == f.CutLinesMax {

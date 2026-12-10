@@ -97,8 +97,9 @@ table of no layer) falls back to encoding the values.
 
 `meta` (in front matter, or `[meta]` at the top of `data.toml` in a
 bundle) holds `title`, `author`, `date`, `lang`, `kind` (`document` or
-`slides`) and `paper` (`a4`, `letter`, `a5`, or `W×H` with units:
-`16cm×9cm`, `13.333in×7.5in`).
+`slides`), `paper` (`a4`, `letter`, `a5`, or `W×H` with units:
+`16cm×9cm`, `13.333in×7.5in`), and for citations `bibliography` and
+`csl` (§3.5).
 
 ## 3. Layer 1: content (`content.dj`)
 
@@ -192,8 +193,9 @@ The [grant]{.Term #grant-word} runs until 2027.
   the document.
 * `key=value` or `key="value"` are kept as properties. Known keys:
   `keep-with-next`, `page-break-before`, `frame` (the frame a block goes
-  into, §5), `slide` and `notes` (§10), `lang`, `author`/`date` (on
-  CriticMarkup), `width` (pictures).
+  into, §5), `slide` and `notes` (§10), `lang` (§3.5), `source` and
+  `source-lang` (on a quote, §3.5), `author`/`date` (on CriticMarkup),
+  `width` (pictures).
 
 A block's attributes stand on the line(s) directly above it; a span's
 directly after it. A heading may carry them at its end:
@@ -223,7 +225,76 @@ source (`{#para-3fa91b}`), `-2`, `-3` when taken. It is a flag rather
 than the default because insert otherwise writes the text it is given
 byte for byte.
 
-### 3.5 Example
+### 3.5 Citations, quote sources and languages **[done]**
+
+**Citations** are pandoc's: `[@key]`, `[@key, p. 12]`, `[see @a; @b]`,
+`[-@key]` (the author left out), and `@key` in the text (only when the
+bibliography has that key, so an @ in other text stays text). The works
+come from meta's `bibliography`, a BibTeX (`.bib`) or CSL-JSON (`.json`)
+file beside the document (inside its folder: it is a file of the bundle,
+and a single file's is read from beside it and written beside it), and
+from works written in the document itself, a table each under
+`[data.references]` with BibTeX's field names:
+
+```toml
+[meta]
+bibliography = "refs.bib"   # optional
+csl = "apa"                 # optional: a style of the cite package's, or a .csl file in the bundle
+
+[data.references.reis1950]
+type = "book"               # BibTeX's entry type; book when left out
+author = ["Reis, Tomas", "Lopes, Ana"]
+title = "Sayings of the Harbour"
+publisher = "Tide Books"
+year = 1950
+```
+
+The text keeps `[@key]` as written; the writers set them
+(`biblio.View`, a copy, the document untouched): PDF, DOCX, ODT, HTML,
+EPUB, FB2, RTF, PPTX and ODP get the citation in the style (`(Reis and
+Lopes 1950)`; without `csl` the cite package's author-date style after
+Chicago) and the bibliography of the works cited, in a `::: {#refs}`
+div if the document has one, else at its end under a heading in its
+language (`References`, `Referências`, …), each entry a paragraph in the
+`Bibliography` style (a hanging indent). Markdown keeps `[@key]` for
+pandoc (`bibliography:` and `csl:` in its front matter) and adds the
+same bibliography; LaTeX keeps them as `\cite` and adds a
+`thebibliography` of `\bibitem{key}`, so a stock `pdflatex` resolves
+them. `check` warns of a key no work has (`unknown_citation`, also when
+the document has no bibliography at all) and fails on a bibliography
+file that is missing or unreadable.
+
+**A quote's source** is an attribute of the quote, kept with it:
+
+```
+{source="Ines Varela, The Lamp and the Road, ch. 2" lang=en}
+> Let every house keep one lamp burning toward the road.
+```
+
+Writers put it under the quote as its last paragraph, `— source`, in
+the `Attribution` style (based on `Quote`: the quote's indent; set
+`align = "right"` on it to put it at the quote's right edge), with the
+quote's last paragraph kept with it (`keep-with-next`: in the PDF its
+last two lines go to the next page with the source rather than leave
+the source alone at a page's top) and close under it. The source is in
+the document's language, not the quote's, unless `source-lang=` says
+another. The source may hold inline markup and a `[@key]` citation.
+
+**Languages.** meta's `lang` is the document's; `lang=` on a block (a
+BCP 47 tag: `en`, `pt-PT`) is that block's, and a container's (a quote,
+a div, a list) holds for everything in it. Writers say it: the PDF's
+catalogue `/Lang` and each structure element whose language differs
+(`/Lang` on its `P`, `H1`, `L`, …; screen readers switch voice); DOCX
+`w:lang` on the runs and the document's in `w:docDefaults`; ODT an
+automatic paragraph style with `fo:language`/`fo:country` over the
+paragraph's own; HTML and EPUB `lang` and `xml:lang` on the element
+(read back as `lang=`). Not affected, because InQuire does not produce
+them: hyphenation (the line breaker does not hyphenate, §12) and quote
+marks (a quote is a block, set off by its indent; the text's own
+quotation marks are as typed). The CJK font fallback still follows the
+document's language only.
+
+### 3.6 Example
 
 ```
 # Proposal {#title}
@@ -251,8 +322,9 @@ Styles map close to 1:1 onto `styles.xml` in both ODF and OOXML. Three
 families: `paragraph`, `character`, `table`. A style is based on another
 (`based-on`) and inherits what it does not set. A default set exists
 (`Normal`/`Body`, `Heading1`–`Heading6`, `Title`, `Subtitle`, `Quote`,
-`Code`, `ListBullet`, `ListNumber`, `Caption`, `FootnoteText`, `Emphasis`,
-`Strong`, `CodeChar`, `Table`); `styles.toml` overrides or adds.
+`Code`, `ListBullet`, `ListNumber`, `Caption`, `FootnoteText`,
+`Attribution`, `Bibliography`, `Emphasis`, `Strong`, `CodeChar`,
+`Table`); `styles.toml` overrides or adds.
 
 ```toml
 [page]                     # defaults for the whole document
@@ -857,8 +929,9 @@ Exit status: 0 ok, 1 problems found (`check`) or failure, 2 usage.
 * **WYSIWYG editing.** The editor is a text editor or a model; `render
   --png` is how the layout is seen.
 * **Full TeX typesetting quality** (Knuth–Plass line breaking,
-  hyphenation, microtypography): prose's line breaker is greedy. A
-  later step could add hyphenation patterns.
+  hyphenation, microtypography): prose's line breaker is greedy and does
+  not hyphenate, so `lang=` has no hyphenation to choose. A later step
+  could add hyphenation patterns, chosen by the block's language.
 * **Arbitrary fonts.** PDF uses the embedded Noto Sans (and canvas's
   script fallbacks). Rare scripts take a system font at runtime, never a
   bundled one; so does Arabic in proportional text (the computer's

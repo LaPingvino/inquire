@@ -171,6 +171,10 @@ func attrs(a model.Attr, id string, extra ...string) string {
 		if !validName(kv.Key) {
 			continue
 		}
+		if kv.Key == "lang" { // the element's language (polyglot: both)
+			b.WriteString(` lang="` + Esc(kv.Value) + `" xml:lang="` + Esc(kv.Value) + `"`)
+			continue
+		}
 		b.WriteString(` data-` + kv.Key + `="` + Esc(kv.Value) + `"`)
 	}
 	return b.String()

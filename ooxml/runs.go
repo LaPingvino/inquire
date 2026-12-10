@@ -230,6 +230,9 @@ func (w *writer) rPr(f *office.Formats, code, link bool) string {
 	if f != nil {
 		addFormats(els, f, w)
 	}
+	if w.lang != "" {
+		els["lang"] = `<w:lang w:val="` + office.Attr(w.lang) + `"/>`
+	}
 	switch {
 	case f != nil && f.Style != "" && code:
 		els["rFonts"] = `<w:rFonts w:ascii="` + monoFont + `" w:hAnsi="` + monoFont + `" w:cs="` + monoFont + `"/>`

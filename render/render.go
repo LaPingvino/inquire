@@ -7,9 +7,9 @@ package render
 
 import (
 	"image"
-	"math"
 	"image/png"
 	"io"
+	"math"
 	"strconv"
 	"strings"
 
@@ -17,6 +17,7 @@ import (
 	"github.com/LaPingvino/inquire/prose"
 	"github.com/LaPingvino/inquire/prose/notosans"
 
+	"github.com/LaPingvino/inquire/biblio"
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/djot"
 	"github.com/LaPingvino/inquire/edit"
@@ -71,6 +72,7 @@ type Page struct {
 
 // PDF writes the document as a PDF.
 func PDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
+	b = biblio.View(b, biblio.Resolve, false) // citations, sources, lang (a copy, if any)
 	if b.Meta.Slides() && Slides != nil {
 		return Slides(b, w, o)
 	}
@@ -226,7 +228,7 @@ func (r *renderer) document() *prose.Doc {
 	b := r.b
 	r.collectNotes(b.Doc.Blocks)
 	w, h := PageSize(b)
-	doc := &prose.Doc{Title: b.Meta.Title, Blocks: r.topBlocks(b.Doc.Blocks), AltCaptions: false}
+	doc := &prose.Doc{Title: b.Meta.Title, Lang: b.Meta.Lang, Blocks: r.topBlocks(b.Doc.Blocks), AltCaptions: false}
 	lay := &prose.Layout{W: w, H: h}
 	m := margins(b, w)
 	plain := []prose.Frame{{X: m[3], Y: m[0], W: w - m[1] - m[3], H: h - m[0] - m[2]}}
@@ -431,8 +433,22 @@ func (r *renderer) blocks(bs []*model.Block, def string) []*prose.Block {
 	return out
 }
 
-//nolint:gocyclo,funlen // one case a kind of block
+// block lowers a block; a block with lang= tags what it makes with it
+// (a tagged PDF's /Lang).
 func (r *renderer) block(b *model.Block, def string) []*prose.Block {
+	pbs := r.lowered(b, def)
+	if lang := b.Attr.Get("lang"); lang != "" {
+		for _, pb := range pbs {
+			if pb.Lang == "" {
+				pb.Lang = lang
+			}
+		}
+	}
+	return pbs
+}
+
+//nolint:gocyclo,funlen // one case a kind of block
+func (r *renderer) lowered(b *model.Block, def string) []*prose.Block {
 	if def == "" {
 		def = "Body"
 	}
@@ -463,7 +479,18 @@ func (r *renderer) block(b *model.Block, def string) []*prose.Block {
 		}
 		return []*prose.Block{l}
 	case model.Quote:
-		return r.blocks(b.Children, r.styleOf(b, "Quote"))
+		var out []*prose.Block
+		for _, c := range b.Children {
+			pbs := r.block(c, r.styleOf(b, "Quote"))
+			if c.Attr.Style() == biblio.Attribution && len(out) > 0 { // the source close under the quote
+				if l := out[len(out)-1].Look; l != nil {
+					closeGap := 1.5
+					l.SpaceAfter = &closeGap
+				}
+			}
+			out = append(out, pbs...)
+		}
+		return out
 	case model.Div:
 		if b.Attr.Style() == "notes" {
 			return nil // speaker notes are not printed

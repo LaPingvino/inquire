@@ -57,7 +57,8 @@ func init() {
 		{"styles", "DOC [NAME]", "the resolved styles and where they are used", cmdStyles},
 		{"check", "DOC", "problems: ids, styles, assets, fields, links, notes, overflow", cmdCheck},
 		{"diff", "A B", "block-level differences, keyed by id", cmdDiff},
-		{"render", "DOC [-o out.pdf] [--png N] [--scale S] [--report] [--fit N]", "PDF, or one page as PNG; a page report; fail past N pages", cmdRender},
+		{"render", "DOC [-o out.pdf] [--png N] [--scale S] [--report] [--fit N]",
+			"PDF, or one page as PNG; a page report; fail past N pages", cmdRender},
 		{"convert", "IN OUT [--to slides|doc]", "between formats, by extension (inquire help formats)", cmdConvert},
 	}
 }
@@ -148,7 +149,8 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "Every command takes --json; commands that write take --dryrun (a diff, nothing written).")
 	fmt.Fprintln(w, "\nHelp topics: inquire help formats (what convert reads and writes; an imported")
 	fmt.Fprintln(w, ".docx/.odt/.pptx/.odp is patched on export, changing only what was edited),")
-	fmt.Fprintln(w, "inquire help apply (the batch file of apply, tracked-change ids for accept/reject).")
+	fmt.Fprintln(w, "inquire help apply (the batch file of apply, tracked-change ids for accept/reject),")
+	fmt.Fprintln(w, "inquire help cite ([@key] citations, a quote's source=, lang=).")
 }
 
 // printTopic prints a help topic.
@@ -160,8 +162,11 @@ func printTopic(e *Env, topic string) int {
 	case "apply", "edits", "changes", "accept", "reject":
 		fmt.Fprint(e.Stdout, strings.TrimPrefix(applyHelp, "\n"))
 		return 0
+	case "cite", "citations", "bibliography", "source", "lang", "quotes":
+		fmt.Fprint(e.Stdout, strings.TrimPrefix(citeHelp, "\n"))
+		return 0
 	}
-	fmt.Fprintf(e.Stderr, "inquire: no help topic %q (topics: formats, apply)\n", topic)
+	fmt.Fprintf(e.Stderr, "inquire: no help topic %q (topics: formats, apply, cite)\n", topic)
 	return 2
 }
 
@@ -409,9 +414,9 @@ func cmdGet(e *Env, c *ctx) error {
 		return err
 	}
 	if *section || *depth >= 0 {
-		sec, err := edit.GetSection(b, c.args[1], *depth)
-		if err != nil {
-			return err
+		sec, serr := edit.GetSection(b, c.args[1], *depth)
+		if serr != nil {
+			return serr
 		}
 		if !c.json && len(sec.Omitted) > 0 {
 			fmt.Fprintf(e.Stderr, "left out (deeper than --depth): %s\n", strings.Join(sec.Omitted, " "))
@@ -460,7 +465,8 @@ func (c *ctx) edited(e *Env, b *bundle.Bundle, oldContent string, old *model.Doc
 	var warns []string
 	for _, a := range addrs {
 		if edit.Positional(a) {
-			warns = append(warns, fmt.Sprintf("%s is a positional address: it names another block once blocks before it move; pin an id (inquire id DOC %s NAME) to keep it", a, a))
+			warns = append(warns, fmt.Sprintf("%s is a positional address: it names another block once blocks before it move;"+
+				" pin an id (inquire id DOC %s NAME) to keep it", a, a))
 		}
 	}
 	if len(warns) > 0 {
@@ -663,6 +669,35 @@ func cmdDiff(e *Env, c *ctx) error {
 	cs := edit.Diff(a.Doc, b.Doc)
 	return c.ok(e, cs, edit.FormatDiff(cs))
 }
+
+const citeHelp = `
+Citations are pandoc's: [@key], [@key, p. 12], [see @a; @b], [-@key], and
+@key in the text when the bibliography has the key. The works:
+
+  [meta]
+  bibliography = "refs.bib"   # BibTeX .bib or CSL-JSON .json beside the document
+  csl = "apa"                 # optional: a style by name (apa, ieee, …) or a .csl file
+
+  [data.references.reis1950]  # works written in the document, BibTeX's field names
+  type = "book"
+  author = ["Reis, Tomas", "Lopes, Ana"]
+  title = "Sayings of the Harbour"
+  year = 1950
+
+PDF, DOCX, ODT, HTML, EPUB (and FB2, RTF, PPTX, ODP) set them in the style
+and add the bibliography (in a ::: {#refs} div, else at the end); Markdown
+and LaTeX keep [@key] / \cite and add it too. check warns of unknown keys.
+
+A quote's source goes with it, set under it ("— source", style Attribution,
+kept on the page with the quote's last lines):
+
+  {source="Ines Varela, The Lamp and the Road, ch. 2" lang=en}
+  > Let every house keep one lamp burning toward the road.
+
+lang= (a BCP 47 tag) on a block or a container is its language: the
+PDF's /Lang for screen readers, DOCX w:lang, ODT fo:language, HTML lang.
+The source is in the document's language unless source-lang= says another.
+`
 
 const applyHelp = `
 apply EDITS: steps run in order on the document in memory; if one fails
