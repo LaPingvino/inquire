@@ -492,3 +492,36 @@ func TestMuseBoxWidth(t *testing.T) {
 		t.Errorf("a frame without a width:\n%s", c)
 	}
 }
+
+// check warns about a bundle's .toml file that is no layer (meta.toml)
+// and about [meta] keys that are no metadata.
+func TestMuseLayerTraps(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "b")
+	files := map[string]string{
+		"content.dj": "# Notes\n\nText.\n",
+		"meta.toml":  "[meta]\ntitle = \"Lost\"\n",
+		"data.toml":  "[meta]\ntitle = \"Kept\"\nsubtitle = \"Odd\"\n",
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for n, c := range files {
+		if err := os.WriteFile(filepath.Join(dir, n), []byte(c), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	o, e, _ := run(t, "", "check", dir)
+	for _, want := range []string{"unknown_layer meta.toml", "unknown_meta data.toml: [meta] subtitle"} {
+		if !strings.Contains(o+e, want) {
+			t.Errorf("no %q:\n%s%s", want, o, e)
+		}
+	}
+	single := filepath.Join(t.TempDir(), "s.dj")
+	if err := os.WriteFile(single, []byte("+++\n[meta]\ntitle = \"T\"\nkeywords = \"x\"\n+++\nText.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	o, e, _ = run(t, "", "check", single)
+	if !strings.Contains(o+e, "unknown_meta front matter: [meta] keywords") {
+		t.Errorf("front matter:\n%s%s", o, e)
+	}
+}
