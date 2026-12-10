@@ -1,0 +1,51 @@
+# Template fixtures (docs/TEMPLATES.md): an invented children's workbook
+# and the samples around it. All text is invented; nothing here comes
+# from a real book. The office files are made by internal/workbook
+# (INQUIRE_UPDATE_FIXTURES=1 go test ./internal/workbook writes them;
+# TestFixtures checks they are what it makes). The PDFs are the filled
+# workbook as the reference a translator gets: made by the commands
+# given, again when the workbook changes.
+
+[[file]]
+name = "workbook-sample.docx"
+made = "internal/workbook: WorkbookDOCX(Sample, English)"
+notes = "the gallery sample: Lorem Ipsum, Click here… prompts, content controls showing their placeholder (title, instruction, a table cell), a picture content control with Word's grey placeholder picture, a sidebar text box, a numbered list, answer lines (tab with underscore leader), a table, a header with a logo picture, a footer with PAGE/NUMPAGES"
+
+[[file]]
+name = "workbook-filled.docx"
+made = "internal/workbook: WorkbookDOCX(Filled, English)"
+notes = "the same layout filled with English text; the picture content control holds a real picture"
+
+[[file]]
+name = "workbook-sample-nl.docx"
+made = "internal/workbook: WorkbookDOCX(Sample, Dutch)"
+notes = "the sample with Dutch style ids and names (Titel, Kop 1, Citaat, Bijschrift…): matching by role, not by English names"
+
+[[file]]
+name = "certificate.docx"
+made = "internal/workbook: CertificateDOCX()"
+notes = "mail merge: MERGEFIELD (complex and fldSimple), {{title}} split over two runs in the header, {{content}}, {{#if teacher}}…{{/if}}, a content control tagged data.place, {{date}}, {{author}}"
+
+[[file]]
+name = "certificate-rows.csv"
+made = "internal/workbook: CertificateRows"
+
+[[file]]
+name = "lesson-sample.odt"
+made = "internal/workbook: SampleODT()"
+notes = "text:placeholder fields, Lorem Ipsum, a sidebar frame, a table, {{title}} in the master page's header"
+
+[[file]]
+name = "lesson-sample.pptx"
+made = "internal/workbook: SamplePPTX()"
+notes = "a title slide and two title-and-content slides: empty placeholders (prompts from the layouts, two custom), Lorem Ipsum in one, picture placeholders"
+
+[[file]]
+name = "workbook-filled.inquire.pdf"
+made = "inquire render workbook-filled.docx -o workbook-filled.inquire.pdf"
+notes = "InQuire's own rendering: no header or footer yet (DOCX headers are not imported, DESIGN §7), the picture content control left out (a raw block)"
+
+[[file]]
+name = "workbook-filled.soffice.pdf"
+made = "soffice --headless --convert-to pdf workbook-filled.docx (LibreOffice 26.8, own profile), renamed"
+notes = "LibreOffice's rendering, as a translator's reference PDF would come"
