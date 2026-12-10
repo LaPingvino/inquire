@@ -162,7 +162,7 @@ func IsBundle(path string) bool {
 		return true
 	}
 	switch strings.ToLower(filepath.Ext(path)) {
-	case "", ".dj", ".inq", ".md", ".markdown": // .md: the twin of .dj
+	case "", ".dj", ".inq", ".inqs", ".md", ".markdown": // .md: the twin of .dj
 		return true
 	}
 	return false

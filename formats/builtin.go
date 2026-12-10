@@ -38,6 +38,7 @@ import (
 func init() {
 	Register(Format{Name: "inquire", Title: "InQuire single file", Extensions: []string{".dj"}, MIME: "text/x-inquire", Read: readDj, Write: writeDj})
 	Register(Format{Name: "inq", Title: "InQuire bundle, zipped", Extensions: []string{".inq"}, MIME: "application/x-inquire+zip", Read: readInq, Write: writeInq})
+	Register(Format{Name: "inqs", Title: "InQuire bundle as one s-expression (the whole bundle, files embedded)", Extensions: []string{".inqs"}, MIME: "text/x-inquire-sexpr", Read: readInqs, Write: writeInqs})
 	Register(Format{Name: "markdown", Title: "Markdown: the twin of .dj (CommonMark, pandoc's extensions)", Extensions: []string{".md", ".markdown"}, MIME: "text/markdown", Read: readMarkdown, Write: writeMarkdown})
 	Register(Format{Name: "html", Title: "HTML (one XHTML5 file)", Extensions: []string{".html", ".htm", ".xhtml"}, MIME: "text/html", Read: readHTML, Write: titled(viewed(biblio.Resolve, false, writeHTML))})
 	Register(Format{Name: "epub", Title: "EPUB 3 (reads EPUB 2)", Extensions: []string{".epub"}, MIME: "application/epub+zip", Read: readEPUB, Write: viewed(biblio.Resolve, false, writeEPUB)})
@@ -86,6 +87,21 @@ func readInq(r io.ReaderAt, size int64, _ Options) (*bundle.Bundle, error) {
 }
 
 func writeInq(b *bundle.Bundle, w io.Writer, _ Options) error { return b.WriteZip(w) }
+
+// readInqs reads a .inqs file: the whole bundle, its files embedded.
+func readInqs(r io.ReaderAt, size int64, _ Options) (*bundle.Bundle, error) {
+	data, err := all(r, size)
+	if err != nil {
+		return nil, err
+	}
+	return bundle.ParseInqs(string(data))
+}
+
+// writeInqs writes the bundle as it is (no view of it), files embedded.
+func writeInqs(b *bundle.Bundle, w io.Writer, _ Options) error {
+	_, err := io.WriteString(w, b.Inqs(bundle.Embedded))
+	return err
+}
 
 func writePortable(b *bundle.Bundle, w io.Writer, opt Options) error {
 	b, err := handOut(b, opt)

@@ -104,17 +104,18 @@ func TestFrontMatterBundleRoundTrip(t *testing.T) {
 		!strings.Contains(string(got), "[styles.paragraph.Lead]\nsize = 13\nbased-on") {
 		t.Errorf("meta changed:\n%s", got)
 	}
-	// and the zip the same way
+	// the zip holds the model (content.inqs), not the TOML's spelling:
+	// the same bundle comes back, its comments left to the text forms
 	zipped := filepath.Join(dir, "p.inq")
 	b, _ = Load(single)
 	if err := b.SaveAs(zipped, Zip); err != nil {
 		t.Fatal(err)
 	}
 	z, _ := Load(zipped)
+	sameBundle(t, ".dj → .inq", b, z)
 	_ = z.SaveAs(out, Single)
-	if got, _ = os.ReadFile(out); string(got) != written {
-		t.Errorf(".dj → .inq → .dj:\n%s", got)
-	}
+	back, _ = Load(out)
+	sameBundle(t, ".dj → .inq → .dj", b, back)
 }
 
 // Front matter the text moves cannot follow is still read: its values

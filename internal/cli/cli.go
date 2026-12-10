@@ -325,7 +325,7 @@ var writesBack = map[string]bool{"docx": true, "odt": true, "pptx": true, "odp":
 func load(path string) (*bundle.Bundle, error) {
 	if st, err := os.Stat(path); err == nil && !st.IsDir() {
 		switch strings.ToLower(filepath.Ext(path)) {
-		case "", ".dj", ".inq", ".md", ".markdown": // .md: Djot's Markdown twin, edited in place
+		case "", ".dj", ".inq", ".inqs", ".md", ".markdown": // .md: Djot's Markdown twin, edited in place
 		default:
 			if f, ok := formats.ForPath(path); ok && f.CanRead() {
 				b, err := formats.ReadFile(path, formats.Options{Passthrough: true})
