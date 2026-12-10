@@ -341,6 +341,9 @@ func (pt *patcher) assign(pw *pageW, pg *page, cs slides.Slide) *plan {
 			last = sh.pos
 		}
 	}
+	// new text before the first text shape goes into it, unless an empty
+	// body placeholder takes it
+	firstTakes := pg.body == nil
 	var lastText *shape
 	var pending []*model.Block
 	pendingAt := -1
@@ -351,7 +354,7 @@ func (pt *patcher) assign(pw *pageW, pg *page, cs slides.Slide) *plan {
 		}
 		switch {
 		case sh != nil && sh.kind == shText:
-			if lastText == nil && len(pending) > 0 && pg.body == nil {
+			if firstTakes && lastText == nil {
 				p.text[sh] = append(p.text[sh], pending...)
 				pending = nil
 			}

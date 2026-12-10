@@ -337,6 +337,9 @@ func fieldArgs(s string) []string {
 	return out
 }
 
+// pictExts are the picture types read, by their keyword.
+var pictExts = map[string]string{"pngblip": ".png", "jpegblip": ".jpg", "emfblip": ".emf", "wmetafile": ".wmf"}
+
 // picture reads a PNG, JPEG, EMF or WMF picture into the assets.
 func (em *emitter) picture(g *node) {
 	ext := ""
@@ -346,15 +349,10 @@ func (em *emitter) picture(g *node) {
 	for _, k := range g.kids {
 		switch k.kind {
 		case word:
+			if e, ok := pictExts[k.name]; ok {
+				ext = e
+			}
 			switch k.name {
-			case "pngblip":
-				ext = ".png"
-			case "jpegblip":
-				ext = ".jpg"
-			case "emfblip":
-				ext = ".emf"
-			case "wmetafile":
-				ext = ".wmf"
 			case "picwgoal":
 				wGoal = k.param
 			case "pichgoal":
