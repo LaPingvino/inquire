@@ -31,7 +31,7 @@ func splitLines(src string) []line {
 	return ls
 }
 
-func blank(s string) bool { return strings.TrimSpace(s) == "" }
+func blank(s string) bool { return strings.Trim(s, " \t\r") == "" } // a no-break space is text
 
 func (l line) end() int { return l.off + len(l.text) }
 
@@ -341,6 +341,7 @@ func parseBlocks(ls []line, top, item bool) []*model.Block {
 			first := line{m[2], l.off + len(t) - len(m[2])}
 			body := []line{first}
 			j := i + 1
+			cont := -1 // the body's indent: its first indented line's (code keeps what is more)
 			for j < len(ls) {
 				if blank(ls[j].text) {
 					if j+1 < len(ls) && indent(ls[j+1].text) >= 2 && !blank(ls[j+1].text) {
@@ -351,7 +352,10 @@ func parseBlocks(ls []line, top, item bool) []*model.Block {
 					break
 				}
 				if indent(ls[j].text) >= 2 {
-					body = append(body, ls[j].strip(min(indent(ls[j].text), 4)))
+					if cont < 0 {
+						cont = min(indent(ls[j].text), 4)
+					}
+					body = append(body, ls[j].strip(min(indent(ls[j].text), cont)))
 				} else if !startsBlock(ls[j].text) && !footnoteRE.MatchString(ls[j].text) {
 					body = append(body, ls[j])
 				} else {

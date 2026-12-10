@@ -32,6 +32,20 @@ func TestTreesReadBack(t *testing.T) {
 		"aligned, header":    {{Kind: model.Table, Header: true, Align: []string{"right", ""}, Rows: [][][]model.Inline{{{T("a")}, {T("b")}}, {{T("c")}, {T("d")}}}}},
 		// strong text starting with an escaped star ended there: *\**
 		"escape first in strong": {para(strong(T("* Nukta is optional.")), T(" b "), emph(T("_x")))},
+		// a link whose address has a _ in emphasis: the _ closed it
+		"link in emphasis": {para(emph(T("Press. "), model.Inline{Kind: model.Link, URL: "./ISBN_(identifier)", Title: "ISBN (identifier)",
+			Attr: model.Attr{ID: "mw_1"}, Children: []model.Inline{T("ISBN")}}, T(" x")))},
+		// a paragraph of a no-break space was read as a blank line
+		"no-break space alone": {para(T("\u00a0")), para(T("b"))},
+		// code in a footnote lost its own indentation
+		"code in a note": {para(T("a"), model.Inline{Kind: model.NoteRef, Text: "1"}),
+			{Kind: model.Footnote, Label: "1", Children: []*model.Block{para(T("x")), {Kind: model.Code, Text: "  { <code> }\n  y\n"}}}},
+		"code in an item": {{Kind: model.List, Marker: "-", Children: []*model.Block{{Kind: model.Item, Children: []*model.Block{{Kind: model.Code, Text: "  indented\nnot\n"}}}}}},
+		// a line break in a heading or a cell was written "\ ", read as text
+		"break in a heading": {{Kind: model.Heading, Level: 1, Inlines: []model.Inline{T("THE KING"), hard, T("OR")}}},
+		"break in a cell":    {{Kind: model.Table, Rows: [][][]model.Inline{{{T("Hydrogen &"), hard, T("alkali")}, {strong(T("x"), hard)}}}}},
+		// CSS in a class attribute, an id that is no name: written as values
+		"odd class and id": {{Kind: model.Para, Attr: model.Attr{Classes: []string{"Lead", "font-family:'Comic", "Sans"}, ID: "a b"}, Inlines: []model.Inline{T("x")}}},
 		// a comment and its reply on the same words: a mark in a mark
 		"mark in mark": {para(model.Inline{Kind: model.Mark, Children: []model.Inline{{Kind: model.Mark, Children: []model.Inline{T("x")}}}},
 			model.Inline{Kind: model.Comment, Text: "c"}, model.Inline{Kind: model.Comment, Text: "reply"})},

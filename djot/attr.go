@@ -83,7 +83,14 @@ func ParseAttr(s string) (a model.Attr, format string, n int, ok bool) {
 			if !vok {
 				return a, "", 0, false
 			}
-			a.KV = append(a.KV, model.KV{Key: key, Value: v})
+			switch key {
+			case "class": // class="x y": classes that are not names, written as a value
+				a.Classes = append(a.Classes, strings.Fields(v)...)
+			case "id":
+				a.ID = v
+			default:
+				a.KV = append(a.KV, model.KV{Key: key, Value: v})
+			}
 			i = j + m
 		default:
 			return a, "", 0, false
@@ -124,11 +131,9 @@ func attrValue(s string) (v string, n int, ok bool) {
 	return s[:j], j, true
 }
 
-func isNameByte(c byte) bool {
-	return c == '-' || c == '_' || c == ':' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= 0x80
-}
+func isNameByte(c byte) bool { return model.IsNameByte(c) }
 
-func isIDByte(c byte) bool { return isNameByte(c) && c != ':' || c == '.' }
+func isIDByte(c byte) bool { return model.IsIDByte(c) }
 
 // mergeAttr adds b's attributes to a's (b's id and values win).
 func mergeAttr(a, b model.Attr) model.Attr {

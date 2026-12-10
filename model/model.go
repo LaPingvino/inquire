@@ -89,15 +89,39 @@ func (a Attr) String() string {
 	}
 	var parts []string
 	for _, c := range a.Classes {
-		parts = append(parts, "."+c)
+		if Name(c, IsNameByte) {
+			parts = append(parts, "."+c)
+		} else { // not a name (CSS in a class attribute): as a value
+			parts = append(parts, "class="+QuoteValue(c))
+		}
 	}
-	if a.ID != "" {
+	if Name(a.ID, IsIDByte) {
 		parts = append(parts, "#"+a.ID)
+	} else if a.ID != "" {
+		parts = append(parts, "id="+QuoteValue(a.ID))
 	}
 	for _, kv := range a.KV {
 		parts = append(parts, kv.Key+"="+QuoteValue(kv.Value))
 	}
 	return "{" + strings.Join(parts, " ") + "}"
+}
+
+// IsNameByte reports whether c may be in a class name or a key.
+func IsNameByte(c byte) bool {
+	return c == '-' || c == '_' || c == ':' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= 0x80
+}
+
+// IsIDByte reports whether c may be in an id written #id.
+func IsIDByte(c byte) bool { return IsNameByte(c) && c != ':' || c == '.' }
+
+// Name reports whether s is non-empty and every byte of it ok.
+func Name(s string, ok func(byte) bool) bool {
+	for i := 0; i < len(s); i++ {
+		if !ok(s[i]) {
+			return false
+		}
+	}
+	return s != ""
 }
 
 // QuoteValue quotes an attribute value when it needs it.

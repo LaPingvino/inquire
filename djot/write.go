@@ -68,7 +68,7 @@ func writeBlock(b *strings.Builder, bl *model.Block, indent, lead string) {
 			}
 		}
 	case model.Heading:
-		text := strings.ReplaceAll(writeInlines(bl.Inlines, true), "\n", " ")
+		text := writeLine(bl.Inlines)
 		h := lead + strings.Repeat("#", min(max(bl.Level, 1), 6)) + " " + text
 		if !bl.Attr.Empty() {
 			h += " " + bl.Attr.String()
@@ -177,7 +177,7 @@ func writeBlock(b *strings.Builder, bl *model.Block, indent, lead string) {
 			}
 			var cells []string
 			for _, c := range row {
-				t := strings.ReplaceAll(writeInlines(c, true), "\n", " ")
+				t := writeLine(c)
 				cells = append(cells, escapeCell(t))
 			}
 			line(l + "| " + strings.Join(cells, " | ") + " |")
@@ -186,6 +186,24 @@ func writeBlock(b *strings.Builder, bl *model.Block, indent, lead string) {
 			}
 		}
 	}
+}
+
+// writeLine writes inlines that must stay on one line (a heading's, a
+// table cell's): a line break there is a space, as Djot has no other.
+func writeLine(ins []model.Inline) string {
+	var flat func([]model.Inline) []model.Inline
+	flat = func(ins []model.Inline) []model.Inline {
+		out := make([]model.Inline, len(ins))
+		for i, in := range ins {
+			if in.Kind == model.HardBreak || in.Kind == model.SoftBreak {
+				in = model.T(" ")
+			}
+			in.Children = flat(in.Children)
+			out[i] = in
+		}
+		return out
+	}
+	return strings.ReplaceAll(writeInlines(flat(ins), true), "\n", " ")
 }
 
 // WriteInlines is inlines as Djot text.

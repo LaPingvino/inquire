@@ -262,7 +262,16 @@ func (p *inlineParser) delimited(i int) (int, bool) {
 			continue
 		case '[':
 			if e := matchBracket(s, j); e > 0 {
-				j = e
+				j = e // a link's text, and its destination or attributes: no closer in them
+				if e+1 < len(s) && s[e+1] == '(' {
+					if _, _, n, ok := linkDest(s[e+1:]); ok {
+						j = e + n
+					}
+				} else if e+1 < len(s) && s[e+1] == '{' {
+					if _, _, n, ok := ParseAttr(s[e+1:]); ok {
+						j = e + n
+					}
+				}
 				continue
 			}
 		}
