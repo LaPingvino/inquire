@@ -797,6 +797,7 @@ designed; patching styles.xml designed]**
 | EPUB 3 | in/out **[done]** | `epub`: a chapter a file (split at the highest heading level), nav.xhtml + toc.ncx, CSS from the styles, pictures from the bundle (`assets/cover.*` is the cover), EPUB footnotes; reads EPUB 2 and 3 through the HTML reader |
 | FB2 | in/out **[done]** | `fb2`: nested sections from headings, notes body, base64 binaries, tables; lists as marked paragraphs (FB2 has none), read back as lists; any XML encoding in |
 | HTML | in/out **[done]** | `html`: one polyglot XHTML5 file, styles as CSS classes from the resolved styles, footnotes as an end list with back links, pictures as data: URIs; read via `x/net/html` (CSS classes back to styles) |
+| XLIFF 2.1 | in/out **[done]** | `xliff`: a unit a paragraph, heading, table cell (and a quote's source), ids the package's (read with passthrough); containers as groups; inline formatting as `pc`/`ph` with the Djot they stand for as original data; role notes; quotations with a source `translate="no"`, noted to take their authorised translation; the front matter and pictures beside it, so it reads back on its own; `merge book.xlf --like book.docx` puts the targets back by id with `lang` set (TEMPLATES.md) |
 | Plain text | out **[done]** | `plaintext`: the text as read, links' addresses after their text, list marks, quotes indented, table cells by tabs, notes numbered at the end; `ShowChanges` keeps tracked changes as shown |
 
 ### 8.0 One model, one typesetter
@@ -1252,6 +1253,7 @@ prints a unified diff of what would change and exits 0 without writing.
 | `inquire reject DOC ID...` / `--all` | rejects tracked changes by id; comments are removed |
 | `inquire styles DOC` | the resolved styles (after based-on), with where each is used |
 | `inquire check DOC` | problems: duplicate ids, unknown styles, missing assets, unknown fields, broken `#links`, footnotes without text, overflow (§5.3) |
+| `inquire check DOC --glossary TERMS [--source SRC] [--lang L]` | a translation against its glossary (TOML, per target language: source term = target term or list, `*` for inflected forms): warns where a place's translation lacks the term; an `.xlf` has both sides, a document is paired with `--source` by place (TEMPLATES.md) |
 | `inquire diff A B` | block-level diff keyed by id: moved, changed, added, removed |
 | `inquire render DOC [-o out.pdf] [--report] [--fit N]` | PDF; the pages and words, `--report` what each page holds, `--fit N` a page budget (§5.3) |
 | `inquire render DOC --png N [-o page.png] [--scale 1.5]` | one page (or slide) as a picture, so a model can see the layout |
@@ -1261,7 +1263,7 @@ prints a unified diff of what would change and exits 0 without writing.
 | `inquire preview DOC [--addr 127.0.0.1:0]` | an HTML preview on localhost that reloads itself on save (server-sent events) |
 | `inquire convert --to slides\|doc IN OUT [--dryrun]` | §10 |
 | `inquire slots SAMPLE [--json]` | a sample's filler (Lorem Ipsum, "Click here…" prompts, content controls, ODF placeholders, slide placeholders, picture placeholders) as slots: id, container, role, capacity, the sample's text around it, its boxes on the page (TEMPLATES.md) |
-| `inquire merge [CONTENT] --like SAMPLE [--data ROWS] [--slots MAP] [--by role\|order] [--dryrun] -o OUT` | the content poured into the sample's slots (or at its `{{content}}`, or as its whole body), its placeholders and MERGEFIELDs filled from the content's metadata and the rows (CSV/TSV/TOML/JSON, `-`): a file a row when OUT holds a `{{field}}`, else one with a page break between rows; the sample's other parts byte for byte; a report of what went where, what is too long, the filler left and the content with nowhere to go (TEMPLATES.md; `--by place` needs the PDF reader) |
+| `inquire merge [CONTENT] --like SAMPLE [--data ROWS] [--slots MAP] [--by role\|order] [--dryrun] -o OUT` | the content poured into the sample's slots (or at its `{{content}}`, or as its whole body), its placeholders and MERGEFIELDs filled from the content's metadata and the rows (CSV/TSV/TOML/JSON, `-`): a file a row when OUT holds a `{{field}}`, else one with a page break between rows; the sample's other parts byte for byte; a report of what went where, what is too long, the filler left and the content with nowhere to go (TEMPLATES.md; `--by place` needs the PDF reader); CONTENT an `.xlf` made from the sample: its translation put back by id |
 | `inquire convert IN OUT --like SAMPLE` | the same merge without rows |
 
 Exit status: 0 ok, 1 problems found (`check`) or failure, 2 usage.
@@ -1419,6 +1421,7 @@ running pandoc or ebook-convert. No format package imports `formats`.
 | InQuire (.dj, folder, .inq) | done | done | — | |
 | Markdown | done | done | — | pandoc/Marp slides too; out: CommonMark + pandoc's extensions |
 | PDF | — | done | — | render → typeset; PNG pages |
+| XLIFF 2.1 | done | done | — | for translation: text by id, back into the original by `merge --like` |
 | DOCX, ODT | done | done | — | with passthrough |
 | PPTX, ODP | done | done | — | with passthrough (§9.5) |
 | Beamer .tex | done | done | — | |

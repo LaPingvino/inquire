@@ -253,8 +253,46 @@ inquire merge reference.pdf --like template.docx --by place -o filled.docx
 
 Today `--by place` stops with a message that it needs the PDF reader.
 
-The filled document is then an ordinary source for translation: each slot's
-text out by id (or as XLIFF), translated, and back with `apply`.
+The filled document is then an ordinary source for translation
+**[done]**:
+
+```
+inquire convert book.docx book.xlf --target-lang nl   # XLIFF 2.1, a unit a place, by id
+inquire merge book.xlf --like book.docx -o boek.docx  # the translation back into the layout
+inquire check book.xlf --glossary terms.toml          # the terms it must use
+```
+
+The XLIFF file has a unit for each paragraph, heading and table cell
+(its id the package's, so it goes back by id), the containers as groups,
+inline formatting as protected placeholders (`pc`/`ph`, the original
+markup kept as their data), a note on each unit's role. A quotation
+with a source (`source=`, or a quote followed by its attribution line)
+is `translate="no"` with the note to use its authorised translation:
+a published text is not translated anew. The document's settings and
+pictures travel with the file, so it also reads back on its own
+(`inquire convert book.xlf book.dj`). Merged back, each translated
+place keeps its paragraph's look and gets `lang` (the target's; the
+source's where a place was left untranslated, a quotation awaiting its
+authorised translation for one), and the report lists what was left,
+what is still to be put in and what the two sides do not share. Not in
+the file yet: a DOCX's header and footer text (DOCX headers are not
+imported, DESIGN §7) and text inside content controls kept as
+passthrough; a picture in a translated paragraph is related anew
+(`document.xml.rels` changes, the picture is the same).
+
+The glossary is per target language, the source term with the target
+terms that may stand for it (a trailing `*` for inflected forms):
+
+```toml
+[nl]
+"Spiritual Assembly" = "Geestelijke Raad*"
+"junior youth" = ["tieners", "junior jongeren"]
+```
+
+`check --glossary` warns (`glossary`) of each place whose source uses a
+term and whose translation has none of its target terms, or fewer times;
+an `.xlf` has both sides, a translated document is checked against
+`--source` by place.
 
 PDF reading moves here from Lexington, which has the general parts already:
 its PDF parser (filters including LZW, TeX encodings, encrypted files),

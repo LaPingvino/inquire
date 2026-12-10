@@ -412,6 +412,23 @@ content controls tagged with a field name are filled in the body,
 headers and footers; `--slots map.toml` gives a slot its text by hand.
 DOCX, ODT and PPTX samples (a `.dotx`, `.ott` or `.potx` too).
 
+## Translating
+
+A book's text goes out as XLIFF 2.1 for a translator's tool and comes
+back into the same layout:
+
+```sh
+inquire convert workbook.docx workbook.xlf --target-lang nl
+inquire merge workbook.xlf --like workbook.docx -o werkboek.docx   # what was translated, what was left
+inquire check workbook.xlf --glossary terms.toml                   # terms the translation must use
+```
+
+Inline formatting goes as protected placeholders; quotations with a
+source are marked not to translate, with a note to use their authorised
+translation; each translated paragraph keeps its look and gets its
+language. With `--by place` (docs/TEMPLATES.md), `merge` fills a
+template's slots from a PDF of the same layout first.
+
 ## Status
 
 A first version: the format, the commands, PDF/PNG, DOCX/ODT both ways
