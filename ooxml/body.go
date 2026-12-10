@@ -343,6 +343,12 @@ func (r *reader) paragraph(e *office.Node) item {
 		return item{kind: "code", block: b, bm: ps.bm}
 	}
 	ps := r.inlinesOf(e)
+	if ps.bib { // Word's bibliography: the document's own in its place
+		if ps.bibStart {
+			return item{kind: "p", block: &model.Block{Kind: model.Div, Attr: model.Attr{ID: "refs"}}}
+		}
+		return item{kind: "drop", block: &model.Block{Kind: model.Para}}
+	}
 	ins := ps.inlines()
 	if len(ins) == 0 {
 		if pPr.Path(W, "pBdr", "bottom") != nil && !ps.content {
@@ -512,6 +518,10 @@ func (r *reader) group(items []item) []*model.Block {
 				f.slot = -1
 				out = append(out, r.top([]item{f}))
 			}
+		}
+		if items[i].kind == "drop" {
+			i = j
+			continue
 		}
 		if items[i].kind == "raw" && !r.opt.Passthrough {
 			if sb := r.standIn(items[i]); sb != nil {

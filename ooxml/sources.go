@@ -107,11 +107,27 @@ func (r *reader) sourcesData() {
 	}
 }
 
+// bibliography reports whether a field is Word's BIBLIOGRAPHY over the
+// sources read: the document's bibliography stands in its place (a
+// #refs div), listing every source as Word's does. A passthrough read
+// keeps Word's (and its citations), which an export gives back as they
+// were.
+func (r *reader) bibliography(instr string) bool {
+	f := fieldArgs(instr)
+	if r.opt.Passthrough || len(r.sources) == 0 || len(f) == 0 || !strings.EqualFold(f[0], "BIBLIOGRAPHY") {
+		return false
+	}
+	r.bibSeen = true
+	return true
+}
+
 // citation is a CITATION field's instruction as a [@key] citation, ""
-// when it names a source the document does not have.
+// when it names a source the document does not have, or when the read
+// keeps Word's own (passthrough: its field and result given back as
+// they were).
 func (r *reader) citation(instr string) string {
 	f := fieldArgs(instr)
-	if len(f) < 2 || !strings.EqualFold(f[0], "CITATION") {
+	if r.opt.Passthrough || len(f) < 2 || !strings.EqualFold(f[0], "CITATION") {
 		return ""
 	}
 	type key struct{ tag, loc string }

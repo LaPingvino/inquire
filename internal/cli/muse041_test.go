@@ -388,6 +388,17 @@ func TestMuseHeadersFooters(t *testing.T) {
 		[2]string{"word/header2.xml", xmlPart("hdr", `<w:p><w:r><w:t>Cover header</w:t></w:r></w:p>`)},
 		[2]string{"word/footer1.xml", xmlPart("ftr", `<w:p><w:r><w:t>Footer text</w:t></w:r></w:p>`)})
 	dir := t.TempDir()
+	// an even pages' header: no place in the model, and convert says so
+	evenBody := strings.Replace(body, `<w:footerReference w:type="default" r:id="rId4"/>`,
+		`<w:footerReference w:type="default" r:id="rId4"/><w:headerReference w:type="even" r:id="rId2"/>`, 1)
+	even := filepath.Join(dir, "even.docx")
+	if err := os.WriteFile(even, minimalDocx(t, evenBody, [2]string{"word/_rels/document.xml.rels", docRels},
+		[2]string{"word/header1.xml", xmlPart("hdr", `<w:p><w:r><w:t>Even</w:t></w:r></w:p>`)}), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, e, code := run(t, "", "convert", even, filepath.Join(dir, "even.dj")); code != 0 || !strings.Contains(e, "even pages' header") {
+		t.Errorf("the even pages' header not said (%d): %s", code, e)
+	}
 	in := filepath.Join(dir, "hf.docx")
 	if err := os.WriteFile(in, data, 0o644); err != nil {
 		t.Fatal(err)
@@ -582,7 +593,13 @@ func TestMuseWordSources(t *testing.T) {
 	}
 	body := `<w:p><w:r><w:t xml:space="preserve">As Marlow showed </w:t></w:r>` + cite(`CITATION Mar2019 \l 1033 \p 12`, "(Marlow, 2019, p. 12)") +
 		`<w:r><w:t xml:space="preserve">, and an unknown one </w:t></w:r>` + cite(`CITATION Nobody99 \l 1033`, "(Nobody, 1999)") +
-		`<w:r><w:t>.</w:t></w:r></w:p>`
+		`<w:r><w:t>.</w:t></w:r></w:p>` +
+		// Word's bibliography: a field over two paragraphs, an entry each
+		`<w:p><w:r><w:t>Works</w:t></w:r></w:p><w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r>` +
+		`<w:r><w:instrText xml:space="preserve"> BIBLIOGRAPHY </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>` +
+		`<w:r><w:t>Marlow, I. (2019). Rivers of the plain.</w:t></w:r></w:p>` +
+		`<w:p><w:r><w:t>Pellar, T. (2021). Silt and season.</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>` +
+		`<w:p><w:r><w:t>After the list.</w:t></w:r></w:p>`
 	dir := t.TempDir()
 	in := filepath.Join(dir, "src.docx")
 	if err := os.WriteFile(in, minimalDocx(t, body, [2]string{"customXml/item1.xml", sources}), 0o644); err != nil {
@@ -598,6 +615,32 @@ func TestMuseWordSources(t *testing.T) {
 		if !strings.Contains(string(got), want) {
 			t.Errorf("no %q:\n%s", want, got)
 		}
+	}
+	for _, want := range []string{"Works\n\n::: {#refs}\n:::\n\nAfter the list.", `nocite = "@*"`} {
+		if !strings.Contains(string(got), want) {
+			t.Errorf("Word's bibliography: no %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(string(got), "Pellar, T. (2021)") {
+		t.Errorf("Word's rendered list kept beside the document's:\n%s", got)
+	}
+	// the document's bibliography in its place: every source once, the uncited too
+	txt := filepath.Join(dir, "src.txt")
+	if _, e, code := run(t, "", "convert", dj, txt); code != 0 {
+		t.Fatal(e)
+	}
+	tx, _ := os.ReadFile(txt)
+	if strings.Count(string(tx), "Rivers of the plain") != 1 || strings.Count(string(tx), "Silt and season") != 1 ||
+		strings.Index(string(tx), "Silt and season") > strings.Index(string(tx), "After the list.") {
+		t.Errorf("the bibliography:\n%s", tx)
+	}
+	// with passthrough Word's citations and list stay as they were
+	same := filepath.Join(dir, "same.docx")
+	if _, e, code := run(t, "", "convert", in, same); code != 0 {
+		t.Fatal(e)
+	}
+	if part(t, same, "word/document.xml") != part(t, in, "word/document.xml") {
+		t.Error("an unedited passthrough changed the body")
 	}
 	if o, e, _ := run(t, "", "check", dj); strings.Contains(o+e, "Mar2019") {
 		t.Errorf("check: %s%s", o, e)

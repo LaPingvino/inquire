@@ -30,6 +30,9 @@ type pstate struct {
 	fldResult bool
 	fldKnown  string          // the field being read, when InQuire knows it
 	fldShown  strings.Builder // a mail merge field's result: the value it shows
+	// bib: the paragraph is (in) Word's bibliography, which the document's
+	// own, made from the same sources, stands for; bibStart: it starts it
+	bib, bibStart bool
 
 	field      string // a named field's bookmark is open: its name
 	fieldID    string
@@ -39,7 +42,11 @@ type pstate struct {
 
 func (r *reader) inlinesOf(p *office.Node) *pstate {
 	ps := &pstate{r: r, base: r.paraBase(r.paraStyle(p.Child(W, "pPr")))}
+	if r.inBib { // a paragraph of Word's bibliography (its field's result)
+		ps.fldDepth, ps.fldResult, ps.fldKnown, ps.bib = 1, true, "bibliography", true
+	}
 	ps.walk(p, nil)
+	r.inBib = ps.bib && ps.fldDepth > 0
 	return ps
 }
 
@@ -373,7 +380,9 @@ func (ps *pstate) keepShown() {
 func (ps *pstate) separate(marks []office.Mark) {
 	instr := strings.TrimSpace(ps.fldInstr.String())
 	ps.fldKnown = knownField(instr)
-	if c := ps.r.citation(instr); c != "" { // the citation, its result the style's
+	if ps.r.bibliography(instr) {
+		ps.fldKnown, ps.bib, ps.bibStart = "bibliography", true, true
+	} else if c := ps.r.citation(instr); c != "" { // the citation, its result the style's
 		ps.fldKnown = "citation"
 		ps.fldDepth = 0
 		ps.leaf(model.Inline{Kind: model.Text, Text: c}, marks)

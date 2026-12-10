@@ -64,6 +64,9 @@ type reader struct {
 	regionSrc map[string]regionPart
 	// sources: Word's bibliography (b:Sources), BibTeX's fields by tag
 	sources map[string]map[string]string
+	// inBib: Word's bibliography field goes on into the next paragraph;
+	// bibSeen: the document has one (it lists every source)
+	inBib, bibSeen bool
 	linked  map[string]bool // bookmark names a link or reference field points to
 	sheet   *style.Sheet
 	idx     *office.Index
@@ -116,6 +119,7 @@ func Read(data []byte, opt Options) (*bundle.Bundle, error) {
 	if sect != nil {
 		blocks = append(blocks, r.headerFooters(sect)...) // after the body, as an ODT's
 	}
+	r.otherHeaders(body)
 	return r.finish(blocks, data)
 }
 
@@ -275,6 +279,9 @@ func (r *reader) finish(blocks []*model.Block, src []byte) (*bundle.Bundle, erro
 		r.idx.Data[k] = v
 	}
 	r.sourcesData()
+	if r.bibSeen && b.Meta.Nocite == "" {
+		b.Meta.Nocite = "@*" // Word's bibliography lists every source, cited or not
+	}
 	office.SetData(b, r.data)
 	office.DropDefaultPage(r.page)
 	if len(r.page) > 0 {

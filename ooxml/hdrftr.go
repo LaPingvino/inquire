@@ -287,3 +287,32 @@ func (w *writer) regionBody(b *model.Block, master bool, rl *rels, pw, ph float6
 	}
 	return body.String()
 }
+
+// otherHeaders notes the headers and footers the model has no place for:
+// even pages' (the last section's) and earlier sections' own. A
+// passthrough export keeps them as they were.
+func (r *reader) otherHeaders(body *office.Node) {
+	var sects []*office.Node
+	for _, e := range body.Elements() {
+		if s := e.Path(W, "pPr", "sectPr"); s != nil {
+			sects = append(sects, s)
+		}
+	}
+	earlier := false
+	for _, s := range sects {
+		if len(s.Children(W, "headerReference"))+len(s.Children(W, "footerReference")) > 0 {
+			earlier = true
+		}
+	}
+	if earlier {
+		r.losses = append(r.losses, "an earlier section's own headers or footers left out (the last section's are read)")
+	}
+	if s := body.Elements(); len(s) > 0 && s[len(s)-1].Is(W, "sectPr") {
+		for _, ref := range append(s[len(s)-1].Children(W, "headerReference"), s[len(s)-1].Children(W, "footerReference")...) {
+			if ref.Get(W, "type") == "even" {
+				r.losses = append(r.losses, "the even pages' header or footer left out (the odd pages' are read)")
+				return
+			}
+		}
+	}
+}
