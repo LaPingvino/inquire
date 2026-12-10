@@ -69,6 +69,7 @@ type reader struct {
 	masterStyles *office.Node
 	pageLayouts  map[string]*office.Node
 	region       bool
+	unpatched    []string // the frames in frames, written with their host
 }
 
 // entry is a top-level block read and the body elements it came from.

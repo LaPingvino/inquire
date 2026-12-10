@@ -31,7 +31,7 @@ func (w *writer) graphicStyle(f layout.Frame, picture bool) string {
 	var a strings.Builder
 	if v := wrapOut[f.Wrap]; v != "" {
 		a.WriteString(` style:wrap="` + v + `"`)
-		if v == "run-through" {
+		if v == "run-through" && f.Z < 0 {
 			a.WriteString(` style:run-through="background"`)
 		}
 	}

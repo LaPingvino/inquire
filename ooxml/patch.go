@@ -82,6 +82,9 @@ func patch(b *bundle.Bundle, src []byte, idx *office.Index, out io.Writer) error
 		for _, fe := range idx.Frames {
 			p.hostedNames[fe.Name] = true
 		}
+		for _, name := range r.unpatched {
+			p.hostedNames[name] = true
+		}
 		p.hostedFramesXML()
 	}
 	text := p.body()

@@ -209,9 +209,15 @@ func (r *reader) frameItem(c *office.Node, nth int) (item, bool) {
 	b.Attr.ID = name
 	b.Attr.Set("frame", name)
 	r.layout.AnchoredFrames = append(r.layout.AnchoredFrames, lf)
-	r.idx.Frames = append(r.idx.Frames, fe)
 	r.frameNodes[name] = c
-	return item{kind: "frame", block: b}, true
+	it := item{kind: "frame", block: b}
+	if r.inFrame { // a text box in a text box: kept in its paragraph, not patched
+		r.unpatched = append(r.unpatched, name)
+		it.opaque = []string{"w:drawing in a text box (an edit is not exported)"}
+	} else {
+		r.idx.Frames = append(r.idx.Frames, fe)
+	}
+	return it, true
 }
 
 // frameBody reads a text box's elements as a body of their own.
@@ -220,7 +226,11 @@ func (r *reader) frameBody(els []*office.Node, name string) []*model.Block {
 	r.entries, r.inFrame, r.prefix = nil, true, name+"-"
 	items := make([]item, len(els))
 	for i, e := range els {
-		items[i] = r.element(e)
+		if e.Is(W, "p") {
+			items[i] = r.hostParagraph(e, i)
+		} else {
+			items[i] = r.element(e)
+		}
 		items[i].slot, items[i].el = i, e
 	}
 	blocks := r.group(items)
@@ -233,9 +243,14 @@ func (r *reader) frameBody(els []*office.Node, name string) []*model.Block {
 func (r *reader) hostParagraph(e *office.Node, slot int) item {
 	var frames []item
 	for _, c := range hostedFrames(e) {
+		if r.inFrame && drawingKind(frameDrawing(c)) != "text" {
+			continue // a picture in a text box's text stays in its line
+		}
 		if it, ok := r.frameItem(c, len(frames)); ok {
 			r.hosted[c] = true
-			r.idx.Frames[len(r.idx.Frames)-1].Host = slot
+			if !r.inFrame {
+				r.idx.Frames[len(r.idx.Frames)-1].Host = slot
+			}
 			frames = append(frames, it)
 		}
 	}

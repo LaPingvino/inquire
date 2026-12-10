@@ -75,6 +75,7 @@ type reader struct {
 	frameN       int
 	hosted       map[*office.Node]bool
 	frameNodes   map[string]*office.Node
+	unpatched    []string // the text boxes in text boxes, written with their host
 }
 
 // Read reads DOCX bytes into a bundle.

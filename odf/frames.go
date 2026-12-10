@@ -148,6 +148,9 @@ func (r *reader) geometry(f *office.Node, name string) layout.Frame {
 		lf.Wrap = ""
 	}
 	lf.Z = atoi(f.Get(Draw, "z-index"))
+	if lf.Wrap == layout.WrapThrough && g(Style, "run-through") == "background" {
+		lf.Z = -lf.Z - 1 // behind the text
+	}
 	look(&lf, g, lenOf)
 	return lf
 }
@@ -215,10 +218,15 @@ func (r *reader) frameItem(f *office.Node, slot, host, nth int) (item, bool) {
 	b.Attr.Set("frame", name)
 	r.layout.AnchoredFrames = append(r.layout.AnchoredFrames, lf)
 	r.frameNodes[name] = f
-	if !r.region { // a header's frames are not patched: styles.xml stays
+	it := item{kind: "frame", block: b, slot: slot}
+	switch {
+	case r.inFrame: // a frame in a frame: kept in its paragraph, not patched
+		r.unpatched = append(r.unpatched, name)
+		it.opaque = []string{"draw:frame in a frame (an edit is not exported)"}
+	case !r.region: // a header's frames go with it
 		r.idx.Frames = append(r.idx.Frames, fe)
 	}
-	return item{kind: "frame", block: b, slot: slot}, true
+	return it, true
 }
 
 // frameBody reads a text frame's elements as a body of their own: their

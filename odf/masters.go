@@ -13,7 +13,7 @@ import (
 // the document starts with, and of the master its pages go on with, are
 // frames anchored to the page (every page, the first, or those after
 // it) at the top or foot of the text area, the text kept below or above
-// them. Their blocks stand at the start of content.dj in the frame's
+// them. Their blocks stand at the end of content.dj in the frame's
 // div. They live in styles.xml, which an export does not patch: an edit
 // to them is not written back, and check says so.
 

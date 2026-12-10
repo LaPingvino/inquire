@@ -49,7 +49,6 @@ func (r *reader) body(text *office.Node) []*model.Block {
 	r.collectBookmarks(text)
 	els := majors(text)
 	r.idx.Elements = len(els)
-	regions := r.masterFrames(text)
 	items := make([]item, len(els))
 	for i, e := range els {
 		items[i] = r.element(e)
@@ -61,7 +60,8 @@ func (r *reader) body(text *office.Node) []*model.Block {
 			r.idx.Frames[len(r.idx.Frames)-len(items[i].frames)+k].Host = i
 		}
 	}
-	return append(regions, r.group(items)...)
+	blocks := r.group(items)
+	return append(blocks, r.masterFrames(text)...) // headers and footers after the body
 }
 
 // hostParagraph reads a body paragraph and the frames it anchors (each a
@@ -69,6 +69,9 @@ func (r *reader) body(text *office.Node) []*model.Block {
 func (r *reader) hostParagraph(e *office.Node) item {
 	var frames []item
 	for _, f := range hostedFrames(e) {
+		if r.inFrame && frameKind(f) != "text" {
+			continue // a picture in a frame's text stays in its line
+		}
 		if it, ok := r.frameItem(f, -1, 0, len(frames)); ok {
 			it.el = f
 			r.hosted[f] = true
@@ -92,9 +95,6 @@ func (r *reader) collectBookmarks(n *office.Node) {
 func (r *reader) element(e *office.Node) item {
 	switch {
 	case e.Is(Text, "p"), e.Is(Text, "h"):
-		if r.inFrame {
-			return r.paragraph(e)
-		}
 		return r.hostParagraph(e)
 	case e.Is(Draw, "frame") && !r.inFrame:
 		if it, ok := r.frameItem(e, 0, -1, 0); ok {

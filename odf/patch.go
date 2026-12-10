@@ -54,6 +54,9 @@ func patch(b *bundle.Bundle, src []byte, idx *office.Index, out io.Writer) error
 				p.hostedNames[fe.Name] = true
 			}
 		}
+		for _, name := range r.unpatched {
+			p.hostedNames[name] = true
+		}
 		p.frameOver = p.frameXML
 	}
 	styles, _ := pkg.Read("styles.xml")

@@ -79,7 +79,7 @@ func TestFramesImport(t *testing.T) {
 	if photo.Anchor != layout.AnchorParagraph || photo.HPos != "center" || !photo.Grow || layout.Cm(photo.H) != "3cm" || photo.Wrap != layout.WrapNone {
 		t.Errorf("Photo frame: %+v", photo)
 	}
-	if bar, _ := b.Layout.Anchored("Bar"); bar.Wrap != layout.WrapThrough || layout.Cm(bar.W) != "17cm" {
+	if bar, _ := b.Layout.Anchored("Bar"); bar.Wrap != layout.WrapThrough || layout.Cm(bar.W) != "17cm" || bar.Z >= 0 { // behind the text
 		t.Errorf("Bar: %+v", bar)
 	}
 	if _, ok := b.Layout.Anchored("Logo"); ok {

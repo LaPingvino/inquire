@@ -533,6 +533,11 @@ func (r *renderer) lowered(b *model.Block, def string) []*prose.Block {
 		return []*prose.Block{t}
 	case model.Break:
 		return []*prose.Block{{Kind: prose.Rule}}
+	case model.Raw:
+		if k := b.Attr.Get("kind"); (k == "text:p" || k == "w:p") && b.Attr.Get("text") == "" {
+			// an empty paragraph a word processor kept: a line of space
+			return []*prose.Block{{Kind: prose.Para, Spans: []prose.Span{{Text: "\u00a0"}}, Look: r.look(b, def)}}
+		}
 	}
 	return nil // footnotes print where they are referred to; raw blocks and pauses not at all
 }
