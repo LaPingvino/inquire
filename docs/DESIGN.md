@@ -136,6 +136,28 @@ and comments are shown inline in brackets with their author (margin
 notes **[designed]**), or all are settled with `--final`, which accepts
 every change and leaves comments out.
 
+**Change ids [done].** Every change and comment has an id, shown by
+`outline` (under its block) and `get` (on stderr, and in `--json`;
+`get DOC ID` prints a change's own markup). An explicit id in the
+attribute block right after it wins: `{~~ten~>twelve~~}{#c3}`. Otherwise
+the id is the kind and the first six hex digits of the SHA-256 of the
+change's own bytes (with its attributes): `ins-3fa91b`, `del-…`,
+`sub-…`, `com-…`; the same change written twice gets `-2`, `-3` in
+document order. A hash of its own bytes was chosen over the block's id
+plus an ordinal because the ordinal shifts whenever an earlier change in
+the same block is settled, and the block's address shifts when blocks
+are inserted: a reviewer accepting changes one by one would see the
+remaining ids move. A hashed id moves only when the change itself is
+edited, which makes it a different change. `inquire accept DOC ID...` and
+`reject` settle those changes, all or none (an unknown id writes
+nothing), replacing only the change's own bytes: accept keeps an
+insertion's text, drops a deletion's, takes a substitution's new text;
+reject the reverse; a comment (with the range it is on) is removed
+either way, its range's text kept. Where a change leaves nothing, one of
+the two spaces around it goes. `--all` settles every change; accepting
+all gives the text `--final` renders. Changes in code are text, not
+changes.
+
 ### 3.3 Attributes
 
 An attribute block `{…}` gives a block or a span its style, id and
@@ -646,6 +668,9 @@ prints a unified diff of what would change and exits 0 without writing.
 | `inquire insert DOC --after #id < text` / `--before` | adds blocks |
 | `inquire delete DOC #id` | removes a block |
 | `inquire id DOC ADDRESS NEWID` | pins an id on a block reached by position |
+| `inquire apply DOC EDITS` | a batch of `set`/`insert`/`delete`/`id`/`accept`/`reject` steps from a TOML or JSON file (`-`: stdin), all or none (§13) |
+| `inquire accept DOC ID...` / `--all` | accepts tracked changes by id; comments are removed (§3.2) |
+| `inquire reject DOC ID...` / `--all` | rejects tracked changes by id; comments are removed |
 | `inquire styles DOC` | the resolved styles (after based-on), with where each is used |
 | `inquire check DOC` | problems: duplicate ids, unknown styles, missing assets, unknown fields, broken `#links`, footnotes without text, slides that overflow |
 | `inquire diff A B` | block-level diff keyed by id: moved, changed, added, removed |
@@ -695,8 +720,23 @@ Taken from it:
 * Subtree addressing: `outline DOC #id` an outline of one section
   **[done]**; `get #id --depth N` a heading with what is under it
   **[designed]**.
-* A batch of edits applied atomically: `inquire apply DOC < edits.json`
-  (a list of `set`/`insert`/`delete`) **[designed]**.
+* A batch of edits applied atomically: `inquire apply DOC EDITS`
+  **[done]**. EDITS is a `.toml` or `.json` file, or `-` for stdin (JSON
+  told from TOML by its text). In TOML each step is a `[[step]]` table:
+  `op = "set"` with `at` and `text`; `op = "insert"` with `text` and one
+  of `after`, `before` or `end = true`; `op = "delete"` with `at`;
+  `op = "id"` with `at` and `id`; `op = "accept"` or `"reject"` with
+  `ids = [...]` or `all = true`. In JSON the same keys, as a list of steps
+  or `{"steps": [...]}`. Unknown keys are refused. Steps run in order on
+  the content in memory, each seeing what the ones before left (so a
+  positional address means the place at that step). If a step fails (an
+  address naming nothing, an id that would be there twice, a step without
+  what its op needs) nothing is written and the error names the step,
+  from 1: in `--json`, `{"ok": false, "error": {"code", "message",
+  "step", "op"}}` with code `not_found`, `duplicate_id` or
+  `invalid_edits`. On success `--json` gives `{"ok": true, "result":
+  {"written", "diff", "steps": [{"step", "op", "at", "ids"}]}}`;
+  `--dryrun` the unified diff of the whole batch.
 * Self-correction loop: `check` plays the role of its `validate`/`view
   issues`; `render --png` of its screenshots, without a browser.
 * Layers of access: text (content.dj) for nearly everything, raw XML

@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/djot"
 	"github.com/LaPingvino/inquire/model"
 )
@@ -19,6 +20,8 @@ type Entry struct {
 	Text    string   `json:"text"`
 	Depth   int      `json:"depth"`
 	Inside  []*Entry `json:"inside,omitempty"`
+	// Changes are the tracked changes and comments in the block.
+	Changes []TrackedChange `json:"changes,omitempty"`
 }
 
 // Addresses are the top-level blocks' addresses: their id, else their
@@ -70,6 +73,39 @@ func Outline(d *model.Doc, words int) []*Entry {
 	return out
 }
 
+// OutlineOf is a document's outline with each block's tracked changes.
+func OutlineOf(b *bundle.Bundle, words int) []*Entry {
+	es := Outline(b.Doc, words)
+	addrs := Addresses(b.Doc)
+	at := map[string]*Entry{}
+	for i, e := range es {
+		at[addrs[i]] = e
+	}
+	for _, c := range Changes(b) {
+		if e := at[c.Block]; e != nil {
+			e.Changes = append(e.Changes, c)
+		}
+	}
+	return es
+}
+
+// Summary is a change in a few words: its kind and text.
+func (c TrackedChange) Summary(words int) string {
+	switch c.Kind {
+	case "insert":
+		return "insert: " + firstWords(c.New, words)
+	case "delete":
+		return "delete: " + firstWords(c.Old, words)
+	case "subst":
+		return "subst: " + firstWords(c.Old, words) + " → " + firstWords(c.New, words)
+	}
+	s := "comment: " + firstWords(c.Comment, words)
+	if c.Marked != "" {
+		s += " (on: " + firstWords(c.Marked, words) + ")"
+	}
+	return s
+}
+
 func entry(b *model.Block, addr string, words int) *Entry {
 	e := &Entry{Address: addr, ID: b.ID(), Kind: b.Kind.String(), Level: b.Level, Style: b.Attr.Style(),
 		Text: firstWords(model.BlockText(b), words)}
@@ -116,6 +152,9 @@ func FormatOutline(es []*Entry) string {
 		fmt.Fprintf(&b, "%s%-24s %-18s %s\n", ind, e.Address, kind, e.Text)
 		for _, c := range e.Inside {
 			fmt.Fprintf(&b, "%s  %-22s %-18s %s\n", ind, c.Address, c.Kind, c.Text)
+		}
+		for _, c := range e.Changes {
+			fmt.Fprintf(&b, "%s  ~ %-20s %s\n", ind, c.ID, c.Summary(8))
 		}
 	}
 	return b.String()

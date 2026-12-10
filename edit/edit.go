@@ -248,7 +248,7 @@ func Delete(b *bundle.Bundle, addr string) error {
 // Pin gives the block an address names the explicit id.
 func Pin(b *bundle.Bundle, addr, id string) error {
 	if _, err := Resolve(b.Doc, "#"+id); err == nil {
-		return fmt.Errorf("duplicate_id: #%s is taken", id)
+		return fmt.Errorf("%w: #%s is taken", ErrDuplicateID, id)
 	}
 	t, err := Resolve(b.Doc, addr)
 	if err != nil {

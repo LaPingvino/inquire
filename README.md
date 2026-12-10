@@ -76,7 +76,34 @@ echo 'We propose a pilot of *eight* weeks.' | inquire set report.dj summary-text
 inquire insert report.dj --after summary-text < more.dj
 inquire delete report.dj summary/3
 inquire id report.dj summary/2 budget  # pin an id on a block reached by place
+inquire apply report.dj edits.toml     # a batch of steps, all or none
+inquire accept report.dj c3 ins-3fa91b # settle tracked changes by id (outline shows them)
+inquire reject report.dj --all
 ```
+
+A batch is a TOML (or JSON) list of steps; if one fails, nothing is
+written and the error names the step:
+
+```toml
+[[step]]
+op = "set"
+at = "#summary-text"
+text = "We propose a pilot of *eight* weeks."
+
+[[step]]
+op = "insert"
+after = "#summary-text"
+text = "{#risk}\nThe main risk is the timeline."
+
+[[step]]
+op = "accept"
+ids = ["c3"]
+```
+
+Tracked changes (`{++…++}`, `{--…--}`, `{~~old~>new~~}`, comments) are
+listed under their block by `outline`, each with an id: its own `{#id}`
+if it has one, else one made from its text (`ins-3fa91b`) that other
+edits leave alone.
 
 `set` replaces the bytes of that block and nothing else, and keeps its
 style and id unless the new text gives its own. `--dryrun` prints the
