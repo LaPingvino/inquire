@@ -16,7 +16,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/LaPingvino/inquire/bundle"
-	"github.com/LaPingvino/inquire/djot"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
 	"github.com/LaPingvino/inquire/units"
@@ -112,8 +111,7 @@ func Read(r io.ReaderAt, size int64) (*bundle.Bundle, error) {
 	b.Meta = rd.meta
 	b.Meta.Kind = "document"
 	b.Files = rd.files
-	b.Content = djot.Write(blocks)
-	b.Reparse()
+	b.SetBlocks(blocks)
 	if len(rd.used) > 0 {
 		rd.addStyles(b.Styles)
 		if b.StylesTOML, err = b.Styles.Encode(); err != nil {

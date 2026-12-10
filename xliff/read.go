@@ -313,7 +313,8 @@ func appendAll(out, ins []model.Inline) []model.Inline {
 // Bundle is the document the file alone rebuilds (Doc), its title
 // and language the translation's.
 func (f *File) Bundle() (*bundle.Bundle, error) {
-	text := djot.Write(f.Doc().Blocks)
+	blocks := f.Doc().Blocks
+	text := djot.Write(blocks)
 	if u, ok := f.Units["meta.front"]; ok && u.Data["d1"] != "" {
 		text = "+++\n" + u.Data["d1"] + "+++\n" + text
 	}
@@ -321,6 +322,7 @@ func (f *File) Bundle() (*bundle.Bundle, error) {
 	if err != nil {
 		return nil, err
 	}
+	b.SetBlocks(blocks) // the same text: keeps the tree it was written from
 	if f.translated() {
 		b.Meta.Lang = f.TrgLang
 	} else if b.Meta.Lang == "" && f.SrcLang != "und" {

@@ -16,7 +16,6 @@ import (
 	"unicode/utf16"
 
 	"github.com/LaPingvino/inquire/bundle"
-	"github.com/LaPingvino/inquire/djot"
 	"github.com/LaPingvino/inquire/internal/cfb"
 	"github.com/LaPingvino/inquire/internal/office"
 	"github.com/LaPingvino/inquire/layout"
@@ -77,8 +76,7 @@ func Read(r io.ReaderAt, size int64) (*bundle.Bundle, error) {
 	b := bundle.New("document")
 	b.Meta.Kind = "document"
 	b.Meta.Title, b.Meta.Author = summary(f)
-	b.Content = djot.Write(blocks)
-	b.Reparse()
+	b.SetBlocks(blocks)
 	for name, data := range d.files {
 		b.Files[name] = data
 	}

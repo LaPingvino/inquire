@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/LaPingvino/inquire/bundle"
-	"github.com/LaPingvino/inquire/djot"
 	"github.com/LaPingvino/inquire/internal/assets"
 	"github.com/LaPingvino/inquire/model"
 )
@@ -60,8 +59,7 @@ func importText(src string, asset assets.ReadFunc) (*bundle.Bundle, error) {
 	if strings.TrimSpace(preamble) != "" {
 		b.Files[PreambleFile] = []byte(preamble)
 	}
-	b.Content = djot.Write(bs)
-	b.Reparse()
+	b.SetBlocks(bs)
 	return b, nil
 }
 

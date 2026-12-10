@@ -20,7 +20,6 @@ import (
 
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/cite"
-	"github.com/LaPingvino/inquire/djot"
 	"github.com/LaPingvino/inquire/internal/assets"
 	"github.com/LaPingvino/inquire/mdtext"
 	"github.com/LaPingvino/inquire/model"
@@ -86,8 +85,7 @@ func importText(src string, asset assets.ReadFunc, document bool) (*bundle.Bundl
 	}
 	assets.Gather(bs, asset, b.Files)
 	entries(bs)
-	b.Content = djot.Write(bs)
-	b.Reparse()
+	b.SetBlocks(bs)
 	return b, nil
 }
 

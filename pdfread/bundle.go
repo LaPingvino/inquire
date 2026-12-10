@@ -12,7 +12,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/LaPingvino/inquire/bundle"
-	"github.com/LaPingvino/inquire/djot"
 	"github.com/LaPingvino/inquire/model"
 )
 
@@ -47,8 +46,7 @@ func (lay *Layout) Bundle() *bundle.Bundle {
 	b.Meta.Title, b.Meta.Author = clean(lay.Info.Title), clean(lay.Info.Author)
 	b.Meta.Lang = lay.Info.Lang
 	b.Files = files
-	b.Content = djot.Write(blocks)
-	b.Reparse()
+	b.SetBlocks(blocks)
 	return b
 }
 

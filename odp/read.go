@@ -455,8 +455,7 @@ func read(data []byte) (*bundle.Bundle, *deck, error) {
 	b := bundle.New("slides")
 	b.Meta.SlideLevel = slides.JoinLevel
 	d.readMeta(b)
-	b.Content = djot.Write(slides.Join(parts))
-	b.Reparse()
+	b.SetBlocks(slides.Join(parts))
 	b.LayoutTOML = d.layoutTOML()
 	if b.Layout, err = layout.Parse(b.LayoutTOML); err != nil {
 		return nil, nil, fmt.Errorf("odp: layout: %w", err)
