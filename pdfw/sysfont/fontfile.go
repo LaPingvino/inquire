@@ -20,6 +20,16 @@ func Font(r rune, bold bool, lang string) *pdfw.FontFile {
 	return faceFile(g.Face)
 }
 
+// SansFont is Font from the fonts the system ranks first beside a
+// proportional sans serif (SansGlyphs).
+func SansFont(r rune, bold bool, lang string) *pdfw.FontFile {
+	g, ok := SansGlyphs([]rune{r}, bold, lang)[r]
+	if !ok || g.Face == "" {
+		return nil
+	}
+	return faceFile(g.Face)
+}
+
 // faceFile is a face's font file, read once.
 func faceFile(face string) *pdfw.FontFile {
 	if f, ok := fontFiles.Load(face); ok {

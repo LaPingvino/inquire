@@ -100,6 +100,7 @@ type sysKey struct {
 	r    rune
 	bold bool
 	lang string // fallbackLang.tag
+	sans bool   // fallbackLang.sans
 }
 
 // systemFallback is the operating system's ranking of font faces
@@ -112,17 +113,30 @@ var systemFallback = osFallback
 // what it gave to standard error.
 var Trace = os.Getenv("PDFW_FONT_TRACE") != ""
 
-// systemGlyphs are the glyphs on the computer for runes in a language
-// (a BCP 47 tag, "" for the system's default; bold if asked, where a bold
-// font has them); a character no font has is not in it.
+// Glyphs are the glyphs on the computer for runes in a language (a BCP
+// 47 tag, "" for the system's default; bold if asked, where a bold font
+// has them), from the fonts the system ranks first beside a monospaced
+// one (a screenplay's Courier); a character no font has is not in it.
 func Glyphs(runes []rune, bold bool, lang string) map[rune]Glyph {
+	return glyphs(runes, bold, langFor(lang))
+}
+
+// SansGlyphs are Glyphs from the fonts the system ranks first beside a
+// proportional sans serif (fontconfig's sans-serif, not its monospace:
+// an Arabic face for proportional text, not DejaVu Sans Mono's).
+func SansGlyphs(runes []rune, bold bool, lang string) map[rune]Glyph {
 	l := langFor(lang)
+	l.sans = true
+	return glyphs(runes, bold, l)
+}
+
+func glyphs(runes []rune, bold bool, l fallbackLang) map[rune]Glyph {
 	sys.mu.Lock()
 	defer sys.mu.Unlock()
 	out := map[rune]Glyph{}
 	var ask []rune
 	for _, r := range runes {
-		if g, ok := sys.found[sysKey{r, bold, l.tag}]; ok {
+		if g, ok := sys.found[sysKey{r, bold, l.tag, l.sans}]; ok {
 			if g.Font != nil {
 				out[r] = g
 			}
@@ -163,7 +177,7 @@ func Glyphs(runes []rune, bold bool, lang string) map[rune]Glyph {
 		}
 	}
 	for _, r := range ask {
-		sys.found[sysKey{r, bold, l.tag}] = Glyph{}
+		sys.found[sysKey{r, bold, l.tag, l.sans}] = Glyph{}
 	}
 	return out
 }
@@ -197,7 +211,7 @@ func lookRanked(rank map[rune][]string, runes []rune, bold bool, l fallbackLang,
 				continue
 			}
 			out[r] = Glyph{Font: f, GID: g, Face: face}
-			sys.found[sysKey{r, bold, l.tag}] = out[r]
+			sys.found[sysKey{r, bold, l.tag, l.sans}] = out[r]
 			if given[face] == 0 {
 				order = append(order, face)
 			}
@@ -324,7 +338,7 @@ func lookIn(faces []string, runes []rune, bold bool, l fallbackLang, out map[run
 				continue
 			}
 			out[r] = Glyph{Font: fonts[i].f, GID: g, Face: fonts[i].name}
-			sys.found[sysKey{r, bold, l.tag}] = out[r]
+			sys.found[sysKey{r, bold, l.tag, l.sans}] = out[r]
 		}
 		runes = left
 	}

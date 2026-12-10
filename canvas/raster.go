@@ -179,7 +179,7 @@ func (r *Rasterizer) face(key string, px float64) (faceKey, font.Face) {
 		if data == nil {
 			data = gomono.TTF
 		}
-		f, _ = opentype.Parse(data)
+		f = parseFace(data, r.d.FontIndex[key])
 		r.fonts[key] = f
 	}
 	var face font.Face
@@ -188,6 +188,28 @@ func (r *Rasterizer) face(key string, px float64) (faceKey, font.Face) {
 	}
 	r.faces[fk] = face
 	return fk, face
+}
+
+// parseFace is the font at index of a font file, a collection's face (a
+// system fallback's .ttc, as the PDF embeds it) or a single font's; nil
+// if it cannot be read.
+func parseFace(data []byte, index int) *opentype.Font {
+	if len(data) >= 4 && string(data[:4]) == "ttcf" {
+		c, err := opentype.ParseCollection(data)
+		if err != nil {
+			return nil
+		}
+		f, err := c.Font(index)
+		if err != nil {
+			return nil
+		}
+		return f
+	}
+	f, err := opentype.Parse(data)
+	if err != nil {
+		return nil
+	}
+	return f
 }
 
 // lacks tells whether the font key has no outline for c that prints:
