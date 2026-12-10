@@ -271,7 +271,6 @@ stresses = ["charts"]
 sha256 = "33a34765258a24d1f7ce454d96b8a3bee756ff8e47840fefc2fe5f4b6ef07398"
 size = 19027
 notes = "3 pages, 2 embedded chart sub-documents (Object N/ with own content.xml) + replacement images"
-known.rtf = "writer: the picture is a StarView metafile (SVM: an object's replacement picture), which RTF has no picture type for and nothing here can draw"
 
 [[file]]
 name = "odp/odftoolkit-100-tables.odp"
@@ -306,7 +305,6 @@ stresses = ["large", "charts", "cjk", "slide-tables", "pictures", "images-jpeg",
 sha256 = "417d2eeebb2ad96864c9e28b936d87571a409173019465f0a9cc22742161d6e0"
 size = 506928
 notes = "100 pages (Lotus Symphony), 15 embedded charts, 45 image frames, Chinese text, 2 masters; 507 KB"
-known.rtf = "writer: RTF writer leaves out picture types RTF has no keyword for (SVM, GIF, SVG, …)"
 
 [[file]]
 name = "odp/odfdo-cjk-image.odp"
@@ -340,7 +338,6 @@ stresses = ["math"]
 sha256 = "b26e237edd0cf2b2a3f39efa91b7a136e405b99144203569084dcd42124472a0"
 size = 12269
 notes = "embedded Math (MathML formula) object with replacement image"
-known.rtf = "writer: the picture is a StarView metafile (SVM: an object's replacement picture), which RTF has no picture type for and nothing here can draw"
 
 [[file]]
 name = "odp/lo-svg-image.odp"
@@ -718,7 +715,7 @@ stresses = ["cover", "nav", "images-svg", "images-png", "images-jpeg", "epub3", 
 sha256 = "ed6b1b9e99245ac7747ced1a2f90bad1acab558280cffc7daed3e54ee48e49bb"
 size = 687362
 notes = "fixed layout with SVG spine items and page-spread-* properties; licence: https://github.com/IDPF/epub3-samples/blob/main/README.md#licensing (CC-BY-SA 3.0 unless the sample table says otherwise; table checked http://idpf.github.io/epub3-samples/30/samples.html)"
-known.rtf = "writer: RTF writer leaves out picture types RTF has no keyword for (SVM, GIF, SVG, …)"
+known.rtf = "writer: RTF writer leaves out picture types RTF has no keyword for (GIF, SVG, …)"
 
 [[file]]
 name = "epub/epubjs-alice.epub"
@@ -1743,7 +1740,6 @@ stresses = ["tracked-changes", "comments", "footnotes", "math", "bookmarks", "nu
 sha256 = "b6cd74b570a98fcb6d838dd85ab869604e0711812d9533d5ecde0000b24ba7ef"
 size = 24286
 notes = "OOo 3 file with an embedded ODF formula object (MathML) and an embedded spreadsheet object"
-known.rtf = "writer: the pictures are StarView metafiles (SVM: an object's replacement picture), which RTF has no picture type for and nothing here can draw"
 
 [[file]]
 name = "odt/odftoolkit-noaa-merged-table.odt"
@@ -1800,7 +1796,6 @@ stresses = ["prose", "toc", "tables", "merged-cells", "numbering", "hyperlinks",
 sha256 = "796241c4c1448b42df9c4e8901b983237bda2d00069e0cff3ef0fb9921f83a86"
 size = 474500
 notes = "474 KB OpenOffice.org specification document; embedded objects, SVM images (fetch-only for size)"
-known.rtf = "writer: the pictures are StarView metafiles (SVM: an object's replacement picture), which RTF has no picture type for and nothing here can draw"
 
 [[file]]
 name = "odt/lo-hebrew-book.odt"
