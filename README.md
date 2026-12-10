@@ -154,7 +154,7 @@ inquire render program.dj --fit 1         # exit 1 if it takes more than one pag
 page: it takes 2; the 1 page past it holds 107pt ≈ 7.5 lines of text, the
 first 1 page has 43pt ≈ 3.0 lines free; cut about 5–8 lines to fit`.
 
-The PDF is laid out by the prose writer in the document's fonts where
+The PDF is laid out by InQuire's typesetter (`typeset`) in the document's fonts where
 the computer has them (or a metric-compatible stand-in: Liberation
 Sans/Arimo for Arial, Liberation Serif/Tinos for Times New Roman, …),
 else Noto Sans: each paragraph in the look its style resolves to, footnotes at the page foot,
@@ -348,6 +348,7 @@ visible instead of accepting them):
 | `.rtf` | yes | yes |
 | `.doc` (Word 97–2003) | yes | yes |
 | `.epub`, `.fb2`, `.html` | yes | yes |
+| `.txt` | — | yes: the text, links' addresses after them, notes numbered at the end |
 | `.pdf`, `.png` (render) | — | yes |
 
 The same table is a Go package, `formats`, for programs that would
