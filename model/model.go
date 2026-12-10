@@ -329,3 +329,48 @@ func WalkInlines(bs []*Block, f func(in *Inline)) {
 		return true
 	})
 }
+
+// CloneBlocks is a deep copy of blocks, so that a writer can change a
+// copy (a picture's address) and leave the document as it was.
+func CloneBlocks(bs []*Block) []*Block {
+	if bs == nil {
+		return nil
+	}
+	out := make([]*Block, len(bs))
+	for i, b := range bs {
+		c := *b
+		c.Attr = cloneAttr(b.Attr)
+		c.Inlines = CloneInlines(b.Inlines)
+		c.Children = CloneBlocks(b.Children)
+		if b.Rows != nil {
+			c.Rows = make([][][]Inline, len(b.Rows))
+			for r, row := range b.Rows {
+				c.Rows[r] = make([][]Inline, len(row))
+				for k, cell := range row {
+					c.Rows[r][k] = CloneInlines(cell)
+				}
+			}
+		}
+		c.Align = append([]string(nil), b.Align...)
+		out[i] = &c
+	}
+	return out
+}
+
+// CloneInlines is a deep copy of inlines.
+func CloneInlines(ins []Inline) []Inline {
+	if ins == nil {
+		return nil
+	}
+	out := make([]Inline, len(ins))
+	for i, in := range ins {
+		out[i] = in
+		out[i].Attr = cloneAttr(in.Attr)
+		out[i].Children = CloneInlines(in.Children)
+	}
+	return out
+}
+
+func cloneAttr(a Attr) Attr {
+	return Attr{Classes: append([]string(nil), a.Classes...), ID: a.ID, KV: append([]KV(nil), a.KV...)}
+}

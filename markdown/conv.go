@@ -223,7 +223,7 @@ func (c *conv) inline(out []model.Inline, n ast.Node) []model.Inline {
 	case *ast.Text:
 		s := string(n.Segment.Value(c.src))
 		if !n.IsRaw() {
-			s = textOf([]byte(s))
+			s = textOf([]byte(hideEscapes.Replace(s)))
 		}
 		out = addText(out, s)
 		switch {
@@ -276,6 +276,12 @@ func (c *conv) inline(out []model.Inline, n ast.Node) []model.Inline {
 		return append(out, model.Inline{Kind: model.RawInline, URL: "html", Text: b.String()})
 	case *east.FootnoteLink:
 		return append(out, model.Inline{Kind: model.NoteRef, Text: c.notes[n.Index]})
+	case *subSupNode:
+		k := model.Sub
+		if n.sup {
+			k = model.Sup
+		}
+		return append(out, model.Inline{Kind: k, Children: []model.Inline{model.T(n.text)}})
 	case *east.Strikethrough:
 		return append(out, model.Inline{Kind: model.Strike, Children: c.inlines(n)})
 	}

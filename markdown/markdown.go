@@ -21,6 +21,7 @@ import (
 	east "github.com/yuin/goldmark/extension/ast"
 	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/text"
+	"github.com/yuin/goldmark/util"
 
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/djot"
@@ -35,14 +36,20 @@ func ImportFile(path string) (*bundle.Bundle, error) {
 	if err != nil {
 		return nil, err
 	}
-	return importText(string(data), filepath.Dir(path))
+	return importText(string(data), assets.Beside(filepath.Dir(path)))
 }
 
 // Import reads Markdown text into a bundle (kind "slides" when it uses
 // slide conventions or its front matter says so, else "document").
-func Import(src string) (*bundle.Bundle, error) { return importText(src, "") }
+func Import(src string) (*bundle.Bundle, error) { return importText(src, nil) }
 
-func importText(src, dir string) (*bundle.Bundle, error) {
+// ImportWith is Import, the pictures the text names read through asset
+// (by their relative path) into the bundle's assets/.
+func ImportWith(src string, asset func(name string) ([]byte, bool)) (*bundle.Bundle, error) {
+	return importText(src, asset)
+}
+
+func importText(src string, asset assets.ReadFunc) (*bundle.Bundle, error) {
 	fm, body := frontMatter(src)
 	pre := prepass(body)
 	marp := fm["marp"] == "true"
@@ -65,9 +72,7 @@ func importText(src, dir string) (*bundle.Bundle, error) {
 	if slides && !marp && b.Meta.Title != "" {
 		bs = append(titleSlide(b.Meta), bs...)
 	}
-	if dir != "" {
-		assets.Gather(bs, dir, b.Files)
-	}
+	assets.Gather(bs, asset, b.Files)
 	b.Content = djot.Write(bs)
 	b.Reparse()
 	return b, nil
@@ -132,11 +137,14 @@ func frontMatter(src string) (map[string]string, string) {
 }
 
 func unquote(s string) string {
-	if len(s) >= 2 && (s[0] == '"' && s[len(s)-1] == '"' || s[0] == '\'' && s[len(s)-1] == '\'') {
-		if u, err := strconv.Unquote(`"` + strings.ReplaceAll(s[1:len(s)-1], `"`, `\"`) + `"`); err == nil {
+	if len(s) >= 2 && s[0] == '"' && s[len(s)-1] == '"' {
+		if u, err := strconv.Unquote(s); err == nil {
 			return u
 		}
 		return s[1 : len(s)-1]
+	}
+	if len(s) >= 2 && s[0] == '\'' && s[len(s)-1] == '\'' {
+		return strings.ReplaceAll(s[1:len(s)-1], "''", "'")
 	}
 	return s
 }
@@ -242,7 +250,7 @@ func divAttr(name, attrs string) (model.Attr, bool) {
 func newParser() goldmark.Markdown {
 	return goldmark.New(
 		goldmark.WithExtensions(extension.Table, extension.Strikethrough, extension.Footnote),
-		goldmark.WithParserOptions(parser.WithAttribute()),
+		goldmark.WithParserOptions(parser.WithAttribute(), parser.WithInlineParsers(util.Prioritized(subSupParser{}, 450))),
 	)
 }
 
@@ -314,6 +322,7 @@ func (p *prepared) convert(slides bool) []*model.Block {
 		top.div.Children = top.out
 		stack[len(stack)-1].out = append(stack[len(stack)-1].out, top.div)
 	}
+	finish(stack[0].out)
 	return stack[0].out
 }
 

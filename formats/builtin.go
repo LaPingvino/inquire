@@ -1,0 +1,218 @@
+package formats
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"regexp"
+	"strings"
+
+	"github.com/LaPingvino/inquire/beamer"
+	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/doc"
+	"github.com/LaPingvino/inquire/epub"
+	"github.com/LaPingvino/inquire/fb2"
+	"github.com/LaPingvino/inquire/html"
+	"github.com/LaPingvino/inquire/latex"
+	"github.com/LaPingvino/inquire/markdown"
+	"github.com/LaPingvino/inquire/odf"
+	"github.com/LaPingvino/inquire/odp"
+	"github.com/LaPingvino/inquire/ooxml"
+	"github.com/LaPingvino/inquire/pptx"
+	"github.com/LaPingvino/inquire/render"
+	"github.com/LaPingvino/inquire/rtf"
+)
+
+// The built-in formats, one line each; the read and write functions
+// that adapt a package to the registry's shape follow, by format.
+//
+//nolint:lll // one line a format
+func init() {
+	Register(Format{Name: "inquire", Title: "InQuire single file", Extensions: []string{".dj"}, MIME: "text/x-inquire", Read: readDj, Write: writeDj})
+	Register(Format{Name: "inq", Title: "InQuire bundle, zipped", Extensions: []string{".inq"}, MIME: "application/x-inquire+zip", Read: readInq, Write: writeInq})
+	Register(Format{Name: "markdown", Title: "Markdown (CommonMark, pandoc and Marp conventions)", Extensions: []string{".md", ".markdown"}, MIME: "text/markdown", Read: readMarkdown, Write: writeMarkdown, Lossy: lossyMarkdown})
+	Register(Format{Name: "html", Title: "HTML (one XHTML5 file)", Extensions: []string{".html", ".htm", ".xhtml"}, MIME: "text/html", Read: readHTML, Write: writeHTML})
+	Register(Format{Name: "epub", Title: "EPUB 3 (reads EPUB 2)", Extensions: []string{".epub"}, MIME: "application/epub+zip", Read: readEPUB, Write: writeEPUB})
+	Register(Format{Name: "fb2", Title: "FictionBook 2", Extensions: []string{".fb2"}, MIME: "application/x-fictionbook+xml", Read: readFB2, Write: writeFB2})
+	Register(Format{Name: "docx", Title: "Word (OOXML)", Extensions: []string{".docx"}, MIME: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", Read: readDOCX, Write: writeDOCX})
+	Register(Format{Name: "odt", Title: "OpenDocument text", Extensions: []string{".odt"}, MIME: "application/vnd.oasis.opendocument.text", Read: readODT, Write: writeODT})
+	Register(Format{Name: "pptx", Title: "PowerPoint (OOXML)", Extensions: []string{".pptx"}, MIME: "application/vnd.openxmlformats-officedocument.presentationml.presentation", Write: writePPTX})
+	Register(Format{Name: "odp", Title: "OpenDocument presentation", Extensions: []string{".odp"}, MIME: "application/vnd.oasis.opendocument.presentation", Write: writeODP})
+	Register(Format{Name: "latex", Title: "LaTeX (Beamer for slides)", Extensions: []string{".tex", ".latex"}, MIME: "application/x-tex", Read: readLaTeX, Write: writeLaTeX})
+	Register(Format{Name: "beamer", Title: "Beamer slides (LaTeX)", Read: readBeamer, Write: writeBeamer})
+	Register(Format{Name: "rtf", Title: "Rich Text Format", Extensions: []string{".rtf"}, MIME: "application/rtf", Read: readRTF, Write: writeRTF, Lossy: lossyRTF})
+	Register(Format{Name: "doc", Title: "Word 97–2003 (read only)", Extensions: []string{".doc"}, MIME: "application/msword", Read: readDoc, Lossy: lossyDoc})
+	Register(Format{Name: "pdf", Title: "PDF", Extensions: []string{".pdf"}, MIME: "application/pdf", Write: writePDF})
+}
+
+// all reads a stream whole.
+func all(r io.ReaderAt, size int64) ([]byte, error) {
+	return io.ReadAll(io.NewSectionReader(r, 0, size))
+}
+
+func readDj(r io.ReaderAt, size int64, _ Options) (*bundle.Bundle, error) {
+	data, err := all(r, size)
+	if err != nil {
+		return nil, err
+	}
+	return bundle.Parse(string(data))
+}
+
+func writeDj(b *bundle.Bundle, w io.Writer, _ Options) error {
+	_, err := io.WriteString(w, b.Text())
+	return err
+}
+
+func readInq(r io.ReaderAt, size int64, _ Options) (*bundle.Bundle, error) {
+	return bundle.ReadZip(r, size)
+}
+
+func writeInq(b *bundle.Bundle, w io.Writer, _ Options) error { return b.WriteZip(w) }
+
+var lossyMarkdown = []string{"paragraph and character styles", "layout", "passthrough (office parts kept for export)"}
+
+func readMarkdown(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
+	data, err := all(r, size)
+	if err != nil {
+		return nil, err
+	}
+	return markdown.ImportWith(string(data), opt.ReadAsset)
+}
+
+func writeMarkdown(b *bundle.Bundle, w io.Writer, opt Options) error {
+	b, err := handOut(b, opt)
+	if err != nil {
+		return err
+	}
+	return markdown.Write(b, w, markdown.WriteOptions{ShowChanges: opt.ShowChanges})
+}
+
+func readHTML(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
+	return html.Read(r, size, html.ReadOptions{Asset: opt.ReadAsset})
+}
+
+func writeHTML(b *bundle.Bundle, w io.Writer, opt Options) error {
+	return html.Write(b, w, html.Options{ShowChanges: opt.ShowChanges})
+}
+
+func readEPUB(r io.ReaderAt, size int64, _ Options) (*bundle.Bundle, error) { return epub.Read(r, size) }
+
+func writeEPUB(b *bundle.Bundle, w io.Writer, opt Options) error {
+	return epub.Write(b, w, epub.Options{ShowChanges: opt.ShowChanges})
+}
+
+func readFB2(r io.ReaderAt, size int64, _ Options) (*bundle.Bundle, error) { return fb2.Read(r, size) }
+
+func writeFB2(b *bundle.Bundle, w io.Writer, opt Options) error {
+	return fb2.Write(b, w, fb2.Options{ShowChanges: opt.ShowChanges})
+}
+
+func readDOCX(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
+	data, err := all(r, size)
+	if err != nil {
+		return nil, err
+	}
+	return ooxml.Read(data, ooxml.Options{Passthrough: opt.Passthrough})
+}
+
+func writeDOCX(b *bundle.Bundle, w io.Writer, _ Options) error { return ooxml.Export(b, w) }
+
+func readODT(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
+	data, err := all(r, size)
+	if err != nil {
+		return nil, err
+	}
+	return odf.Read(data, odf.Options{Passthrough: opt.Passthrough})
+}
+
+func writeODT(b *bundle.Bundle, w io.Writer, _ Options) error { return odf.Export(b, w) }
+
+func writeBytes(data []byte, err error, w io.Writer) error {
+	if err != nil {
+		return err
+	}
+	_, err = w.Write(data)
+	return err
+}
+
+func writePPTX(b *bundle.Bundle, w io.Writer, _ Options) error {
+	data, err := pptx.Write(b)
+	return writeBytes(data, err, w)
+}
+
+func writeODP(b *bundle.Bundle, w io.Writer, _ Options) error {
+	data, err := odp.Write(b)
+	return writeBytes(data, err, w)
+}
+
+func readBeamer(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
+	data, err := all(r, size)
+	if err != nil {
+		return nil, err
+	}
+	return beamer.ImportWith(string(data), opt.ReadAsset)
+}
+
+var documentClass = regexp.MustCompile(`\\documentclass\s*(\[[^\]]*\])?\s*\{([^}]*)\}`)
+
+// readLaTeX reads Beamer (LaTeX documents of other classes are not read
+// yet: it says so rather than make slides of them).
+func readLaTeX(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
+	data, err := all(r, size)
+	if err != nil {
+		return nil, err
+	}
+	if m := documentClass.FindSubmatch(data); m != nil && strings.TrimSpace(string(m[2])) != "beamer" {
+		return nil, fmt.Errorf("reading LaTeX of class %s is not built yet (Beamer is)", m[2])
+	}
+	return beamer.ImportWith(string(data), opt.ReadAsset)
+}
+
+func writeBeamer(b *bundle.Bundle, w io.Writer, opt Options) error {
+	b, err := handOut(b, opt)
+	if err != nil {
+		return err
+	}
+	_, err = io.WriteString(w, beamer.Write(b))
+	return err
+}
+
+// writeLaTeX is Beamer for slides, else an article.
+func writeLaTeX(b *bundle.Bundle, w io.Writer, opt Options) error {
+	if b.Meta.Slides() {
+		return writeBeamer(b, w, opt)
+	}
+	b, err := handOut(b, opt)
+	if err != nil {
+		return err
+	}
+	return latex.Write(b, w, latex.Options{ShowChanges: opt.ShowChanges})
+}
+
+var lossyRTF = []string{"layout", "passthrough (office parts kept for export)", "colours", "comments"}
+
+func readRTF(r io.ReaderAt, size int64, _ Options) (*bundle.Bundle, error) { return rtf.Read(r, size) }
+
+func writeRTF(b *bundle.Bundle, w io.Writer, opt Options) error {
+	return rtf.Write(b, w, rtf.Options{ShowChanges: opt.ShowChanges})
+}
+
+var lossyDoc = []string{"pictures", "headers and footers", "comments", "text boxes", "tracked changes", "fonts and colours"}
+
+// readDoc reads a Word 97–2003 file; one that is really RTF or DOCX
+// (Word saves both under .doc) goes to that reader.
+func readDoc(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
+	b, err := doc.Read(r, size)
+	switch {
+	case errors.Is(err, doc.ErrRTF):
+		return readRTF(r, size, opt)
+	case errors.Is(err, doc.ErrDOCX):
+		return readDOCX(r, size, opt)
+	}
+	return b, err
+}
+
+func writePDF(b *bundle.Bundle, w io.Writer, opt Options) error {
+	_, err := render.PDF(b, w, render.Options{Final: !opt.ShowChanges})
+	return err
+}

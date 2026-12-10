@@ -49,10 +49,11 @@ func writeBlock(b *strings.Builder, bl *model.Block, indent, lead string) {
 	switch bl.Kind {
 	case model.Para:
 		text := WriteInlines(bl.Inlines)
-		text = escapeStart(text)
 		for i, l := range strings.Split(text, "\n") {
 			if i == 0 {
-				line(lead + l)
+				line(lead + escapeStart(l))
+			} else if startsBlock(l) || isAttrLine(l) { // it would end the paragraph
+				line(indent + escapeStart(l))
 			} else {
 				line(indent + l)
 			}
@@ -268,7 +269,8 @@ func escapeText(s string) string { return textEscaper.Replace(s) }
 // escapeStart escapes what would make a paragraph another block.
 func escapeStart(s string) string {
 	first, _, _ := strings.Cut(s, "\n")
-	if !startsBlock(first) && !strings.HasPrefix(first, "|") && !footnoteRE.MatchString(first) && !isAttrLine(first) {
+	opens := startsBlock(first) || listRE.MatchString(first) || strings.HasPrefix(first, "|") // any number starts a list here
+	if !opens && !footnoteRE.MatchString(first) && !isAttrLine(first) {
 		return s
 	}
 	if m := listRE.FindStringSubmatch(first); m != nil && isDigit(m[2][0]) {
