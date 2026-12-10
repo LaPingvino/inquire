@@ -100,6 +100,8 @@ func cmpLen(a, b units.Length) units.Length {
 }
 
 // geometry is an anchored drawing's place, size and look.
+//
+//nolint:gocyclo // one step a property of the anchor
 func (r *reader) geometry(d *office.Node, name string) layout.Frame {
 	if isVMLBox(d) {
 		return vmlGeometry(d, name)

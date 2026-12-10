@@ -337,7 +337,8 @@ func readableProps(p *Props) any {
 		f := src.Field(i)
 		if f.Type() == lengthPtr {
 			if !f.IsNil() {
-				r := readableLength(*f.Interface().(*units.Length))
+				l, _ := f.Interface().(*units.Length)
+				r := readableLength(*l)
 				v.Elem().Field(i).Set(reflect.ValueOf(&r))
 			}
 			continue

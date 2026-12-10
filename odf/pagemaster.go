@@ -44,7 +44,8 @@ func (w *writer) pageBackground() (attrs, child string) {
 			w.media[m.Image] = part
 			w.newMedia = append(w.newMedia, office.Part{Name: part, Data: data})
 		}
-		child = `<style:background-image xlink:href="` + office.Attr(part) + `" xlink:type="simple" xlink:actuate="onLoad" style:repeat="stretch"/>`
+		child = `<style:background-image xlink:href="` + office.Attr(part) +
+			`" xlink:type="simple" xlink:actuate="onLoad" style:repeat="stretch"/>`
 	}
 	return attrs, child
 }
@@ -109,7 +110,8 @@ func (w *writer) regionsXML() (xml, autos string, media []office.Part) {
 		}
 	}
 	var s strings.Builder
-	for _, k := range []key{{layout.RegionHeader, ""}, {layout.RegionHeader, "-first"}, {layout.RegionFooter, ""}, {layout.RegionFooter, "-first"}} {
+	h, f := layout.RegionHeader, layout.RegionFooter
+	for _, k := range []key{{h, ""}, {h, "-first"}, {f, ""}, {f, "-first"}} {
 		b := frames[k]
 		if b == nil {
 			if d := frames[key{k.region, ""}]; k.first != "" && d != nil && w.frameOf(d).Pages == "after" {

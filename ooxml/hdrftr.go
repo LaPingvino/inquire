@@ -49,7 +49,8 @@ func (r *reader) headerFooters(sect *office.Node) []*model.Block {
 				continue
 			}
 			els, rels := src.els, src.rels
-			name := r.uniqueName(layout.FrameName(strings.ToUpper(region[:1]) + region[1:] + map[string]string{"first": " First", "default": ""}[u.typ]))
+			label := strings.ToUpper(region[:1]) + region[1:] + map[string]string{"first": " First", "default": ""}[u.typ]
+			name := r.uniqueName(layout.FrameName(label))
 			lf := layout.Frame{Name: name, Anchor: layout.AnchorPage, Page: u.page, Pages: u.pages, Region: region,
 				X: pt(m, "left"), W: pw - pt(m, "left") - pt(m, "right"), Grow: true, Wrap: layout.WrapNone}
 			if region == layout.RegionHeader {
@@ -228,35 +229,12 @@ func (w *writer) regionParts(pw, ph float64) (refs string, titlePg bool, parts [
 		for _, typ := range []string{"default", "first"} {
 			b := frames[key{region, typ}]
 			master := region == layout.RegionHeader && hasMaster && (typ == "default" || titlePg)
-			if b == nil && !master && !(titlePg && typ == "first") {
-				continue
-			}
-			if typ == "first" && !titlePg {
-				continue
+			if typ == "first" && !titlePg || b == nil && !master && typ != "first" {
+				continue // (page 1's own, when it has one, may be empty)
 			}
 			n++
 			rl := newRels("rId")
-			saved, hold := w.cur, w.holdFrames
-			w.cur, w.holdFrames = rl, true
-			var body strings.Builder
-			if master {
-				body.WriteString(w.masterPara(pw, ph))
-			}
-			if b != nil {
-				for _, c := range b.Children {
-					for _, u := range unitsOf(c) {
-						if !isFrame(u.b) && u.b.Kind != model.Para && u.b.Kind != model.Heading {
-							body.WriteString(w.flushPending())
-						}
-						body.WriteString(w.unitXML(u, nil))
-					}
-				}
-				body.WriteString(w.flushPending())
-			}
-			w.cur, w.holdFrames = saved, hold
-			if body.Len() == 0 {
-				body.WriteString("<w:p/>")
-			}
+			body := w.regionBody(b, master, rl, pw, ph)
 			el, rel := "w:hdr", relHeader
 			if region == layout.RegionFooter {
 				el, rel = "w:ftr", relFooter
@@ -264,7 +242,8 @@ func (w *writer) regionParts(pw, ph float64) (refs string, titlePg bool, parts [
 			name := fmt.Sprintf("%s%d.xml", region, n)
 			rid := w.docRels.id(rel, name, false)
 			refs += fmt.Sprintf(`<w:%sReference w:type="%s" r:id="%s"/>`, region, typ, rid)
-			parts = append(parts, office.Part{Name: "word/" + name, Data: []byte(xmlHeader + `<` + el + ` ` + docNS + `>` + body.String() + `</` + el + `>`)})
+			xml := xmlHeader + `<` + el + ` ` + docNS + `>` + body + `</` + el + `>`
+			parts = append(parts, office.Part{Name: "word/" + name, Data: []byte(xml)})
 			if len(rl.added) > 0 {
 				parts = append(parts, office.Part{Name: "word/_rels/" + name + ".rels", Data: rl.xml()})
 			}
@@ -280,4 +259,31 @@ func (r *reader) uniqueName(name string) string {
 	}
 	r.used[name] = true
 	return name
+}
+
+// regionBody is a header's or footer's paragraphs: the master's picture
+// (in a header) and the frame's blocks, their relationships in rl.
+func (w *writer) regionBody(b *model.Block, master bool, rl *rels, pw, ph float64) string {
+	saved, hold := w.cur, w.holdFrames
+	w.cur, w.holdFrames = rl, true
+	defer func() { w.cur, w.holdFrames = saved, hold }()
+	var body strings.Builder
+	if master {
+		body.WriteString(w.masterPara(pw, ph))
+	}
+	if b != nil {
+		for _, c := range b.Children {
+			for _, u := range unitsOf(c) {
+				if !isFrame(u.b) && u.b.Kind != model.Para && u.b.Kind != model.Heading {
+					body.WriteString(w.flushPending())
+				}
+				body.WriteString(w.unitXML(u, nil))
+			}
+		}
+		body.WriteString(w.flushPending())
+	}
+	if body.Len() == 0 {
+		return "<w:p/>"
+	}
+	return body.String()
 }

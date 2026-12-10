@@ -167,7 +167,8 @@ func sourcesPart(b *bundle.Bundle) []office.Part {
 		"article-magazine": "ArticleInAPeriodical", "article-newspaper": "ArticleInAPeriodical",
 		"paper-conference": "ConferenceProceedings", "report": "Report", "webpage": "InternetSite", "thesis": "Report"}
 	var s strings.Builder
-	s.WriteString(xmlHeader + `<b:Sources xmlns:b="` + B + `" xmlns="` + B + `" SelectedStyle="\APASixthEditionOfficeOnline.xsl" StyleName="APA">`)
+	s.WriteString(xmlHeader + `<b:Sources xmlns:b="` + B + `" xmlns="` + B +
+		`" SelectedStyle="\APASixthEditionOfficeOnline.xsl" StyleName="APA">`)
 	entries := append([]*cite.Entry{}, lib.Entries...)
 	sort.SliceStable(entries, func(i, j int) bool { return entries[i].Key < entries[j].Key })
 	for _, e := range entries {
@@ -226,9 +227,9 @@ func sourcesPart(b *bundle.Bundle) []office.Part {
 	props := xmlHeader + `<ds:datastoreItem ds:itemID="{` + fmt.Sprintf("%08X", len(entries)) +
 		`-0000-4000-8000-000000000001}" xmlns:ds="http://schemas.openxmlformats.org/officeDocument/2006/customXml">` +
 		`<ds:schemaRefs><ds:schemaRef ds:uri="` + B + `"/></ds:schemaRefs></ds:datastoreItem>`
-	rels := `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
-		`<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXmlProps" Target="itemProps1.xml"/></Relationships>`
+	rels := newRels("rId")
+	rels.id("http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXmlProps", "itemProps1.xml", false)
 	return []office.Part{{Name: "customXml/item1.xml", Data: []byte(s.String())},
 		{Name: "customXml/itemProps1.xml", Data: []byte(props)},
-		{Name: "customXml/_rels/item1.xml.rels", Data: []byte(rels)}}
+		{Name: "customXml/_rels/item1.xml.rels", Data: rels.xml()}}
 }

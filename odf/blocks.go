@@ -89,6 +89,7 @@ func styleOf(u unit) string {
 	return "Normal"
 }
 
+//nolint:gocyclo // one case a kind of unit
 func (w *writer) unitXML(u unit, t *tmpl) string {
 	if isFrame(u.b) {
 		switch name := layout.FrameOf(u.b); {

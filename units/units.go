@@ -164,7 +164,7 @@ func Readable(pt float64) string {
 		for d := 0; d <= c.places; d++ {
 			p := math.Pow(10, float64(d))
 			v := math.Round(pt/c.per*p) / p
-			if math.Abs(v*c.per-pt) >= tol && !(c.unit == "pt" && d == c.places) {
+			if math.Abs(v*c.per-pt) >= tol && (c.unit != "pt" || d != c.places) {
 				continue
 			}
 			s := strconv.FormatFloat(v, 'f', -1, 64)

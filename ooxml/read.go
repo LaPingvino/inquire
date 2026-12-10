@@ -122,7 +122,8 @@ func Read(data []byte, opt Options) (*bundle.Bundle, error) {
 func newReader(pkg *office.Package, opt Options) *reader {
 	return &reader{opt: opt, pkg: pkg, styles: map[string]*styleInfo{}, notes: map[string]*office.Node{},
 		comments: map[string]*office.Node{}, noteLbl: map[string]string{}, data: map[string]string{},
-		files: map[string][]byte{}, assetOf: map[string]string{}, used: map[string]bool{}, regionSrc: map[string]regionPart{}, linked: map[string]bool{}, page: map[string]any{},
+		files: map[string][]byte{}, assetOf: map[string]string{}, used: map[string]bool{},
+		regionSrc: map[string]regionPart{}, linked: map[string]bool{}, page: map[string]any{},
 		layout: &layout.Layout{Masters: map[string]*layout.Master{}}, frameEntries: map[string][]entry{},
 		hosted: map[*office.Node]bool{}, frameNodes: map[string]*office.Node{},
 		idx: &office.Index{Format: "docx", Styles: map[string]string{}, Notes: map[string]office.Note{}, Data: map[string]string{}}}

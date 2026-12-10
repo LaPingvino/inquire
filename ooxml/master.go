@@ -57,7 +57,8 @@ func (w *writer) masterPara(pw, ph float64) string {
 	id := w.docPr
 	w.docPr++
 	return `<w:p><w:r><w:drawing>` +
-		`<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="0" behindDoc="1" locked="1" layoutInCell="1" allowOverlap="1">` +
+		`<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="0" behindDoc="1" locked="1"` +
+		` layoutInCell="1" allowOverlap="1">` +
 		`<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionH>` +
 		`<wp:positionV relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionV>` +
 		fmt.Sprintf(`<wp:extent cx="%d" cy="%d"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/>`, cx, cy) +
@@ -78,6 +79,8 @@ func (w *writer) masterBackground() string {
 // readMaster reads back what masterHeader and masterBackground wrote:
 // the default header's picture named as a master's, and the document's
 // background colour when Word shows it.
+//
+//nolint:gocyclo // one step a property of the page
 func (r *reader) readMaster(doc, sect *office.Node) {
 	name := ""
 	for _, h := range sect.Children(W, "headerReference") {

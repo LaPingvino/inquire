@@ -37,6 +37,8 @@ func (t *tmpl) bytes(n *office.Node) string {
 }
 
 // unitXML is one body element.
+//
+//nolint:gocyclo // one case a kind of unit
 func (w *writer) unitXML(u unit, t *tmpl) string {
 	if isFrame(u.b) {
 		if w.hostedNames[layout.FrameOf(u.b)] {
