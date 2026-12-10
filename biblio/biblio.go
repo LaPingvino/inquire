@@ -39,6 +39,12 @@ const (
 	// KeepLaTeX: citations stay [@key] (the LaTeX writer makes them
 	// \cite), the bibliography is a thebibliography of \bibitem by key.
 	KeepLaTeX
+	// ResolveWord: as Resolve, each bracketed citation in Word's
+	// CITATION field (its set text the field's result) and the
+	// bibliography in a BIBLIOGRAPHY field, so they stay live in Word
+	// (which has the sources: the DOCX writer's b:Sources part) and
+	// read back as [@key] and the #refs div (DOCX).
+	ResolveWord
 )
 
 // Attribution is the paragraph style of a quote's source.
@@ -356,13 +362,17 @@ func citeView(nb *bundle.Bundle, lib *cite.Library, m Mode) {
 	}
 	body := strings.Join(lines, "\n")
 	switch m {
-	case Resolve:
+	case Resolve, ResolveWord:
 		texts := &setTexts{written: lines, set: strings.Split(cite.RenderWith(body, lib, nocite, st), "\n")}
-		replaceCitations(nb.Doc.Blocks, lib, func(_ syntax.Citation, written string) []model.Inline {
-			if set, ok := texts.of(written); ok {
-				return mdInlines(set)
+		replaceCitations(nb.Doc.Blocks, lib, func(c syntax.Citation, written string) []model.Inline {
+			set, ok := texts.of(written)
+			if !ok {
+				return nil
 			}
-			return nil
+			if m == ResolveWord && !c.InText { // (Word has no narrative citation: one in the text stays its text)
+				return wordField(citationInstr(c, written), mdInlines(set))
+			}
+			return mdInlines(set)
 		})
 	case Keep, KeepLaTeX: // @key in the text: as written for pandoc, \cite for LaTeX (the writers escape a bare @)
 		replaceCitations(nb.Doc.Blocks, lib, func(c syntax.Citation, written string) []model.Inline {
@@ -396,7 +406,61 @@ func citeView(nb *bundle.Bundle, lib *cite.Library, m Mode) {
 		nb.Doc.Blocks = append(nb.Doc.Blocks, &model.Block{Kind: model.Code, Lang: "=latex", Text: tb.String()})
 		return
 	}
+	if m == ResolveWord {
+		entries[0].Inlines = append([]model.Inline{fieldStart("BIBLIOGRAPHY")}, entries[0].Inlines...)
+		last := entries[len(entries)-1]
+		last.Inlines = append(last.Inlines, fieldEnd())
+	}
 	placeEntries(nb, entries)
+}
+
+// wordField is a Word field around its result: begin, instruction,
+// separate, the result's inlines, end (raw OOXML runs).
+func wordField(instr string, result []model.Inline) []model.Inline {
+	return append(append([]model.Inline{fieldStart(instr)}, result...), fieldEnd())
+}
+
+func fieldStart(instr string) model.Inline {
+	esc := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(instr)
+	return model.Inline{Kind: model.RawInline, URL: "openxml", Text: `<w:r><w:fldChar w:fldCharType="begin"/></w:r>` +
+		`<w:r><w:instrText xml:space="preserve"> ` + esc + ` </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>`}
+}
+
+func fieldEnd() model.Inline {
+	return model.Inline{Kind: model.RawInline, URL: "openxml", Text: `<w:r><w:fldChar w:fldCharType="end"/></w:r>`}
+}
+
+// citationInstr is a citation as Word's CITATION instruction: its
+// first key, \p for a page locator, \m for each further key, \n when
+// the author is left out.
+func citationInstr(c syntax.Citation, written string) string {
+	r := []rune(written)
+	var s strings.Builder
+	s.WriteString("CITATION")
+	for i, k := range c.Keys {
+		if i > 0 {
+			s.WriteString(` \m`)
+		}
+		s.WriteString(" " + k.Key)
+		start, end := k.End-c.Start, len(r)
+		if start < 0 || start > len(r) {
+			continue
+		}
+		if j := strings.IndexAny(string(r[start:]), ";]"); j >= 0 {
+			end = start + len([]rune(string(r[start:])[:j]))
+		}
+		loc := strings.TrimSpace(strings.TrimLeft(string(r[start:end]), ", "))
+		for _, p := range []string{"pp.", "p.", "pages", "page"} {
+			if n, ok := strings.CutPrefix(loc, p); ok && strings.TrimSpace(n) != "" && !strings.ContainsAny(strings.TrimSpace(n), " \"") {
+				s.WriteString(` \p ` + strings.TrimSpace(n))
+				break
+			}
+		}
+	}
+	if len(c.Keys) > 0 && c.Keys[0].Suppress {
+		s.WriteString(` \n`)
+	}
+	return s.String()
 }
 
 // Nocite are meta's nocite keys ("@a, @b"; "*" for every work).

@@ -236,3 +236,52 @@ func TestViewNoOp(t *testing.T) {
 		t.Error("an unedited DOCX is no longer written back byte for byte")
 	}
 }
+
+// A DOCX written from a cited text keeps its citations live for Word:
+// each bracketed citation a CITATION field over its set text (its page
+// locator \p, a second work \m), the bibliography a BIBLIOGRAPHY field;
+// read back they are the [@key] citations and the #refs div again.
+func TestDOCXCitationFields(t *testing.T) {
+	src := `+++
+[meta]
+title = "Cites"
+
+[data.references.kiefte2026]
+type = "book"
+author = "Joop Kiefte"
+title = "Test-driven reading"
+year = "2026"
+
+[data.references.dixon2020]
+type = "article"
+author = "Andrew Dixon"
+title = "Stylish Bibliographies"
+year = "2020"
++++
+As shown [@kiefte2026, p. 12]. Others agree [@dixon2020; @kiefte2026].
+
+::: {#refs}
+:::
+`
+	b, err := bundle.Parse(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := written(t, b, "docx")
+	doc := part(t, out, "word/document.xml")
+	for _, want := range []string{"CITATION kiefte2026 \\p 12 ", "CITATION dixon2020 \\m kiefte2026 ", "BIBLIOGRAPHY", "Stylish Bibliographies"} {
+		if !strings.Contains(doc, want) {
+			t.Errorf("no %q in:\n%s", want, doc)
+		}
+	}
+	f, _ := Lookup("docx")
+	back, err := f.Read(bytes.NewReader(out), int64(len(out)), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"[@kiefte2026, p. 12]", "[@dixon2020; @kiefte2026]", "::: {#refs}\n:::"} {
+		if !strings.Contains(back.Content, want) {
+			t.Errorf("no %q read back:\n%s", want, back.Content)
+		}
+	}
+}

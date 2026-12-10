@@ -308,7 +308,13 @@ Lopes 1950)`; without `csl` the cite package's author-date style after
 Chicago) and the bibliography of the works cited, in a `::: {#refs}`
 div if the document has one, else at its end under a heading in its
 language (`References`, `Referências`, …), each entry a paragraph in the
-`Bibliography` style (a hanging indent). Markdown keeps `[@key]` and `@key` for
+`Bibliography` style (a hanging indent). DOCX keeps them live for Word:
+each bracketed citation is a `CITATION` field over its set text (`\p`
+its page, `\m` each further work, `\n` with the author left out), the
+bibliography a `BIBLIOGRAPHY` field over its entries, and the works a
+`b:Sources` part (Word's Manage Sources), so Word updates them and a
+DOCX read back gives `[@key]` and the `#refs` div again; an `@key` in
+the text has no field of Word's and stays its set text. Markdown keeps `[@key]` and `@key` for
 pandoc (`bibliography:` and `csl:` in its front matter) and adds the
 same bibliography (run through `pandoc --citeproc` it would be listed
 twice: drop one); LaTeX keeps them as `\cite` (an `@key` in the text
