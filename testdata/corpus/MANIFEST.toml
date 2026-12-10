@@ -497,7 +497,6 @@ stresses = ["rtl-arabic", "blocks"]
 sha256 = "6abb9905197673526d5c0ef20dd39df8dac7c093bc8a4274d6da073d012943bb"
 size = 2429
 notes = "Persian (Arabic script, RTL) via xepersian, sections/TOC, block+alertblock, ZWNJ characters; self-contained but needs Yas + Times New Roman fonts"
-known.markdown = "markdown: the deck's title and author come back as a title slide (pandoc's convention for slides' metadata)"
 
 [[file]]
 name = "tex/arabic-polyglossia.tex"
