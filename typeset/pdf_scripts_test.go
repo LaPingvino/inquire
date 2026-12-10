@@ -30,7 +30,7 @@ func TestPDFScriptsAndStructure(t *testing.T) {
 	}
 	d := FromMarkdown(scripts)
 	d.Lang = "en"
-	if m := d.PDFMissing(PDFFonts{}); m != "" {
+	if m := d.pdfMissing(PDFFonts{}); m != "" {
 		t.Errorf("missing: %q", m)
 	}
 	b, drawing := written(t, d)

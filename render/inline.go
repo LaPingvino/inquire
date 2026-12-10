@@ -104,7 +104,7 @@ func (r *renderer) inlines(out *[]typeset.Span, ins []model.Inline, f fmtState) 
 			r.inlines(out, in.Children, g)
 		case model.NoteRef:
 			if n := r.notes[in.Text]; n != nil {
-				*out = append(*out, typeset.Span{Note: r.blocks(n.Children, "FootnoteText")})
+				*out = append(*out, typeset.Span{Note: r.note(in.Text, n)})
 			} else {
 				text("[^"+in.Text+"]", f)
 			}
@@ -141,6 +141,21 @@ func (r *renderer) inlines(out *[]typeset.Span, ins []model.Inline, f fmtState) 
 			text(" ["+who+in.Text+"]", g)
 		}
 	}
+}
+
+// note is a footnote's blocks, lowered once: a note referred to again
+// is the same note, its number kept.
+func (r *renderer) note(label string, n *model.Block) []*typeset.Block {
+	if bs, ok := r.lowNotes[label]; ok {
+		return bs
+	}
+	if r.lowNotes == nil {
+		r.lowNotes = map[string][]*typeset.Block{}
+	}
+	r.lowNotes[label] = nil // (a note that refers to itself: none inside)
+	bs := r.blocks(n.Children, "FootnoteText")
+	r.lowNotes[label] = bs
+	return bs
 }
 
 // charStyle is the formatting a character style adds.

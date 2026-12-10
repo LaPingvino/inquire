@@ -243,3 +243,18 @@ func TestImportDocument(t *testing.T) {
 		t.Errorf("Import: kind %q (a pause makes slides)", s.Meta.Kind)
 	}
 }
+
+// A document's headings have GitHub's anchors, as its own links expect.
+func TestImportDocumentAnchors(t *testing.T) {
+	b, err := ImportDocument("# Chapter Ōne!\n\n# Notes\n\n# Notes\n\n# ¿Qué?\n\n# Don't stop\n\n# Own {#mine}\n", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, bl := range b.Doc.Blocks {
+		ids = append(ids, bl.ID())
+	}
+	if got := strings.Join(ids, " "); got != "chapter-ōne notes notes-1 qué dont-stop mine" {
+		t.Errorf("anchors %q", got)
+	}
+}

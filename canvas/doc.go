@@ -17,7 +17,7 @@ import (
 	"github.com/LaPingvino/inquire/pdfw"
 )
 
-// Doc is a PDF laid out as the writers (prose, Lexington's screenplay)
+// Doc is a PDF laid out as the writers (typeset, Lexington's screenplay)
 // lay out their pages: a page cursor, margins, cells and their text
 // (Cell, MultiCell, Write), page breaks when the text reaches the bottom
 // margin, in a unit of the writer's choice. It is the layout gofpdf gave

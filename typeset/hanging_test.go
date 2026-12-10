@@ -3,22 +3,18 @@
 package typeset
 
 import (
-	"archive/zip"
-	"bytes"
-	"io"
 	"strings"
 	"testing"
 
 	"github.com/LaPingvino/inquire/canvas"
 )
 
-// A paragraph starting with HangingMark (a bibliography's entry) is set
-// with a hanging indent: in the PDF its lines after the first start
-// further in; Word and ODT get the indent as a paragraph property.
+// A paragraph with a hanging indent (a bibliography's entry: its look's
+// negative first-line indent) has its lines after the first further in.
 func TestHangingParagraph(t *testing.T) {
 	long := strings.Repeat("word ", 60)
-	d := FromMarkdown("Plain " + long + "\n\n" + HangingMark + "*Title* Hanging " + long + "\n")
-	if len(d.Blocks) != 2 || d.Blocks[0].Hanging || !d.Blocks[1].Hanging {
+	d := FromMarkdown("Plain " + long + "\n\n" + entryMark + "*Title* Hanging " + long + "\n")
+	if len(d.Blocks) != 2 || d.Blocks[0].Look != nil || d.Blocks[1].Look == nil || d.Blocks[1].Look.IndentFirst >= 0 {
 		t.Fatalf("blocks %+v", d.Blocks)
 	}
 	if s := d.Blocks[1].Spans[0]; !s.Italic || s.Text != "Title" {
@@ -53,44 +49,4 @@ func TestHangingParagraph(t *testing.T) {
 	if hangFirst != starts[ys[0]] || plainRest != hangFirst || hangRest <= hangFirst+30 {
 		t.Errorf("indents: plain %v/%v, hanging %v/%v", starts[ys[0]], plainRest, hangFirst, hangRest)
 	}
-	var b bytes.Buffer
-	if err := d.WriteDOCX(&b); err != nil {
-		t.Fatal(err)
-	}
-	if x := zipEntry(t, b.Bytes(), "word/document.xml"); strings.Count(x, `w:hanging="720"`) != 1 {
-		t.Errorf("docx: no hanging indent")
-	}
-	b.Reset()
-	if err := d.WriteODT(&b); err != nil {
-		t.Fatal(err)
-	}
-	if x := zipEntry(t, b.Bytes(), "content.xml"); strings.Count(x, `text:style-name="P_hanging"`) != 1 ||
-		!strings.Contains(x, `fo:text-indent="-0.5in"`) {
-		t.Errorf("odt: no hanging indent")
-	}
-}
-
-// zipEntry is the text of a file in a zip.
-func zipEntry(t *testing.T, data []byte, name string) string {
-	t.Helper()
-	z, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, f := range z.File {
-		if f.Name == name {
-			r, err := f.Open()
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer r.Close()
-			b, err := io.ReadAll(r)
-			if err != nil {
-				t.Fatal(err)
-			}
-			return string(b)
-		}
-	}
-	t.Fatalf("no %s", name)
-	return ""
 }

@@ -152,7 +152,7 @@ type Layout struct {
 // filled tells the Layout how full the page's frames got.
 func (p *pdfWriter) filled() {
 	l := p.doc.Layout
-	if l == nil || l.Filled == nil {
+	if l.Filled == nil {
 		return
 	}
 	used := p.usedPage
@@ -167,9 +167,6 @@ func (p *pdfWriter) filled() {
 // text.
 func (p *pdfWriter) startPage() {
 	l := p.doc.Layout
-	if l == nil {
-		return
-	}
 	n := p.textPage()
 	p.frames = nil
 	if l.Frames != nil {
@@ -201,10 +198,6 @@ func (p *pdfWriter) setFrame(f Frame) {
 // page's last; asked tells whether a break asked for it (else the text
 // overflowed).
 func (p *pdfWriter) advance(asked bool) {
-	if p.doc.Layout == nil {
-		p.newPage()
-		return
-	}
 	if p.frame+1 < len(p.frames) && !p.atTop {
 		p.usedPage += p.y - p.top
 	}
@@ -227,7 +220,7 @@ func (p *pdfWriter) breakBefore(l *Look) {
 	}
 	switch l.Break {
 	case BreakPage:
-		if p.doc.Layout == nil && !p.atTop || p.doc.Layout != nil && !p.pageFresh {
+		if !p.pageFresh {
 			p.newPage()
 		}
 	case BreakFrame:
@@ -266,7 +259,7 @@ func (p *pdfWriter) place(ps []Placed) {
 // overPages lays out what is over each page's text.
 func (p *pdfWriter) overPages() {
 	l := p.doc.Layout
-	if l == nil || l.Over == nil {
+	if l.Over == nil {
 		return
 	}
 	n := p.d.PageCount()
@@ -409,5 +402,5 @@ func (s shifted) PlaceImage(name string, x, y, w, h float64) {
 // spaceAtTop tells whether the flowing text keeps a block's space before
 // it at a frame's top (Layout.SpaceAtTop), the first block's too.
 func (p *pdfWriter) spaceAtTop() bool {
-	return p.doc.Layout != nil && p.doc.Layout.SpaceAtTop && !p.fixed && p.collect == nil
+	return p.doc.Layout.SpaceAtTop && !p.fixed && p.collect == nil
 }

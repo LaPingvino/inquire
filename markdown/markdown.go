@@ -11,10 +11,12 @@
 package markdown
 
 import (
+	"cmp"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/cite"
@@ -46,7 +48,10 @@ func ImportWith(src string, asset func(name string) ([]byte, bool)) (*bundle.Bun
 
 // ImportDocument is ImportWith for a document that is never a
 // presentation (a story: its rules, a line of ". . ." and its HTML
-// comments are its own, not slide breaks, pauses and speaker notes).
+// comments are its own, not slide breaks, pauses and speaker notes),
+// its headings' anchors GitHub's (a link to #chapter-one finds
+// "Chapter One!", to #notes-1 the second "Notes"), as the Markdown's
+// own links expect.
 func ImportDocument(src string, asset func(name string) ([]byte, bool)) (*bundle.Bundle, error) {
 	return importText(src, asset, true)
 }
@@ -77,12 +82,49 @@ func importText(src string, asset assets.ReadFunc, document bool) (*bundle.Bundl
 	}
 	if document {
 		unpaused(bs)
+		githubIDs(bs)
 	}
 	assets.Gather(bs, asset, b.Files)
 	entries(bs)
 	b.Content = djot.Write(bs)
 	b.Reparse()
 	return b, nil
+}
+
+// githubIDs gives each heading without an id of its own the anchor
+// GitHub gives it: its text in lower case, letters, digits, marks, -
+// and _ kept, spaces as -, the rest left out; a repeated one numbered
+// (-1, -2…).
+func githubIDs(bs []*model.Block) {
+	seen := map[string]bool{}
+	model.Walk(bs, func(b, _ *model.Block) bool {
+		if b.Attr.ID != "" {
+			seen[b.Attr.ID] = true
+		}
+		return true
+	})
+	model.Walk(bs, func(b, _ *model.Block) bool {
+		if b.Kind != model.Heading || b.Attr.ID != "" {
+			return true
+		}
+		var id strings.Builder
+		for _, r := range strings.TrimSpace(model.PlainText(b.Inlines)) {
+			switch {
+			case unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsMark(r) || r == '-' || r == '_':
+				id.WriteRune(unicode.ToLower(r))
+			case r == ' ':
+				id.WriteByte('-')
+			}
+		}
+		base := cmp.Or(id.String(), "heading")
+		out := base
+		for i := 1; seen[out]; i++ {
+			out = base + "-" + strconv.Itoa(i)
+		}
+		seen[out] = true
+		b.Attr.ID = out
+		return true
+	})
 }
 
 // unpaused makes a pause a paragraph of its text again: in a document

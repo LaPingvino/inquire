@@ -34,20 +34,20 @@ import (
 	"github.com/LaPingvino/inquire/lekhan"
 )
 
-// The PDF of a document, written by Accolade itself (no browser): its
-// pages drawn through Lexington's drawing interface (canvas.Drawer), so
-// that a Recorder keeps them as drawn and the page view shows them. The
-// layout is the web page's (markdownHTML): a title page if asked,
-// headings, paragraphs with their emphasis, links, code and line breaks,
-// quotes in italic and indented, lists with their marks, code blocks on
-// grey, a break as a short rule, tables with their header; the
-// footnotes at the foot of the page that refers to them, under a short
-// rule (a long one goes on at the next page's foot), or after each
-// chapter, or the text (Doc.NotesAt); page numbers at the foot. Links
-// work: an address's, a heading's anchor (#…), a note's number to the
-// note and back; the headings are the PDF's outline.
+// The PDF of a document: its pages drawn through a drawing interface
+// (canvas.Drawer), so that a Recorder keeps them as drawn and a page view
+// or a PNG shows them. Headings, paragraphs with their emphasis, links,
+// code and line breaks, lists with their marks, code blocks on grey, a
+// break as a short rule, tables, each in its Look; the footnotes at the
+// foot of the page that refers to them, under a short rule (a long one
+// goes on at the next page's foot), or after each chapter, or the text
+// (Doc.NotesAt); a title page if asked. Links work: an address's, a
+// heading's anchor (#…), a note's number to the note and back; the
+// headings are the PDF's outline. The pages, their frames and what is
+// on them besides the text (running heads, page numbers) are the
+// Layout's.
 //
-// Pictures (Doc.Images): one alone in its paragraph on a line of its own,
+// Pictures (Image: its data): one alone in its paragraph on a line of its own,
 // as wide as the text at most (never larger than it is, at 96 dpi as a
 // browser shows it), kept on one page (made smaller to fit one), its
 // title under it as a caption; one in a line of text as high as the
@@ -79,7 +79,7 @@ import (
 //
 // A character none of those has prints in a font of the computer's that
 // has it (canvas.SystemFallback: 🟙 in Noto Sans Symbols 2, Han in Noto
-// CJK), glyph by glyph. PDFMissing says what no font has, the computer's
+// CJK), glyph by glyph. Missing says what no font has, the computer's
 // included; the caller prints such a document through a browser instead.
 //
 // The PDF is tagged: headings, paragraphs, lists, tables, figures (with
@@ -210,9 +210,6 @@ func (f scriptFace) font(style string) []byte {
 	return f.regular
 }
 
-// pdfPapers are gofpdf's names of the papers.
-var pdfPapers = map[string]string{paperLetter: "Letter", paperA4: "A4", paperA5: "A5"}
-
 // Sizes, in points.
 const (
 	textSize  = 11.0
@@ -235,13 +232,6 @@ func glyphs(data []byte) func(rune) bool {
 		i, err := f.GlyphIndex(&b, r)
 		return err == nil && i != 0
 	}
-}
-
-// PDFMissing says what of the document its PDF cannot print as written:
-// characters no font of the PDF has, nor any of the computer's ("" if it
-// prints well).
-func (d *Doc) PDFMissing(f PDFFonts) string {
-	return Missing(d.Plain()+strings.Join(d.TitlePage, "\n"), d.Lang, f)
 }
 
 // Missing says what of text a PDF in fonts f cannot print as written:
@@ -278,14 +268,12 @@ func Missing(text, lang string, f PDFFonts) string {
 // as drawn.
 func (d *Doc) WritePDF(w io.Writer, f PDFFonts) (canvas.Drawing, error) {
 	f = f.orGo()
-	size, ok := pdfPapers[strings.ToLower(d.Paper)]
-	if !ok {
-		size = "A4"
+	if d.Layout == nil { // A4, the text an inch inside its edges
+		dd := *d
+		dd.Layout = &Layout{W: a4[0], H: a4[1]}
+		d = &dd
 	}
-	doc0 := canvas.NewDoc("P", "pt", size)
-	if d.Layout != nil {
-		doc0 = canvas.NewDocSize(d.Layout.W, d.Layout.H)
-	}
+	doc0 := canvas.NewDocSize(d.Layout.W, d.Layout.H)
 	rec := canvas.NewRecorder(doc0)
 	rec.Fallback = canvas.SystemFallback(d.Lang)
 	rec.Tag(d.Lang)
@@ -306,9 +294,7 @@ func (d *Doc) WritePDF(w io.Writer, f PDFFonts) (canvas.Drawing, error) {
 		p.block(b, 0, false, i == 0)
 	}
 	p.finished = true
-	if d.Layout != nil {
-		p.filled()
-	}
+	p.filled()
 	if d.NotesAt == NotesAtPageFoot {
 		for len(p.carry) > 0 { // a long note's rest, on pages of their own
 			p.newPage()
@@ -317,11 +303,8 @@ func (d *Doc) WritePDF(w io.Writer, f PDFFonts) (canvas.Drawing, error) {
 		p.endnotes(len(p.chapterTitles))
 	}
 	p.finishPage()
-	if d.Layout == nil {
-		p.pageNumbers(len(d.TitlePage) > 0)
-	}
-	if d.Layout == nil || p.skip > 0 {
-		p.pageLabels(p.skip > 0)
+	if p.skip > 0 {
+		p.pageLabels()
 	}
 	p.overPages()
 	var b bytes.Buffer
@@ -607,7 +590,7 @@ func (p *pdfWriter) setup() {
 		if p.arabic.bold == nil {
 			p.arabic.bold = p.arabic.regular
 		}
-	case canvas.HasArabic(p.doc.Plain() + strings.Join(p.doc.TitlePage, "\n")): // (else none looked up)
+	case canvas.HasArabic(p.doc.text()): // (else none looked up)
 		p.arabic.regular, p.arabic.bold = systemArabic(p.doc.Lang)
 	}
 	if p.arabic.regular != nil {
@@ -640,7 +623,7 @@ func (p *pdfWriter) setup() {
 func (p *pdfWriter) prefetchSystemFonts() {
 	seen := map[rune]bool{}
 	var missing []rune
-	for _, r := range p.doc.Plain() + strings.Join(p.doc.TitlePage, "\n") {
+	for _, r := range p.doc.text() {
 		if seen[r] || unicode.IsSpace(r) || unicode.IsControl(r) {
 			continue
 		}
@@ -752,7 +735,7 @@ func (p *pdfWriter) noteAt(s *Span) *note {
 }
 
 func (p *pdfWriter) newPage() {
-	if p.textPage() > 0 && p.doc.Layout != nil {
+	if p.textPage() > 0 {
 		p.filled() // (before its notes go: the room left is above them)
 	}
 	p.finishPage()
@@ -815,7 +798,7 @@ func (p *pdfWriter) room(h float64) {
 	if p.fixed {
 		return
 	}
-	if p.y+h > p.limit()+0.01 && (!p.atTop || p.doc.Layout != nil && p.frame+1 < len(p.frames) && p.bottom-p.top < h) {
+	if p.y+h > p.limit()+0.01 && (!p.atTop || p.frame+1 < len(p.frames) && p.bottom-p.top < h) {
 		p.advance(false) // (a band beside a float too short for the line: the next)
 	}
 }
@@ -838,7 +821,7 @@ func (p *pdfWriter) gap(h float64) {
 	switch {
 	case !p.atTop:
 		p.y += h
-	case p.doc.Layout != nil && p.doc.Layout.SpaceAtTop && !p.fixed:
+	case p.doc.Layout.SpaceAtTop && !p.fixed:
 		p.topGap += h // put over the first line, wherever the frame's top turns out to be
 	}
 }
@@ -878,7 +861,7 @@ func (p *pdfWriter) emit(h float64, refs []*note, draw func(y float64)) {
 			p.mark = ""
 		}
 	}
-	if dx := p.left - p.origin; dx != 0 && !p.fixed && p.doc.Layout != nil {
+	if dx := p.left - p.origin; dx != 0 && !p.fixed {
 		d := p.d
 		p.d = shifted{d, dx}
 		line(p.y)
@@ -1087,11 +1070,7 @@ func (p *pdfWriter) endnotes(chapter int) {
 }
 
 func (p *pdfWriter) titlePage(lines []string) {
-	if p.doc.Layout != nil {
-		p.d.AddPage() // a page of its own, without the Layout's frames
-	} else {
-		p.newPage()
-	}
+	p.d.AddPage() // a page of its own, without the Layout's frames
 	p.skip = p.d.PageNo()
 	y := p.pageH * 0.3
 	for i, l := range lines {
@@ -1273,9 +1252,6 @@ func (p *pdfWriter) pieces(spans []Span, base style) []piece {
 	var out []piece
 	for i := range spans {
 		s := spans[i]
-		if s.Comment != "" && s.Text == "" {
-			continue
-		}
 		st := base
 		st.bold = st.bold || s.Bold
 		st.italic = st.italic || s.Italic
@@ -2389,10 +2365,6 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 			return
 		}
 		defer p.open("P")()
-		if b.Hanging { // a bibliography's entry
-			p.flowHanging(b.Spans, p.looked(body, look), left, p.right, 2*indentStp, alignLeft, nil)
-			return
-		}
 		l, r, firstLine := indents(look, left, p.right)
 		st := p.looked(body, look)
 		if look != nil && look.KeepWithNext {
@@ -2543,9 +2515,6 @@ func (p *pdfWriter) open(typ string) func() {
 func (p *pdfWriter) picture(img *Image, spans []Span, left float64) {
 	width := p.right - left
 	caption := img.Title
-	if caption == "" && p.doc.AltCaptions {
-		caption = img.Alt
-	}
 	capSt := style{size: noteSize, italic: true, color: [3]int{90, 90, 90}}
 	href := ""
 	for _, s := range spans {
@@ -2789,42 +2758,15 @@ func (p *pdfWriter) noteBlocks(bs []*Block, indent float64) {
 	}
 }
 
-// pageNumbers numbers the pages at their foot (not a title page).
-func (p *pdfWriter) pageNumbers(titlePage bool) {
-	d := p.d
-	n := d.PageCount()
-	first := 1
-	if titlePage {
-		first = 2
-	}
-	if n-first < 1 { // one page: no number
-		return
-	}
-	st := style{size: 9, color: [3]int{90, 90, 90}}
-	was := p.tag.SetStruct(nil) // not read: the reader numbers the pages (pageLabels)
-	defer p.tag.SetStruct(was)
-	for i := first; i <= n; i++ {
-		d.SetPage(i)
-		s := strconv.Itoa(i - first + 1)
-		p.setFont(faceText, st)
-		w := d.GetStringWidth(s)
-		p.draw(piece{text: s, face: faceText, st: st, w: w}, (p.pageW-w)/2, p.bottom+(p.pageH-p.bottom)/2-9, 18)
-	}
-}
-
-// pageLabels number the pages in a reader as they are printed: the
-// title page "Title", the rest from 1.
-func (p *pdfWriter) pageLabels(titlePage bool) {
+// pageLabels number the pages in a reader as they are printed after a
+// title page: the title page "Title", the rest from 1.
+func (p *pdfWriter) pageLabels() {
 	pages := p.tag.PDF().Pages()
 	if len(pages) == 0 {
 		return
 	}
-	first := 0
-	if titlePage {
-		p.tag.PDF().SetPageLabel(pdfw.PageLabel{Page: pages[0], Prefix: "Title"})
-		first = 1
-	}
-	if first < len(pages) {
-		p.tag.PDF().SetPageLabel(pdfw.PageLabel{Page: pages[first], Style: "D"})
+	p.tag.PDF().SetPageLabel(pdfw.PageLabel{Page: pages[0], Prefix: "Title"})
+	if len(pages) > 1 {
+		p.tag.PDF().SetPageLabel(pdfw.PageLabel{Page: pages[1], Style: "D"})
 	}
 }

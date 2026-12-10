@@ -1,8 +1,10 @@
-// Package render lays a document out as a PDF through Lexington's prose
-// writer (docs/DESIGN.md §8): the content lowered onto prose's model,
-// each block with the look its paragraph style resolves to, on the pages
-// and frames of layout.toml. The same drawing rasterises a page to PNG
-// (render --png), so a model can see the layout.
+// Package render lays a document out as a PDF (docs/DESIGN.md §8): its
+// content lowered into the typesetter's boxes (package typeset), each
+// block with the look its paragraph style resolves to, on the pages and
+// frames of layout.toml, its title page and its notes where layout.toml
+// puts them. It is the one way from InQuire's model to pages. The same
+// drawing rasterises a page to PNG (render --png), so a model can see
+// the layout.
 package render
 
 import (
@@ -186,13 +188,15 @@ func (e *PageError) Error() string {
 	return "no page " + strconv.Itoa(e.N) + ": the document has " + strconv.Itoa(e.Pages)
 }
 
-// renderer lowers a bundle onto prose's model.
+// renderer lowers a bundle into the typesetter's boxes.
 type renderer struct {
 	b     *bundle.Bundle
 	o     Options
 	notes map[string]*model.Block
-	page  string // the page number a fixed frame shows
-	pages string
+	// lowNotes are the notes lowered, by label
+	lowNotes map[string][]*typeset.Block
+	page     string // the page number a fixed frame shows
+	pages    string
 	// listStyle, on a slide, is the body frame's style: lists print in it
 	// and headings inside the body are bold paragraphs of it
 	listStyle string
@@ -251,7 +255,7 @@ func (r *renderer) document() *typeset.Doc {
 	r.collectNotes(b.Doc.Blocks)
 	r.collectFrames(b.Doc.Blocks)
 	w, h := PageSize(b)
-	doc := &typeset.Doc{Title: b.Meta.Title, Lang: b.Meta.Lang, Blocks: r.topBlocks(b.Doc.Blocks), AltCaptions: false}
+	doc := &typeset.Doc{Title: b.Meta.Title, Lang: b.Meta.Lang, Blocks: r.topBlocks(b.Doc.Blocks)}
 	lay := &typeset.Layout{W: w, H: h}
 	m := margins(b, w)
 	area := typeset.Frame{X: m[3], Y: m[0], W: w - m[1] - m[3], H: h - m[0] - m[2]}
@@ -485,7 +489,7 @@ func (r *renderer) look(b *model.Block, def string) *typeset.Look {
 	return l
 }
 
-// topBlocks lowers the document's blocks, the first prose block of
+// topBlocks lowers the document's blocks, the first typeset block of
 // each marked with its address (for the page report).
 func (r *renderer) topBlocks(bs []*model.Block) []*typeset.Block {
 	addrs := edit.Addresses(&model.Doc{Blocks: bs})
@@ -506,7 +510,7 @@ func (r *renderer) topBlocks(bs []*model.Block) []*typeset.Block {
 	return out
 }
 
-// Blocks lowers blocks onto prose's model; def is the paragraph style
+// blocks lowers blocks into typeset's boxes; def is the paragraph style
 // for paragraphs without one ("" is Body).
 func (r *renderer) blocks(bs []*model.Block, def string) []*typeset.Block {
 	var out []*typeset.Block

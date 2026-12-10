@@ -9,7 +9,7 @@ import (
 	"github.com/LaPingvino/inquire/units"
 )
 
-// grid is a grid table's div (table=grid) as a prose table whose cells
+// grid is a grid table's div (table=grid) as a typeset table whose cells
 // hold blocks: its columns' widths, its rows' cells with their spans and
 // looks.
 func (r *renderer) grid(b *model.Block, def string) *typeset.Block {

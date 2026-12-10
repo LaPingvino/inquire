@@ -64,7 +64,7 @@ func writeDevaProse(t *testing.T, text string, titlePage []string) (string, []by
 // pdftotext); a long word broken between its clusters only.
 func TestPDFDevanagari(t *testing.T) {
 	file, _ := writeDevaProse(t, devaProse, []string{"हिन्दी कहानी", "लेखक"})
-	if missing := FromMarkdown(devaProse).PDFMissing(PDFFonts{}); missing != "" {
+	if missing := FromMarkdown(devaProse).pdfMissing(PDFFonts{}); missing != "" {
 		t.Errorf("PDFMissing: %q", missing)
 	}
 	if _, lookErr := exec.LookPath("pdftotext"); lookErr != nil {

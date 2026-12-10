@@ -63,3 +63,28 @@ func TestTitlePageAndEndNotes(t *testing.T) {
 		t.Error("no page labels (the title page's, then 1…)")
 	}
 }
+
+// A note referred to twice is one note: printed once, its number kept.
+func TestNoteReferredTwice(t *testing.T) {
+	b, err := bundle.Parse("A claim.[^a] Again.[^a]\n\n[^a]: The one note.\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	res, err := PDF(b, &buf, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	notes, ones := 0, 0
+	for _, tx := range texts(res.Drawing.Pages[0]) {
+		if tx.Text == "note." {
+			notes++
+		}
+		if tx.Text == "1" {
+			ones++
+		}
+	}
+	if notes != 1 || ones != 2 {
+		t.Errorf("the note printed %d times, its number %d times in the text (want 1, 2)", notes, ones)
+	}
+}
