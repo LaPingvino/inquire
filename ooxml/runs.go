@@ -13,6 +13,7 @@ import (
 
 	"github.com/LaPingvino/inquire/images"
 	"github.com/LaPingvino/inquire/internal/office"
+	"github.com/LaPingvino/inquire/metafile"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
 	"github.com/LaPingvino/inquire/units"
@@ -349,14 +350,17 @@ func (w *writer) mediaTaken(name string) bool {
 	return w.existing != nil && w.existing[name]
 }
 
-// naturalSize is a picture's size in EMU at 96 dpi, at most 6 inches wide
-// (3×2 inches if it cannot be read).
+// naturalSize is a picture's size in EMU at 96 dpi (a metafile's its
+// own), at most 6 inches wide (3×2 inches if it cannot be read).
 func naturalSize(data []byte) (int64, int64) {
-	c, _, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil || c.Width == 0 || c.Height == 0 {
+	var cx, cy int64
+	if c, _, err := image.DecodeConfig(bytes.NewReader(data)); err == nil && c.Width > 0 && c.Height > 0 {
+		cx, cy = int64(c.Width)*9525, int64(c.Height)*9525
+	} else if p, err := metafile.Decode(data); err == nil && p.W >= 1 && p.H >= 1 { // a metafile: its own size
+		cx, cy = int64(p.W*emuPerPt), int64(p.H*emuPerPt)
+	} else {
 		return 3 * 72 * emuPerPt, 2 * 72 * emuPerPt
 	}
-	cx, cy := int64(c.Width)*9525, int64(c.Height)*9525
 	if limit := int64(6 * 72 * emuPerPt); cx > limit {
 		cy = cy * limit / cx
 		cx = limit

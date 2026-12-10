@@ -25,6 +25,7 @@ import (
 
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/html"
+	"github.com/LaPingvino/inquire/internal/metaview"
 	"github.com/LaPingvino/inquire/model"
 )
 
@@ -68,6 +69,7 @@ type tocEntry struct {
 
 // Write writes the document as an EPUB.
 func Write(b *bundle.Bundle, w io.Writer, opt Options) error {
+	b = metaview.View(b, metaview.Any) // no reading system shows a metafile: their PNG drawings
 	chs := chapters(b)
 	where := placeIDs(chs)
 	f := html.NewFragment(b, html.Options{ShowChanges: opt.ShowChanges})

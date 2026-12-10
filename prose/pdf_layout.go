@@ -217,7 +217,7 @@ func (p *pdfWriter) place(ps []Placed) {
 		}
 		if pl.Image != nil {
 			if pc := p.pic(pl.Image); pc.err == nil {
-				canvas.DrawImage(p.d, pc.name, pl.X, pl.Y, pl.W, pl.H)
+				p.drawPic(pc, pl.X, pl.Y, pl.W, pl.H)
 			}
 		}
 		if len(pl.Blocks) > 0 {

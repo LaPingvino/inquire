@@ -7,6 +7,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"hash/crc32"
 	"io"
 	"io/fs"
 	"strconv"
@@ -198,11 +199,19 @@ func (w *zipWriter) part(name, body string, stored bool) {
 	if w.err != nil {
 		return
 	}
-	h := &zip.FileHeader{Name: name, Method: zip.Deflate}
 	if stored {
-		h.Method = zip.Store // ODT's mimetype: first, not compressed
+		// ODT's mimetype: first, not compressed, and with its sizes in the
+		// local header (no data descriptor), or LibreOffice will not open it
+		data := []byte(body)
+		f, err := w.z.CreateRaw(&zip.FileHeader{Name: name, Method: zip.Store, CRC32: crc32.ChecksumIEEE(data),
+			CompressedSize64: uint64(len(data)), UncompressedSize64: uint64(len(data))})
+		if err == nil {
+			_, err = f.Write(data)
+		}
+		w.err = err
+		return
 	}
-	f, err := w.z.CreateHeader(h)
+	f, err := w.z.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Deflate})
 	if err == nil {
 		_, err = io.WriteString(f, body)
 	}

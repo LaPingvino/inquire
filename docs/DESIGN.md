@@ -673,7 +673,7 @@ is right for Accolade's notes and wrong for a client's file. InQuire needs
 the raw XML of each body element to write it back unchanged. The prose
 writers remain the path for plain Markdown → DOCX in Lexington itself.
 
-### 8.1 Vector metafiles **[done; not wired yet]**
+### 8.1 Vector metafiles **[done]**
 
 Office files keep many pictures as metafiles: WMF and EMF in DOCX, PPTX
 and RTF (Word's clip art, charts pasted from Excel, OLE objects' previews),
@@ -707,16 +707,34 @@ dual file, as Office writes them); an EMF+-only file draws nothing
 comments draws that EMF. Unknown records are skipped (`Picture.Skipped`
 counts them); a damaged file draws what comes before the damage.
 
-Planned uses, wired after the PPTX/ODP work in flight:
+Where they are used **[done]**. A writer whose format cannot show a
+metafile's kind puts in its PNG drawing (`Picture.StandIn`: 200 dpi at
+the size it is shown, the longer side 2400 pixels at most); one that
+draws nothing here (EMF+ only, damaged) is treated as before.
 
-1. **PPTX out**: a picture PowerPoint cannot show (SVM from an ODP, or any
-   metafile kind it lacks) goes in as its PNG, the original bytes kept in
-   an extension part so that a round trip gets them back.
-2. **RTF out**: SVM and EMF pictures as `\emfblip` (EMF as it is; SVM via
-   its PNG until an SVM → EMF writer exists), WMF as `\wmetafile8`.
-3. **PDF out** (documents and slides): metafile pictures drawn as vectors
-   by `Draw` instead of a raster.
-4. **`render --png`**: through the Recorder's stand-in, already.
+1. **PPTX out**: an SVM (PowerPoint draws WMF and EMF itself) is a
+   picture of its PNG drawing, fitted to its box by `Bounds`; the
+   original's bytes are kept in an extension part on the picture's
+   `cNvPr`, as for the placeholder, and the reader takes the picture
+   back as the original. An SVM that does not draw is still the outlined
+   placeholder.
+2. **RTF out**: EMF as `\emfblip`, placeable WMF as `\wmetafile8`; an SVM
+   (or a WMF without its placeable header) as `\pngblip` of its drawing at
+   its own size. An SVM → EMF writer would keep it as vectors; there is
+   none yet.
+3. **PDF out** (documents and slides, through prose): a WMF, EMF or SVM
+   picture is drawn as vectors by `Draw` (a block picture, one in a
+   line, a master's picture), as wide as the document's `width` says,
+   else at its own size; `render --png` and the desktop show it through
+   the Recorder's stand-in.
+4. **Documents out** (`internal/metaview`, a view of the bundle with the
+   drawn PNGs beside the metafiles, the pictures naming them with the
+   metafile's own width when they give none; the metafile itself left
+   out): HTML, EPUB and FB2 show no metafile, so all three kinds become
+   PNGs; DOCX shows WMF and EMF, so an SVM becomes its PNG (DOCX has no
+   place to keep the original: a round trip through DOCX loses the SVM's
+   vectors); ODT shows all three and keeps them as they are. DOCX and ODT
+   size a metafile with no width by its own size (not 3 by 2 inches).
 
 ## 9. Presentations
 

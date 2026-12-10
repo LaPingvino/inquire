@@ -8,7 +8,9 @@ import (
 	"strings"
 
 	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/internal/metaview"
 	"github.com/LaPingvino/inquire/internal/office"
+	"github.com/LaPingvino/inquire/metafile"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
 	"github.com/LaPingvino/inquire/units"
@@ -84,8 +86,10 @@ func Export(b *bundle.Bundle, out io.Writer) error {
 			}
 		}
 	}
-	return fresh(b, out)
+	return fresh(metaview.View(b, isSVM), out) // Word shows WMF and EMF, not SVM: its PNG drawing
 }
+
+func isSVM(k metafile.Kind) bool { return k == metafile.SVM }
 
 // body is the document's blocks as body elements.
 func (w *writer) body() string {

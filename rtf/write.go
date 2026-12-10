@@ -8,6 +8,7 @@ import (
 	_ "image/gif" // pictures' sizes
 	"image/png"
 	"io"
+	"math"
 	"strconv"
 	"strings"
 
@@ -15,6 +16,7 @@ import (
 
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/images"
+	mf "github.com/LaPingvino/inquire/metafile"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
 )
@@ -546,7 +548,7 @@ func (wr *writer) note(label string) {
 }
 
 // picture writes a picture: a PNG or JPEG as it is, an EMF or WMF as
-// the metafile RTF takes, another kind the raster path reads (GIF, SVG,
+// the metafile RTF takes, an SVM as its PNG drawing, another kind the raster path reads (GIF, SVG,
 // …) as a PNG; one named by its address (not in the bundle) as an
 // INCLUDEPICTURE field linking it, its description the field's result.
 // Only one that cannot be read becomes its description.
@@ -594,6 +596,9 @@ func rtfPict(data []byte, name string) pict {
 	if p, ok := metafile(data); ok {
 		return p
 	}
+	if p, ok := metafilePNG(data); ok {
+		return p
+	}
 	img, err := images.Decode(data, name) // GIF, SVG, BMP, …: drawn, as a PNG
 	if err != nil {
 		return pict{}
@@ -604,6 +609,26 @@ func rtfPict(data []byte, name string) pict {
 	}
 	b := img.Bounds()
 	return pict{`\pngblip`, buf.Bytes(), b.Dx(), b.Dy(), b.Dx() * 15, b.Dy() * 15}
+}
+
+// metafilePNG is a metafile RTF has no keyword for (an SVM, a WMF
+// without its placeable header) as its PNG drawing, shown at its own
+// size.
+func metafilePNG(data []byte) (pict, bool) {
+	p := mf.Drawable(data)
+	if p == nil {
+		return pict{}, false
+	}
+	drawing, err := p.StandIn(0)
+	if err != nil {
+		return pict{}, false
+	}
+	cfg, err := png.DecodeConfig(bytes.NewReader(drawing))
+	if err != nil {
+		return pict{}, false
+	}
+	w, h := p.Bounds()
+	return pict{`\pngblip`, drawing, cfg.Width, cfg.Height, int(math.Round(w * 20)), int(math.Round(h * 20))}, true
 }
 
 // metafile is an EMF (\emfblip) or a placeable WMF (\wmetafile8,

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/LaPingvino/inquire/images"
+	"github.com/LaPingvino/inquire/metafile"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/slides"
 )
@@ -243,7 +244,8 @@ func (w *writer) run(run slides.Run, r *rels, size float64) string {
 
 // imageTypes are the content types of the pictures PPTX embeds, those
 // PowerPoint is known to draw (an SVG only with its PNG drawing beside
-// it); another picture is a placeholder shape (placeholder).
+// it); another picture is its PNG drawing when it is a metafile drawn
+// here, else a placeholder shape (placeholder).
 var imageTypes = map[string]string{"png": "image/png", "jpeg": "image/jpeg", "gif": "image/gif",
 	"bmp": "image/bmp", "tif": "image/tiff", "tiff": "image/tiff", "emf": "image/x-emf", "wmf": "image/x-wmf", "svg": "image/svg+xml"}
 
@@ -278,7 +280,9 @@ func (s *slideW) embed(key string, data []byte, ext string) string {
 
 // picture fits a picture into its region, keeping its aspect: embedded
 // when the bundle has it (an SVG with a PNG drawing of it for
-// applications without SVG), linked when it is named by a URL or a path
+// applications without SVG; a metafile PowerPoint cannot draw, an SVM,
+// as its PNG drawing, the original kept beside it as a placeholder
+// keeps it), linked when it is named by a URL or a path
 // the bundle lacks; a link it stood in is the picture's click.
 func (s *slideW) picture(rg slides.Region) {
 	pic := *rg.Picture
@@ -287,21 +291,31 @@ func (s *slideW) picture(rg slides.Region) {
 		s.builds[rg.Step] = append(s.builds[rg.Step], target{id, -1, -1})
 	}
 	box := rg.Box
-	blip := `<a:blip/>`
+	blip, orig := `<a:blip/>`, ""
 	if data, ext, ok := slides.PictureData(s.b, pic.URL); ok {
 		if ext == "jpg" {
 			ext = "jpeg"
 		}
 		box = slides.Fit(box, data, ext)
 		png, drawn := svgPNG(data, ext)
-		if imageTypes[ext] == "" || ext == "svg" && !drawn {
+		if imageTypes[ext] == "" {
+			if drawing, ok := metafilePNG(data, box.W); ok { // drawn here, the original kept beside it
+				blip = `<a:blip r:embed="` + s.embed(pic.URL+"#png", drawing, "png") + `"/>`
+				orig = s.original(pic.URL)
+			} else {
+				s.placeholder(id, pic, box)
+				return
+			}
+		} else if ext == "svg" && !drawn {
 			s.placeholder(id, pic, box)
 			return
 		}
-		if drawn {
+		switch {
+		case orig != "":
+		case drawn:
 			blip = `<a:blip r:embed="` + s.embed(pic.URL+"#png", png, "png") + `"><a:extLst><a:ext uri="{96DAC541-7B7A-43D3-8B79-37D633B846F1}">` +
 				`<asvg:svgBlip xmlns:asvg="http://schemas.microsoft.com/office/drawing/2016/SVG/main" r:embed="` + s.embed(pic.URL, data, ext) + `"/></a:ext></a:extLst></a:blip>`
-		} else {
+		default:
 			blip = `<a:blip r:embed="` + s.embed(pic.URL, data, ext) + `"/>`
 		}
 	} else if pic.URL != "" {
@@ -311,9 +325,9 @@ func (s *slideW) picture(rg slides.Region) {
 	if rg.Link != "" {
 		click = `<a:hlinkClick r:id="` + s.r.external(relLink, rg.Link) + `"/>`
 	}
-	fmt.Fprintf(&s.x, `<p:pic><p:nvPicPr><p:cNvPr id="%d" name="Picture %d" descr="%s">%s</p:cNvPr><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>`+
+	fmt.Fprintf(&s.x, `<p:pic><p:nvPicPr><p:cNvPr id="%d" name="Picture %d" descr="%s">%s%s</p:cNvPr><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>`+
 		`<p:blipFill>%s<a:stretch><a:fillRect/></a:stretch></p:blipFill>`+
-		`<p:spPr>%s<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`, id, id, esc(pic.Text), click, blip, xfrm(box))
+		`<p:spPr>%s<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`, id, id, esc(pic.Text), click, orig, blip, xfrm(box))
 }
 
 // placeholder is a light outlined box with a picture's description (its
@@ -354,6 +368,18 @@ func (s *slideW) original(url string) string {
 	}
 	rid := s.r.add(relOriginal, "../media/"+path.Base(media))
 	return `<a:extLst><a:ext uri="` + extOriginal + `"><inq:original xmlns:inq="` + nsInquire + `" r:id="` + rid + `"/></a:ext></a:extLst>`
+}
+
+// metafilePNG is a metafile PowerPoint cannot draw (an SVM) drawn as a
+// PNG for a box w points wide; ok false when it draws nothing here
+// (EMF+ only, damaged, no metafile).
+func metafilePNG(data []byte, w float64) ([]byte, bool) {
+	p := metafile.Drawable(data)
+	if p == nil {
+		return nil, false
+	}
+	drawing, err := p.StandIn(w)
+	return drawing, err == nil
 }
 
 // svgPNG is an SVG picture drawn as PNG (ok false for other pictures,

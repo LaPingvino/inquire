@@ -15,6 +15,7 @@ import (
 
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/images"
+	"github.com/LaPingvino/inquire/metafile"
 	"github.com/LaPingvino/inquire/model"
 )
 
@@ -108,8 +109,8 @@ func PictureData(b *bundle.Bundle, u string) (data []byte, ext string, ok bool) 
 }
 
 // PictureSize is a picture's size in its own units (pixels, or a
-// metafile's frame), for its aspect: PNG, JPEG, GIF, SVG, EMF and
-// placeable WMF; ok false when unknown.
+// metafile's frame), for its aspect: PNG, JPEG, GIF, SVG and the
+// metafiles (EMF, WMF, SVM); ok false when unknown.
 func PictureSize(data []byte, ext string) (w, h float64, ok bool) {
 	switch ext {
 	case "emf":
@@ -133,6 +134,11 @@ func PictureSize(data []byte, ext string) (w, h float64, ok bool) {
 	default:
 		if cfg, _, err := image.DecodeConfig(bytes.NewReader(data)); err == nil {
 			w, h = float64(cfg.Width), float64(cfg.Height)
+		}
+	}
+	if !(w > 0 && h > 0) && metafile.KindOf(data) != "" { // an SVM, a WMF without its placeable header
+		if p, err := metafile.Decode(data); err == nil {
+			w, h = p.Bounds()
 		}
 	}
 	return w, h, w > 0 && h > 0
