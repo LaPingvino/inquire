@@ -247,3 +247,41 @@ func TestCheckCitations(t *testing.T) {
 		t.Errorf("no bibliography: %s", out)
 	}
 }
+
+// A page ended by a page break reports its text and room too.
+func TestReportAfterPageBreak(t *testing.T) {
+	doc := writeDJ(t, "pb.dj", "# One {#one}\n\nA line.\n\n{.PageBreak}\n# Two {#two}\n\nAnother line.\n\n{page-break-before=true #three}\nThird.\n")
+	out, _, code := run(t, "", "render", doc, "-o", filepath.Join(t.TempDir(), "o.pdf"), "--json")
+	var res struct {
+		Result struct {
+			PageReport []struct {
+				Page  int
+				First string
+				Used  float64 `json:"used_pt"`
+				Free  float64 `json:"free_pt"`
+			} `json:"page_report"`
+		}
+	}
+	if err := json.Unmarshal([]byte(out), &res); err != nil || code != 0 {
+		t.Fatal(err, out)
+	}
+	pr := res.Result.PageReport
+	if len(pr) != 3 {
+		t.Fatalf("%d pages: %s", len(pr), out)
+	}
+	for i, want := range []string{"#one", "#two", "#three"} {
+		if pr[i].First != want || pr[i].Used <= 0 || pr[i].Free < 500 {
+			t.Errorf("page %d: %+v", i+1, pr[i])
+		}
+	}
+}
+
+func TestFreshDeckChecksOK(t *testing.T) {
+	deck := filepath.Join(t.TempDir(), "talk.dj")
+	if _, e, code := run(t, "", "new", "--slides", deck); code != 0 {
+		t.Fatal(e)
+	}
+	if out, _, code := run(t, "", "check", deck); code != 0 || out != "ok\n" {
+		t.Errorf("a fresh deck: %s", out)
+	}
+}

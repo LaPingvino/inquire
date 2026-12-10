@@ -108,7 +108,8 @@ func PinWritten(b *bundle.Bundle, oldContent string, old *model.Doc) (Effect, er
 	}
 	for i := first; i < first+len(e.Written); i++ {
 		bl := b.Doc.Blocks[i]
-		if bl.ID() != "" || bl.Kind == model.Footnote || bl.Kind == model.Raw {
+		// (a break with an id is a slide kept even when empty: not one to make)
+		if bl.ID() != "" || bl.Kind == model.Footnote || bl.Kind == model.Raw || bl.Kind == model.Break || bl.Kind == model.Pause {
 			continue
 		}
 		r := bl.Src

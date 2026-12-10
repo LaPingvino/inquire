@@ -160,9 +160,7 @@ func (p *pdfWriter) advance(asked bool) {
 		p.newPage()
 		return
 	}
-	if p.frame+1 >= len(p.frames) {
-		p.filled()
-	} else if !p.atTop {
+	if p.frame+1 < len(p.frames) && !p.atTop {
 		p.usedPage += p.y - p.top
 	}
 	p.finishPage() // this frame's notes at its foot

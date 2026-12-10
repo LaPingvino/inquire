@@ -354,10 +354,25 @@ func citeView(nb *bundle.Bundle, lib *cite.Library, m Mode) {
 		lines[i] = o.text
 	}
 	body := strings.Join(lines, "\n")
-	if m == Resolve {
-		set := strings.Split(cite.RenderWith(body, lib, nil, st), "\n")
-		r := &setTexts{written: lines, set: set}
-		replaceCitations(nb.Doc.Blocks, lib, r)
+	switch m {
+	case Resolve:
+		texts := &setTexts{written: lines, set: strings.Split(cite.RenderWith(body, lib, nil, st), "\n")}
+		replaceCitations(nb.Doc.Blocks, lib, func(_ syntax.Citation, written string) []model.Inline {
+			if set, ok := texts.of(written); ok {
+				return mdInlines(set)
+			}
+			return nil
+		})
+	case Keep, KeepLaTeX: // @key in the text: as written for pandoc, \cite for LaTeX (the writers escape a bare @)
+		replaceCitations(nb.Doc.Blocks, lib, func(c syntax.Citation, written string) []model.Inline {
+			if !c.InText {
+				return nil
+			}
+			if m == Keep {
+				return []model.Inline{{Kind: model.RawInline, URL: "markdown", Text: written}}
+			}
+			return []model.Inline{{Kind: model.RawInline, URL: "latex", Text: "\\cite{" + c.Keys[0].Key + "}"}}
+		})
 	}
 	refs := cite.References(body, lib, nil, st)
 	if len(refs) == 0 {
@@ -429,10 +444,20 @@ func mdInlines(md string) []model.Inline {
 		return nil
 	}
 	ib, err := markdown.Import(md + "\n")
-	if err != nil || len(ib.Doc.Blocks) == 0 {
+	if err != nil {
 		return []model.Inline{model.T(md)}
 	}
-	return ib.Doc.Blocks[0].Inlines
+	var ins []model.Inline
+	model.Walk(ib.Doc.Blocks, func(b, _ *model.Block) bool { // the first text, also in a list ("1. Doe J …")
+		if ins == nil && len(b.Inlines) > 0 {
+			ins = b.Inlines
+		}
+		return ins == nil
+	})
+	if ins == nil {
+		return []model.Inline{model.T(md)}
+	}
+	return ins
 }
 
 // setTexts are the citations as written and as set, in reading order;
@@ -454,22 +479,24 @@ func (s *setTexts) of(w string) (string, bool) {
 
 // replaceCitations replaces each citation in the text with its set
 // text.
-func replaceCitations(bs []*model.Block, lib *cite.Library, texts *setTexts) {
+// replaceCitations replaces each citation in the text with what set
+// gives for it (nil: left as written).
+func replaceCitations(bs []*model.Block, lib *cite.Library, set func(c syntax.Citation, written string) []model.Inline) {
 	model.Walk(bs, func(bl, _ *model.Block) bool {
 		if bl.Kind == model.Code || bl.Kind == model.Raw {
 			return false
 		}
-		bl.Inlines = replaceIn(bl.Inlines, lib, texts)
+		bl.Inlines = replaceIn(bl.Inlines, lib, set)
 		for _, row := range bl.Rows {
 			for c := range row {
-				row[c] = replaceIn(row[c], lib, texts)
+				row[c] = replaceIn(row[c], lib, set)
 			}
 		}
 		return true
 	})
 }
 
-func replaceIn(ins []model.Inline, lib *cite.Library, texts *setTexts) []model.Inline {
+func replaceIn(ins []model.Inline, lib *cite.Library, set func(c syntax.Citation, written string) []model.Inline) []model.Inline {
 	var out []model.Inline
 	var run strings.Builder
 	flush := func() {
@@ -489,8 +516,8 @@ func replaceIn(ins []model.Inline, lib *cite.Library, texts *setTexts) []model.I
 			if c.Start > at {
 				out = append(out, model.T(string(r[at:c.Start])))
 			}
-			if set, ok := texts.of(string(r[c.Start:c.End])); ok {
-				out = append(out, mdInlines(set)...)
+			if got := set(c, string(r[c.Start:c.End])); got != nil {
+				out = append(out, got...)
 			} else {
 				out = append(out, model.T(string(r[c.Start:c.End])))
 			}
@@ -508,7 +535,7 @@ func replaceIn(ins []model.Inline, lib *cite.Library, texts *setTexts) []model.I
 		flush()
 		switch in.Kind {
 		case model.Emph, model.Strong, model.Span, model.Insert, model.Mark, model.Sub, model.Sup, model.Strike:
-			in.Children = replaceIn(in.Children, lib, texts)
+			in.Children = replaceIn(in.Children, lib, set)
 		}
 		out = append(out, in)
 	}

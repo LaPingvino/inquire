@@ -571,6 +571,9 @@ func (p *pdfWriter) noteAt(s *Span) *note {
 }
 
 func (p *pdfWriter) newPage() {
+	if p.d.PageNo() > 0 && p.doc.Layout != nil {
+		p.filled() // (before its notes go: the room left is above them)
+	}
 	p.finishPage()
 	p.d.AddPage()
 	p.y, p.atTop = p.top, true
@@ -1553,8 +1556,11 @@ func (p *pdfWriter) flowHanging(spans []Span, base style, left, right, hang floa
 	tail := p.tailKeep
 	p.tailKeep = 0
 	for i, line := range lines {
-		if tail > 0 && len(lines) > 3 && i == len(lines)-2 { // the last two lines with what follows
+		switch { // the last two lines with what follows; a short paragraph whole
+		case tail > 0 && len(lines) > 3 && i == len(lines)-2:
 			p.keep(2*lh + tail)
+		case tail > 0 && len(lines) <= 3 && i == 0:
+			p.keep(float64(len(lines))*lh + tail)
 		}
 		x := left
 		if i > 0 && !rtl {

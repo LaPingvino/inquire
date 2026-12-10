@@ -11,6 +11,9 @@ import (
 
 	"github.com/LaPingvino/inquire/biblio"
 	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/canvas"
+	"github.com/LaPingvino/inquire/cite"
+	"github.com/LaPingvino/inquire/render"
 )
 
 // citedDoc cites a work in a file beside it and one written in data, has
@@ -148,10 +151,64 @@ func TestCitationsSourcesLang(t *testing.T) {
 	if q := b.Doc.Blocks[len(b.Doc.Blocks)-1]; b.Content != before || len(b.Doc.Blocks) != 3 || q.Attr.Get("source") == "" || len(q.Children) != 1 {
 		t.Errorf("writing changed the document: %d blocks", len(b.Doc.Blocks))
 	}
+	// the PDF: drawn
+	res, err := render.PDF(b, &bytes.Buffer{}, render.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var drawn strings.Builder
+	for _, p := range res.Drawing.Pages {
+		for _, m := range p.Marks {
+			if tx, ok := m.(canvas.Text); ok {
+				drawn.WriteString(tx.Text + " ")
+			}
+		}
+	}
+	pdfText := strings.Join(strings.Fields(drawn.String()), " ")
+	for _, want := range cited {
+		if !strings.Contains(pdfText, want) {
+			t.Errorf("pdf: no %q in %s", want, pdfText)
+		}
+	}
+	// every style of cite's: each citation and entry has text
+	for _, name := range cite.BuiltinStyles() {
+		b.Meta.CSL = name
+		html := string(written(t, b, "html"))
+		if strings.Contains(html, "[@") || strings.Contains(html, `<p class="Bibliography"></p>`) ||
+			strings.Count(html, `class="Bibliography"`) != 2 {
+			t.Errorf("%s: %s", name, html)
+		}
+		if !strings.Contains(html, "Varela") && !strings.Contains(html, "[1]") && !strings.Contains(html, "<sup>") {
+			t.Errorf("%s: no citation set: %s", name, html)
+		}
+	}
 	// in a style by name: numbered
 	b.Meta.CSL = "ieee"
 	if html := string(written(t, b, "html")); !strings.Contains(html, "[1]") {
 		t.Errorf("ieee: %s", html)
+	}
+	// the bibliography goes into a ::: {#refs} div where there is one
+	b.Meta.CSL = ""
+	b.Content += "\n## Obras\n\n::: {#refs}\n:::\n\nAfter the works.\n"
+	b.Reparse()
+	html := string(written(t, b, "html"))
+	if strings.Contains(html, "Referências") || !strings.Contains(html, "Obras") ||
+		strings.Index(html, "Sayings of the Harbour") > strings.Index(html, "After the works") {
+		t.Errorf("refs div: %s", html)
+	}
+}
+
+// In Markdown and LaTeX an @key in the text stays a citation: pandoc's
+// @key, not an escaped \@; LaTeX's \cite.
+func TestInTextCitationKept(t *testing.T) {
+	b := citedBundle(t)
+	b.Content += "\nAs @varela1931 says.\n"
+	b.Reparse()
+	if md := string(written(t, b, "markdown")); !strings.Contains(md, "As @varela1931 says.") {
+		t.Errorf("markdown: %s", md)
+	}
+	if tex := string(written(t, b, "latex")); !strings.Contains(tex, `As \cite{varela1931} says.`) {
+		t.Errorf("latex: %s", tex)
 	}
 }
 

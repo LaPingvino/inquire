@@ -256,11 +256,12 @@ Lopes 1950)`; without `csl` the cite package's author-date style after
 Chicago) and the bibliography of the works cited, in a `::: {#refs}`
 div if the document has one, else at its end under a heading in its
 language (`References`, `Referências`, …), each entry a paragraph in the
-`Bibliography` style (a hanging indent). Markdown keeps `[@key]` for
+`Bibliography` style (a hanging indent). Markdown keeps `[@key]` and `@key` for
 pandoc (`bibliography:` and `csl:` in its front matter) and adds the
-same bibliography; LaTeX keeps them as `\cite` and adds a
-`thebibliography` of `\bibitem{key}`, so a stock `pdflatex` resolves
-them. `check` warns of a key no work has (`unknown_citation`, also when
+same bibliography (run through `pandoc --citeproc` it would be listed
+twice: drop one); LaTeX keeps them as `\cite` (an `@key` in the text
+too) and adds a `thebibliography` of `\bibitem{key}`, so a stock
+`pdflatex` resolves them, numbered. `check` warns of a key no work has (`unknown_citation`, also when
 the document has no bibliography at all) and fails on a bibliography
 file that is missing or unreadable.
 
@@ -276,7 +277,9 @@ the `Attribution` style (based on `Quote`: the quote's indent; set
 `align = "right"` on it to put it at the quote's right edge), with the
 quote's last paragraph kept with it (`keep-with-next`: in the PDF its
 last two lines go to the next page with the source rather than leave
-the source alone at a page's top) and close under it. The source is in
+the source alone at a page's top; a quote of three lines or fewer goes
+whole) and close under it. In DOCX the keep is `w:keepNext`; ODT does
+not carry it yet. The source is in
 the document's language, not the quote's, unless `source-lang=` says
 another. The source may hold inline markup and a `[@key]` citation.
 
@@ -287,7 +290,7 @@ catalogue `/Lang` and each structure element whose language differs
 (`/Lang` on its `P`, `H1`, `L`, …; screen readers switch voice); DOCX
 `w:lang` on the runs and the document's in `w:docDefaults`; ODT an
 automatic paragraph style with `fo:language`/`fo:country` over the
-paragraph's own; HTML and EPUB `lang` and `xml:lang` on the element
+paragraph's own, and the document's in the paragraphs' default style; HTML and EPUB `lang` and `xml:lang` on the element
 (read back as `lang=`). Not affected, because InQuire does not produce
 them: hyphenation (the line breaker does not hyphenate, §12) and quote
 marks (a quote is a block, set off by its indent; the text's own
