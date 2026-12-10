@@ -48,8 +48,8 @@ type Block struct {
 	// Marks are a list's items' marks as written ("c)", "(iv)", "➢");
 	// nil: numbers from Start, or bullets
 	Marks []string
-	Text     string
-	Rows     [][][]Span
+	Text  string
+	Rows  [][][]Span
 	// Headless: a table whose first row is no header
 	Headless bool
 	// ID is a heading's anchor (a link to #id goes to it; "" if none)
