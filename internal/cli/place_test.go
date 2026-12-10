@@ -43,7 +43,7 @@ func TestMergeByPlace(t *testing.T) {
 	// since it reads DOCX headers)
 	rep, _, _ := run(t, "", "merge", tdir+"workbook-filled.inquire.pdf", "--like", tdir+"workbook-sample.docx", "--by", "place", "-o",
 		filepath.Join(dir, "x.docx"))
-	if !strings.Contains(rep, "header1/p1   ← 1 lines") {
+	if !strings.Contains(rep, "header1/p1   ← 1 line,") {
 		t.Errorf("the header not filled from InQuire's PDF:\n%s", rep)
 	}
 }

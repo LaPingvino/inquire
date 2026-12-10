@@ -81,10 +81,14 @@ func TestWorkbookSlots(t *testing.T) {
 	if pic := s.Slot("p6"); pic == nil || pic.Capacity.W != 216 || pic.Capacity.H != 144 {
 		t.Errorf("the picture placeholder is 216×144pt: %+v", pic)
 	}
-	for _, id := range []string{"p1", "p4", "Sidebar-p1", "p18/r2c2"} {
+	for _, id := range []string{"p1", "p4", "Sidebar-p1", "p18/r2c2", "header1/p1"} {
 		if sl := s.Slot(id); sl == nil || len(sl.Boxes) == 0 || sl.Boxes[0].Page != 1 {
 			t.Errorf("%s has no box on page 1: %+v", id, sl)
 		}
+	}
+	// the header's box is its paragraph's, in the page's top margin
+	if h := s.Slot("header1/p1"); h != nil && len(h.Boxes) > 0 && (h.Boxes[0].Y > 72 || h.Boxes[0].W < 100) {
+		t.Errorf("the header's box %+v is not its paragraph's", h.Boxes[0])
 	}
 	if len(s.Fields) != 1 || s.Fields[0].Name != "title" {
 		t.Errorf("fields %+v, want the title control", s.Fields)

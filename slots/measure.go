@@ -29,11 +29,17 @@ func measure(s *Sample) {
 	for i := range s.Slots {
 		sl := &s.Slots[i]
 		ids := sl.Blocks
-		if sl.Container == Cell {
+		switch {
+		case sl.Container == Cell:
 			ids = []string{sl.ID}
+		case sl.box != "":
+			ids = []string{sl.box}
 		}
 		for _, id := range ids {
 			sl.Boxes = append(sl.Boxes, res.BoxesOf(id)...)
+		}
+		if len(sl.Boxes) == 0 && (sl.Container == Header || sl.Container == Footer) {
+			s.Notes = append(s.Notes, sl.ID+": not drawn on any page (no section's header or footer is its part's): no box")
 		}
 		capacity(s, sl, res, text)
 	}

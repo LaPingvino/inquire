@@ -236,7 +236,10 @@ InQuire does it by place on the page:
    **[done]**: `render.Result.Boxes` holds every block's, frame's and
    table cell's box (`id`, `page`, `x`, `y`, `w`, `h` in points from the
    page's top left; a cell `table/r2c3`), and `inquire slots --json`
-   gives each slot its boxes;
+   gives each slot its boxes (a DOCX header's or footer's slot its
+   paragraph's in the running head or foot, found through the last
+   section's references; a part no section uses is drawn nowhere and
+   gets a note instead);
 2. read the PDF as text with geometry — each line's page, position, font,
    size and colour, with reading order and columns rebuilt, and the PDF's
    own structure tags used when it has them;

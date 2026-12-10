@@ -62,6 +62,9 @@ type Slot struct {
 	Boxes    []render.Box `json:"boxes,omitempty"`
 	// at is where in Part the slot is filled, for a merge (see locator)
 	at locator
+	// box is the id of the render's box a slot with no blocks of the
+	// bundle's is drawn in (a DOCX header's paragraph: its frame's block)
+	box string
 }
 
 // locator is the element a merge fills a slot through: a content

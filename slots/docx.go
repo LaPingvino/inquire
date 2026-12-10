@@ -1,6 +1,7 @@
 package slots
 
 import (
+	"cmp"
 	"fmt"
 	"path"
 	"sort"
@@ -598,6 +599,7 @@ func (sc *docxScan) headerFooter(part string) {
 		container, role = Footer, RoleFooter
 	}
 	base := strings.TrimSuffix(path.Base(part), ".xml")
+	at := sc.regionBlocks(part, container)
 	n := 0
 	var walk func(*office.Node)
 	walk = func(x *office.Node) {
@@ -619,12 +621,134 @@ func (sc *docxScan) headerFooter(part string) {
 			if c.Filler == "" {
 				c.Filler = FillerOf(text)
 			}
+			box := at(text)
 			if c.Filler != "" {
+				c.box = box
 				sc.add(c, container, base)
 			}
 		}
 	}
 	walk(t.Root())
+}
+
+// regionBlocks finds, for a header's or footer's paragraph text in
+// order, the block the import made of it (in its header or footer
+// frame: the render's box id), else the frame's id; "" when no frame of
+// the part is drawn (a part no section uses).
+func (sc *docxScan) regionBlocks(part, container string) func(text string) string {
+	region := map[string]string{Header: layout.RegionHeader, Footer: layout.RegionFooter}[container]
+	names := sc.regionFrames()[part]
+	if len(names) == 0 && sc.b.Layout != nil { // not told by the section: any of the region's
+		for _, lf := range sc.b.Layout.AnchoredFrames {
+			if lf.Region == region && lf.Anchor == layout.AnchorPage {
+				names = append(names, lf.Name)
+			}
+		}
+	}
+	var paras []*model.Block // the frames' paragraphs, in order
+	for _, name := range names {
+		if f := byID(sc.b.Doc.Blocks, name); f != nil {
+			model.Walk(f.Children, func(b, _ *model.Block) bool {
+				if b.Kind == model.Para || b.Kind == model.Heading {
+					paras = append(paras, b)
+				}
+				return true
+			})
+		}
+	}
+	norm := func(s string) string { return strings.Join(strings.Fields(s), " ") }
+	cursor := 0
+	return func(text string) string {
+		t := norm(text)
+		for k := cursor; k < len(paras); k++ {
+			if norm(model.PlainText(paras[k].Inlines)) == t {
+				cursor = k + 1
+				return paras[k].ID()
+			}
+		}
+		if len(names) == 1 {
+			return names[0]
+		}
+		return ""
+	}
+}
+
+// regionFrames are the header and footer frames the import made of each
+// part, by part: the last section's references, in the order the
+// import takes them (headers, then footers; a first page's before the
+// rest), paired with the bundle's frames of that region in order.
+func (sc *docxScan) regionFrames() map[string][]string {
+	out := map[string][]string{}
+	if sc.b.Layout == nil {
+		return out
+	}
+	for region, parts := range sc.sectionParts() {
+		var frames []string
+		for _, lf := range sc.b.Layout.AnchoredFrames {
+			if lf.Region == region && lf.Anchor == layout.AnchorPage {
+				frames = append(frames, lf.Name)
+			}
+		}
+		if len(frames) != len(parts) {
+			continue // not paired with certainty: the paragraphs' text decides
+		}
+		for i, p := range parts {
+			out[p] = append(out[p], frames[i])
+		}
+	}
+	return out
+}
+
+// sectionParts are the header and footer parts the last section uses,
+// by region, as the import takes them (a first page's before the rest;
+// a missing or empty part left out).
+func (sc *docxScan) sectionParts() map[string][]string {
+	out := map[string][]string{}
+	d, err := sc.pkg.Read("word/document.xml")
+	if err != nil {
+		return out
+	}
+	t, err := office.Parse(d)
+	if err != nil || t.Root() == nil {
+		return out
+	}
+	sect := t.Root().Path(w, "body", "sectPr")
+	if sect == nil {
+		return out
+	}
+	rels := partRels(sc.pkg, "word/document.xml")
+	uses := []string{"default"}
+	if tp := sect.Child(w, "titlePg"); tp != nil {
+		if v := tp.Get(w, "val"); v == "" || v == "1" || v == "true" || v == "on" {
+			uses = []string{"first", "default"}
+		}
+	}
+	for _, region := range []string{layout.RegionHeader, layout.RegionFooter} {
+		refs := map[string]string{}
+		for _, ref := range sect.Children(w, region+"Reference") {
+			refs[cmp.Or(ref.Get(w, "type"), "default")] = rels[ref.Get(nsR, "id")].target
+		}
+		for _, u := range uses {
+			if p := refs[u]; p != "" && sc.pkg.Has(p) && !emptyPart(sc.pkg, p) {
+				out[region] = append(out[region], p)
+			}
+		}
+	}
+	return out
+}
+
+// emptyPart reports whether a header or footer part holds no text and
+// no drawing (the import makes no frame of it).
+func emptyPart(pkg *office.Package, part string) bool {
+	d, err := pkg.Read(part)
+	if err != nil {
+		return true
+	}
+	t, err := office.Parse(d)
+	if err != nil || t.Root() == nil {
+		return true
+	}
+	return strings.TrimSpace(sdtText(t.Root())) == "" && t.Root().Find(w, "drawing") == nil && t.Root().Find(w, "pict") == nil
 }
 
 // odfRows are an ODF table's rows (header rows too).

@@ -14,6 +14,9 @@ func TestSlotsCommand(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "Sidebar-p1") || !strings.Contains(out, "header1/p1") {
 		t.Fatalf("slots: %d %q %s", code, out, e)
 	}
+	if !strings.Contains(out, " in 1 line ") || strings.Contains(out, " 1 lines") {
+		t.Errorf("the header's one line:\n%s", out)
+	}
 	out, e, code = run(t, "", "slots", sample, "--json")
 	if code != 0 {
 		t.Fatalf("slots --json: %s", e)

@@ -69,7 +69,7 @@ func holds(sl slots.Slot) string {
 	case c.Elastic:
 		return fmt.Sprintf("grows, ~%d words a line", c.PerLine)
 	case c.Lines > 0:
-		return fmt.Sprintf("~%d words in %d lines", c.Words, c.Lines)
+		return fmt.Sprintf("~%d words in %d %s", c.Words, c.Lines, plural("line", c.Lines))
 	}
 	return ""
 }

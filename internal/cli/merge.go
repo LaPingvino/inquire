@@ -359,7 +359,7 @@ func placeText(r *slots.PlaceReport) string {
 	var b strings.Builder
 	b.WriteString("from the PDF, by place:\n")
 	for _, m := range r.Matched {
-		fmt.Fprintf(&b, "  %-12s ← %d lines, %d words (page %s)\n", m.Slot, m.Lines, m.Words, ints(m.Pages))
+		fmt.Fprintf(&b, "  %-12s ← %d %s, %d words (page %s)\n", m.Slot, m.Lines, plural("line", m.Lines), m.Words, ints(m.Pages))
 	}
 	list := func(what string, xs []string) {
 		for _, x := range xs {
