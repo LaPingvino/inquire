@@ -627,8 +627,8 @@ func paraTexts(n *office.Node) string {
 func (d *source) picture(s *slide, sh *rshape) []model.Inline {
 	nv := cNvPr(sh.n)
 	alt := nv.Get("", "descr")
-	url := ""
-	if blip := sh.n.Find(nsA, "blip"); blip != nil {
+	url := d.kept(s, nv)
+	if blip := sh.n.Find(nsA, "blip"); blip != nil && url == "" {
 		id := blip.Get(nsR, "embed")
 		for _, k := range blip.Path(nsA, "extLst").Children(nsA, "ext") {
 			for _, svg := range k.Elements() {
@@ -643,8 +643,8 @@ func (d *source) picture(s *slide, sh *rshape) []model.Inline {
 			url = r.Target
 		}
 	}
-	if p, ok := strings.CutPrefix(nv.Get("", "name"), PlaceholderPrefix); ok && sh.n.Is(nsP, "sp") {
-		url = d.original(s, nv, p)
+	if p, ok := strings.CutPrefix(nv.Get("", "name"), PlaceholderPrefix); ok && sh.n.Is(nsP, "sp") && url == "" {
+		url = p
 	}
 	img := model.Inline{Kind: model.Image, Text: alt, URL: url}
 	if h := nv.Child(nsA, "hlinkClick"); h != nil {
@@ -655,10 +655,10 @@ func (d *source) picture(s *slide, sh *rshape) []model.Inline {
 	return []model.Inline{img}
 }
 
-// original is a placeholder's picture: the original the writer kept
-// beside it (named from its cNvPr's extension), else the path in its
-// name.
-func (d *source) original(s *slide, nv *office.Node, named string) string {
+// kept is the original the writer kept beside a picture PowerPoint
+// cannot draw (named from its cNvPr's extension), on its placeholder or
+// on the picture of its PNG drawing; "" none.
+func (d *source) kept(s *slide, nv *office.Node) string {
 	for _, x := range nv.Path(nsA, "extLst").Children(nsA, "ext") {
 		if x.Get("", "uri") != extOriginal {
 			continue
@@ -671,7 +671,7 @@ func (d *source) original(s *slide, nv *office.Node, named string) string {
 			}
 		}
 	}
-	return named
+	return ""
 }
 
 // asset is the bundle path of a media part, read in once.
