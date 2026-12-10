@@ -277,7 +277,11 @@ InQuire does it by place on the page:
    joining lines into paragraphs and undoing hyphenation at line ends; a
    slot's style decides where headings and paragraphs split;
 4. report what matched where, slots with no PDF text, and PDF text that
-   landed in no slot.
+   landed in no slot — and, apart from the sample's own text the PDF
+   repeats, the PDF's lines that stand where the sample has its own
+   text but say something else: *dropped*, since the sample's text
+   stays there. Whatever of the PDF is not in the result is counted in
+   a warning at the head of the report, then listed.
 
 ```
 inquire merge reference.pdf --like template.docx --by place -o filled.docx
@@ -293,7 +297,8 @@ the sample's top-level blocks in order, slots and its own text — is
 matched to the PDF's lines left in reading order by a dynamic
 programme, each block a run of lines next to each other, at the least
 cost of text unlike the block's style in size and weight, text standing
-outside the block across the page, a number of lines far from what the
+outside the block across the page, words other than the sample's own
+where it has its own text, a number of lines far from what the
 sample's layout gives, a slot left empty, a line left over. Exact
 coordinates are never needed, so a PDF from another program, with other
 fonts and line and page breaks, fills the same slots. Within a slot,

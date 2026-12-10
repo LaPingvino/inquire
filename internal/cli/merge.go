@@ -372,6 +372,19 @@ func placeText(r *slots.PlaceReport) string {
 	}
 	var b strings.Builder
 	b.WriteString("from the PDF, by place:\n")
+	if u, d, pics := r.Lost(); u+d+pics > 0 {
+		var what []string
+		if u > 0 {
+			what = append(what, fmt.Sprintf("%d %s in no slot", u, plural("line", u)))
+		}
+		if d > 0 {
+			what = append(what, fmt.Sprintf("%d %s dropped where the sample's own text stands", d, plural("line", d)))
+		}
+		if pics > 0 {
+			what = append(what, fmt.Sprintf("%d %s in no slot", pics, plural("picture", pics)))
+		}
+		fmt.Fprintf(&b, "  warning: not in the result: %s (each listed below)\n", strings.Join(what, ", "))
+	}
 	for _, m := range r.Matched {
 		fmt.Fprintf(&b, "  %-12s ← %d %s, %d words (page %s)\n", m.Slot, m.Lines, plural("line", m.Lines), m.Words, ints(m.Pages))
 	}
@@ -382,6 +395,7 @@ func placeText(r *slots.PlaceReport) string {
 	}
 	list("no PDF text for slot", r.Empty)
 	list("in no slot", r.Unplaced)
+	list("dropped, not in the result", r.Dropped)
 	list("the sample's own text", r.Own)
 	list("running head or foot, not a slot", r.Running)
 	list("note", r.Notes)

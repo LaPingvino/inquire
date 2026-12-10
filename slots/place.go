@@ -102,8 +102,25 @@ type PlaceReport struct {
 	// Running the running heads and feet
 	Unplaced []string `json:"unplaced,omitempty"`
 	Own      []string `json:"own,omitempty"`
-	Running  []string `json:"running,omitempty"`
-	Notes    []string `json:"notes,omitempty"`
+	// Dropped are the PDF's lines that stand where the sample has its own
+	// text and say something else: not in the result (the sample's text
+	// stays), so said apart from Own (page: text, and the sample's)
+	Dropped []string `json:"dropped,omitempty"`
+	Running []string `json:"running,omitempty"`
+	Notes   []string `json:"notes,omitempty"`
+}
+
+// Lost is what of the PDF is not in the result: its lines in no slot,
+// those dropped, its pictures in no slot.
+func (r *PlaceReport) Lost() (unplaced, dropped, pictures int) {
+	for _, u := range r.Unplaced {
+		if strings.HasSuffix(u, ": a picture") {
+			pictures++
+		} else {
+			unplaced++
+		}
+	}
+	return unplaced, len(r.Dropped), pictures
 }
 
 // PlaceMatch is a slot given PDF text.
@@ -117,8 +134,10 @@ type PlaceMatch struct {
 // item is a piece of the sample's main flow, in reading order: a slot's
 // blocks, a table, or the sample's own text.
 type item struct {
-	slot  *Slot  // nil: the sample's own
-	block string // its (first) block's id
+	slot  *Slot           // nil: the sample's own
+	own   string          // the sample's own text there
+	words map[string]bool // own's words
+	block string          // its (first) block's id
 	table *model.Block
 	look  lookSum
 	boxes []render.Box
@@ -433,7 +452,7 @@ func (p *placer) flow() {
 			p.matchedAll(it.slot.ID, it.lines)
 		case it.slot == nil:
 			for _, i := range it.lines {
-				p.rep.Own = append(p.rep.Own, p.where(i))
+				p.own(p.page(i).N, p.lines[i].Text(), it.own)
 			}
 		}
 		for _, i := range it.lines {
@@ -492,6 +511,13 @@ func (p *placer) items() []*item {
 			it.slot = sl
 		}
 		it.empty = strings.TrimSpace(model.BlockText(b)) == "" && b.Kind != model.Table
+		if it.slot == nil && it.table == nil {
+			it.own = model.BlockText(b)
+			it.words = map[string]bool{}
+			for _, w := range words(it.own) {
+				it.words[w] = true
+			}
+		}
 		look := render.Look(sheet, b.Attr.Style())
 		if b.Kind == model.Heading {
 			look = render.Look(sheet, "Heading"+fmt.Sprint(b.Level))
@@ -535,22 +561,6 @@ func (p *placer) align(items []*item, idx []int) {
 		}
 	}
 	cost[0][0] = 0
-	lineCost := func(it *item, l RefLine) float64 {
-		c := 0.0
-		if it.look.size > 0 {
-			c += 3 * math.Abs(l.size()-it.look.size) / it.look.size
-		}
-		if l.bold() != it.look.bold {
-			c += 0.6
-		}
-		if it.table == nil && len(it.boxes) > 0 {
-			bx := it.boxes[0]
-			if l.X0 < bx.X-12 || l.X1 > bx.X+bx.W+12 {
-				c += 1
-			}
-		}
-		return c
-	}
 	for i := 0; i <= n; i++ {
 		for j := 0; j <= m; j++ {
 			if cost[i][j] == inf {
@@ -602,6 +612,38 @@ func (p *placer) align(items []*item, idx []int) {
 		}
 		i, j = i-1, f
 	}
+}
+
+// lineCost is what a line costs in an item: its look unlike the
+// item's, its standing outside the item across the page, its text
+// unlike the sample's own text there.
+func lineCost(it *item, l RefLine) float64 {
+	c := 0.0
+	if it.look.size > 0 {
+		c += 3 * math.Abs(l.size()-it.look.size) / it.look.size
+	}
+	if l.bold() != it.look.bold {
+		c += 0.6
+	}
+	if it.table == nil && len(it.boxes) > 0 {
+		bx := it.boxes[0]
+		if l.X0 < bx.X-12 || l.X1 > bx.X+bx.W+12 {
+			c += 1
+		}
+	}
+	if len(it.words) > 0 { // the sample's own text: the PDF's says the same there
+		ws := words(l.Text())
+		other := 0
+		for _, w := range ws {
+			if !it.words[w] {
+				other++
+			}
+		}
+		if len(ws) > 0 {
+			c += 3 * float64(other) / float64(len(ws))
+		}
+	}
+	return c
 }
 
 // expectedLines is about how many lines an item takes in the sample.
@@ -672,7 +714,11 @@ func (p *placer) fillTable(it *item) {
 			switch {
 			case len(cl) == 0:
 			case sl == nil:
-				p.rep.Own = append(p.rep.Own, fmt.Sprintf("page %d: %s", p.page(ls[start]).N, joinLines(cl)))
+				own := ""
+				if row < len(t.Rows) && c < len(t.Rows[row]) {
+					own = model.PlainText(t.Rows[row][c])
+				}
+				p.own(p.page(ls[start]).N, joinLines(cl), own)
 			default:
 				p.give(sl, paraOf(lineInlines(cl, lookSum{})))
 				p.rep.Matched = append(p.rep.Matched, PlaceMatch{Slot: id, Pages: []int{p.page(ls[start]).N}, Lines: len(cl),
@@ -1055,6 +1101,29 @@ func union(bs []render.Box) render.Box {
 		u.W, u.H = x1-u.X, y1-u.Y
 	}
 	return u
+}
+
+// own reports PDF text that stands where the sample has its own text:
+// the sample's own (most of its words are the sample's there), or
+// dropped (it says something else, and the sample's text stays).
+func (p *placer) own(page int, text, sample string) {
+	in := map[string]bool{}
+	for _, w := range words(sample) {
+		in[w] = true
+	}
+	ws := words(text)
+	same := 0
+	for _, w := range ws {
+		if in[w] {
+			same++
+		}
+	}
+	if len(ws) == 0 || 5*same >= 3*len(ws) {
+		p.rep.Own = append(p.rep.Own, fmt.Sprintf("page %d: %s", page, preview(text)))
+		return
+	}
+	p.rep.Dropped = append(p.rep.Dropped, fmt.Sprintf("page %d: %s (where the sample's own %q stands)", page, preview(text),
+		preview(sample)))
 }
 
 func (p *placer) where(i int) string {
