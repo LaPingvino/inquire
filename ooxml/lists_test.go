@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/internal/office"
 )
 
@@ -88,5 +89,28 @@ func TestListNumberingFromWord(t *testing.T) {
 	}
 	if back.Content != b.Content {
 		t.Errorf("round trip differs:\n--- read\n%s\n--- written and read back\n%s", b.Content, back.Content)
+	}
+}
+
+// Sublists at one depth with different looks or first numbers keep
+// each its own (L5): written "e) f)", "5. 6.", "e)", read back so.
+func TestSublistsKeepTheirNumbering(t *testing.T) {
+	src := "- b\n\n  e) first\n  f) second\n- d\n\n  5. five\n  6. six\n- g\n\n  e) again\n"
+	b, err := bundle.Parse(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if err := Export(b, &buf); err != nil {
+		t.Fatal(err)
+	}
+	back, err := Read(buf.Bytes(), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"  e) first\n  f) second\n", "  5. five\n  6. six\n", "  e) again\n"} {
+		if !strings.Contains(back.Content, want) {
+			t.Errorf("want %q in:\n%s", want, back.Content)
+		}
 	}
 }

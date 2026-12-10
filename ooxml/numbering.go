@@ -79,19 +79,81 @@ func lvlXML(d int, lv listLevel) string {
 		d, lv.start, fmtVal, office.Attr(text), 720*(d+1), rpr)
 }
 
+// numOf is the numId of a list's items: own, a sublist at some depth
+// in the top-level list top. A list and its sublists share one
+// definition, a level a depth, as Word's lists do; a sublist whose look
+// or first number differs from its depth's there (a second sublist
+// "5. 6." after an "e) f)" one) gets a definition of its own, its
+// parents' levels and its own from its depth on, so each keeps its
+// numbering.
+func (w *writer) numOf(top, own *model.Block) int {
+	if id, ok := w.listNum[own]; ok {
+		return id
+	}
+	if own == nil || own == top {
+		id := w.num.add(levelsOf(top))
+		w.listNum[top] = id
+		return id
+	}
+	parent, depth := parentList(top, own)
+	id := w.numOf(top, parent)
+	lv := w.num.levels[id]
+	ownLv := levelsOf(own)
+	if ownLv[0] != lv[depth] {
+		for d := depth; d < len(lv); d++ {
+			lv[d] = ownLv[d-depth]
+		}
+		id = w.num.add(lv)
+	}
+	w.listNum[own] = id
+	return id
+}
+
+// parentList is the list holding the item that holds sublist l, and
+// l's depth (top's items are depth 0).
+func parentList(top, l *model.Block) (*model.Block, int) {
+	var walk func(b *model.Block, d int) (*model.Block, int)
+	walk = func(b *model.Block, d int) (*model.Block, int) {
+		for _, it := range b.Children {
+			for _, c := range it.Children {
+				if c.Kind != model.List {
+					continue
+				}
+				if c == l {
+					return b, d + 1
+				}
+				if p, pd := walk(c, d+1); p != nil {
+					return p, pd
+				}
+			}
+		}
+		return nil, 0
+	}
+	p, d := walk(top, 0)
+	if p == nil {
+		return top, 0
+	}
+	return p, d
+}
+
 // numbering collects the lists' numbering definitions.
 type numbering struct {
 	abstracts, nums []string
 	next            int // the next free id (abstractNumId and numId alike)
+	levels          map[int][9]listLevel
 }
 
-// add defines a list's numbering; it returns the numId.
-func (n *numbering) add(l *model.Block) int {
+// add defines a numbering of these levels; it returns the numId.
+func (n *numbering) add(levels [9]listLevel) int {
 	id := n.next
 	n.next++
+	if n.levels == nil {
+		n.levels = map[int][9]listLevel{}
+	}
+	n.levels[id] = levels
 	var b strings.Builder
 	fmt.Fprintf(&b, `<w:abstractNum w:abstractNumId="%d"><w:multiLevelType w:val="hybridMultilevel"/>`, id)
-	for d, lv := range levelsOf(l) {
+	for d, lv := range levels {
 		b.WriteString(lvlXML(d, lv))
 	}
 	b.WriteString("</w:abstractNum>")
