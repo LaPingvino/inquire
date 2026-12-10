@@ -276,40 +276,11 @@ const sub = 5
 // Polygons are closed; an outline (a stroke's, from rasterx) is lines
 // that close up together: open.
 func coverage(polys [][]fpt, evenOdd, open bool, rc image.Rectangle, cov []float32) image.Rectangle {
-	var edges []edge
-	lo, hi := fpt{math.Inf(1), math.Inf(1)}, fpt{math.Inf(-1), math.Inf(-1)}
-	for _, pl := range polys {
-		for i := range pl {
-			if open && i == len(pl)-1 {
-				a := pl[i]
-				lo.X, lo.Y, hi.X, hi.Y = math.Min(lo.X, a.X), math.Min(lo.Y, a.Y), math.Max(hi.X, a.X), math.Max(hi.Y, a.Y)
-				break
-			}
-			a, b := pl[i], pl[(i+1)%len(pl)]
-			lo.X, lo.Y, hi.X, hi.Y = math.Min(lo.X, a.X), math.Min(lo.Y, a.Y), math.Max(hi.X, a.X), math.Max(hi.Y, a.Y)
-			if a.Y == b.Y {
-				continue
-			}
-			e := edge{a.X, a.Y, b.X, b.Y, 1}
-			if a.Y > b.Y {
-				e = edge{b.X, b.Y, a.X, a.Y, -1}
-			}
-			edges = append(edges, e)
-		}
-	}
-	box := image.Rect(int(math.Floor(lo.X)), int(math.Floor(lo.Y)), int(math.Ceil(hi.X))+1, int(math.Ceil(hi.Y))+1).Intersect(rc)
+	edges := edgesOf(polys, open)
+	box := polyBox(polys).Intersect(rc)
 	if box.Empty() || len(edges) == 0 {
 		return image.Rectangle{}
 	}
-	slices.SortFunc(edges, func(a, b edge) int {
-		switch {
-		case a.y0 < b.y0:
-			return -1
-		case a.y0 > b.y0:
-			return 1
-		}
-		return 0
-	})
 	type cross struct {
 		x   float64
 		dir int
@@ -364,6 +335,39 @@ func coverage(polys [][]fpt, evenOdd, open bool, rc image.Rectangle, cov []float
 		}
 	}
 	return box
+}
+
+// edgesOf are polygons' edges (closed; open: as they are), sorted by
+// their tops.
+func edgesOf(polys [][]fpt, open bool) []edge {
+	var edges []edge
+	for _, pl := range polys {
+		n := len(pl)
+		if open {
+			n--
+		}
+		for i := 0; i < n; i++ {
+			a, b := pl[i], pl[(i+1)%len(pl)]
+			if a.Y == b.Y {
+				continue
+			}
+			e := edge{a.X, a.Y, b.X, b.Y, 1}
+			if a.Y > b.Y {
+				e = edge{b.X, b.Y, a.X, a.Y, -1}
+			}
+			edges = append(edges, e)
+		}
+	}
+	slices.SortFunc(edges, func(a, b edge) int {
+		switch {
+		case a.y0 < b.y0:
+			return -1
+		case a.y0 > b.y0:
+			return 1
+		}
+		return 0
+	})
+	return edges
 }
 
 // span adds w of coverage from xa to xb to a row (whose first value is

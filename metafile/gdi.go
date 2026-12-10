@@ -214,6 +214,18 @@ func (g *gdi) restore(n int) {
 	g.changed()
 }
 
+// ropColor is a colour as the mix mode paints it: black (R2_BLACK),
+// white (R2_WHITE) or itself.
+func (g *gdi) ropColor(c color.RGBA) color.RGBA {
+	switch g.st.rop2 {
+	case 1:
+		return rgb(0, 0, 0)
+	case 16:
+		return rgb(255, 255, 255)
+	}
+	return c
+}
+
 // penOf is the pen's look in points; false for the null pen.
 func (g *gdi) penOf() (pen, bool) {
 	p := g.st.pen
@@ -225,26 +237,36 @@ func (g *gdi) penOf() (pen, bool) {
 	if !p.cosmetic && p.width > 0 {
 		pn.Width = g.lenX(p.width)
 	}
-	if g.st.rop2 == 1 {
-		pn.Color = rgb(0, 0, 0)
-	} else if g.st.rop2 == 16 {
-		pn.Color = rgb(255, 255, 255)
-	}
+	pn.Color = g.ropColor(pn.Color)
 	if !p.cosmetic {
-		switch p.style & 0xF00 {
-		case 0x100:
-			pn.Cap = 2
-		case 0x200:
-			pn.Cap = 0
-		}
-		switch p.style & 0xF000 {
-		case 0x1000:
-			pn.Join = 2
-		case 0x2000:
-			pn.Join = 0
-		}
+		pn.Cap, pn.Join = penEnds(p.style)
 	}
-	unit := math.Max(pn.Width, g.pxPt)
+	pn.Dashes = g.dashes(p, style, pn.Width)
+	return pn, true
+}
+
+// penEnds are a geometric pen's cap and join.
+func penEnds(style uint32) (capStyle, join int) {
+	capStyle, join = 1, 1
+	switch style & 0xF00 {
+	case 0x100:
+		capStyle = 2
+	case 0x200:
+		capStyle = 0
+	}
+	switch style & 0xF000 {
+	case 0x1000:
+		join = 2
+	case 0x2000:
+		join = 0
+	}
+	return capStyle, join
+}
+
+// dashes are a pen style's dashes in points (nil: solid), for a pen
+// width points wide.
+func (g *gdi) dashes(p *gdiPen, style uint32, width float64) []float64 {
+	unit := math.Max(width, g.pxPt)
 	var d []float64
 	switch style {
 	case 1:
@@ -260,18 +282,19 @@ func (g *gdi) penOf() (pen, bool) {
 			d = append(d, g.lenX(v)/unit)
 		}
 	}
-	if pn.Width > g.pxPt && style != 7 {
+	if width > g.pxPt && style != 7 {
 		for i := range d {
 			d[i] /= 3
 		}
 	}
+	var out []float64
 	for _, v := range d {
-		pn.Dashes = append(pn.Dashes, v*unit)
+		out = append(out, v*unit)
 	}
-	if !positive(pn.Dashes) {
-		pn.Dashes = nil
+	if !positive(out) {
+		return nil
 	}
-	return pn, true
+	return out
 }
 
 // fillOf fills a path by the brush (a hatch: its lines; a pattern: its
@@ -281,12 +304,7 @@ func (g *gdi) fillPath(p path) {
 	if b == nil || b.style == 1 || g.st.rop2 == 11 {
 		return
 	}
-	c := b.color
-	if g.st.rop2 == 1 {
-		c = rgb(0, 0, 0)
-	} else if g.st.rop2 == 16 {
-		c = rgb(255, 255, 255)
-	}
+	c := g.ropColor(b.color)
 	evenOdd := g.st.polyFill != 2
 	if b.style == 2 {
 		if g.st.bkMode == 2 {
@@ -585,21 +603,7 @@ func (g *gdi) text(at pt, s string, dx []float64, opaqueRect, clipRect *[2]pt) {
 	case stretch == 0:
 		width = textWidth(spec, s, size)
 	}
-	o := g.pt(at.X, at.Y)
-	sn, cs := math.Sincos(angle)
-	dir, up := pt{cs, -sn}, pt{-sn, -cs}
-	switch g.st.align & 6 {
-	case 6: // centre
-		o = o.sub(dir.mul(width / 2))
-	case 2: // right
-		o = o.sub(dir.mul(width))
-	}
-	switch g.st.align & 24 {
-	case 0: // top
-		o = o.sub(up.mul(size * 0.905))
-	case 8: // bottom
-		o = o.add(up.mul(size * 0.212))
-	}
+	o := aligned(g.pt(at.X, at.Y), g.st.align, angle, width, size)
 	if upd {
 		if lx := g.lenX(1); lx > 0 {
 			g.st.cur.X += width / lx
@@ -611,6 +615,26 @@ func (g *gdi) text(at pt, s string, dx []float64, opaqueRect, clipRect *[2]pt) {
 	}
 	g.pic.add(op{Kind: opText, Clip: cl, Text: &textRun{Origin: o, Angle: angle, Size: size, Text: s, Font: spec,
 		Color: g.st.text, Advances: adv, Width: stretch, Underline: f.underline, Strike: f.strike}})
+}
+
+// aligned is the start of a run's baseline placed at o by a text
+// align (TA_*): its width (points) along the angle, its size.
+func aligned(o pt, align uint32, angle, width, size float64) pt {
+	sn, cs := math.Sincos(angle)
+	dir, up := pt{cs, -sn}, pt{-sn, -cs}
+	switch align & 6 {
+	case 6: // centre
+		o = o.sub(dir.mul(width / 2))
+	case 2: // right
+		o = o.sub(dir.mul(width))
+	}
+	switch align & 24 {
+	case 0: // top
+		o = o.sub(up.mul(size * 0.905))
+	case 8: // bottom
+		o = o.add(up.mul(size * 0.212))
+	}
+	return o
 }
 
 // image draws a bitmap into the logical rectangle at, size (a negative
@@ -645,7 +669,7 @@ func keyed(img image.Image, white bool) image.Image {
 	out := image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
 	for y := range b.Dy() {
 		for x := range b.Dx() {
-			c := color.NRGBAModel.Convert(img.At(b.Min.X+x, b.Min.Y+y)).(color.NRGBA)
+			c := nrgbaAt(img, b.Min.X+x, b.Min.Y+y)
 			l := int(c.R) + int(c.G) + int(c.B)
 			if white && l >= 3*250 || !white && l <= 3*5 {
 				c.A = 0
@@ -773,7 +797,7 @@ func meanColor(img image.Image) color.RGBA {
 			if i%step != 0 {
 				continue
 			}
-			c := color.NRGBAModel.Convert(img.At(x, y)).(color.NRGBA)
+			c := nrgbaAt(img, x, y)
 			r, gr, bl, n = r+uint64(c.R), gr+uint64(c.G), bl+uint64(c.B), n+1
 		}
 	}

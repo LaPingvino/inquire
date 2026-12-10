@@ -11,17 +11,14 @@ import (
 // pt is a point in the picture, in points from its top left corner.
 type pt struct{ X, Y float64 }
 
-func (a pt) add(b pt) pt             { return pt{a.X + b.X, a.Y + b.Y} }
-func (a pt) sub(b pt) pt             { return pt{a.X - b.X, a.Y - b.Y} }
-func (a pt) mul(k float64) pt        { return pt{a.X * k, a.Y * k} }
-func (a pt) finite() bool            { return finite(a.X) && finite(a.Y) }
-func finite(v float64) bool          { return !math.IsNaN(v) && !math.IsInf(v, 0) && math.Abs(v) < 1e7 }
-func (a pt) len() float64            { return math.Hypot(a.X, a.Y) }
-func lerp(a, b pt, t float64) pt     { return pt{a.X + (b.X-a.X)*t, a.Y + (b.Y-a.Y)*t} }
-func (a pt) dist(b pt) float64       { return a.sub(b).len() }
-func (a pt) eq(b pt) bool            { return a.X == b.X && a.Y == b.Y }
-func (a pt) rot(s, c float64) pt     { return pt{a.X*c - a.Y*s, a.X*s + a.Y*c} }
-func (a pt) scale(sx, sy float64) pt { return pt{a.X * sx, a.Y * sy} }
+func (a pt) add(b pt) pt         { return pt{a.X + b.X, a.Y + b.Y} }
+func (a pt) sub(b pt) pt         { return pt{a.X - b.X, a.Y - b.Y} }
+func (a pt) mul(k float64) pt    { return pt{a.X * k, a.Y * k} }
+func (a pt) finite() bool        { return finite(a.X) && finite(a.Y) }
+func finite(v float64) bool      { return !math.IsNaN(v) && !math.IsInf(v, 0) && math.Abs(v) < 1e7 }
+func (a pt) len() float64        { return math.Hypot(a.X, a.Y) }
+func lerp(a, b pt, t float64) pt { return pt{a.X + (b.X-a.X)*t, a.Y + (b.Y-a.Y)*t} }
+func (a pt) dist(b pt) float64   { return a.sub(b).len() }
 
 // segment kinds of a path.
 const (
@@ -72,9 +69,6 @@ func poly(pts []pt, closed bool) path {
 func rectPath(a, b pt) path {
 	return poly([]pt{a, {b.X, a.Y}, b, {a.X, b.Y}}, true)
 }
-
-// kappa is the control points' distance of a quarter circle's Bézier.
-const kappa = 0.5522847498
 
 // transform maps a point: a picture's records are in their own units,
 // mapped to points by the state's transform.

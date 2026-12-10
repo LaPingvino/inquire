@@ -979,9 +979,9 @@ func applyMask(img, mask image.Image) image.Image {
 	out := image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
 	for y := range b.Dy() {
 		for x := range b.Dx() {
-			c := color.NRGBAModel.Convert(img.At(b.Min.X+x, b.Min.Y+y)).(color.NRGBA)
+			c := nrgbaAt(img, b.Min.X+x, b.Min.Y+y)
 			if x < mb.Dx() && y < mb.Dy() {
-				g := color.GrayModel.Convert(mask.At(mb.Min.X+x, mb.Min.Y+y)).(color.Gray)
+				g := grayAt(mask, mb.Min.X+x, mb.Min.Y+y)
 				c.A = uint8(uint16(c.A) * uint16(255-g.Y) / 255)
 			}
 			out.SetNRGBA(x, y, c)
@@ -996,7 +996,7 @@ func keyColor(img image.Image, c color.RGBA) image.Image {
 	out := image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
 	for y := range b.Dy() {
 		for x := range b.Dx() {
-			v := color.NRGBAModel.Convert(img.At(b.Min.X+x, b.Min.Y+y)).(color.NRGBA)
+			v := nrgbaAt(img, b.Min.X+x, b.Min.Y+y)
 			if v.R == c.R && v.G == c.G && v.B == c.B {
 				v.A = 0
 			}
@@ -1028,7 +1028,7 @@ func (p *svmPlayer) mask(r *reader, part int) {
 	out := image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
 	for y := range b.Dy() {
 		for x := range b.Dx() {
-			g := color.GrayModel.Convert(m.At(b.Min.X+x, b.Min.Y+y)).(color.Gray)
+			g := grayAt(m, b.Min.X+x, b.Min.Y+y)
 			if g.Y < 128 {
 				out.SetNRGBA(x, y, color.NRGBA{c.R, c.G, c.B, 255})
 			}

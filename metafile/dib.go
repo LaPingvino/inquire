@@ -32,7 +32,8 @@ type dibInfo struct {
 	palette     []color.RGBA
 	headerLen   int // the header with its masks and colour table
 	imageSize   int
-	alpha       bool // the alpha is meant, even if all 0
+	used        uint32 // the colours the table has (0: all)
+	alpha       bool   // the alpha is meant, even if all 0
 }
 
 // readDIBInfo reads a DIB's header and colour table from b.
@@ -48,67 +49,57 @@ func readDIBInfo(b []byte) (*dibInfo, bool) {
 		d.bpp = int(r.u16())
 		palEntry = 3
 	case size >= 40:
-		w, h := r.i32(), r.i32()
-		d.w, d.h = int(w), int(h)
-		if h < 0 {
-			d.h, d.topDown = -int(h), true
+		if !d.readInfoHeader(r, size) {
+			return nil, false
 		}
-		r.u16()
-		d.bpp = int(r.u16())
-		d.compression = r.u32()
-		d.imageSize = int(r.u32())
-		r.skip(8)
-		used := r.u32()
-		r.u32()
-		r.off = 40
-		switch {
-		case d.compression == 3 || d.compression == 6:
-			d.masks[0], d.masks[1], d.masks[2] = r.u32(), r.u32(), r.u32()
-			if d.compression == 6 || size >= 56 {
-				d.masks[3] = r.u32()
-			}
-			if size > 40 {
-				r.off = size
-			}
-		case size > 40:
-			r.off = 40
-			d.masks[0], d.masks[1], d.masks[2], d.masks[3] = r.u32(), r.u32(), r.u32(), r.u32()
-			r.off = size
-		}
-		if d.bpp <= 8 || used > 0 {
-			n := int(used)
-			if n == 0 || n > 256 {
-				n = 1 << min(d.bpp, 8)
-			}
-			if d.bpp > 8 && used > 256 {
-				n = 0
-			}
-			d.palette = make([]color.RGBA, 0, n)
-			for range n {
-				if r.left() < palEntry {
-					break
-				}
-				c := r.take(4)
-				d.palette = append(d.palette, rgb(c[2], c[1], c[0]))
-			}
-		}
-		d.headerLen = r.off
-		return d, !r.bad && d.w > 0 && d.h > 0 && int64(d.w)*int64(d.h) <= maxDIBPixels
 	default:
 		return nil, false
 	}
+	n := 0
 	if d.bpp <= 8 {
-		n := 1 << d.bpp
-		for range n {
-			if r.left() < palEntry {
-				break
-			}
-			c := r.take(palEntry)
-			d.palette = append(d.palette, rgb(c[2], c[1], c[0]))
+		n = 1 << max(d.bpp, 0)
+	}
+	if d.used > 0 && d.used <= 256 {
+		n = int(d.used)
+	}
+	for range n {
+		c := r.take(palEntry)
+		if c == nil {
+			break
 		}
+		d.palette = append(d.palette, rgb(c[2], c[1], c[0]))
 	}
 	d.headerLen = r.off
-	return d, !r.bad && d.w > 0 && d.h > 0 && int64(d.w)*int64(d.h) <= maxDIBPixels
+	return d, d.w > 0 && d.h > 0 && int64(d.w)*int64(d.h) <= maxDIBPixels
+}
+
+// readInfoHeader reads a BITMAPINFOHEADER (or a V4 or V5 one, size
+// bytes) and the bit fields after it.
+func (d *dibInfo) readInfoHeader(r *reader, size int) bool {
+	w, h := r.i32(), r.i32()
+	d.w, d.h = int(w), int(h)
+	if h < 0 {
+		d.h, d.topDown = -int(h), true
+	}
+	r.u16()
+	d.bpp = int(r.u16())
+	d.compression = r.u32()
+	d.imageSize = int(r.u32())
+	r.skip(8)
+	d.used = r.u32()
+	r.u32()
+	bitfields := d.compression == 3 || d.compression == 6
+	switch {
+	case size > 40: // the masks are in the header
+		d.masks[0], d.masks[1], d.masks[2], d.masks[3] = r.u32(), r.u32(), r.u32(), r.u32()
+		r.off = size
+	case bitfields:
+		d.masks[0], d.masks[1], d.masks[2] = r.u32(), r.u32(), r.u32()
+		if d.compression == 6 {
+			d.masks[3] = r.u32()
+		}
+	}
+	return !r.bad
 }
 
 // decodeDIB reads a DIB whose header (and colour table) is info and
@@ -214,7 +205,7 @@ func (d *dibInfo) decode(px []byte) image.Image {
 			if c.A != 0 {
 				alpha = alpha || c.A != 255
 			}
-			img.SetNRGBA(x, y, color.NRGBA{c.R, c.G, c.B, c.A})
+			img.SetNRGBA(x, y, color.NRGBA(c))
 		}
 	}
 	if !d.hasAlpha(img, alpha) {
@@ -380,4 +371,16 @@ func (d *dibInfo) pal4(i int) color.RGBA {
 		return d.palette[i]
 	}
 	return rgb(0, 0, 0)
+}
+
+// nrgbaAt is a picture's pixel, not premultiplied.
+func nrgbaAt(img image.Image, x, y int) color.NRGBA {
+	c, _ := color.NRGBAModel.Convert(img.At(x, y)).(color.NRGBA)
+	return c
+}
+
+// grayAt is a picture's pixel's lightness.
+func grayAt(img image.Image, x, y int) color.Gray {
+	c, _ := color.GrayModel.Convert(img.At(x, y)).(color.Gray)
+	return c
 }

@@ -20,10 +20,18 @@ type emfPlayer struct {
 	plus  bool
 }
 
-func decodeEMF(data []byte) (*Picture, error) {
-	r := &reader{b: data}
+// emfHeader is what the header says of the picture's place: its
+// bounds and frame, the reference device's size in pixels and in
+// millimetres.
+type emfHeader struct {
+	bl, bt, br, bb float64
+	fl, ft, fr, fb float64
+	dw, dh, mw, mh float64
+}
+
+func readEMFHeader(r *reader) (*emfHeader, bool) {
 	if r.u32() != 1 {
-		return nil, ErrFormat
+		return nil, false
 	}
 	hsize := int(r.u32())
 	bl, bt, br, bb := float64(r.i32()), float64(r.i32()), float64(r.i32()), float64(r.i32())
@@ -34,7 +42,7 @@ func decodeEMF(data []byte) (*Picture, error) {
 	dw, dh := float64(r.i32()), float64(r.i32())
 	mw, mh := float64(r.i32()), float64(r.i32())
 	if r.bad || hsize < 88 {
-		return nil, ErrFormat
+		return nil, false
 	}
 	// the header's extensions are there if the description (if any)
 	// comes after them
@@ -48,7 +56,18 @@ func decodeEMF(data []byte) (*Picture, error) {
 	if dw <= 0 || dh <= 0 || mw <= 0 || mh <= 0 {
 		dw, dh, mw, mh = 96, 96, 25.4, 25.4
 	}
-	pxX, pxY := dw/mw, dh/mh // device pixels a millimetre
+	return &emfHeader{bl, bt, br, bb, fl, ft, fr, fb, dw, dh, mw, mh}, true
+}
+
+func decodeEMF(data []byte) (*Picture, error) {
+	r := &reader{b: data}
+	hd, ok := readEMFHeader(r)
+	if !ok {
+		return nil, ErrFormat
+	}
+	fl, ft, fr, fb := hd.fl, hd.ft, hd.fr, hd.fb
+	bl, bt, br, bb := hd.bl, hd.bt, hd.br, hd.bb
+	pxX, pxY := hd.dw/hd.mw, hd.dh/hd.mh // device pixels a millimetre
 	ptX, ptY := 72/25.4/pxX, 72/25.4/pxY
 	pic := &Picture{Kind: EMF}
 	var ox, oy float64
@@ -525,23 +544,7 @@ func (p *emfPlayer) extTextOut(rec []byte, r *reader, wide bool) {
 	if opts&0x10 != 0 { // glyph indices: the characters are not known
 		return
 	}
-	var dx []float64
-	if offDx > 0 && offDx < len(rec) {
-		step := 1
-		if opts&0x2000 != 0 { // ETO_PDY: x and y advances
-			step = 2
-		}
-		dr := &reader{b: rec, off: offDx}
-		if dr.left() >= 4*n*step {
-			dx = make([]float64, n)
-			for i := range dx {
-				dx[i] = float64(dr.i32())
-				if step == 2 {
-					dr.i32()
-				}
-			}
-		}
-	}
+	dx := emfDx(rec, offDx, n, opts&0x2000 != 0)
 	if !wide && dx != nil && len([]rune(s)) != len(dx) {
 		dx = mergeDBCS(s, nil, dx)
 	}
@@ -554,6 +557,30 @@ func (p *emfPlayer) extTextOut(rec []byte, r *reader, wide bool) {
 		clipR = rect
 	}
 	p.text(at, s, dx, opaque, clipR)
+}
+
+// emfDx reads a text's n advances at off (pdy: x and y advances, of
+// which the x ones are kept); nil if none.
+func emfDx(rec []byte, off, n int, pdy bool) []float64 {
+	if off <= 0 || off >= len(rec) {
+		return nil
+	}
+	step := 1
+	if pdy {
+		step = 2
+	}
+	dr := &reader{b: rec, off: off}
+	if dr.left() < 4*n*step {
+		return nil
+	}
+	dx := make([]float64, n)
+	for i := range dx {
+		dx[i] = float64(dr.i32())
+		if step == 2 {
+			dr.i32()
+		}
+	}
+	return dx
 }
 
 func (p *emfPlayer) fontCharset() uint8 {
@@ -623,7 +650,7 @@ func alphaBlended(img image.Image, constant uint8, perPixel bool) image.Image {
 	out := image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
 	for y := range b.Dy() {
 		for x := range b.Dx() {
-			c := color.NRGBAModel.Convert(img.At(b.Min.X+x, b.Min.Y+y)).(color.NRGBA)
+			c := nrgbaAt(img, b.Min.X+x, b.Min.Y+y)
 			a := uint16(255)
 			if perPixel {
 				a = uint16(c.A)

@@ -244,7 +244,7 @@ func TestSVM(t *testing.T) {
 	}
 	// angle 90°: left (start, black) to right (end, white)
 	l, r := at(t, img, 0.55, 0.5), at(t, img, 0.95, 0.5)
-	if !(l.R < 80 && r.R > 180) {
+	if l.R >= 80 || r.R <= 180 {
 		t.Errorf("gradient from %v to %v", l, r)
 	}
 	var text *textRun

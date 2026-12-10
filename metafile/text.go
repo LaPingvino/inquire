@@ -6,7 +6,6 @@ import (
 	"strings"
 	"sync"
 	"unicode"
-	"unicode/utf8"
 
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/gofont/gobold"
@@ -280,6 +279,3 @@ func layout(t *textRun) []placedGlyph {
 	}
 	return out
 }
-
-// runeCount is the characters in s.
-func runeCount(s string) int { return utf8.RuneCountInString(s) }

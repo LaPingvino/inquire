@@ -269,60 +269,69 @@ func (e *pdfEmitter) gradient(o op) {
 		return color.RGBA{m(g.From.R, g.To.R), m(g.From.G, g.To.G), m(g.From.B, g.To.B), m(g.From.A, g.To.A)}
 	}
 	diag := lo.dist(hi) + 1
-	switch g.Kind {
-	case gradRadial:
-		e.color(g.From, false)
-		e.raw("%s %s %s %s re f", num(lo.X-1), num(lo.Y-1), num(hi.X-lo.X+2), num(hi.Y-lo.Y+2))
-		ry := g.Ry
-		if ry == 0 {
-			ry = 1
-		}
-		for i := range n {
-			t := float64(i) / float64(n)
-			rad := g.R * (1 - t)
-			if rad <= 0 {
-				break
-			}
-			e.color(mix(t+0.5/float64(n)), false)
-			var p path
-			ellipseArc(&p, func(a pt) pt { return a }, g.P0, rad, rad*ry, 0, 2*math.Pi, true)
-			p.close()
-			e.pathOps(p)
-			e.raw("f")
-		}
-	default:
-		d := g.P1.sub(g.P0)
-		l := d.len()
-		if l == 0 {
-			break
-		}
-		u := d.mul(1 / l)
-		nrm := pt{-u.Y, u.X}
-		// bands across the axis, from far before P0 to far after P1
-		band := func(t0, t1 float64, c color.RGBA) {
-			a, b := g.P0.add(u.mul(t0)), g.P0.add(u.mul(t1))
-			q := []pt{a.add(nrm.mul(diag)), b.add(nrm.mul(diag)), b.sub(nrm.mul(diag)), a.sub(nrm.mul(diag))}
-			e.color(c, false)
-			e.pathOps(poly(q, true))
-			e.raw("f")
-		}
-		if g.Kind == gradAxial {
-			band(-diag*2, -l, g.From)
-			band(l, diag*2, g.From)
-			for i := range n {
-				t0, t1 := float64(i)/float64(n), float64(i+1)/float64(n)
-				c := mix(1 - (t0+t1)/2)
-				band(t0*l, t1*l+0.05, c)
-				band(-t1*l-0.05, -t0*l, c)
-			}
-			break
-		}
-		band(-diag*2, 0, g.From)
-		band(l, diag*2, g.To)
-		for i := range n {
-			t0, t1 := float64(i)/float64(n), float64(i+1)/float64(n)
-			band(t0*l, t1*l+0.05, mix((t0+t1)/2))
-		}
+	if g.Kind == gradRadial {
+		e.radialBands(g, lo, hi, n, mix)
+	} else {
+		e.linearBands(g, diag, n, mix)
 	}
 	e.pg.Restore()
+}
+
+// radialBands paints a radial gradient as ellipses from the outside in.
+func (e *pdfEmitter) radialBands(g *gradientOp, lo, hi pt, n int, mix func(float64) color.RGBA) {
+	e.color(g.From, false)
+	e.raw("%s %s %s %s re f", num(lo.X-1), num(lo.Y-1), num(hi.X-lo.X+2), num(hi.Y-lo.Y+2))
+	ry := g.Ry
+	if ry == 0 {
+		ry = 1
+	}
+	for i := range n {
+		t := float64(i) / float64(n)
+		rad := g.R * (1 - t)
+		if rad <= 0 {
+			break
+		}
+		e.color(mix(t+0.5/float64(n)), false)
+		var p path
+		ellipseArc(&p, func(a pt) pt { return a }, g.P0, rad, rad*ry, 0, 2*math.Pi, true)
+		p.close()
+		e.pathOps(p)
+		e.raw("f")
+	}
+}
+
+// linearBands paints a linear or axial gradient as bands across its
+// axis, diag long.
+func (e *pdfEmitter) linearBands(g *gradientOp, diag float64, n int, mix func(float64) color.RGBA) {
+	d := g.P1.sub(g.P0)
+	l := d.len()
+	if l == 0 {
+		return
+	}
+	u := d.mul(1 / l)
+	nrm := pt{-u.Y, u.X}
+	band := func(t0, t1 float64, c color.RGBA) {
+		a, b := g.P0.add(u.mul(t0)), g.P0.add(u.mul(t1))
+		q := []pt{a.add(nrm.mul(diag)), b.add(nrm.mul(diag)), b.sub(nrm.mul(diag)), a.sub(nrm.mul(diag))}
+		e.color(c, false)
+		e.pathOps(poly(q, true))
+		e.raw("f")
+	}
+	if g.Kind == gradAxial {
+		band(-diag*2, -l, g.From)
+		band(l, diag*2, g.From)
+		for i := range n {
+			t0, t1 := float64(i)/float64(n), float64(i+1)/float64(n)
+			c := mix(1 - (t0+t1)/2)
+			band(t0*l, t1*l+0.05, c)
+			band(-t1*l-0.05, -t0*l, c)
+		}
+		return
+	}
+	band(-diag*2, 0, g.From)
+	band(l, diag*2, g.To)
+	for i := range n {
+		t0, t1 := float64(i)/float64(n), float64(i+1)/float64(n)
+		band(t0*l, t1*l+0.05, mix((t0+t1)/2))
+	}
 }
