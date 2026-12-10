@@ -374,7 +374,8 @@ func codeText(e *office.Node) string {
 	return b.String()
 }
 
-// table reads a table that maps: one paragraph a cell, no merged cells.
+// table reads a table that maps: one paragraph a cell, no merged or
+// shaded cells.
 func (r *reader) table(e *office.Node) (item, bool) {
 	tb := &model.Block{Kind: model.Table}
 	if s := office.StyleName(e.Path(W, "tblPr", "tblStyle").Get(W, "val")); s != "" && s != "Table" && s != "TableGrid" {
@@ -420,8 +421,8 @@ func (r *reader) cell(tc *office.Node) (*pstate, bool) {
 		return nil, false
 	}
 	if pr := tc.Child(W, "tcPr"); pr != nil && (pr.Child(W, "gridSpan") != nil || pr.Child(W, "vMerge") != nil ||
-		pr.Child(W, "hMerge") != nil) {
-		return nil, false
+		pr.Child(W, "hMerge") != nil || getShd(pr) != nil) {
+		return nil, false // merged or shaded: a grid's cell
 	}
 	var ps []*office.Node
 	for _, k := range tc.Elements() {

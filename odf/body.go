@@ -435,6 +435,9 @@ func (r *reader) cell(tc *office.Node) (*pstate, bool) {
 		atoi(tc.Get(Table, "number-rows-spanned")) > 1 || tc.Has(Table, "number-columns-repeated") {
 		return nil, false
 	}
+	if bg := r.auto("table-cell/"+tc.Get(Table, "style-name")).Child(Style, "table-cell-properties").Get(FO, "background-color"); bg != "" && bg != "transparent" {
+		return nil, false // shaded: a grid's cell
+	}
 	els := tc.Elements()
 	if len(els) != 1 || !els[0].Is(Text, "p") {
 		return nil, false
