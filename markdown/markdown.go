@@ -31,23 +31,31 @@ func ImportFile(path string) (*bundle.Bundle, error) {
 	if err != nil {
 		return nil, err
 	}
-	return importText(string(data), assets.Beside(filepath.Dir(path)))
+	return importText(string(data), assets.Beside(filepath.Dir(path)), false)
 }
 
 // Import reads Markdown text into a bundle (kind "slides" when it uses
 // slide conventions or its front matter says so, else "document").
-func Import(src string) (*bundle.Bundle, error) { return importText(src, nil) }
+func Import(src string) (*bundle.Bundle, error) { return importText(src, nil, false) }
 
 // ImportWith is Import, the pictures the text names read through asset
 // (by their relative path) into the bundle's assets/.
 func ImportWith(src string, asset func(name string) ([]byte, bool)) (*bundle.Bundle, error) {
-	return importText(src, asset)
+	return importText(src, asset, false)
 }
 
-func importText(src string, asset assets.ReadFunc) (*bundle.Bundle, error) {
+// ImportDocument is ImportWith for a document that is never a
+// presentation (a story: its rules, a line of ". . ." and its HTML
+// comments are its own, not slide breaks, pauses and speaker notes).
+func ImportDocument(src string, asset func(name string) ([]byte, bool)) (*bundle.Bundle, error) {
+	return importText(src, asset, true)
+}
+
+func importText(src string, asset assets.ReadFunc, document bool) (*bundle.Bundle, error) {
 	fm, body := frontMatter(src)
-	marp := fm["marp"] == "true"
-	slides := marp || mdtext.UsesSlides(body) || fm["kind"] == "slides" || fm["slide-level"] != "" || fm["headingdivider"] != ""
+	marp := fm["marp"] == "true" && !document
+	slides := !document && (marp || mdtext.UsesSlides(body) || fm["kind"] == "slides" || fm["slide-level"] != "" ||
+		fm["headingdivider"] != "")
 	kind := "document"
 	if slides {
 		kind = "slides"
@@ -67,11 +75,25 @@ func importText(src string, asset assets.ReadFunc) (*bundle.Bundle, error) {
 	if slides && !marp && b.Meta.Title != "" && !hasTitleSlide(bs) {
 		bs = append(titleSlide(b.Meta), bs...)
 	}
+	if document {
+		unpaused(bs)
+	}
 	assets.Gather(bs, asset, b.Files)
 	entries(bs)
 	b.Content = djot.Write(bs)
 	b.Reparse()
 	return b, nil
+}
+
+// unpaused makes a pause a paragraph of its text again: in a document
+// ". . ." is a line of the story.
+func unpaused(bs []*model.Block) {
+	model.Walk(bs, func(b, _ *model.Block) bool {
+		if b.Kind == model.Pause {
+			*b = model.Block{Kind: model.Para, Inlines: []model.Inline{model.T(". . .")}}
+		}
+		return true
+	})
 }
 
 // entries puts the paragraphs that start with cite.EntryMark (the

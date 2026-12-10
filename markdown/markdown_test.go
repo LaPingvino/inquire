@@ -221,3 +221,25 @@ func TestBibliographyEntries(t *testing.T) {
 		t.Errorf("entry %q", txt)
 	}
 }
+
+// A story is imported as a document whatever it holds: its ". . ."
+// line stays text, its HTML comment no speaker note.
+func TestImportDocument(t *testing.T) {
+	src := "# Night\n\nShe waited.\n\n. . .\n\n<!-- revise this -->\n\nDawn.\n"
+	b, err := ImportDocument(src, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.Meta.Kind != "document" || strings.Contains(b.Content, "::: notes") || !strings.Contains(b.Content, ". . .") &&
+		!strings.Contains(b.Content, `\. . .`) {
+		t.Errorf("kind %q:\n%s", b.Meta.Kind, b.Content)
+	}
+	for _, bl := range b.Doc.Blocks {
+		if bl.Kind == model.Pause || bl.Kind == model.Div {
+			t.Errorf("a %v block in a document", bl.Kind)
+		}
+	}
+	if s, _ := Import(src); s.Meta.Kind != "slides" {
+		t.Errorf("Import: kind %q (a pause makes slides)", s.Meta.Kind)
+	}
+}
