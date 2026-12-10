@@ -4,13 +4,11 @@ package pptx
 import (
 	"bytes"
 	"fmt"
-	"image"
-	_ "image/gif" // picture sizes
-	_ "image/jpeg"
-	_ "image/png"
+	"image/png"
 	"path"
 	"strings"
 
+	"github.com/LaPingvino/inquire/images"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/slides"
 )
@@ -239,45 +237,80 @@ func (w *writer) run(run slides.Run, r *rels, size float64) string {
 	return `<a:r>` + a.String() + `<a:t>` + esc(run.Text) + `</a:t></a:r>`
 }
 
-// picture fits a figure's picture into its region, keeping its aspect;
-// one the bundle lacks (or cannot show) becomes its alt text.
+// imageTypes are the content types of the pictures PPTX embeds by
+// extension; others are embedded as they are, as octet streams (an
+// application that cannot draw one shows its description in its box).
+var imageTypes = map[string]string{"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "gif": "image/gif",
+	"bmp": "image/bmp", "tif": "image/tiff", "tiff": "image/tiff", "emf": "image/x-emf", "wmf": "image/x-wmf",
+	"pict": "image/pict", "pct": "image/pict", "svg": "image/svg+xml", "webp": "image/webp", "svm": "image/x-svm"}
+
+// embed adds a picture's bytes as a media part once, its relationship
+// on the slide, and gives the relationship's id.
+func (s *slideW) embed(key string, data []byte, ext string) string {
+	media, ok := s.media[key]
+	if !ok {
+		media = fmt.Sprintf("ppt/media/%s%d.%s", s.mediaBase, len(s.media)+1, ext)
+		s.media[key] = media
+		s.p.add(media, data, "")
+		ct := imageTypes[ext]
+		if ct == "" {
+			ct = "application/octet-stream"
+		}
+		s.p.defaults[ext] = ct
+	}
+	return s.r.add(relImage, "../media/"+path.Base(media))
+}
+
+// picture fits a picture into its region, keeping its aspect: embedded
+// when the bundle has it (an SVG with a PNG drawing of it for
+// applications without SVG), linked when it is named by a URL or a path
+// the bundle lacks; a link it stood in is the picture's click.
 func (s *slideW) picture(rg slides.Region) {
 	pic := *rg.Picture
-	data, ok := s.b.Files[pic.URL]
-	ext := strings.ToLower(strings.TrimPrefix(path.Ext(pic.URL), "."))
-	ct := map[string]string{"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "gif": "image/gif"}[ext]
 	id := s.next()
 	if rg.Step > 0 {
 		s.builds[rg.Step] = append(s.builds[rg.Step], target{id, -1, -1})
 	}
-	if !ok || ct == "" {
-		alt := pic.Text
-		if alt == "" {
-			alt = pic.URL
-		}
-		var r rels
-		fmt.Fprintf(&s.x, `<p:sp><p:nvSpPr><p:cNvPr id="%d" name="Picture %d"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>`+
-			`<p:spPr>%s<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr anchor="ctr"/><a:lstStyle/>%s</p:txBody></p:sp>`,
-			id, id, xfrm(rg.Box), s.para(slides.Para{Inlines: []model.Inline{model.T("[" + alt + "]")}}, &r, 0, "ctr"))
-		return
-	}
-	media, ok := s.media[pic.URL]
-	if !ok {
-		media = fmt.Sprintf("ppt/media/%s%d.%s", s.mediaBase, len(s.media)+1, ext)
-		s.media[pic.URL] = media
-		s.p.add(media, data, "")
-		s.p.defaults[ext] = ct
-	}
-	rid := s.r.add(relImage, "../media/"+path.Base(media))
 	box := rg.Box
-	if cfg, _, err := image.DecodeConfig(bytes.NewReader(data)); err == nil && cfg.Width > 0 && cfg.Height > 0 {
-		scale := min(box.W/float64(cfg.Width), box.H/float64(cfg.Height))
-		w, h := float64(cfg.Width)*scale, float64(cfg.Height)*scale
-		box = slides.Box{X: box.X + (box.W-w)/2, Y: box.Y + (box.H-h)/2, W: w, H: h}
+	blip := `<a:blip/>`
+	if data, ext, ok := slides.PictureData(s.b, pic.URL); ok {
+		if ext == "jpg" {
+			ext = "jpeg"
+		}
+		box = slides.Fit(box, data, ext)
+		if png, ok := svgPNG(data, ext); ok {
+			blip = `<a:blip r:embed="` + s.embed(pic.URL+"#png", png, "png") + `"><a:extLst><a:ext uri="{96DAC541-7B7A-43D3-8B79-37D633B846F1}">` +
+				`<asvg:svgBlip xmlns:asvg="http://schemas.microsoft.com/office/drawing/2016/SVG/main" r:embed="` + s.embed(pic.URL, data, ext) + `"/></a:ext></a:extLst></a:blip>`
+		} else {
+			blip = `<a:blip r:embed="` + s.embed(pic.URL, data, ext) + `"/>`
+		}
+	} else if pic.URL != "" {
+		blip = `<a:blip r:link="` + s.r.external(relImage, pic.URL) + `"/>`
 	}
-	fmt.Fprintf(&s.x, `<p:pic><p:nvPicPr><p:cNvPr id="%d" name="Picture %d" descr="%s"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>`+
-		`<p:blipFill><a:blip r:embed="%s"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>`+
-		`<p:spPr>%s<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`, id, id, esc(pic.Text), rid, xfrm(box))
+	click := ""
+	if rg.Link != "" {
+		click = `<a:hlinkClick r:id="` + s.r.external(relLink, rg.Link) + `"/>`
+	}
+	fmt.Fprintf(&s.x, `<p:pic><p:nvPicPr><p:cNvPr id="%d" name="Picture %d" descr="%s">%s</p:cNvPr><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>`+
+		`<p:blipFill>%s<a:stretch><a:fillRect/></a:stretch></p:blipFill>`+
+		`<p:spPr>%s<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`, id, id, esc(pic.Text), click, blip, xfrm(box))
+}
+
+// svgPNG is an SVG picture drawn as PNG (ok false for other pictures,
+// or an SVG that cannot be drawn).
+func svgPNG(data []byte, ext string) ([]byte, bool) {
+	if ext != "svg" {
+		return nil, false
+	}
+	img, err := images.DrawSVG(data, 1600)
+	if err != nil {
+		return nil, false
+	}
+	var buf bytes.Buffer
+	if png.Encode(&buf, img) != nil {
+		return nil, false
+	}
+	return buf.Bytes(), true
 }
 
 // table writes a table as a graphic frame with PowerPoint's default

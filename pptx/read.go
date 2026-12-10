@@ -542,7 +542,7 @@ func (d *source) slidePart(s *slide) slides.Part {
 				bl.Attr.ID = s.newID()
 			}
 		case shPic:
-			sh.blocks = []*model.Block{{Kind: model.Para, Attr: model.Attr{ID: s.newID()}, Inlines: []model.Inline{d.picture(s, sh)}}}
+			sh.blocks = []*model.Block{{Kind: model.Para, Attr: model.Attr{ID: s.newID()}, Inlines: d.picture(s, sh)}}
 		case shTable:
 			sh.blocks = []*model.Block{d.table(s, sh)}
 			sh.blocks[0].Attr.ID = s.newID()
@@ -613,16 +613,35 @@ func paraTexts(n *office.Node) string {
 	return b.String()
 }
 
-// picture is a picture rshape as an image inline (its media in assets/).
-func (d *source) picture(s *slide, sh *rshape) model.Inline {
-	alt := cNvPr(sh.n).Get("", "descr")
+// picture is a picture rshape as an image inline (its media in assets/;
+// an SVG rather than its PNG stand-in; a linked picture by its URL),
+// inside a link when clicking it follows one.
+func (d *source) picture(s *slide, sh *rshape) []model.Inline {
+	nv := cNvPr(sh.n)
+	alt := nv.Get("", "descr")
 	url := ""
 	if blip := sh.n.Find(nsA, "blip"); blip != nil {
-		if r, ok := s.p.rels[blip.Get(nsR, "embed")]; ok && !r.External {
+		id := blip.Get(nsR, "embed")
+		for _, k := range blip.Path(nsA, "extLst").Children(nsA, "ext") {
+			for _, svg := range k.Elements() {
+				if svg.Name.Local == "svgBlip" && svg.Get(nsR, "embed") != "" {
+					id = svg.Get(nsR, "embed")
+				}
+			}
+		}
+		if r, ok := s.p.rels[id]; ok && !r.External {
 			url = d.asset(r.Target)
+		} else if r, ok := s.p.rels[blip.Get(nsR, "link")]; ok && r.External {
+			url = r.Target
 		}
 	}
-	return model.Inline{Kind: model.Image, Text: alt, URL: url}
+	img := model.Inline{Kind: model.Image, Text: alt, URL: url}
+	if h := nv.Child(nsA, "hlinkClick"); h != nil {
+		if r, ok := s.p.rels[h.Get(nsR, "id")]; ok && r.External && r.Target != "" {
+			return []model.Inline{{Kind: model.Link, URL: r.Target, Children: []model.Inline{img}}}
+		}
+	}
+	return []model.Inline{img}
 }
 
 // asset is the bundle path of a media part, read in once.

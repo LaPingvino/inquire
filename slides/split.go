@@ -385,30 +385,50 @@ func (b Build) Of(bl *model.Block, parent int) int {
 // TitleText is a slide's title as plain text.
 func (s Slide) TitleText() string { return model.PlainText(s.Title) }
 
-// IsFigure reports whether a paragraph is a picture alone (a figure).
+// IsFigure reports whether a paragraph is a picture alone (a figure),
+// or a picture alone in a link (a picture to click).
 func IsFigure(bl *model.Block) bool {
 	if bl.Kind != model.Para {
 		return false
 	}
-	img := 0
-	for _, in := range bl.Inlines {
+	_, _, ok := figure(bl.Inlines)
+	return ok
+}
+
+// figure is the one picture of inlines that hold nothing else but
+// blank text, and the link around it.
+func figure(ins []model.Inline) (model.Inline, string, bool) {
+	var img model.Inline
+	link := ""
+	n := 0
+	for _, in := range ins {
 		switch {
 		case in.Kind == model.Image:
-			img++
+			img = in
+			n++
+		case in.Kind == model.Link && !strings.HasPrefix(in.URL, "#"):
+			inner, l, ok := figure(in.Children)
+			if !ok || l != "" {
+				return img, "", false
+			}
+			img, link = inner, in.URL
+			n++
 		case in.Kind == model.Text && strings.TrimSpace(in.Text) == "", in.Kind == model.SoftBreak:
 		default:
-			return false
+			return img, "", false
 		}
 	}
-	return img == 1
+	return img, link, n == 1
 }
 
 // Figure is a figure paragraph's picture.
 func Figure(bl *model.Block) model.Inline {
-	for _, in := range bl.Inlines {
-		if in.Kind == model.Image {
-			return in
-		}
-	}
-	return model.Inline{}
+	img, _, _ := figure(bl.Inlines)
+	return img
+}
+
+// FigureLink is the link a figure's picture stands in ("" none).
+func FigureLink(bl *model.Block) string {
+	_, link, _ := figure(bl.Inlines)
+	return link
 }

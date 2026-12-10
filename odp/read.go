@@ -63,7 +63,8 @@ type shape struct {
 	n     *office.Node
 	pos   int // its position among its parent's child elements
 	top   int // the position of the page's child element it is (or is in)
-	kids  []*shape // a group's shapes
+	kids  []*shape // a group's shapes (or a draw:a's)
+	link  string   // a draw:a's target around it
 	key   string
 	kind  string
 	class string         // presentation:class
@@ -346,10 +347,14 @@ func (d *deck) readShape(p *page, n *office.Node, pos, top int, where string, se
 		if inGroup {
 			sh.kind = shGlue
 		}
-	case n.Is(nsDraw, "g"):
+	case n.Is(nsDraw, "g"), n.Is(nsDraw, "a"): // a group; a shape to click
 		sh.kind = shGroup
 		for j, k := range n.Elements() {
-			sh.kids = append(sh.kids, d.readShape(p, k, j, top, fmt.Sprintf("%s_%d", where, j+1), seen))
+			kid := d.readShape(p, k, j, top, fmt.Sprintf("%s_%d", where, j+1), seen)
+			if n.Is(nsDraw, "a") && kid.link == "" {
+				kid.link = n.Get(nsXLink, "href")
+			}
+			sh.kids = append(sh.kids, kid)
 		}
 	case n.Is(nsDraw, "frame"):
 		d.frame(p, sh)
@@ -495,7 +500,7 @@ func (d *deck) slidePart(p *page) slides.Part {
 				sh.blocks = append(sh.blocks, bl)
 			}
 		case shPic:
-			sh.blocks = []*model.Block{{Kind: model.Para, Attr: model.Attr{ID: p.newID()}, Inlines: []model.Inline{d.picture(sh.n)}}}
+			sh.blocks = []*model.Block{{Kind: model.Para, Attr: model.Attr{ID: p.newID()}, Inlines: d.picture(sh)}}
 		case shTable:
 			bl := d.table(sh.n.Child(nsTable, "table"))
 			bl.Attr.ID = p.newID()
@@ -535,13 +540,36 @@ func (d *deck) raw(p *page, sh *shape) *model.Block {
 	return bl
 }
 
-// picture is a picture frame as an image inline (its file in assets/).
-func (d *deck) picture(n *office.Node) model.Inline {
+// picture is a picture frame as an image inline (its file in assets/,
+// or the URL it links), inside a link when it stands in a draw:a.
+func (d *deck) picture(sh *shape) []model.Inline {
+	n := sh.n
 	alt := strings.TrimSpace(n.Child(nsSVG, "desc").InnerText())
 	if alt == "" {
 		alt = strings.TrimSpace(n.Child(nsSVG, "title").InnerText())
 	}
-	return model.Inline{Kind: model.Image, Text: alt, URL: d.asset(n.Child(nsDraw, "image").Get(nsXLink, "href"))}
+	href := n.Child(nsDraw, "image").Get(nsXLink, "href")
+	url := d.asset(href)
+	if url == "" {
+		url = outside(href)
+	}
+	img := model.Inline{Kind: model.Image, Text: alt, URL: url}
+	if sh.link != "" {
+		return []model.Inline{{Kind: model.Link, URL: sh.link, Children: []model.Inline{img}}}
+	}
+	return []model.Inline{img}
+}
+
+// outside is a linked picture's URL: as written, a path beside the file
+// without the "../" that leaves the package ("" for none).
+func outside(href string) string {
+	switch {
+	case strings.Contains(href, "://"):
+		return href
+	case strings.HasPrefix(href, "../"):
+		return strings.TrimPrefix(href, "../")
+	}
+	return ""
 }
 
 // asset is the bundle path of a picture in the package, read in once

@@ -27,7 +27,8 @@ type Para struct {
 type Region struct {
 	Box     Box
 	Paras   []Para        // a text region's paragraphs
-	Picture *model.Inline // a figure's picture
+	Picture *model.Inline // a figure's picture, or one that stood in text
+	Link    string        // the link a picture stood in ("" none)
 	Table   *model.Block  // a table
 	Step    int           // when a picture or table appears
 }
@@ -40,6 +41,10 @@ func (r Region) Text() bool { return r.Picture == nil && r.Table == nil }
 // and tables; `::: columns` divide their share side by side. Text gets
 // the height its lines need (an estimate at the body's font size), the
 // pictures and tables share the rest. Footnotes come last, small.
+// Pictures that stand in text (a paragraph's, a list item's, a table
+// cell's, the title's, a note's) are not written in the text: they
+// follow it in boxes of their own, side by side (the title's first, the
+// notes' and footnotes' last, so none is lost).
 func Arrange(s Slide, body Box, fontSize float64) []Region {
 	if fontSize <= 0 {
 		fontSize = 20
@@ -47,6 +52,9 @@ func Arrange(s Slide, body Box, fontSize float64) []Region {
 	st := Steps(s.Body)
 	a := &arranger{steps: st, size: fontSize}
 	units := a.units(s.Body, 0)
+	if pics := Pictures(s.Title); len(pics) > 0 {
+		units = append([]unit{{pics: pics}}, units...)
+	}
 	if len(s.Footnotes) > 0 {
 		var ps []Para
 		for _, fn := range s.Footnotes {
@@ -61,6 +69,9 @@ func Arrange(s Slide, body Box, fontSize float64) []Region {
 			ps = append(ps, fps...)
 		}
 		units = append(units, unit{paras: ps})
+	}
+	if pics := blockPictures(append(append([]*model.Block{}, s.Footnotes...), s.Notes...)); len(pics) > 0 {
+		units = append(units, unit{pics: pics})
 	}
 	return a.place(units, body)
 }
@@ -77,10 +88,12 @@ type arranger struct {
 	size  float64
 }
 
-// unit is a run of text, a visual or a set of columns.
+// unit is a run of text, a visual, pictures that stood in text or a set
+// of columns.
 type unit struct {
 	paras   []Para
 	visual  *model.Block
+	pics    []Pic
 	columns *model.Block
 	step    int
 }
@@ -90,9 +103,16 @@ func (a *arranger) units(bs []*model.Block, step int) []unit {
 	var text []*model.Block
 	flush := func() {
 		if len(text) > 0 {
-			if ps := a.paras(text, 0, step, false); len(ps) > 0 {
-				out = append(out, unit{paras: ps})
+			var keep []Para
+			for _, p := range a.paras(text, 0, step, false) {
+				if len(Pictures(p.Inlines)) == 0 || HasText(p.Inlines) { // a paragraph of only pictures goes
+					keep = append(keep, p)
+				}
 			}
+			if len(keep) > 0 {
+				out = append(out, unit{paras: keep})
+			}
+			out = append(out, a.picUnit(text, step)...)
 		}
 		text = nil
 	}
@@ -101,6 +121,9 @@ func (a *arranger) units(bs []*model.Block, step int) []unit {
 		case IsFigure(bl) || bl.Kind == model.Table:
 			flush()
 			out = append(out, unit{visual: bl, step: a.steps.Of(bl, step)})
+			if bl.Kind == model.Table {
+				out = append(out, a.picUnit([]*model.Block{bl}, step)...)
+			}
 		case bl.Kind == model.Div && bl.Attr.HasClass("columns"):
 			flush()
 			out = append(out, unit{columns: bl, step: a.steps.Of(bl, step)})
@@ -110,6 +133,45 @@ func (a *arranger) units(bs []*model.Block, step int) []unit {
 	}
 	flush()
 	return out
+}
+
+// picUnit is the pictures standing in blocks' text, as one unit (none
+// if there are none), shown with the first block that holds one.
+func (a *arranger) picUnit(bs []*model.Block, step int) []unit {
+	var pics []Pic
+	st := -1
+	for _, bl := range bs {
+		if p := blockPictures([]*model.Block{bl}); len(p) > 0 {
+			if st < 0 {
+				st = a.steps.Of(bl, step)
+			}
+			pics = append(pics, p...)
+		}
+	}
+	if len(pics) == 0 {
+		return nil
+	}
+	return []unit{{pics: pics, step: st}}
+}
+
+// HasText reports whether inlines show any text (pictures left out).
+func HasText(ins []model.Inline) bool {
+	for _, in := range ins {
+		switch in.Kind {
+		case model.Text, model.CodeSpan:
+			if strings.TrimSpace(in.Text) != "" {
+				return true
+			}
+		case model.Field, model.NoteRef:
+			return true
+		case model.Image, model.Delete, model.Comment, model.RawInline, model.SoftBreak, model.HardBreak:
+		default:
+			if HasText(in.Children) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // paras flattens blocks into paragraphs.
@@ -276,11 +338,16 @@ func (a *arranger) place(units []unit, box Box) []Region {
 			out = append(out, Region{Box: b, Paras: u.paras})
 		case u.columns != nil:
 			out = append(out, a.columns(u.columns, b, u.step)...)
+		case u.pics != nil:
+			for i, pb := range grid(len(u.pics), b, gap) {
+				pic := u.pics[i]
+				out = append(out, Region{Box: pb, Picture: &pic.Image, Link: pic.Link, Step: u.step})
+			}
 		case u.visual.Kind == model.Table:
 			out = append(out, Region{Box: b, Table: u.visual, Step: u.step})
 		default:
 			pic := Figure(u.visual)
-			out = append(out, Region{Box: b, Picture: &pic, Step: u.step})
+			out = append(out, Region{Box: b, Picture: &pic, Link: FigureLink(u.visual), Step: u.step})
 		}
 		y += h + gap
 	}
@@ -350,7 +417,8 @@ type Run struct {
 
 // Runs flattens inlines into runs: fields take the bundle's values
 // (page fields stay fields), tracked insertions show, deletions and
-// comments do not, footnote references are superscript labels.
+// comments do not, footnote references are superscript labels; pictures
+// are left to Arrange, which places them beside the text.
 //
 //nolint:gocyclo // one case a kind of inline
 func Runs(ins []model.Inline, b *bundle.Bundle) []Run {
@@ -391,9 +459,7 @@ func Runs(ins []model.Inline, b *bundle.Bundle) []Run {
 					r.URL = in.URL
 				}
 				walk(in.Children, r)
-			case model.Image:
-				r.Text = in.Text
-				out = append(out, r)
+			case model.Image: // Arrange gives it a box of its own
 			case model.NoteRef:
 				r.Text, r.Sup = in.Text, true
 				out = append(out, r)

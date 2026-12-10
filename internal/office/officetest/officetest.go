@@ -185,3 +185,31 @@ func Unique(t testing.TB, what string, data []byte, pattern string) {
 		seen[v] = true
 	}
 }
+
+// PictureDeck is a deck whose pictures a slide writer must place: one in
+// a paragraph's text, one in a link (a badge), one named by URL, one by
+// a path the bundle lacks, metafiles (EMF, WMF, SVM), an SVG, one in a
+// table cell, one in the title and one in the notes. Alts lists their
+// descriptions, none of which may show as text.
+func PictureDeck(t testing.TB) (b *bundle.Bundle, alts []string) {
+	t.Helper()
+	b, err := bundle.Parse("+++\n[meta]\nkind = \"slides\"\n+++\n" +
+		"## Opening\n\nWords before ![inline alt](assets/p.png) words after.\n\n" +
+		"[![badge alt](https://img.example.org/badge.svg)](https://ci.example.org/run)\n\n" +
+		"## Remote ![title alt](assets/p.png)\n\n![remote alt](https://example.org/r.png)\n\n![missing alt](images/gone.png)\n\n" +
+		"## Metafiles\n\n![emf alt](assets/m.emf)\n\n![wmf alt](assets/m.wmf)\n\n![svm alt](assets/o.svm)\n\n![svg alt](assets/d.svg)\n\n" +
+		"## Table\n\n| Name | Logo |\n|---|---|\n| Cell | ![cell alt](assets/p.png) |\n\n::: notes\nSay this ![notes alt](assets/p.png).\n:::\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	emf := make([]byte, 88) // EMR_HEADER: bounds 0,0–200,100
+	emf[0] = 1
+	emf[16], emf[20] = 200, 100
+	wmf := []byte{0xD7, 0xCD, 0xC6, 0x9A, 0, 0, 0, 0, 0, 0, 200, 0, 100, 0, 0, 0, 0, 0, 0, 0, 0, 0}
+	b.Files["assets/p.png"] = PNG(40, 20)
+	b.Files["assets/m.emf"] = emf
+	b.Files["assets/m.wmf"] = wmf
+	b.Files["assets/o.svm"] = []byte("VCLMTF\x01\x00")
+	b.Files["assets/d.svg"] = []byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 20" width="40" height="20"><rect width="40" height="20" fill="red"/></svg>`)
+	return b, []string{"inline alt", "badge alt", "title alt", "remote alt", "missing alt", "emf alt", "wmf alt", "svm alt", "svg alt", "cell alt", "notes alt"}
+}

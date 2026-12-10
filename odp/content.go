@@ -2,13 +2,7 @@
 package odp
 
 import (
-	"bytes"
 	"fmt"
-	"image"
-	_ "image/gif" // picture sizes
-	_ "image/jpeg"
-	_ "image/png"
-	"path"
 	"strings"
 
 	"github.com/LaPingvino/inquire/model"
@@ -308,42 +302,44 @@ func (p *pageW) runs(ins []model.Inline, size float64, pa slides.Para) string {
 	return x.String()
 }
 
-// picture fits a figure's picture into its region; one the bundle lacks
-// (or cannot show) becomes its alt text.
+// picture fits a picture into its region, keeping its aspect: embedded
+// when the bundle has it (any kind: ODF holds metafiles, SVM included),
+// linked when it is named by a URL or a path the bundle lacks; a link it
+// stood in wraps its frame.
 func (p *pageW) picture(rg slides.Region) string {
 	pic := *rg.Picture
 	id := p.id()
 	p.build(rg.Step, id)
-	data, ok := p.b.Files[pic.URL]
-	ext := strings.ToLower(strings.TrimPrefix(path.Ext(pic.URL), "."))
-	if !ok || mediaType("x."+ext) == "application/octet-stream" {
-		alt := pic.Text
-		if alt == "" {
-			alt = pic.URL
-		}
-		return fmt.Sprintf(`<draw:frame draw:style-name="%sgr1" %s xml:id="%s"><draw:text-box><text:p>%s</text:p></draw:text-box></draw:frame>`,
-			p.pre, geom(rg.Box), id, textRun("["+alt+"]", nil))
-	}
-	name, ok := p.pictures[pic.URL]
-	if !ok {
-		for k := len(p.pictures) + 1; name == "" || !p.freePart(name); k++ {
-			name = fmt.Sprintf("Pictures/image%d.%s", k, ext)
-		}
-		p.pictures[pic.URL] = name
-		p.picData[name] = data
-	}
 	box := rg.Box
-	if cfg, _, err := image.DecodeConfig(bytes.NewReader(data)); err == nil && cfg.Width > 0 && cfg.Height > 0 {
-		scale := min(box.W/float64(cfg.Width), box.H/float64(cfg.Height))
-		w, h := float64(cfg.Width)*scale, float64(cfg.Height)*scale
-		box = slides.Box{X: box.X + (box.W-w)/2, Y: box.Y + (box.H-h)/2, W: w, H: h}
+	href := ""
+	if data, ext, ok := slides.PictureData(p.b, pic.URL); ok {
+		box = slides.Fit(box, data, ext)
+		name, ok := p.pictures[pic.URL]
+		if !ok {
+			for k := len(p.pictures) + 1; name == "" || !p.freePart(name); k++ {
+				name = fmt.Sprintf("Pictures/image%d.%s", k, ext)
+			}
+			p.pictures[pic.URL] = name
+			p.picData[name] = data
+		}
+		href = `xlink:href="` + esc(name) + `" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"`
+	} else if pic.URL != "" {
+		u := pic.URL
+		if !strings.Contains(u, "://") && !strings.HasPrefix(u, "/") {
+			u = "../" + u // a path beside the file: ODF names it from the package
+		}
+		href = `xlink:href="` + esc(u) + `" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"`
 	}
 	desc := ""
 	if pic.Text != "" {
 		desc = `<svg:desc>` + esc(pic.Text) + `</svg:desc>`
 	}
-	return fmt.Sprintf(`<draw:frame draw:style-name="%sgr1" %s xml:id="%s"><draw:image xlink:href="%s" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"><text:p/></draw:image>%s</draw:frame>`,
-		p.pre, geom(box), id, name, desc)
+	frame := fmt.Sprintf(`<draw:frame draw:style-name="%sgr1" %s xml:id="%s"><draw:image %s><text:p/></draw:image>%s</draw:frame>`,
+		p.pre, geom(box), id, href, desc)
+	if rg.Link != "" {
+		frame = `<draw:a xlink:type="simple" xlink:href="` + esc(rg.Link) + `">` + frame + `</draw:a>`
+	}
+	return frame
 }
 
 func (p *pageW) table(rg slides.Region) string {

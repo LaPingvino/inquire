@@ -601,7 +601,7 @@ func (p *patcher) patchSlide(src *slide, s slides.Slide) error {
 func (s *slideW) visual(bl *model.Block, box slides.Box) {
 	if slides.IsFigure(bl) {
 		pic := slides.Figure(bl)
-		s.picture(slides.Region{Box: box, Picture: &pic})
+		s.picture(slides.Region{Box: box, Picture: &pic, Link: slides.FigureLink(bl)})
 		return
 	}
 	s.table(slides.Region{Box: box, Table: bl})

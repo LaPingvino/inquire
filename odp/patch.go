@@ -372,7 +372,7 @@ func (pt *patcher) assign(pw *pageW, pg *page, cs slides.Slide) *plan {
 			}
 			pending = append(pending, bl)
 		default:
-			p.after[last] = append(p.after[last], pt.newVisual(pw, bl, pt.bodyBox(cs)))
+			p.after[last] = append(p.after[last], pt.newVisual(pw, bl, pt.bodyBox(cs), false))
 		}
 	}
 	switch {
@@ -409,13 +409,18 @@ func (pt *patcher) bodyBox(cs slides.Slide) slides.Box {
 	return slides.Box{X: w.w * 0.05, Y: w.h * 0.2, W: w.w * 0.9, H: w.h * 0.7}
 }
 
-// newVisual is a picture or table in a frame of its own.
-func (pt *patcher) newVisual(pw *pageW, bl *model.Block, box slides.Box) string {
+// newVisual is a picture or table in a frame of its own (a picture's
+// link around it unless it stands in a draw:a already).
+func (pt *patcher) newVisual(pw *pageW, bl *model.Block, box slides.Box, inLink bool) string {
 	if bl.Kind == model.Table {
 		return pw.table(slides.Region{Box: box, Table: bl})
 	}
 	fig := slides.Figure(bl)
-	return pw.picture(slides.Region{Box: box, Picture: &fig})
+	link := slides.FigureLink(bl)
+	if inLink {
+		link = ""
+	}
+	return pw.picture(slides.Region{Box: box, Picture: &fig, Link: link})
 }
 
 // page patches a changed slide's page: shapes whose blocks are unchanged
@@ -500,7 +505,7 @@ func (pt *patcher) shapeXML(pw *pageW, pg *page, cut office.Body, k int, sh *sha
 		case pt.byID[bl.ID()] != nil && blockKey(bl) == pt.byID[bl.ID()].Hashes[0]:
 			return cut.Slot(k)
 		}
-		return cut.Glue[k] + pt.newVisual(pw, bl, frameBox(sh.n))
+		return cut.Glue[k] + pt.newVisual(pw, bl, frameBox(sh.n), sh.link != "")
 	case shRaw:
 		if p.keep[sh] == nil {
 			return ""

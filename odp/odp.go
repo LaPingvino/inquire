@@ -10,6 +10,7 @@
 package odp
 
 import (
+	"path"
 	"archive/zip"
 	"bytes"
 	"fmt"
@@ -186,20 +187,21 @@ func pack(files map[string][]byte) ([]byte, error) {
 }
 
 func mediaType(name string) string {
-	switch {
-	case strings.HasSuffix(name, ".xml"):
+	if strings.HasSuffix(name, ".xml") {
 		return "text/xml"
-	case strings.HasSuffix(name, ".png"):
-		return "image/png"
-	case strings.HasSuffix(name, ".jpg"), strings.HasSuffix(name, ".jpeg"):
-		return "image/jpeg"
-	case strings.HasSuffix(name, ".gif"):
-		return "image/gif"
-	case strings.HasSuffix(name, ".svg"):
-		return "image/svg+xml"
+	}
+	ext := strings.ToLower(strings.TrimPrefix(path.Ext(name), "."))
+	if t := imageTypes[ext]; t != "" {
+		return t
 	}
 	return "application/octet-stream"
 }
+
+// imageTypes are the media types of the pictures ODP holds, by
+// extension (others are kept as octet streams).
+var imageTypes = map[string]string{"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "gif": "image/gif",
+	"svg": "image/svg+xml", "bmp": "image/bmp", "tif": "image/tiff", "tiff": "image/tiff", "webp": "image/webp",
+	"emf": "image/x-emf", "wmf": "image/x-wmf", "svm": "image/x-svm", "pict": "image/x-pict", "pct": "image/x-pict"}
 
 // styles is styles.xml: fonts, the presentation styles, the page layout
 // and a master page a master.
