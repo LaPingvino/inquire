@@ -17,7 +17,7 @@ func init() {
 			continue
 		}
 		run := commands[i].run
-		commands[i].args = "IN OUT [--to slides|doc [--slide-level N] [--max-words N]]"
+		commands[i].args = "IN OUT [--show-changes] [--to slides|doc [--slide-level N] [--max-words N]]"
 		commands[i].run = func(e *Env, c *ctx) error {
 			slideLevelFlag = c.flags.Int("slide-level", 0, "with --to slides: the heading level that starts a slide (0: found)")
 			maxWordsFlag = c.flags.Int("max-words", 30, "with --to slides: a longer paragraph moves to the notes")

@@ -19,6 +19,7 @@ import (
 	"github.com/LaPingvino/inquire/ooxml"
 	"github.com/LaPingvino/inquire/pptx"
 	"github.com/LaPingvino/inquire/render"
+	"github.com/LaPingvino/inquire/rtf"
 )
 
 // The built-in formats, one line each; the read and write functions
@@ -38,6 +39,7 @@ func init() {
 	Register(Format{Name: "odp", Title: "OpenDocument presentation", Extensions: []string{".odp"}, MIME: "application/vnd.oasis.opendocument.presentation", Write: writeODP})
 	Register(Format{Name: "latex", Title: "LaTeX (Beamer for slides)", Extensions: []string{".tex", ".latex"}, MIME: "application/x-tex", Read: readLaTeX, Write: writeLaTeX})
 	Register(Format{Name: "beamer", Title: "Beamer slides (LaTeX)", Read: readBeamer, Write: writeBeamer})
+	Register(Format{Name: "rtf", Title: "Rich Text Format", Extensions: []string{".rtf"}, MIME: "application/rtf", Read: readRTF, Write: writeRTF, Lossy: lossyRTF})
 	Register(Format{Name: "pdf", Title: "PDF", Extensions: []string{".pdf"}, MIME: "application/pdf", Write: writePDF})
 }
 
@@ -179,6 +181,14 @@ func writeLaTeX(b *bundle.Bundle, w io.Writer, opt Options) error {
 		return err
 	}
 	return assets.Put(b.Files, opt.WriteAsset)
+}
+
+var lossyRTF = []string{"layout", "passthrough (office parts kept for export)", "colours", "comments"}
+
+func readRTF(r io.ReaderAt, size int64, _ Options) (*bundle.Bundle, error) { return rtf.Read(r, size) }
+
+func writeRTF(b *bundle.Bundle, w io.Writer, opt Options) error {
+	return rtf.Write(b, w, rtf.Options{ShowChanges: opt.ShowChanges})
 }
 
 func writePDF(b *bundle.Bundle, w io.Writer, opt Options) error {

@@ -54,7 +54,7 @@ func init() {
 		{"check", "DOC", "problems: ids, styles, assets, fields, links, notes, overflow", cmdCheck},
 		{"diff", "A B", "block-level differences, keyed by id", cmdDiff},
 		{"render", "DOC [-o out.pdf] [--png N] [--scale S]", "PDF, or one page as PNG", cmdRender},
-		{"convert", "IN OUT [--to slides|doc]", "between formats, by extension", cmdConvert},
+		{"convert", "IN OUT [--to slides|doc]", "between formats, by extension (inquire help formats)", cmdConvert},
 	}
 }
 
