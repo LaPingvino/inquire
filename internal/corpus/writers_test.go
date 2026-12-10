@@ -77,3 +77,23 @@ func TestPictureByAddressKept(t *testing.T) {
 		})
 	}
 }
+
+// A list item holding only raw text for another format is left out of
+// ODT whole: an empty item would make the list unreadable as a list.
+func TestODTListItemOfOtherFormatLeftOut(t *testing.T) {
+	src := "- Regular\n- `\\textsc{Small caps}`{=latex}\n- ALL CAPS\n\nAfter.\n"
+	back := viaFormat(t, src, "odt")
+	if !strings.Contains(back.Content, "- Regular\n- ALL CAPS") || strings.Contains(back.Content, "=raw") {
+		t.Errorf("odt:\n%s", back.Content)
+	}
+}
+
+// A picture beside the document but not in the bundle is linked by ODT,
+// not dropped; an item holding it stays a list item.
+func TestODTPictureBesideKept(t *testing.T) {
+	src := "1. One.\n\n   ![](figures/beside.svg)\n\n2. Two.\n"
+	back := viaFormat(t, src, "odt")
+	if !strings.Contains(back.Content, "![](figures/beside.svg)") || strings.Contains(back.Content, "=raw") {
+		t.Errorf("odt:\n%s", back.Content)
+	}
+}

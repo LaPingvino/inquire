@@ -215,6 +215,35 @@ func (w *writer) list(u unit, t *tmpl) string {
 	return open + w.items(u.b, &i, paras, t, u.id) + "</text:list>"
 }
 
+// foreignOnly reports whether a list item holds only raw text meant for
+// another format, which ODT leaves out.
+func foreignOnly(it *model.Block) bool {
+	if len(it.Children) == 0 {
+		return false
+	}
+	for _, c := range it.Children {
+		switch c.Kind {
+		case model.Code:
+			f, ok := strings.CutPrefix(c.Lang, "=")
+			if !ok || f == "odt" || f == "opendocument" {
+				return false
+			}
+		case model.Para:
+			if len(c.Inlines) == 0 {
+				return false
+			}
+			for _, in := range c.Inlines {
+				if in.Kind != model.RawInline || in.URL == "odt" || in.URL == "opendocument" {
+					return false
+				}
+			}
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 // openList is a text:list being written: how to open it again after a
 // table, and whether its current item is a list-item or the list-header
 // that continues one.
@@ -236,6 +265,9 @@ func (w *writer) items(l *model.Block, i *int, paras []*office.Node, t *tmpl, id
 	var s strings.Builder
 	top := w.openLists[len(w.openLists)-1]
 	for _, it := range l.Children {
+		if foreignOnly(it) {
+			continue // nothing of it shows in ODT: no empty item
+		}
 		top.item = "text:list-item"
 		s.WriteString("<text:list-item>")
 		for _, c := range it.Children {

@@ -194,13 +194,6 @@ func (p *inl) command(s string, i int) int {
 				return next
 			}
 		}
-	case "hyperlink": // \hyperlink{target}{text}
-		if target, m, ok := group(s, n); ok {
-			if arg, next, ok := group(s, m); ok {
-				p.add(model.Inline{Kind: model.Link, URL: "#" + strings.TrimSpace(target), Children: inlines(arg, p.r)})
-				return next
-			}
-		}
 	case "url":
 		if url, next, ok := group(s, n); ok {
 			u := unescapeURL(url)

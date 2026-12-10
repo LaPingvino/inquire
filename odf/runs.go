@@ -293,6 +293,10 @@ func (w *writer) picture(in *model.Inline) string {
 		href = part
 	case images.IsRemote(in.URL): // linked by its address, not in the package
 		href = in.URL
+	case in.URL != "" && !strings.HasPrefix(in.URL, "/") && !strings.Contains(in.URL, ":"):
+		// a file beside the document, not in the bundle: linked, relative
+		// to the document (ODF counts from inside the package, hence ../)
+		href = "../" + in.URL
 	default:
 		return textXML(in.Text, false)
 	}

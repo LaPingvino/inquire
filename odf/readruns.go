@@ -294,6 +294,9 @@ func (ps *pstate) frame(k *office.Node, marks []office.Mark) {
 	if !ok && images.IsRemote(href) {
 		asset, ok = href, true // a picture linked by its address
 	}
+	if rel, beside := strings.CutPrefix(href, "../"); !ok && beside && rel != "" {
+		asset, ok = rel, true // a picture linked beside the document
+	}
 	if !ok {
 		ps.skip("draw:frame")
 		ps.content = true
