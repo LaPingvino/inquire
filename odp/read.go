@@ -660,8 +660,8 @@ func (d *deck) index(b *bundle.Bundle) (*office.Index, error) {
 	return idx, nil
 }
 
-// slideHash is a slide's content: its master, title, body and notes as
-// text.
+// slideHash is a slide's content: its master, title, body, notes and
+// footnotes as text.
 func slideHash(s slides.Slide) string {
 	parts := []string{s.Master, djot.WriteInlines(s.Title)}
 	for _, bl := range s.Body {
@@ -670,6 +670,12 @@ func slideHash(s slides.Slide) string {
 	parts = append(parts, "notes")
 	for _, bl := range s.Notes {
 		parts = append(parts, djot.WriteBlock(bl))
+	}
+	if len(s.Footnotes) > 0 { // the footnotes box
+		parts = append(parts, "footnotes")
+		for _, bl := range s.Footnotes {
+			parts = append(parts, djot.WriteBlock(bl))
+		}
 	}
 	return office.Key(parts...)
 }

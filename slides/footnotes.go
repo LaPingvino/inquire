@@ -114,7 +114,37 @@ func joinFootnotes(parts []Part) []*model.Block {
 		walk(p.Body)
 		walk(p.Notes)
 	}
+	for i := range parts { // raised labels whose note is not on the slide: ordinary superscripts
+		p := &parts[i]
+		p.Title = plainSup(p.Title)
+		model.Walk(append(append([]*model.Block{}, p.Body...), p.Notes...), func(bl, _ *model.Block) bool {
+			bl.Inlines = plainSup(bl.Inlines)
+			for _, r := range bl.Rows {
+				for c := range r {
+					r[c] = plainSup(r[c])
+				}
+			}
+			return true
+		})
+	}
 	return out
+}
+
+// plainSup takes NoteClass off superscripts.
+func plainSup(ins []model.Inline) []model.Inline {
+	for i := range ins {
+		if ins[i].Kind == model.Sup && ins[i].Attr.HasClass(NoteClass) {
+			var cls []string
+			for _, c := range ins[i].Attr.Classes {
+				if c != NoteClass {
+					cls = append(cls, c)
+				}
+			}
+			ins[i].Attr.Classes = cls
+		}
+		ins[i].Children = plainSup(ins[i].Children)
+	}
+	return ins
 }
 
 func noteText(fn *model.Block) string {

@@ -443,6 +443,8 @@ func (pt *patcher) page(n int, pg *page, was, cs slides.Slide) string {
 		x.WriteString(pt.shapeXML(pw, pg, cut, k, sh, p, was, cs))
 		x.WriteString(strings.Join(p.after[k], ""))
 	}
+	x.WriteString(pt.newFoot(pw, pg, cs))
+	x.WriteString(pt.editedPictures(pw, was, cs))
 	if pg.notes == nil && len(cs.Notes) > 0 {
 		x.WriteString(pw.notes(cs))
 	}
@@ -476,6 +478,15 @@ func (pt *patcher) shapeXML(pw *pageW, pg *page, cut office.Body, k int, sh *sha
 			x.WriteString(pt.shapeXML(pw, pg, gcut, j, m, p, was, cs))
 		}
 		return x.String() + gcut.Suffix
+	case shFoot: // the footnotes box: written again when the notes changed
+		ps := slides.FootParas(cs)
+		switch {
+		case footText(was) == footText(cs):
+			return cut.Slot(k)
+		case len(ps) == 0:
+			return ""
+		}
+		return cut.Glue[k] + pt.fill(sh.n, sh.n, sh.box, pw.paras(ps, true))
 	case shTitle:
 		switch {
 		case djot.WriteInlines(was.Title) == djot.WriteInlines(cs.Title):
@@ -521,6 +532,41 @@ func (pt *patcher) shapeXML(pw *pageW, pg *page, cut office.Body, k int, sh *sha
 }
 
 func notesText(bs []*model.Block) string { return djot.Write(bs) }
+
+// footText is a slide's footnotes as text.
+func footText(s slides.Slide) string { return djot.Write(s.Footnotes) }
+
+// newFoot is a footnotes box at the body's foot for a page that has
+// none and now cites notes ("" otherwise).
+func (pt *patcher) newFoot(pw *pageW, pg *page, cs slides.Slide) string {
+	ps := slides.FootParas(cs)
+	if len(ps) == 0 {
+		return ""
+	}
+	for _, sh := range pg.all() {
+		if sh.kind == shFoot {
+			return ""
+		}
+	}
+	bb := pt.bodyBox(cs)
+	box := slides.Box{X: bb.X, Y: bb.Y + bb.H*0.8, W: bb.W, H: bb.H * 0.2}
+	return fmt.Sprintf(`<draw:frame draw:style-name="%sgr1" draw:name="%s" %s><draw:text-box>%s</draw:text-box></draw:frame>`,
+		pw.pre, slides.FootnotesName, geom(box), pw.paras(ps, true))
+}
+
+// editedPictures are the pictures an edit put in the slide's text, as
+// frames over the body (the text itself does not hold them).
+func (pt *patcher) editedPictures(pw *pageW, was, cs slides.Slide) string {
+	pics := slides.EditedPictures(cs, djot.WriteInlines(was.Title) != djot.WriteInlines(cs.Title), func(bl *model.Block) bool {
+		e := pt.byID[bl.ID()]
+		return e == nil || bl.ID() == "" || len(e.Hashes) == 0 || blockKey(bl) != e.Hashes[0]
+	})
+	var x strings.Builder
+	for i, box := range slides.PictureBoxes(len(pics), pt.bodyBox(cs)) {
+		x.WriteString(pw.picture(slides.Region{Box: box, Picture: &pics[i].Image, Link: pics[i].Link}))
+	}
+	return x.String()
+}
 
 // frameOf is the draw:frame under n that holds box.
 func frameOf(n, box *office.Node) *office.Node {

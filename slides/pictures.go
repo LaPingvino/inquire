@@ -150,6 +150,27 @@ func Fit(box Box, data []byte, ext string) Box {
 	return Box{X: box.X + (box.W-w)/2, Y: box.Y + (box.H-h)/2, W: w, H: h}
 }
 
+// EditedPictures are the pictures an edit put in a slide's text, which
+// a patching writer (one that keeps the deck it read and writes again
+// only what changed) adds as picture shapes of their own, as Arrange
+// does: in the title when titleChanged, in body blocks (not figures)
+// and notes blocks for which changed reports true.
+func EditedPictures(s Slide, titleChanged bool, changed func(bl *model.Block) bool) []Pic {
+	var out []Pic
+	if titleChanged {
+		out = append(out, Pictures(s.Title)...)
+	}
+	for _, bl := range append(append([]*model.Block{}, s.Body...), s.Notes...) {
+		if bl.Kind != model.Raw && !IsFigure(bl) && changed(bl) {
+			out = append(out, blockPictures([]*model.Block{bl})...)
+		}
+	}
+	return out
+}
+
+// PictureBoxes lays n pictures out in box, side by side in rows.
+func PictureBoxes(n int, box Box) []Box { return grid(n, box, 6) }
+
 // grid lays n pictures out in box: rows of equal cells, as many columns
 // as keeps the cells about as wide as tall.
 func grid(n int, box Box, gap float64) []Box {

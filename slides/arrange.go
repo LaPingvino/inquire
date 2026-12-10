@@ -59,26 +59,34 @@ func Arrange(s Slide, body Box, fontSize float64) []Region {
 	if pics := Pictures(s.Title); len(pics) > 0 {
 		units = append([]unit{{pics: pics}}, units...)
 	}
-	if len(s.Footnotes) > 0 {
-		var ps []Para
-		for _, fn := range s.Footnotes {
-			fps := a.paras(fn.Children, 0, 0, false)
-			for i := range fps {
-				fps[i].Small = true
-			}
-			label := model.Inline{Kind: model.Sup, Children: []model.Inline{model.T(fn.Label)}}
-			if len(fps) == 0 {
-				fps = []Para{{Small: true}}
-			}
-			fps[0].Inlines = append([]model.Inline{label, model.T(" ")}, fps[0].Inlines...)
-			ps = append(ps, fps...)
-		}
+	if ps := FootParas(s); len(ps) > 0 {
 		units = append(units, unit{paras: ps, foot: true})
 	}
 	if pics := blockPictures(append(append([]*model.Block{}, s.Footnotes...), s.Notes...)); len(pics) > 0 {
 		units = append(units, unit{pics: pics})
 	}
 	return a.place(units, body)
+}
+
+// FootParas are the paragraphs of a slide's footnotes box: each note's
+// paragraphs, small, its first opening with its label in superscript
+// (nil when the slide cites none).
+func FootParas(s Slide) []Para {
+	a := &arranger{steps: Build{At: map[*model.Block]int{}}, size: 20}
+	var ps []Para
+	for _, fn := range s.Footnotes {
+		fps := a.paras(fn.Children, 0, 0, false)
+		for i := range fps {
+			fps[i].Small = true
+		}
+		label := model.Inline{Kind: model.Sup, Children: []model.Inline{model.T(fn.Label)}}
+		if len(fps) == 0 {
+			fps = []Para{{Small: true}}
+		}
+		fps[0].Inlines = append([]model.Inline{label, model.T(" ")}, fps[0].Inlines...)
+		ps = append(ps, fps...)
+	}
+	return ps
 }
 
 // Paras flattens blocks (speaker notes, a text frame) into paragraphs,

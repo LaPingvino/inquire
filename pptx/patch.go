@@ -551,6 +551,8 @@ func (p *patcher) patchSlide(src *slide, s slides.Slide) error {
 			}
 		}
 	}
+	p.patchFoot(sw, src, s, repl)
+	p.editedPictures(sw, src, s)
 	if len(fresh) > 0 {
 		bb, _ := slides.FrameBox(p.l, slides.MasterOf(p.l, s.Master), "body", p.w, p.h)
 		var text []*model.Block
@@ -595,6 +597,67 @@ func (p *patcher) patchSlide(src *slide, s slides.Slide) error {
 		p.changed[relsName(src.p.name)] = sr.bytes()
 	}
 	return nil
+}
+
+// patchFoot writes the slide's footnotes box again (its paragraphs
+// from the footnotes the slide now cites), takes it away when it cites
+// none, or adds one at the body's foot.
+func (p *patcher) patchFoot(sw *slideW, src *slide, s slides.Slide, repl map[*office.Node]string) {
+	ps := slides.FootParas(s)
+	found := false
+	for _, sh := range src.shapes {
+		if sh.kind != shFoot {
+			continue
+		}
+		found = true
+		if len(ps) == 0 {
+			repl[sh.n] = ""
+			continue
+		}
+		repl[sh.n] = p.withParas(src.p.data, sh.n, sw.paras(0, ps, p.bodySize))
+	}
+	if found || len(ps) == 0 {
+		return
+	}
+	bb, _ := slides.FrameBox(p.l, slides.MasterOf(p.l, s.Master), "body", p.w, p.h)
+	box := slides.Box{X: bb.X, Y: bb.Y + bb.H*0.8, W: bb.W, H: bb.H * 0.2}
+	id := sw.next()
+	fmt.Fprintf(&sw.x, `<p:sp><p:nvSpPr><p:cNvPr id="%d" name="%s"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>`+
+		`<p:spPr>%s<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr>`+
+		`<p:txBody><a:bodyPr wrap="square" rtlCol="0"><a:normAutofit/></a:bodyPr><a:lstStyle/>%s</p:txBody></p:sp>`,
+		id, slides.FootnotesName, xfrm(box), sw.paras(id, ps, p.bodySize))
+}
+
+// editedPictures adds the pictures an edit put in the slide's text as
+// picture shapes over the body (the text itself does not hold them).
+func (p *patcher) editedPictures(sw *slideW, src *slide, s slides.Slide) {
+	oldTitle := ""
+	if src.title != nil && src.title.kind == shTitle {
+		oldTitle = djot.WriteInlines(p.d.titleInlines(src, src.title))
+	}
+	pics := slides.EditedPictures(s, djot.WriteInlines(s.Title) != oldTitle, func(bl *model.Block) bool {
+		e := p.entries[bl.ID()]
+		if e == nil {
+			return true
+		}
+		us := unitsOf(bl)
+		if len(us) != len(e.Hashes) {
+			return true
+		}
+		for i, u := range us {
+			if unitKey(u) != e.Hashes[i] {
+				return true
+			}
+		}
+		return false
+	})
+	if len(pics) == 0 {
+		return
+	}
+	bb, _ := slides.FrameBox(p.l, slides.MasterOf(p.l, s.Master), "body", p.w, p.h)
+	for i, box := range slides.PictureBoxes(len(pics), bb) {
+		sw.picture(slides.Region{Box: box, Picture: &pics[i].Image, Link: pics[i].Link})
+	}
 }
 
 // visual writes a picture or table block at box.

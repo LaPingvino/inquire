@@ -23,7 +23,7 @@ func TestJoinFootnotes(t *testing.T) {
 		}
 	}
 	plain := djot.Write(Join([]Part{{ID: "s1", Body: djot.Parse("x^2^{.noteref}\n").Blocks, Foot: djot.Parse("Plain text box\n").Blocks}}))
-	if !strings.Contains(plain, "x^2^{.noteref}") || !strings.Contains(plain, "Plain text box") || strings.Contains(plain, "[^") {
+	if !strings.Contains(plain, "x^2^") || strings.Contains(plain, "noteref") || !strings.Contains(plain, "Plain text box") || strings.Contains(plain, "[^") {
 		t.Errorf("not a footnotes box:\n%s", plain)
 	}
 }
