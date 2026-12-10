@@ -88,3 +88,39 @@ func TestGridLayout(t *testing.T) {
 	// is under it, and the caption under its own photo (4.5cm)
 	near("the photo's caption under it", get("Photo:")-ben, 1.5*cm+4.5*cm)
 }
+
+// A cell merged over two rows leaves its column to it in the second: the
+// cell after it there is in the second column.
+func TestGridRowSpan(t *testing.T) {
+	b, err := bundle.Parse(`::: {table=grid columns="3cm 3cm"}
+::: {table=row}
+::: {table=cell rowspan=2}
+Tall
+:::
+
+::: {table=cell}
+Rightone
+:::
+:::
+
+::: {table=row}
+::: {table=cell}
+Righttwo
+:::
+:::
+:::
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	res, err := PDF(b, &buf, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := texts(res.Drawing.Pages[0])
+	one, two := find(ts, "Rightone"), find(ts, "Righttwo")
+	if one == nil || two == nil || math.Abs(one.X-two.X) > 0.5 || two.Y <= one.Y {
+		t.Errorf("the second row's cell is not under the first's: %+v %+v", one, two)
+	}
+}

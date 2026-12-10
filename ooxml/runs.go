@@ -292,6 +292,7 @@ func addFormats(els map[string]string, f *office.Formats, w *writer) {
 	if f.Sup {
 		els["vertAlign"] = `<w:vertAlign w:val="superscript"/>`
 	}
+	runDirectXML(els, f.Direct)
 }
 
 const emuPerPt = 12700

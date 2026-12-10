@@ -39,6 +39,7 @@ func (r *renderer) grid(b *model.Block, def string) *prose.Block {
 func (r *renderer) gridCell(c *model.Block, def string) prose.GridCell {
 	gc := prose.GridCell{Blocks: r.blocks(c.Children, def), Fill: rgb(c.Attr.Get("background")), VAlign: c.Attr.Get("valign")}
 	gc.Span, _ = strconv.Atoi(c.Attr.Get("colspan"))
+	gc.Rows, _ = strconv.Atoi(c.Attr.Get("rowspan"))
 	all := c.Attr.Get("border")
 	for i, side := range []string{"top", "right", "bottom", "left"} {
 		v := c.Attr.Get("border-" + side)

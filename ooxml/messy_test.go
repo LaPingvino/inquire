@@ -65,8 +65,8 @@ func TestMessyImport(t *testing.T) {
 
 # Introduction {#p2}
 
-{#start}
-Split *runs* on page {{page}}, dated 1 May 2026.
+{#start align=justify space-after=6pt}
+[Split *runs* on page ]{font=Georgia size=12pt}{{page}}, dated 1 May 2026.
 
 {=raw #p4 kind=w:p}
 
@@ -79,7 +79,13 @@ A chart:
 1. Item one
 2. Item two
 
-{=raw #p9 kind=w:tbl text=Merged}
+::: {#p9 table=grid}
+::: {table=row}
+::: {table=cell colspan=2}
+Merged
+:::
+:::
+:::
 
 {#p10}
 The end.

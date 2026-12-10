@@ -28,7 +28,10 @@ type RowHeight struct {
 
 // GridCell is a grid's cell.
 type GridCell struct {
-	Span   int // the columns it spans (0: one)
+	Span int // the columns it spans (0: one)
+	// Rows is the rows it is merged over (0: one): the rows under it
+	// leave its columns to it (it is drawn in its first)
+	Rows   int
 	Blocks []*Block
 	Fill   *[3]int
 	// Lines are its borders: top, right, bottom, left (W 0: none)
@@ -107,12 +110,26 @@ func (p *pdfWriter) grid(b *Block, left float64) {
 		return
 	}
 	widths := gridWidths(g, p.right-left)
+	under := map[int][2]int{} // columns a merged cell over has: rows left, span
 	for ri, row := range g.Rows {
 		closeRow := p.open("TR")
 		var cells []gridCell
 		x, col, h := left, 0, 0.0
+		skip := func() { // the columns of cells merged over this row
+			for m, ok := under[col]; ok && m[0] > 0; m, ok = under[col] {
+				under[col] = [2]int{m[0] - 1, m[1]}
+				for k := col; k < min(col+m[1], len(widths)); k++ {
+					x += widths[k]
+				}
+				col += m[1]
+			}
+		}
 		for _, c := range row {
+			skip()
 			n := max(c.Span, 1)
+			if c.Rows > 1 {
+				under[col] = [2]int{c.Rows - 1, n}
+			}
 			w := 0.0
 			for k := col; k < min(col+n, len(widths)); k++ {
 				w += widths[k]
