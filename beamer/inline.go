@@ -90,11 +90,10 @@ func inlines(s string, r *reader) []model.Inline {
 		case '%':
 			i = lineEnd(s, i) + 1
 			continue
-		case '$':
-			end := strings.IndexByte(s[i+1:], '$')
-			if end >= 0 {
-				p.raw(s[i : i+end+2])
-				i += end + 2
+		case '$': // $math$ or $$display math$$, kept whole
+			if end := mathEnd(s, i); end > i+1 {
+				p.raw(s[i:end])
+				i = end
 				continue
 			}
 		case '{':
