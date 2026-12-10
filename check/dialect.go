@@ -196,8 +196,9 @@ func renumbered(b *bundle.Bundle, addrs []string) []Problem {
 	var ps []Problem
 	for i, bl := range b.Doc.Blocks {
 		for _, r := range djot.Renumbered(b.Content, bl) {
-			ps = append(ps, Problem{Warning, "list_number", addrs[i], fmt.Sprintf(
-				"the item written %q reads as %q: a Djot list goes on across a blank line; to start a list of its own there, put {%% a new list %%} (or a paragraph) before it", r[0], r[1])})
+			ps = append(ps, Problem{Warning, "list_number", addrs[i], fmt.Sprintf("the item written %q reads as %q: "+
+				"a Djot list goes on across a blank line; to start a list of its own there, "+
+				"put {%% a new list %%} (or a paragraph) before it", r[0], r[1])})
 			break
 		}
 	}
