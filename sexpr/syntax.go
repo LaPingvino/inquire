@@ -329,7 +329,8 @@ func (lay Layout) write(b *strings.Builder, n Node, indent int) {
 }
 
 // leading is how many items go on a broken list's first line: the head,
-// and the atoms and :key value pairs before its first child list.
+// and the atoms, :key value pairs and (@ …) attributes before its first
+// child list.
 func leading(items []Node) int {
 	i := 0
 	for i < len(items) {
@@ -344,7 +345,7 @@ func leading(items []Node) int {
 			i += 2
 		case it.Kind == Keyword && i+1 < len(items):
 			i += 2
-		case it.Kind != List:
+		case it.Kind != List || it.Head() == "@": // atoms and the attributes
 			i++
 		default:
 			return i
