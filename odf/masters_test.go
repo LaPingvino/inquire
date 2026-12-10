@@ -57,26 +57,26 @@ func TestHeadersImport(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"::: {#Header_First_Page frame=Header_First_Page}\n::: {#Logo_box frame=Logo_box}\n",
+		"::: {#Header_First frame=Header_First}\n::: {#Logo_box frame=Logo_box}\n",
 		"Town Hall\n:::\n\n",
 		"Issue 4, May\n:::",
-		"::: {#Footer_First_Page frame=Footer_First_Page}\n",
-		"::: {#Header_Standard frame=Header_Standard}\n",
+		"::: {#Footer_First frame=Footer_First}\n",
+		"::: {#Header frame=Header}\n",
 	} {
 		if !strings.Contains(b.Content, want) {
 			t.Errorf("content lacks\n%s\nin\n%s", want, b.Content)
 		}
 	}
-	h, _ := b.Layout.Anchored("Header_First_Page")
+	h, _ := b.Layout.Anchored("Header_First")
 	if h.Anchor != layout.AnchorPage || h.Page != 1 || h.Pages != "" || h.Region != layout.RegionHeader || layout.Cm(h.Y) != "2cm" ||
 		layout.Cm(h.W) != "17cm" || !h.Grow || h.Wrap != layout.WrapNone || h.Margin != "0cm 0cm 0.5cm 0cm" {
 		t.Errorf("first page's header: %+v", h)
 	}
-	f, _ := b.Layout.Anchored("Footer_First_Page")
+	f, _ := b.Layout.Anchored("Footer_First")
 	if f.VPos != "bottom" || f.VRel != "margin" || f.Region != layout.RegionFooter {
 		t.Errorf("footer: %+v", f)
 	}
-	s, _ := b.Layout.Anchored("Header_Standard")
+	s, _ := b.Layout.Anchored("Header")
 	if s.Pages != "after" || s.Page != 1 {
 		t.Errorf("the other pages' header: %+v", s)
 	}
@@ -105,7 +105,7 @@ func TestHeaderEditIsRefused(t *testing.T) {
 	src := headed(t)
 	var b *bundle.Bundle
 	removed, added, out := edited(t, src, func(bb *bundle.Bundle) {
-		if err := edit.Set(bb, "Header_First_Page-p2", "Issue 5, June"); err != nil {
+		if err := edit.Set(bb, "Header_First-p2", "Issue 5, June"); err != nil {
 			t.Fatal(err)
 		}
 		b = bb
@@ -122,11 +122,36 @@ func TestHeaderEditIsRefused(t *testing.T) {
 	}
 	found := false
 	for _, p := range check.Run(b) {
-		if p.Code == "passthrough_lost" && p.Address == "#Header_First_Page" {
+		if p.Code == "passthrough_lost" && p.Address == "#Header_First" {
 			found = true
 		}
 	}
 	if !found {
 		t.Error("check does not warn of the header's edit")
+	}
+}
+
+// A header and footer keep their names through ODT (Muĉjo's 052: they
+// came back Header_Standard and Footer_Standard).
+func TestHeaderNamesKept(t *testing.T) {
+	src := "+++\n[[layout.frames]]\nname = \"Header\"\nanchor = \"page\"\npage = 1\npages = \"all\"\nregion = \"header\"\n\n" +
+		"[[layout.frames]]\nname = \"Footer\"\nanchor = \"page\"\npage = 1\npages = \"all\"\nregion = \"footer\"\n+++\n" +
+		"::: {frame=Header}\nRunning head\n:::\n\n::: {frame=Footer}\nRunning foot\n:::\n\nBody text.\n"
+	b, err := bundle.Parse(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if err := Export(b, &buf); err != nil {
+		t.Fatal(err)
+	}
+	back, err := Read(buf.Bytes(), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"{frame=Header}\nRunning head", "{frame=Footer}\nRunning foot"} {
+		if !strings.Contains(back.Content, want) {
+			t.Errorf("no %q in:\n%s", want, back.Content)
+		}
 	}
 }
