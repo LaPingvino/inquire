@@ -351,7 +351,7 @@ func (pt *patcher) assign(pw *pageW, pg *page, cs slides.Slide) *plan {
 		}
 		switch {
 		case sh != nil && sh.kind == shText:
-			if lastText == nil && len(pending) > 0 {
+			if lastText == nil && len(pending) > 0 && pg.body == nil {
 				p.text[sh] = append(p.text[sh], pending...)
 				pending = nil
 			}

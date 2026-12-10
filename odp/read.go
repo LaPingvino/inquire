@@ -322,6 +322,10 @@ func (d *deck) readShapes(p *page) {
 			sh.kind = shPage // forms, animations, foreign elements
 		case n.Is(nsDraw, "frame"):
 			d.frame(p, sh)
+		case !n.Is(nsDraw, "g") && len(textEls(n)) > 0:
+			// a shape's own text (a custom shape, a rectangle, …) reads as
+			// a text box's
+			sh.kind, sh.box, sh.els = shText, n, textEls(n)
 		case strings.TrimSpace(n.InnerText()) != "":
 			sh.kind = shRaw // custom shapes, groups, … with text
 		default:

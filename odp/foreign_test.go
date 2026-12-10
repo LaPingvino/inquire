@@ -122,8 +122,8 @@ func foreignODPWith(t *testing.T, content string, extra map[string][]byte) []byt
 }
 
 // TestReadForeign: a LibreOffice-like deck reads into slides, masters by
-// their display names, lists, looks, notes, a picture, a raw block for
-// the custom shape, and no footer.
+// their display names, lists, looks, notes, a picture, the custom
+// shape's text, and no footer.
 func TestReadForeign(t *testing.T) {
 	b, err := Read(foreignODP(t))
 	if err != nil {
@@ -133,7 +133,7 @@ func TestReadForeign(t *testing.T) {
 		"## Foreign deck {#s1 master=TitleSlide}", "{#s1-1}\nSubtitle line",
 		"## Second {#s2 master=TitleAndContent}", "- First *bold*\n  - Nested", "{#s2-2}\nA plain paragraph",
 		"![Logo](assets/logo.png)", "::: notes\nSpeak _slowly_.\n:::",
-		"## Third {#s3 master=TitleAndContent}", "kind=custom-shape", "Shape text",
+		"## Third {#s3 master=TitleAndContent}", "{#s3-1}\nShape text",
 	} {
 		if !strings.Contains(b.Content, want) {
 			t.Errorf("no %q in:\n%s", want, b.Content)
