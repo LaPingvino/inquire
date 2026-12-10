@@ -207,3 +207,22 @@ func TestTranslateTopLevelFront(t *testing.T) {
 		t.Errorf("front matter:\n%s", got)
 	}
 }
+
+// TestTranslateQuotationRefused: merge says a quotation's target was
+// ignored, and lists the quotation as still to get its authorised
+// translation.
+func TestTranslateQuotationRefused(t *testing.T) {
+	dir := t.TempDir()
+	doc, out := filepath.Join(dir, "doc.dj"), filepath.Join(dir, "doc-pt.dj")
+	if err := os.WriteFile(doc, []byte(river), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	o, code := translateInto(t, doc, out, map[string]string{"We walked along the river.": "Caminhámos ao longo do rio."})
+	if code != 0 || !strings.Contains(o, "quotations still to get their authorised translation (1): b3.1") ||
+		!strings.Contains(o, "targets ignored: a quotation from a published source takes its authorised translation, not a new one (1): b3.1") {
+		t.Errorf("report:\n%s", o)
+	}
+	if got, _ := os.ReadFile(out); strings.Contains(string(got), "Caminhámos") {
+		t.Errorf("the quotation translated anew:\n%s", got)
+	}
+}

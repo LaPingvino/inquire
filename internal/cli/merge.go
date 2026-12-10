@@ -328,6 +328,7 @@ func mergeTranslation(e *Env, c *ctx, j mergeJob) error {
 	}
 	list("not translated, kept in the source language", rep.Untranslated)
 	list("quotations still to get their authorised translation", rep.Quotations)
+	list("targets ignored: a quotation from a published source takes its authorised translation, not a new one", rep.Ignored)
 	list("in the file but not in the document (another version?)", rep.Unknown)
 	list("in the document but not in the file", rep.Missing)
 	return c.ok(e, map[string]any{"out": j.out, "written": !c.dryrun, "report": rep}, t.String())

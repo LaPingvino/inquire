@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -39,8 +40,13 @@ type Unit struct {
 	Source    []model.Inline
 	Target    []model.Inline
 	HasTarget bool // a target with text
-	Notes     []string
-	Data      map[string]string // the original data, by id
+	// Refused: the unit is translate="no" and has a target all the
+	// same; the target is kept here but never used (HasTarget false):
+	// a quotation from a published source takes its authorised
+	// translation, not one made anew
+	Refused bool
+	Notes   []string
+	Data    map[string]string // the original data, by id
 }
 
 // Text is the unit's text in the target language when it has one, else
@@ -193,6 +199,9 @@ func readUnit(d *xml.Decoder, start xml.StartElement) (*Unit, error) {
 				u.Source = inlinesOf(src, data)
 				u.Target = inlinesOf(trg, data)
 				u.HasTarget = strings.TrimSpace(model.PlainText(u.Target)) != "" || hasCode(u.Target)
+				if u.HasTarget && !u.Translate {
+					u.HasTarget, u.Refused = false, true
+				}
 				return u, nil
 			}
 		case xml.CharData:
@@ -319,6 +328,17 @@ func (f *File) Bundle() (*bundle.Bundle, error) {
 	}
 	if u, ok := f.Units["meta.title"]; ok {
 		b.Meta.Title = model.PlainText(u.Text())
+	}
+	var refused []string
+	for id, u := range f.Units {
+		if u.Refused {
+			refused = append(refused, id)
+		}
+	}
+	sort.Strings(refused)
+	for _, id := range refused {
+		b.Notes = append(b.Notes, "unit "+id+": its target ignored, the source text kept: "+
+			"a quotation from a published source (translate=\"no\") takes its authorised translation, not a new one")
 	}
 	return b, nil
 }

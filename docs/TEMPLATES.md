@@ -303,11 +303,17 @@ pictures travel with the file, so it also reads back on its own
 place keeps its paragraph's look and gets `lang` (the target's; the
 source's where a place was left untranslated, a quotation awaiting its
 authorised translation for one), and the report lists what was left,
-what is still to be put in and what the two sides do not share. Not in
-the file yet: a DOCX's header and footer text (DOCX headers are not
-imported, DESIGN §7) and text inside content controls kept as
-passthrough; a picture in a translated paragraph is related anew
-(`document.xml.rels` changes, the picture is the same).
+what is still to be put in and what the two sides do not share. A
+quotation's target is never put in, even when the translator (or a tool
+filling every target) gave one, or took its `translate="no"` off: the
+place stays in the source language, is listed among the quotations
+still to get their authorised translation, and the report says the
+target was ignored and why (`convert book.xlf` notes it the same way,
+and the glossary check does not read it). A DOCX's header and footer
+text travel as units of their own and go back into their parts. Not in
+the file yet: text inside content controls kept as passthrough; a
+picture in a translated paragraph is related anew (`document.xml.rels`
+changes, the picture is the same).
 
 The glossary is per target language, the source term with the target
 terms that may stand for it (a trailing `*` for inflected forms):

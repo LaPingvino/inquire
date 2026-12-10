@@ -189,3 +189,54 @@ func TestDocxBack(t *testing.T) {
 		t.Errorf("untranslated text left:\n%s", got)
 	}
 }
+
+// TestQuotationTargetIgnored: a target on a quotation from a published
+// source is not put in, whether the unit still says translate="no" or
+// the translator took that off: the place stays in the source
+// language, among the quotations still to get their authorised
+// translation, and the report says the target was ignored.
+func TestQuotationTargetIgnored(t *testing.T) {
+	const quote = "Let every house keep one lamp burning toward the road."
+	for _, flag := range []string{` translate="no"`, ""} {
+		b := load(t)
+		var out bytes.Buffer
+		if err := Write(b, &out, Options{TrgLang: "nl"}); err != nil {
+			t.Fatal(err)
+		}
+		x := out.String()
+		if !strings.Contains(x, ` translate="no" inq:kind="para"`) {
+			t.Fatalf("the quotation is not translate=no:\n%s", x)
+		}
+		x = strings.Replace(x, ` translate="no" inq:kind="para"`, flag+` inq:kind="para"`, 1)
+		x = strings.Replace(x, quote+"</source>", quote+`</source><target>Laat elk huis een lamp branden.</target>`, 1)
+		f, err := Parse([]byte(x))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ps := f.Pairs(); flag != "" && slicesHasTarget(ps, "Laat elk huis") {
+			t.Errorf("the glossary check would read the ignored target: %v", ps)
+		}
+		r := Apply(b, f)
+		if len(r.Ignored) != 1 || len(r.Quotations) != 1 || r.Ignored[0] != r.Quotations[0] || len(r.Translated) != 0 {
+			t.Errorf("%q: report %+v", flag, r)
+		}
+		if strings.Contains(b.Content, "Laat elk huis") || !strings.Contains(b.Content, quote) {
+			t.Errorf("%q: the quotation:\n%s", flag, b.Content)
+		}
+		if flag != "" {
+			rb, err := f.Bundle()
+			if err != nil || len(rb.Notes) != 1 || !strings.Contains(djot.Write(rb.Doc.Blocks), quote) {
+				t.Errorf("read on its own: %v %v", rb.Notes, err)
+			}
+		}
+	}
+}
+
+func slicesHasTarget(ps []Pair, s string) bool {
+	for _, p := range ps {
+		if strings.Contains(p.Target, s) {
+			return true
+		}
+	}
+	return false
+}

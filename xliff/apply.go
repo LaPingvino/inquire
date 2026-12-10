@@ -19,6 +19,12 @@ type Report struct {
 	// Quotations are quotations with a source left in the source
 	// language: their authorised translation is still to be put in.
 	Quotations []string `json:"quotations,omitempty"`
+	// Ignored are units whose target was not put in: a quotation from a
+	// published source (translate="no", or a quotation with a source in
+	// the document) takes its authorised translation, not one made anew.
+	// Its place stays in the source language and is listed among the
+	// Quotations still to get theirs.
+	Ignored []string `json:"ignored,omitempty"`
 	// Unknown are units of the file the document has no place for (the
 	// file was made from another version of it).
 	Unknown []string `json:"unknown,omitempty"`
@@ -100,7 +106,10 @@ func put(n node, f *File, r *Report, quoted bool) (kept bool) {
 		r.Missing = append(r.Missing, n.id)
 		return false
 	}
-	if !u.HasTarget {
+	if u.Refused || u.HasTarget && quoted && !n.source {
+		r.Ignored = append(r.Ignored, n.id)
+	}
+	if !u.HasTarget || quoted && !n.source {
 		r.Untranslated = append(r.Untranslated, n.id)
 		if quoted && !n.source {
 			r.Quotations = append(r.Quotations, n.id)
