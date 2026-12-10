@@ -1,0 +1,49 @@
+The MIT License (MIT)
+
+The committed corpus files under the MIT licence, with their copyright notices:
+
+- docx/pydocx-test.docx: Copyright (c) 2013 Steve Canny (python-docx test files (https://github.com/python-openxml/python-docx))
+- docx/pydocx-having-images.docx: Copyright (c) 2013 Steve Canny (python-docx test files (https://github.com/python-openxml/python-docx))
+- docx/pydocx-comments-rich-para.docx: Copyright (c) 2013 Steve Canny (python-docx test files (https://github.com/python-openxml/python-docx))
+- pptx/pptxlib-slide-masters.pptx: Copyright (c) 2013 Steve Canny (python-pptx https://github.com/scanny/python-pptx (licence https://github.com/scanny/python-pptx/blob/278b47b1dedd5b46ee84c286e77cdfb0bf4594be/LICENSE))
+- pptx/pptxlib-notes.pptx: Copyright (c) 2013 Steve Canny (python-pptx https://github.com/scanny/python-pptx (licence https://github.com/scanny/python-pptx/blob/278b47b1dedd5b46ee84c286e77cdfb0bf4594be/LICENSE))
+- pptx/pptxlib-pictures.pptx: Copyright (c) 2013 Steve Canny (python-pptx https://github.com/scanny/python-pptx (licence https://github.com/scanny/python-pptx/blob/278b47b1dedd5b46ee84c286e77cdfb0bf4594be/LICENSE))
+- pptx/pptxlib-chart.pptx: Copyright (c) 2013 Steve Canny (python-pptx https://github.com/scanny/python-pptx (licence https://github.com/scanny/python-pptx/blob/278b47b1dedd5b46ee84c286e77cdfb0bf4594be/LICENSE))
+- pptx/shapecrawler-svg.pptx: Copyright (c) 2019-2026 Adam Shakhabov (ShapeCrawler https://github.com/ShapeCrawler/ShapeCrawler (licence https://github.com/ShapeCrawler/ShapeCrawler/blob/2ab474918ac89e7bbb8d7c649aca708d298171e2/LICENSE))
+- pptx/oxsdk-zh-traditional.pptx: Copyright (c) .NET Foundation and Contributors (Open-XML-SDK https://github.com/dotnet/Open-XML-SDK (licence https://github.com/dotnet/Open-XML-SDK/blob/431ab05cf160248cc3885a4a766026d4f8243792/LICENSE))
+- pptx/oxsdk-table-large.pptx: Copyright (c) .NET Foundation and Contributors (Open-XML-SDK https://github.com/dotnet/Open-XML-SDK (licence https://github.com/dotnet/Open-XML-SDK/blob/431ab05cf160248cc3885a4a766026d4f8243792/LICENSE))
+- pptx/oxsdk-strict-vertical.pptx: Copyright (c) .NET Foundation and Contributors (Open-XML-SDK https://github.com/dotnet/Open-XML-SDK (licence https://github.com/dotnet/Open-XML-SDK/blob/431ab05cf160248cc3885a4a766026d4f8243792/LICENSE))
+- tex/arguelles-demo.tex: Copyright (c) 2020 Michele Piazzai (Arguelles beamer theme https://github.com/piazzai/arguelles (licence https://github.com/piazzai/arguelles/blob/868676d153dfb5f6a92dfe0c243135aa480d9bf8/LICENSE))
+- tex/sustech-zh.tex: Copyright (c) 2018 SunYan (Latex-Beamer-Template https://github.com/SunYanCN/Latex-Beamer-Template (licence https://github.com/SunYanCN/Latex-Beamer-Template/blob/241613926b9f5966de37911104bfd1255f902f66/LICENSE))
+- tex/ruc-zh.tex: Copyright (c) 2021 WUWENQUAN (RUC-Beamer-Theme https://github.com/GohUnTsuan/RUC-Beamer-Theme (licence https://github.com/GohUnTsuan/RUC-Beamer-Theme/blob/cb04e44c9f66ba000a63615993d052ed389200ea/LICENSE))
+- tex/persian-xepersian.tex: Copyright (c) 2024 matrixgram (hello-tex https://github.com/mhayeri1994/hello-tex (licence https://github.com/mhayeri1994/hello-tex/blob/34f69668c350b5ad9d3b94404f625e5251ab89ec/LICENSE))
+- md/pandoc-academic.md: Copyright (c) 2018 Moritz Mähr (academic-pandoc-template https://github.com/maehr/academic-pandoc-template (licence https://github.com/maehr/academic-pandoc-template/blob/b029b8645bbf2406757935c5b5a686c5dfd9967f/LICENSE.md))
+- md/pandoc-simple.md: Copyright (c) 2022 jmablog (simple-presentations-generator https://github.com/jmablog/simple-presentations-generator (licence https://github.com/jmablog/simple-presentations-generator/blob/ec0d86268295f2888d233fc41c5e05524435a43c/LICENSE))
+- md/marp-neobeam.md: Copyright (c) 2024 Embracket (neobeam https://github.com/mikael-ros/neobeam (licence https://github.com/mikael-ros/neobeam/blob/15b9deea62724811b28f38ef826043d850d82d15/LICENSE))
+- md/slidev-starter.md: Copyright (c) 2020-PRESENT Anthony Fu (Slidev https://github.com/slidevjs/slidev (licence https://github.com/slidevjs/slidev/blob/dd05e1d93e4fd1aa23ff68714f25886abac92be2/LICENSE))
+- md/revealjs-markdown.md: Copyright (C) 2011-2026 Hakim El Hattab and reveal.js contributors (reveal.js https://github.com/hakimel/reveal.js (licence https://github.com/hakimel/reveal.js/blob/e240e175232fa2de660a02bc0d7bf5f655b159bb/LICENSE))
+- md/marp-cli-demo.md: Copyright (c) 2018 Marp team (Marp CLI https://github.com/marp-team/marp-cli (licence https://github.com/marp-team/marp-cli/blob/ffc4128626cbc64965fe1cc805717c6d4438c384/LICENSE))
+- md/jsalgo-readme-ar.md: Copyright (c) 2018 Oleksii Trekhleb (trekhleb/javascript-algorithms https://github.com/trekhleb/javascript-algorithms)
+- md/jsalgo-readme-he.md: Copyright (c) 2018 Oleksii Trekhleb (trekhleb/javascript-algorithms https://github.com/trekhleb/javascript-algorithms)
+- md/jsalgo-readme-ja.md: Copyright (c) 2018 Oleksii Trekhleb (trekhleb/javascript-algorithms https://github.com/trekhleb/javascript-algorithms)
+- md/jsalgo-readme-zh.md: Copyright (c) 2018 Oleksii Trekhleb (trekhleb/javascript-algorithms https://github.com/trekhleb/javascript-algorithms)
+- md/dsfb-stats-probability-hi.md: Copyright (c) Microsoft Corporation (Microsoft Data Science for Beginners (Hindi translation) https://github.com/microsoft/Data-Science-For-Beginners)
+- docx/python-docx-merged-cells.docx: Copyright (c) 2013 Steve Canny (python-docx https://github.com/python-openxml/python-docx (licence: https://raw.githubusercontent.com/python-openxml/python-docx/e45454602b53e8e572b179ccf1c91093ec9f4ed7/LICENSE))
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

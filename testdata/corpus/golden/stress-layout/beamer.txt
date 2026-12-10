@@ -1,0 +1,14 @@
+A lead paragraph in its own style: larger, italic, coloured, with space before and after.
+A warning: bold on a tinted background with a border and indents on both sides, kept with the next paragraph.
+A centred paragraph.
+A justified paragraph with a first-line indent. It needs to be long enough to show the justification over several lines, so here is some more text about pilots, teams and the questions they set out to answer in six weeks of work, with a review at the end of it.
+The body text has a defined term, underlined words and struck words in character styles.
+Quarter Teams Budget Q1 2 10 000 Q2 3 14 500 Q3 3 15 000 Q4 4 21 000
+A chapter on a new page
+From the second page on the text runs in two columns, left then right, page after page: the frame chain of the TwoColumn master.
+A paragraph that starts a page by its own property.
+A paragraph kept with the next.
+The next paragraph.
+A paragraph after a page-break class.
+Filler so the columns fill: Lorem ipsum is not used here; instead these lines describe the layout under test. Each frame of a flow is filled in order; a frame with fixed text shows the title, the quarter and the page number with the number of pages; masters can be based on others and inherit their frames; the sequence picks the master of each page.
+Filler two: the A5 paper with asymmetric margins makes every writer carry the page size; DOCX writes it in the section properties, ODT in the page layout, EPUB and HTML drop it, the PDF lays it out.

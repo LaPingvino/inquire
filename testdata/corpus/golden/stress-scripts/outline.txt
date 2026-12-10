@@ -1,0 +1,33 @@
+#top                     heading1           Scripts and directions
+  #top/1                   para               Text in many writing systems, each in a …
+  #arabic                  heading2           Arabic
+    #arabic/1                para               هذه فقرة باللغة العربية تُكتب من اليمين إلى …
+    #arabic/2                list               2 items: البند الأول البند الثاني
+  #hebrew                  heading2           Hebrew
+    #hebrew/1                para               זוהי פסקה בעברית הנכתבת מימין לשמאל, עם המספר …
+    #hebrew/2                table              3×2: שם ערך אחד 1 שניים 2
+  #persian                 heading2           Persian and Urdu
+    #persian/1               para               این یک جمله فارسی است.
+    #persian/2               para               یہ اردو کا ایک جملہ ہے۔
+  #bidi                    heading2           Mixed direction
+    #bidi/1                  para               The word سلام means peace, as does שלום; …
+  #chinese                 heading2           Chinese
+    #chinese/1               para               这是一个简体中文段落，没有空格分隔词语，排版程序必须在字与字之间断行。标点符号，例如“引号”和（括号），也要处理好。
+    #chinese/2               para               這是一個繁體中文段落。
+  #japanese                heading2           Japanese
+    #japanese/1              para               これは日本語の段落です。ひらがな、カタカナ、漢字が混ざっています。「かぎ括弧」も使います。
+  #korean                  heading2           Korean
+    #korean/1                para               이것은 한국어 문단입니다. 한글은 띄어쓰기를 합니다.
+  #devanagari              heading2           Devanagari
+    #devanagari/1            para               यह हिन्दी में एक अनुच्छेद है। संयुक्ताक्षर जैसे …
+    #devanagari/2            para               सर्वे भवन्तु सुखिनः।
+  #other                   heading2           Other scripts
+    #other/1                 para               นี่คือย่อหน้าภาษาไทย ซึ่งไม่มีการเว้นวรรคระหว่างคำ
+    #other/2                 para               Αυτή είναι μια παράγραφος στα ελληνικά.
+    #other/3                 para               Это абзац на русском языке.
+    #other/4                 para               Ĉi tio estas alineo en Esperanto, kun ĉapelitaj …
+    #other/5                 para               Đây là một đoạn văn tiếng Việt với …
+  #emoji                   heading2           Emoji
+    #emoji/1                 para               Simple 😀 🎉 ✅, with skin tones 👍🏽 …
+  #combining               heading2           Combining marks
+    #combining/1             para               Decomposed (e and a combining acute): café; precomposed: …

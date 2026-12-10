@@ -1,0 +1,28 @@
+#every-kind-of-slide     heading1           Every kind of slide
+  #every-kind-of-slide/1   para               InQuire corpus · December 2026
+#part-one-text           heading1           Part one: text
+  #bullets                 heading2           Bullets and builds
+    #bullets/1               list .incremental  3 items: revealed one at a time the second step …
+    #bullets/2               div .notes         Speaker notes for the bullets slide, with strong …
+  #pauses                  heading2           Pauses
+    #pauses/1                para               Before the pause.
+    #pauses/2                pause              
+    #pauses/3                para               After the pause.
+    #pauses/4                div .incremental   an incremental div with two items
+  #columns                 heading2           Columns
+    #columns/1               div .columns       Left column text with a link. right column …
+#part-two-things         heading1           Part two: things
+  #table                   heading2           A table
+    #table/1                 table              4×3: Format In Out PPTX soon yes ODP soon …
+  #picture                 heading2           A picture
+    #picture/1               para               a gradient
+    #picture/2               div .notes         The picture is a PNG from the corpus …
+  #code                    heading2           Code and maths-like text
+    #code/1                  code               python def area(r): return 3.14159 * r ** 2
+    #code/2                  para               E = mc2 and H2O.
+    #code/3                  break              
+    #code/4                  para               A slide made by a break, without a …
+  #scripts                 heading2           Scripts on a slide
+    #scripts/1               para               مرحبا · שלום · 你好 · नमस्ते · …
+  #end                     heading2           The end
+    #end/1                   para               Thank you.

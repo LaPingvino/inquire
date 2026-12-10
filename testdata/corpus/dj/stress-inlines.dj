@@ -1,0 +1,81 @@
++++
+[meta]
+title = "Every kind of inline"
+author = "InQuire corpus"
+lang = "en"
+date = "2026-12-10"
+
+[data]
+client = "Acme & Co"
+amount = "1 200"
+
+[data.team]
+lead = "Ana Souza"
+
+[styles.character.Term]
+italic = true
+color = "#225588"
+
+[styles.character.Key]
+bold = true
+mono = true
++++
+# Every kind of inline {#top}
+
+## Emphasis {#emphasis}
+
+Plain, _emphasis_, *strong*, *strong with _emphasis_ inside*,
+_emphasis with *strong* inside_, `code with <angle> & ampersand`,
+H~2~O, E = mc^2^, {-struck through-} and ~~Markdown strike~~.
+
+## Links and pictures {#links}
+
+An [outside link](https://example.org/path?q=1&r=2 "With a title"),
+an [inside link](#emphasis), a link with [_emphasis_ in it](https://example.org/x)
+and an autolink-like address https://example.org left as text.
+
+A PNG picture: ![a gradient](assets/gradient.png)
+
+A JPEG picture with a width: ![a photo](assets/photo.jpg){width=50%}
+
+An SVG picture: ![a diagram](assets/diagram.svg)
+
+## Spans {#spans}
+
+A [defined term]{.Term #term1} and a [key name]{.Key}, a span with
+[an id only]{#span2} and a [span with a property]{lang=nl}.
+
+## Fields {#fields}
+
+Prepared for {{data.client}} ({{data.amount}} euro), led by
+{{data.team.lead}}; {{title}} by {{author}}, {{date}}, page {{page}} of
+{{pages}}.
+
+## Tracked changes and comments {#changes}
+
+Some {++inserted text++}{author="Muse" date=2026-12-09} and some
+{--deleted text--}{author="Muse"}; {~~ten~>twelve~~}{author=Ana} people
+take part.{>>check the number<<}{author=Ana date=2026-12-08} The
+{==budget line==}{>>is it final?<<}{author="Rui"} holds.
+
+## Breaks {#breaks}
+
+A line ends here\
+and the next starts on a new line,
+while a soft break
+joins these lines.
+
+## Raw inline {#raw}
+
+Raw HTML `<kbd>Ctrl</kbd>`{=html} and raw TeX `\LaTeX`{=latex} inline.
+
+## Notes {#notes}
+
+A note reference.[^n1] Text after it.
+
+[^n1]: The note's text with a [link](https://example.org) and _emphasis_.
+
+## Escapes {#escapes}
+
+Characters with meaning: \*not strong\*, \_not emphasis\_, \[not a link\],
+a backslash \\ and a literal {{ written as text: \{\{not a field\}\}.

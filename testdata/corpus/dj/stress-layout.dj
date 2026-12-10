@@ -1,0 +1,151 @@
++++
+[meta]
+title = "Styles, layout and data"
+author = "InQuire corpus"
+lang = "en"
+date = "2026-12-10"
+paper = "a5"
+
+[data]
+client = "Acme & Co"
+quarter = "Q4"
+
+[styles.page]
+margins = "2cm 1.5cm 2cm 1.5cm"
+size = 10
+
+[styles.paragraph.Body]
+size = 10
+leading = 1.35
+space-after = "4pt"
+
+[styles.paragraph.Lead]
+based-on = "Body"
+size = 13
+italic = true
+color = "#334455"
+space-before = "6pt"
+space-after = "10pt"
+
+[styles.paragraph.Warning]
+based-on = "Body"
+bold = true
+background = "#fff3cd"
+border = "0.5pt #aa8800"
+indent-left = "0.6cm"
+indent-right = "0.6cm"
+keep-with-next = true
+
+[styles.paragraph.Centred]
+based-on = "Body"
+align = "center"
+
+[styles.paragraph.Justified]
+based-on = "Body"
+align = "justify"
+indent-first = "0.8cm"
+
+[styles.paragraph.Chapter]
+based-on = "Heading1"
+page-break-before = true
+color = "#2a6fdb"
+
+[styles.paragraph.Footer]
+size = 8
+align = "center"
+color = "#666666"
+
+[styles.character.Term]
+italic = true
+color = "#225588"
+
+[styles.character.Under]
+underline = true
+
+[styles.character.Struck]
+strike = true
+
+[styles.table.Grid]
+border = "0.5pt #888888"
+header-bold = true
+
+[layout.page]
+paper = "a5"
+
+[layout.master.Default]
+frames = [
+  { name = "body", x = "1.5cm", y = "1.5cm", w = "11.8cm", h = "16.5cm", flow = "main" },
+  { name = "foot", x = "1.5cm", y = "19.2cm", w = "11.8cm", h = "0.6cm", text = "{{title}} — {{data.quarter}} — {{page}}/{{pages}}", style = "Footer" },
+]
+
+[layout.master.TwoColumn]
+based-on = "Default"
+frames = [
+  { name = "left",  x = "1.5cm", y = "1.5cm", w = "5.7cm", h = "16.5cm", flow = "main" },
+  { name = "right", x = "7.6cm", y = "1.5cm", w = "5.7cm", h = "16.5cm", flow = "main" },
+  { name = "foot", x = "1.5cm", y = "19.2cm", w = "11.8cm", h = "0.6cm", text = "{{title}} — {{page}}/{{pages}}", style = "Footer" },
+]
+
+[[layout.sequence]]
+master = "Default"
+pages = 1
+
+[[layout.sequence]]
+master = "TwoColumn"
++++
+# Report for {{data.client}}, {{data.quarter}} {#top}
+
+{.Lead}
+A lead paragraph in its own style: larger, italic, coloured, with space
+before and after.
+
+{.Warning #warn}
+A warning: bold on a tinted background with a border and indents on
+both sides, kept with the next paragraph.
+
+{.Centred}
+A centred paragraph.
+
+{.Justified}
+A justified paragraph with a first-line indent. It needs to be long
+enough to show the justification over several lines, so here is some
+more text about pilots, teams and the questions they set out to answer
+in six weeks of work, with a review at the end of it.
+
+The body text has a [defined term]{.Term}, [underlined words]{.Under}
+and [struck words]{.Struck} in character styles.
+
+{.Grid}
+| Quarter | Teams | Budget |
+|---|:-:|--:|
+| Q1 | 2 | 10 000 |
+| Q2 | 3 | 14 500 |
+| Q3 | 3 | 15 000 |
+| {{data.quarter}} | 4 | 21 000 |
+
+{.Chapter}
+# A chapter on a new page {#chapter}
+
+From the second page on the text runs in two columns, left then right,
+page after page: the frame chain of the TwoColumn master.
+
+{page-break-before=true}
+A paragraph that starts a page by its own property.
+
+{keep-with-next=true}
+A paragraph kept with the next.
+
+The next paragraph.
+
+{.PageBreak}
+A paragraph after a page-break class.
+
+Filler so the columns fill: Lorem ipsum is not used here; instead these
+lines describe the layout under test. Each frame of a flow is filled in
+order; a frame with fixed text shows the title, the quarter and the page
+number with the number of pages; masters can be based on others and
+inherit their frames; the sequence picks the master of each page.
+
+Filler two: the A5 paper with asymmetric margins makes every writer
+carry the page size; DOCX writes it in the section properties, ODT in
+the page layout, EPUB and HTML drop it, the PDF lays it out.
