@@ -54,10 +54,10 @@ Status markers: **[done]** is implemented and tested in this repository,
 
 ## 2. The bundle
 
-A document is one of three shapes; all three load to the same model.
+A document is one of these shapes; all load to the same model.
 
 ```
-report/                    folder bundle
+report/                    folder bundle, for editing by hand
   content.dj               layer 1: text (required)
   styles.toml              layer 2: styles (optional)
   layout.toml              layer 3: pages, frames, slide masters (optional)
@@ -65,10 +65,28 @@ report/                    folder bundle
   assets/                  pictures and other files the text names
   passthrough/             what an import could not map (§7), by id
 
-report.inq                 the same folder, zipped (stored order as above)
+report.inq                 zipped: content.inqs (the whole bundle as one
+                           s-expression, §3.8) and the files beside it
+                           (assets/…, passthrough/…), as DOCX keeps XML
+
+report.inqs                one text: the whole bundle as an s-expression,
+                           its files embedded (base64) at the end
 
 report.dj                  single file: the content with TOML front matter
 ```
+
+The folder and `.dj` are the writing surfaces: Djot and TOML, spelled as
+written. `.inq` and `.inqs` hold the model itself (§3.8): the document
+as a tree, meta, data, styles, layout and every file (pictures, the
+passthrough of an office file's parts), so `.docx → .inqs → .docx` and
+`.inq ↔ .inqs ↔ folder` lose nothing **[done]**. They keep the values,
+not the TOML's spelling: a comment in a folder's `styles.toml` stays in
+the folder and the `.dj`, and is not in a `.inq` made from them. An
+`.inq` written before content.inqs (content.dj and TOML layers in the
+zip) still reads, and is written in the new layout; `inquire convert
+old.inq new.inq` upgrades one. The bundle keeps no history of versions,
+so there is no `(history …)` part to write; when it does, it goes at the
+end, after the assets.
 
 A single file carries the other layers in front matter between `+++`
 lines, each layer a TOML table:
@@ -276,6 +294,24 @@ with `-2`, `-3`). Other blocks can be reached by position under a heading,
 id #market-size/2 budget` pins an explicit id onto that block. `outline`
 lists every block with its address.
 
+A **structural path** reaches into the tree, as the s-expression form
+(§3.8) nests it **[done]**: segments after an id (or after `/`, from the
+top), each an index from 0 into a block's children (a list's items, an
+item's blocks, a quote's or div's) or the id of a block under it; in a
+table, a row and then a cell. `steps/0/1` is the list `#steps`, its
+first item, that item's second block (a sublist); `/3/0` the fourth
+top-level block's first child; `prices/2/1` the table's third row's
+second cell. The older forms keep their meaning: one number after the top
+(`#/5`) or after a block without children (`#heading/2`) counts from 1
+as before. An item's text is its blocks (`get` gives them, `set` replaces
+them, `insert` beside an item adds an item); a cell's is its inlines.
+`get --inqs` and `outline --inqs` print the tree, `set --inqs` and
+`insert --inqs` (`inqs = true` in `apply`) take one, so a whole list,
+table or frame is replaced as a tree rather than as text written in the
+right convention. An edit inside a block writes that top-level block
+again and leaves the rest of the file as it was. A path with an index is
+positional and warned of; one of ids only is not.
+
 Because they shift, every edit says what it did to the addresses
 **[done]**: `set`, `insert`, `delete` and `apply` print the blocks they
 wrote (`written #summary/2`), removed, and the blocks after them whose
@@ -457,6 +493,93 @@ On the command line the same idea is `inquire watch FILE [-o out.pdf|.html]
 [--png N]` (renders on every save, a line of report each time) and
 `inquire preview FILE` (an HTML preview on localhost that reloads itself
 on save); both poll the file, so they need no cgo and work on Windows.
+
+### 3.8 The s-expression form (`.inqs`) **[done]**
+
+Djot and Markdown are writing surfaces: a tree is spelled flat, by
+conventions (indentation for a sublist, a marker style for its
+numbering, a fence for a div, an attribute line for the block after
+it), and a reader that builds a tree, a writer that spells it and a
+parser that reads it back must agree on every one. Most bugs Muĉjo found
+were trees encoded flat and decoded slightly wrong: sublists, content
+controls in paragraphs, nested tables, frames anchored in paragraphs,
+lists going on. The s-expression form says the tree as a tree, with no
+convention of its own (package `sexpr`), beside Djot rather than
+instead of it:
+
+```inqs
+; a comment runs to the end of the line
+(inqs
+  (meta :title "Pilot" :lang "en")
+  (doc
+    (heading :level 1 (@ :id "top") "Pilot")
+    (list :ordered true :start 1 :marker "."
+      (item
+        (para "Mix " (emph "well") ".")
+        (list :ordered true :start 1 :marker "." :number "a"
+          (item (para "flour"))))
+      (item (para "Bake.")))
+    (table :align ("" "right") :header true
+      (row (cell "Item") (cell "Cost"))
+      (row (cell "Flour") (cell "2"))))
+  (data :client "Acme")
+  (styles :paragraph (map :Lead (map :based-on "Body" :size 13)))
+  (assets
+    (asset "assets/dot.png" :type "image/png"
+      (base64
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9"
+        "awAAAABJRU5ErkJggg=="))))
+```
+
+`(kind :key value child…)`: a list's first item is its kind, `:key
+value` pairs its fields, the rest its children; strings are `"…"` with
+Go's escapes, numbers bare, `true` and `false` symbols. A block's fields
+(`:level`, `:ordered`, `:start`, `:marker`, `:number`, `:loose`, `:lang`,
+`:text`, `:align`, `:header`, `:label`) come first, then its attributes
+`(@ :id "x" :class "a" "key" "value")`, its inlines, its child blocks and
+a table's rows. An inline is a string when it is plain text, else
+`(emph …)`, `(link :url "…" …)`, `(code-span :text "…")` and so on; every
+field is written for every kind when it is set and left out when it is
+zero. The layers are their TOML values (`(map :key value …)`,
+`(array …)`, `(datetime "…")`, TOML's dates without a zone kept as
+such), the files last, each with its name and media type: embedded in a
+single `.inqs`, by name and size in a zipped `.inq`, whose other entries
+are the files. A Markdown bundle says `:dialect "markdown"`.
+
+The writer is canonical: keys sorted where the model has no order, one
+form for each tree, a list on one line when it fits in 100 columns and
+holds no blocks (a paragraph always on one line, as its text is), else a
+child to a line. Writing and reading back gives the same model, field
+for field (`sexpr` tests every kind with every field set, and fails when
+the model gains a field the form does not know). A bundle read from
+`.inqs` or `.inq` keeps the tree it read and writes it back while its
+text is unedited, byte for byte; once edited, the tree is the Djot's.
+
+**The identity check.** The corpus (docs/CORPUS.md) checks every file,
+by every reader, twice:
+
+* `tree`: the tree the reader built (`Bundle.Built`, kept by
+  `SetBlocks`) is the tree its Djot reads back. A difference is one
+  structural path, not a dump:
+  `doc/list[2]/item[0]/list[1]: :number "i" ≠ "a"`.
+* `bundle`: the bundle written as `.inqs`, as `.inq` and as a folder and
+  read back is the same bundle: document, meta, every layer, every file.
+
+A few differences are let through, each a place Djot has no way to say
+something or no writer could see it (`sexpr.Normalize`): text runs side
+by side are one run; a soft break right after a hard break is none;
+line breaks at a block's end, spaces at its start and end, and a
+paragraph left with nothing in it are none; an alignment that leaves
+every column as it is, is none; a list with an item of more than one
+block is loose (Djot's definition). What the check found when it was
+built, each fixed with a test: a hard break and a line end that split a
+paragraph, a break at a paragraph's end written as a stray `\`,
+emphasis in emphasis written `__x__`, a table's alignment without a
+header row left out, a comment and its reply on the same words
+(`{=={==x==}==}`) closed early, `*\* x*` closed at the escaped star, a
+cell of a no-break space read empty, and an `<li id>` moving to its
+paragraph. Known: a tab at the start of a line of text, which Djot
+strips and cannot escape (the `.inqs` keeps it).
 
 ## 4. Layer 2: styles (`styles.toml`)
 
@@ -1297,8 +1420,8 @@ are the saved deck's.
 
 ## 11. Commands
 
-All commands read a bundle folder, a `.inq` zip, or a `.dj` or `.md`
-single file (§3.7).
+All commands read a bundle folder, a `.inq` zip, a `.inqs` file (§3.8),
+or a `.dj` or `.md` single file (§3.7).
 Output goes to stdout unless `-o`. `--dryrun` on any command that writes
 prints a unified diff of what would change and exits 0 without writing.
 `--json` gives machine-readable output where it makes sense.
@@ -1306,11 +1429,11 @@ prints a unified diff of what would change and exits 0 without writing.
 | Command | What it does |
 |---|---|
 | `inquire new [--slides\|--template] PATH` | a fresh bundle or single file; a folder or `.inq` gets a `styles.toml` with the common settings commented; `--template` starts a document with a lead paragraph in its own style, a footnote, a field and a quote with its source |
-| `inquire outline DOC [ADDRESS]` | every block: address, kind, style, first words; headings nested (`--json`: `text` the first words, `full_text` the block's whole text) |
-| `inquire get DOC #id` | the block's source text (Djot), exactly as in the file |
+| `inquire outline DOC [ADDRESS]` | every block: address, kind, style, first words; headings nested (`--json`: `text` the first words, `full_text` the block's whole text); `--inqs`: the document (or the block) as an s-expression tree (§3.8) |
+| `inquire get DOC #id` | the block's source text (Djot), exactly as in the file; any address, a structural path too (`steps/0/1`, §3.4); `--inqs`: the block as a tree |
 | `inquire get DOC #heading --section` / `--depth N` | the heading and its section in one piece (up to the next heading of its level or higher), as written; `--depth N` keeps sub-sections down to N levels deeper and leaves deeper ones out whole (named on stderr, `omitted` in `--json`; 0: the heading's own text) |
-| `inquire set DOC #id < text` | replaces the block's source with stdin; keeps the id unless the new text sets another |
-| `inquire insert DOC --after #id < text` / `--before` / `--end` | adds blocks; `--pin` gives them ids (§3.4) |
+| `inquire set DOC #id < text` | replaces the block's source with stdin; keeps the id unless the new text sets another; `--inqs`: stdin is a tree, replacing a list, table or frame structurally |
+| `inquire insert DOC --after #id < text` / `--before` / `--end` | adds blocks; `--pin` gives them ids (§3.4); `--inqs`: stdin is a tree |
 | `inquire delete DOC #id` | removes a block |
 | `inquire id DOC ADDRESS NEWID` | pins an id on a block reached by position |
 | `inquire apply DOC EDITS` | a batch of `set`/`insert`/`delete`/`id`/`accept`/`reject` steps from a TOML or JSON file (`-`: stdin), all or none (§13) |
@@ -1483,7 +1606,7 @@ running pandoc or ebook-convert. No format package imports `formats`.
 
 | Format | Read | Write | Priority | Notes |
 |---|---|---|---|---|
-| InQuire (.dj, folder, .inq) | done | done | — | |
+| InQuire (.dj, folder, .inq, .inqs) | done | done | — | `.inqs`: the whole bundle as an s-expression (§3.8) |
 | Markdown | done | done | — | pandoc/Marp slides too; out: CommonMark + pandoc's extensions |
 | PDF | done | done | — | render → typeset; PNG pages; read by its structure when tagged, guessed when not (`pdfread`, §8) |
 | XLIFF 2.1 | done | done | — | for translation: text by id, back into the original by `merge --like` |

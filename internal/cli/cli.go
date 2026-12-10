@@ -176,18 +176,20 @@ func buildVersion() string {
 
 func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "InQuire: documents and slides as plain text, for assistants.")
-	fmt.Fprintln(w, "\nusage: inquire COMMAND ARGS  (DOC: a bundle folder, a .inq zip, a .dj or .md file)")
+	fmt.Fprintln(w, "\nusage: inquire COMMAND ARGS  (DOC: a bundle folder, a .inq zip, a .inqs, .dj or .md file)")
 	fmt.Fprintln(w)
 	for _, c := range commands {
 		fmt.Fprintf(w, "  %-8s %-38s %s\n", c.name, c.args, c.help)
 	}
 	fmt.Fprintln(w, "\nADDRESS: #id, #heading-id/N (Nth block after it), #/N (Nth from the top);")
-	fmt.Fprintln(w, "the # may be left out (a shell takes an unquoted # for a comment).")
+	fmt.Fprintln(w, "the # may be left out (a shell takes an unquoted # for a comment). A path goes into")
+	fmt.Fprintln(w, "the tree: steps/0/1, /3/0 (children from 0, or ids; a table's row/cell); inquire help inqs.")
 	fmt.Fprintln(w, "Every command takes --json; commands that write take --dryrun (a diff, nothing written).")
 	fmt.Fprintln(w, "\nHelp topics: inquire help formats (what convert reads and writes; an imported")
 	fmt.Fprintln(w, ".docx/.odt/.pptx/.odp is patched on export, changing only what was edited),")
 	fmt.Fprintln(w, "inquire help apply (the batch file of apply, tracked-change ids for accept/reject),")
-	fmt.Fprintln(w, "inquire help cite ([@key] citations, a quote's source=, lang=).")
+	fmt.Fprintln(w, "inquire help cite ([@key] citations, a quote's source=, lang=),")
+	fmt.Fprintln(w, "inquire help inqs (the s-expression form, .inqs: the tree as a tree; structural paths).")
 }
 
 // printTopic prints a help topic.
@@ -202,14 +204,17 @@ func printTopic(e *Env, topic string) int {
 	case "cite", "citations", "bibliography", "source", "lang", "quotes":
 		fmt.Fprint(e.Stdout, strings.TrimPrefix(citeHelp, "\n"))
 		return 0
+	case "inqs", "sexpr", "tree", "path", "paths":
+		fmt.Fprint(e.Stdout, strings.TrimPrefix(inqsHelp, "\n"))
+		return 0
 	}
-	fmt.Fprintf(e.Stderr, "inquire: no help topic %q (topics: formats, apply, cite)\n", topic)
+	fmt.Fprintf(e.Stderr, "inquire: no help topic %q (topics: formats, apply, cite, inqs)\n", topic)
 	return 2
 }
 
 // printFormats is the format registry as a table.
 func printFormats(w io.Writer) {
-	fmt.Fprintln(w, "inquire convert IN OUT picks the formats by extension; a folder, .inq, .dj or .md is a bundle")
+	fmt.Fprintln(w, "inquire convert IN OUT picks the formats by extension; a folder, .inq, .inqs, .dj or .md is a bundle")
 	fmt.Fprintln(w, "(a .md is the Markdown twin of a .dj: convert FILE.md or FILE.dj alone writes the twin beside it).")
 	fmt.Fprintln(w)
 	fmt.Fprintf(w, "  %-9s %-4s %-5s %-24s %s\n", "FORMAT", "IN", "OUT", "EXTENSIONS", "")
@@ -867,6 +872,40 @@ Addresses: each step's result names the blocks it wrote as they were
 right after it; a step whose address was positional (#heading/N, #/N,
 or a path with an index, steps/0/1) is flagged and warned of, since
 blocks inserted before it move it.
+`
+
+const inqsHelp = `
+The s-expression form (.inqs): the document as a tree, every layer and
+file with it, written the same way every time (docs/DESIGN.md §3.8).
+
+  (inqs
+    (meta :title "Pilot" :lang "en")
+    (doc
+      (heading :level 1 (@ :id "top") "Pilot")
+      (list :ordered true :start 1 :marker "."
+        (item
+          (para "Mix " (emph "well") ".")
+          (list :ordered true :start 1 :marker "." :number "a"
+            (item (para "flour")))))
+      (table :align ("" "right") :header true
+        (row (cell "Item") (cell "Cost"))))
+    (styles :paragraph (map :Lead (map :based-on "Body" :size 13)))
+    (assets (asset "assets/logo.png" :type "image/png" (base64 "…"))))
+
+(kind :key value child…): fields first, then (@ :id "x" :class "c"
+"key" "value"), then the inlines and child blocks; plain text is a
+string; ; starts a comment. A .inqs holds the whole bundle, files
+embedded; a .inq is content.inqs and the files; a folder stays Djot.
+
+Paths reach into the tree, as it nests: steps/0/1 (the block #steps,
+its first child, that one's second), /3/0 (from the top), prices/1/0
+(a table's row and cell). One number after the top or after a heading
+keeps its old meaning, from 1 (#/5, #intro/2).
+
+  inquire get DOC steps/0/1 --inqs          the block as a tree
+  inquire outline DOC --inqs                the document as a tree
+  inquire set DOC steps/0/1 --inqs < tree   replace it as a tree
+  inquire convert in.docx out.inqs          the whole bundle in one text
 `
 
 func cmdApply(e *Env, c *ctx) error {
