@@ -52,8 +52,9 @@ func twipsCm(s string) string {
 	return strconv.FormatFloat(math.Round(pt/72*2.54*100)/100, 'f', -1, 64) + "cm"
 }
 
-// gridTable reads a table as a grid (ok false: a nested table, content
-// controls or the like).
+// gridTable reads a table as a grid (ok false: a table without rows). A
+// table nested in a cell is read as the body's are, a grid in the cell's
+// div.
 func (r *reader) gridTable(e *office.Node) (item, bool) {
 	trs := e.Children(W, "tr")
 	if len(trs) == 0 {
@@ -173,10 +174,8 @@ func (r *reader) gridCell(tc *office.Node, rows int) (*model.Block, []string, bo
 		switch {
 		case k.Is(W, "tcPr"), k.Name.Space == W && minor[k.Name.Local]:
 			continue
-		case !k.Is(W, "p"):
-			return nil, nil, false
 		}
-		it := r.element(k)
+		it := r.element(k) // a paragraph, a table nested in the cell (a grid in its div), or what else the body has
 		it.slot, it.el = i, k
 		items = append(items, it)
 	}

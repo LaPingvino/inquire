@@ -38,7 +38,8 @@ var cellLooks = []struct{ key, prop string }{
 }
 
 // gridTable reads a table as a grid (ok false: it has what a grid does
-// not keep, repeated cells or nested tables).
+// not keep, repeated cells). A table nested in a cell is read as the
+// body's are, a grid in the cell's div.
 func (r *reader) gridTable(e *office.Node) (item, bool) {
 	rows, _, ok := rowsOf(e)
 	if !ok {
@@ -127,10 +128,7 @@ func (r *reader) gridCell(tc *office.Node) (*model.Block, []string, bool) {
 	els := tc.Elements()
 	items := make([]item, len(els))
 	for i, el := range els {
-		if el.Is(Table, "table") {
-			return nil, nil, false
-		}
-		items[i] = r.element(el)
+		items[i] = r.element(el) // a table nested in the cell is a grid in its div
 		items[i].slot, items[i].el = i, el
 	}
 	r.entries = nil
