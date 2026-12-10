@@ -30,7 +30,7 @@ A part starts at a block marked `{part=name}` and runs until the next part
 starts (parts are a row, like Word's sections; a document without marks is
 one part). What a part *is* lives in `layout.toml`:
 
-```toml
+```toml designed
 [parts.front]
 master = "Plain"
 start = "right"            # page | right | left | continue
@@ -61,7 +61,7 @@ per page:
 3. `blank` — a page inserted only to honour `start = "right"`/`"left"`;
 4. the master itself otherwise.
 
-```toml
+```toml designed
 [master.Chapter]
 based-on = "Plain"         # inherit everything not said here
 pages = "facing"
