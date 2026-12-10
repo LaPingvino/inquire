@@ -78,6 +78,7 @@ var (
 	cNvPrID = regexp.MustCompile(`<p:cNvPr id="(\d+)"`)
 )
 
+//nolint:gocyclo,funlen // the steps of one export, in order
 func patch(b *bundle.Bundle, src []byte, idx *office.Index, out io.Writer) error {
 	d, err := readDeck(src)
 	if err != nil {
