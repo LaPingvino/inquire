@@ -72,7 +72,9 @@ type tomlLine struct {
 type tomlFront struct {
 	lines      []string
 	keys       map[string]tomlLine // the [meta] keys' lines
+	top        map[string]tomlLine // the meta keys' lines outside any table
 	metaLast   int                 // [meta]'s last key line (its header without keys), -1 none
+	topLast    int                 // the last key line outside any table, -1 none
 	firstTable int                 // the first table's header line
 }
 
@@ -82,7 +84,7 @@ func scanTOMLFront(front string) *tomlFront {
 	if len(lines) > 0 && lines[len(lines)-1] == "" {
 		lines = lines[:len(lines)-1]
 	}
-	f := &tomlFront{lines: lines, keys: map[string]tomlLine{}, metaLast: -1, firstTable: len(lines)}
+	f := &tomlFront{lines: lines, keys: map[string]tomlLine{}, top: map[string]tomlLine{}, metaLast: -1, topLast: -1, firstTable: len(lines)}
 	table, inStr, depth := "", "", 0
 	for i, line := range lines {
 		t := strings.TrimSpace(line)
@@ -102,25 +104,44 @@ func scanTOMLFront(front string) *tomlFront {
 			continue
 		}
 		inStr, depth = scanValue(line, inStr, depth)
-		if table != "meta" {
+		keys := f.keys
+		switch table {
+		case "meta":
+			f.metaLast = i
+		case "":
+			f.topLast, keys = i, f.top
+		default:
 			continue
 		}
-		f.metaLast = i
 		if k, _, ok := strings.Cut(t, "="); ok {
-			f.keys[strings.Trim(strings.TrimSpace(k), `"'`)] = tomlLine{i: i, single: inStr == "" && depth == 0}
+			keys[strings.Trim(strings.TrimSpace(k), `"'`)] = tomlLine{i: i, single: inStr == "" && depth == 0}
 		}
 	}
 	return f
 }
 
-// add puts key lines at the end of [meta], or in a [meta] made before
-// the first table.
+// line is where a meta key stands: in [meta], else outside any table
+// (where [meta] has no value for it).
+func (f *tomlFront) line(key string) (tomlLine, bool) {
+	if l, ok := f.keys[key]; ok {
+		return l, true
+	}
+	l, ok := f.top[key]
+	return l, ok
+}
+
+// add puts key lines at the end of [meta]; without one, after the keys
+// outside any table, or else in a [meta] made before the first table.
 func (f *tomlFront) add(add string) {
-	if f.metaLast >= 0 {
-		if !strings.HasSuffix(f.lines[f.metaLast], "\n") {
-			f.lines[f.metaLast] += "\n"
+	at := f.metaLast
+	if at < 0 {
+		at = f.topLast
+	}
+	if at >= 0 {
+		if !strings.HasSuffix(f.lines[at], "\n") {
+			f.lines[at] += "\n"
 		}
-		f.lines[f.metaLast] += add
+		f.lines[at] += add
 		return
 	}
 	if f.firstTable < len(f.lines) {
@@ -140,7 +161,7 @@ func tomlWithMeta(front string, was, now Meta) string {
 	f := scanTOMLFront(front)
 	var adds []string
 	for _, c := range metaChanges(was, now) {
-		l, ok := f.keys[c.key]
+		l, ok := f.line(c.key)
 		switch {
 		case ok && !l.single:
 			return reencoded(front, now)
@@ -208,16 +229,20 @@ func eol(line string) string {
 // sameFront reports whether a rewritten TOML front matter holds now as
 // its metadata and the old one's other values.
 func sameFront(out, old string, now Meta) bool {
-	var a, b map[string]any
-	var fm frontMatter
-	if _, err := toml.Decode(out, &fm); err != nil || fm.Meta != now {
+	c, err := Parse("+++\n" + out + "+++\n")
+	if err != nil || c.Meta != now {
 		return false
 	}
+	var a, b map[string]any
 	if _, err := toml.Decode(out, &a); err != nil {
 		return false
 	}
 	if _, err := toml.Decode(old, &b); err != nil {
 		return false
+	}
+	for k := range MetaKeys() {
+		delete(a, k)
+		delete(b, k)
 	}
 	delete(a, "meta")
 	delete(b, "meta")
@@ -232,6 +257,9 @@ func reencoded(front string, now Meta) string {
 		m = map[string]any{}
 	}
 	delete(m, "meta")
+	for k := range MetaKeys() {
+		delete(m, k)
+	}
 	if now != (Meta{}) {
 		m["meta"] = now
 	}

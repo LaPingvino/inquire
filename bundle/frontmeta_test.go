@@ -122,3 +122,31 @@ func TestFrontMetaInFolder(t *testing.T) {
 		t.Errorf("got\n%s", got)
 	}
 }
+
+// Keys outside any table in +++ front matter are read as its YAML twin's
+// are: a meta key is metadata ([meta] first), any other a field; a
+// change is written where the key stands.
+func TestFrontTopLevelKeys(t *testing.T) {
+	const in = "+++\ntitle = \"A Walk\"\nauthor = \"Ana\"\nlang = \"en\"\nplace = \"Garden\"\n\n[meta]\nauthor = \"Ben\"\n+++\n# A Walk\n"
+	b, err := Parse(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.Meta.Title != "A Walk" || b.Meta.Lang != "en" || b.Meta.Author != "Ben" || b.Data["place"] != "Garden" {
+		t.Errorf("meta %+v data %v", b.Meta, b.Data)
+	}
+	if b.Text() != in {
+		t.Errorf("unedited:\n%s", b.Text())
+	}
+	b.Meta.Title, b.Meta.Lang, b.Meta.Date = "Um passeio", "pt", "2026-12-10"
+	want := "+++\ntitle = \"Um passeio\"\nauthor = \"Ana\"\nlang = \"pt\"\nplace = \"Garden\"\n\n[meta]\nauthor = \"Ben\"\ndate = \"2026-12-10\"\n+++\n# A Walk\n"
+	if got := b.Text(); got != want {
+		t.Errorf("got\n%s", got)
+	}
+	// with no [meta], a new key goes with the others outside any table
+	b, _ = Parse("+++\ntitle = \"A\"\n+++\nx\n")
+	b.Meta.Lang = "pt"
+	if got := b.Text(); got != "+++\ntitle = \"A\"\nlang = \"pt\"\n+++\nx\n" {
+		t.Errorf("got\n%s", got)
+	}
+}

@@ -181,3 +181,29 @@ func TestTranslateDjotTitle(t *testing.T) {
 		t.Errorf("check --glossary:\n%s%s", o, e)
 	}
 }
+
+// TestTranslateTopLevelFront: title and lang written outside [meta]
+// (Hugo's way) are the document's metadata: the XLIFF knows the source
+// language, and the merged title is written where the key stands.
+func TestTranslateTopLevelFront(t *testing.T) {
+	dir := t.TempDir()
+	doc, out := filepath.Join(dir, "doc.dj"), filepath.Join(dir, "doc-pt.dj")
+	top := strings.Replace(river, "[meta]\n", "", 1)
+	if err := os.WriteFile(doc, []byte(top), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	xlf := filepath.Join(dir, "doc.xlf")
+	if _, e, code := run(t, "", "convert", doc, xlf); code != 0 {
+		t.Fatalf("convert: %s", e)
+	}
+	if x, _ := os.ReadFile(xlf); !strings.Contains(string(x), `srcLang="en"`) {
+		t.Errorf("source language:\n%s", x)
+	}
+	if o, code := translateInto(t, doc, out, riverPT); code != 0 {
+		t.Fatalf("merge: %s", o)
+	}
+	got, _ := os.ReadFile(out)
+	if !strings.HasPrefix(string(got), "+++\ntitle = \"Um passeio junto ao rio\"\nlang = \"pt\"\n+++\n") {
+		t.Errorf("front matter:\n%s", got)
+	}
+}

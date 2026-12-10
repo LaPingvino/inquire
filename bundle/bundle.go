@@ -433,30 +433,8 @@ func (b *Bundle) parseLayers() error {
 	}
 	b.Data = map[string]any{}
 	if (b.Form == Single || b.contentFront) && b.Front != "" {
-		var fm frontMatter
-		md, ferr := toml.Decode(b.Front, &fm)
-		if ferr != nil {
-			return fmt.Errorf("front matter: %w", ferr)
-		}
-		b.Meta = fm.Meta
-		if fm.Data != nil {
-			b.Data = fm.Data
-		}
-		// the layers' text is the front matter's tables moved, when
-		// that gives the same values; else the values encoded
-		st, la, da, ok := splitFront(b.Front)
-		if ok {
-			b.StylesTOML, b.LayoutTOML, b.DataTOML = st, la, da
-			joined, jok := b.joinText()
-			ok = jok && sameTOML(joined, b.Front) && sameTOML(st, primitiveTOML(md, fm.Styles)) &&
-				sameTOML(la, primitiveTOML(md, fm.Layout))
-		}
-		if !ok {
-			b.StylesTOML, b.LayoutTOML = primitiveTOML(md, fm.Styles), primitiveTOML(md, fm.Layout)
-			b.DataTOML = ""
-			if len(fm.Data) > 0 {
-				b.DataTOML, _ = encodeTOML(fm.Data)
-			}
+		if err := b.parseTOMLFront(); err != nil {
+			return err
 		}
 	} else if b.DataTOML != "" {
 		var data map[string]any
@@ -471,6 +449,82 @@ func (b *Bundle) parseLayers() error {
 		b.Data = data
 	}
 	return b.parseStyles()
+}
+
+// parseTOMLFront reads +++ TOML front matter: its tables' values, and
+// the layers' text moved out of it.
+func (b *Bundle) parseTOMLFront() error {
+	var fm frontMatter
+	md, ferr := toml.Decode(b.Front, &fm)
+	if ferr != nil {
+		return fmt.Errorf("front matter: %w", ferr)
+	}
+	b.Meta = fm.Meta
+	if fm.Data != nil {
+		b.Data = fm.Data
+	}
+	if err := b.topLevelFront(); err != nil {
+		return err
+	}
+	// the layers' text is the front matter's tables moved, when
+	// that gives the same values; else the values encoded
+	st, la, da, ok := splitFront(b.Front)
+	if ok {
+		b.StylesTOML, b.LayoutTOML, b.DataTOML = st, la, da
+		joined, jok := b.joinText()
+		ok = jok && sameTOML(joined, b.Front) && sameTOML(st, primitiveTOML(md, fm.Styles)) &&
+			sameTOML(la, primitiveTOML(md, fm.Layout))
+	}
+	if !ok {
+		b.StylesTOML, b.LayoutTOML = primitiveTOML(md, fm.Styles), primitiveTOML(md, fm.Layout)
+		b.DataTOML = ""
+		if len(b.Data) > 0 {
+			b.DataTOML, _ = encodeTOML(b.Data)
+		}
+	}
+	return nil
+}
+
+// topLevelFront reads the keys of a TOML front matter outside its
+// tables, as its YAML twin's are (pandoc's and Hugo's way): a meta key
+// (title, author, lang…) is metadata, any other a field ({{data.key}});
+// [meta]'s and [data]'s own values come first.
+func (b *Bundle) topLevelFront() error {
+	var all map[string]any
+	if _, err := toml.Decode(b.Front, &all); err != nil {
+		return fmt.Errorf("front matter: %w", err)
+	}
+	top := map[string]any{}
+	for k, v := range all {
+		switch {
+		case k == "meta" || k == "data" || k == "styles" || k == "layout":
+		case MetaKeys()[k]:
+			top[k] = v
+		default:
+			if _, ok := b.Data[k]; !ok {
+				b.Data[k] = v
+			}
+		}
+	}
+	if len(top) == 0 {
+		return nil
+	}
+	s, _ := encodeTOML(top)
+	var m Meta
+	if _, err := toml.Decode(s, &m); err != nil {
+		return fmt.Errorf("front matter: %w", err)
+	}
+	b.Meta = mergeMeta(m, b.Meta)
+	return nil
+}
+
+// MetaKeys are the keys metadata has (Meta's fields).
+func MetaKeys() map[string]bool {
+	out := map[string]bool{}
+	for _, f := range metaFields(Meta{}) {
+		out[f.key] = true
+	}
+	return out
 }
 
 // parseStyles reads the styles and layout layers' text.
