@@ -177,54 +177,25 @@ func hash(data []byte) string {
 	return strconv.FormatUint(h, 16)
 }
 
-// MediaType is a file's media type by its extension (a fixed table, the
-// same on every system).
+// mediaTypes are the media types of the extensions a bundle's files
+// usually have: a fixed table, the same on every system.
+var mediaTypes = map[string]string{
+	".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
+	".svg": "image/svg+xml", ".bmp": "image/bmp", ".tif": "image/tiff", ".tiff": "image/tiff",
+	".emf": "image/emf", ".wmf": "image/wmf",
+	".bib": "application/x-bibtex", ".json": "application/json", ".csl": "application/xml", ".xml": "application/xml",
+	".toml": "application/toml", ".txt": "text/plain",
+	".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+	".odt":  "application/vnd.oasis.opendocument.text",
+	".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+	".odp":  "application/vnd.oasis.opendocument.presentation",
+	".ttf":  "font/ttf", ".otf": "font/otf", ".woff": "font/woff", ".woff2": "font/woff2",
+}
+
+// MediaType is a file's media type by its extension.
 func MediaType(name string) string {
-	switch strings.ToLower(path.Ext(name)) {
-	case ".png":
-		return "image/png"
-	case ".jpg", ".jpeg":
-		return "image/jpeg"
-	case ".gif":
-		return "image/gif"
-	case ".webp":
-		return "image/webp"
-	case ".svg":
-		return "image/svg+xml"
-	case ".bmp":
-		return "image/bmp"
-	case ".tif", ".tiff":
-		return "image/tiff"
-	case ".emf":
-		return "image/emf"
-	case ".wmf":
-		return "image/wmf"
-	case ".bib":
-		return "application/x-bibtex"
-	case ".json":
-		return "application/json"
-	case ".csl", ".xml":
-		return "application/xml"
-	case ".toml":
-		return "application/toml"
-	case ".txt":
-		return "text/plain"
-	case ".docx":
-		return "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-	case ".odt":
-		return "application/vnd.oasis.opendocument.text"
-	case ".pptx":
-		return "application/vnd.openxmlformats-officedocument.presentationml.presentation"
-	case ".odp":
-		return "application/vnd.oasis.opendocument.presentation"
-	case ".ttf":
-		return "font/ttf"
-	case ".otf":
-		return "font/otf"
-	case ".woff":
-		return "font/woff"
-	case ".woff2":
-		return "font/woff2"
+	if t, ok := mediaTypes[strings.ToLower(path.Ext(name))]; ok {
+		return t
 	}
 	return "application/octet-stream"
 }

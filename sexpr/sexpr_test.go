@@ -152,7 +152,8 @@ n = 2
 	if d := Diff(n, Table("data", got)); d != "" {
 		t.Fatal(d)
 	}
-	if _, ok := got["e"].(time.Time); !ok || got["e"].(time.Time).Location() != m["e"].(time.Time).Location() {
+	e, ok := got["e"].(time.Time)
+	if was, _ := m["e"].(time.Time); !ok || e.Location() != was.Location() {
 		t.Error("a local datetime came back in another zone")
 	}
 	for _, v := range []float64{1, 0.5, 1e21} {

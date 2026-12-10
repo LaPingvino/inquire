@@ -37,8 +37,8 @@ func sameBundle(b *bundle.Bundle, dir string) error {
 		return errors.New(".inqs: " + d)
 	}
 	var buf bytes.Buffer
-	if err := b.WriteZip(&buf); err != nil {
-		return errors.New(".inq: " + err.Error())
+	if zerr := b.WriteZip(&buf); zerr != nil {
+		return errors.New(".inq: " + zerr.Error())
 	}
 	if back, err = bundle.ReadZip(bytes.NewReader(buf.Bytes()), int64(buf.Len())); err != nil {
 		return errors.New(".inq: " + err.Error())
@@ -51,8 +51,8 @@ func sameBundle(b *bundle.Bundle, dir string) error {
 	c := *b
 	c.Built = nil
 	folder := filepath.Join(dir, "bundle")
-	if err := c.SaveAs(folder, bundle.Folder); err != nil {
-		return errors.New("folder: " + err.Error())
+	if serr := c.SaveAs(folder, bundle.Folder); serr != nil {
+		return errors.New("folder: " + serr.Error())
 	}
 	if back, err = bundle.Load(folder); err != nil {
 		return errors.New("folder: " + err.Error())

@@ -116,6 +116,8 @@ func FloatNode(f float64) Node {
 	return Node{Kind: Float, Text: s}
 }
 
+var symbols = map[string]any{"true": true, "false": false, "nil": nil, "nan": math.NaN(), "+inf": math.Inf(1), "-inf": math.Inf(-1)}
+
 // ReadValue reads a value: tables as map[string]any, arrays as []any,
 // integers as int64, floats as float64.
 func ReadValue(n Node) (any, error) {
@@ -127,19 +129,8 @@ func ReadValue(n Node) (any, error) {
 	case Float:
 		return strconv.ParseFloat(n.Text, 64)
 	case Symbol:
-		switch n.Text {
-		case "true":
-			return true, nil
-		case "false":
-			return false, nil
-		case "nil":
-			return nil, nil
-		case "nan":
-			return math.NaN(), nil
-		case "+inf":
-			return math.Inf(1), nil
-		case "-inf":
-			return math.Inf(-1), nil
+		if v, ok := symbols[n.Text]; ok {
+			return v, nil
 		}
 		return nil, errAt(n, "%s is not a value", n.Text)
 	case Keyword:

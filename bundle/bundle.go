@@ -743,18 +743,8 @@ func (b *Bundle) SaveAs(path string, form Form) error {
 			return err
 		}
 	case Single:
-		b.SetDialect(DialectOf(path)) // the extension says the spelling
-		if err := os.WriteFile(path, []byte(b.Text()), 0o644); err != nil {
+		if err := b.saveSingle(path); err != nil {
 			return err
-		}
-		dir := filepath.Dir(path)
-		for name, data := range b.Files { // assets beside it, and the bibliography
-			if !strings.HasPrefix(name, "assets/") && (name != b.Meta.Bibliography && name != b.Meta.CSL || !Inside(name)) {
-				continue
-			}
-			if err := writeFile(filepath.Join(dir, filepath.FromSlash(name)), data); err != nil {
-				return err
-			}
 		}
 	case Zip:
 		var buf bytes.Buffer
@@ -780,6 +770,25 @@ func (b *Bundle) SaveAs(path string, form Form) error {
 		b.metaRead = b.Meta
 	}
 	b.Path, b.Form, b.original = path, form, b.Content
+	return nil
+}
+
+// saveSingle writes a single .dj or .md file, its assets and
+// bibliography beside it.
+func (b *Bundle) saveSingle(path string) error {
+	b.SetDialect(DialectOf(path)) // the extension says the spelling
+	if err := os.WriteFile(path, []byte(b.Text()), 0o644); err != nil {
+		return err
+	}
+	dir := filepath.Dir(path)
+	for name, data := range b.Files { // assets beside it, and the bibliography
+		if !strings.HasPrefix(name, "assets/") && (name != b.Meta.Bibliography && name != b.Meta.CSL || !Inside(name)) {
+			continue
+		}
+		if err := writeFile(filepath.Join(dir, filepath.FromSlash(name)), data); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

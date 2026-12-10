@@ -117,14 +117,13 @@ func (p *parser) errf(format string, a ...any) error {
 // space skips white space and ; comments.
 func (p *parser) space() {
 	for p.i < len(p.s) {
-		c := p.s[p.i]
-		switch {
-		case c == '\n':
+		switch p.s[p.i] {
+		case '\n':
 			p.line++
 			p.i++
-		case c == ' ' || c == '\t' || c == '\r':
+		case ' ', '\t', '\r':
 			p.i++
-		case c == ';':
+		case ';':
 			for p.i < len(p.s) && p.s[p.i] != '\n' {
 				p.i++
 			}

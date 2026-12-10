@@ -77,18 +77,10 @@ func resolvePath(d *model.Doc, addr string, start *model.Block, segs []string) (
 			if !isNum || i+2 < len(segs) {
 				return Target{}, fmt.Errorf("%w: %s: a table's path is its row and cell, by number", ErrNotFound, addr)
 			}
-			if t.Row < 0 {
-				if n < 0 || n >= len(cur.Rows) {
-					return Target{}, fmt.Errorf("%w: %s: %s has %d rows (from 0)", ErrNotFound, addr, where, len(cur.Rows))
-				}
-				t.Row = n
-				where += "/" + s
-				continue
+			if err := t.cellStep(cur, n, addr, where); err != nil {
+				return Target{}, err
 			}
-			if n < 0 || n >= len(cur.Rows[t.Row]) {
-				return Target{}, fmt.Errorf("%w: %s: %s has %d cells (from 0)", ErrNotFound, addr, where, len(cur.Rows[t.Row]))
-			}
-			t.Col = n
+			where += "/" + s
 			continue
 		case isNum:
 			if n < 0 || n >= len(kids) {
@@ -117,6 +109,22 @@ func resolvePath(d *model.Doc, addr string, start *model.Block, segs []string) (
 		}
 	}
 	return Target{}, fmt.Errorf("%w: %s", ErrNotFound, addr)
+}
+
+// cellStep takes a table path's row, then its cell.
+func (t *Target) cellStep(table *model.Block, n int, addr, where string) error {
+	if t.Row < 0 {
+		if n < 0 || n >= len(table.Rows) {
+			return fmt.Errorf("%w: %s: %s has %d rows (from 0)", ErrNotFound, addr, where, len(table.Rows))
+		}
+		t.Row = n
+		return nil
+	}
+	if n < 0 || n >= len(table.Rows[t.Row]) {
+		return fmt.Errorf("%w: %s: %s has %d cells (from 0)", ErrNotFound, addr, where, len(table.Rows[t.Row]))
+	}
+	t.Col = n
+	return nil
 }
 
 func findIn(top, b *model.Block) bool {
@@ -155,9 +163,9 @@ func ReadInqs(b *bundle.Bundle, text string) (string, error) {
 		return "", err
 	}
 	if len(ns) == 1 && ns[0].Head() == "cell" {
-		ins, err := sexpr.ReadInlines(ns[0].Items[1:])
-		if err != nil {
-			return "", err
+		ins, ierr := sexpr.ReadInlines(ns[0].Items[1:])
+		if ierr != nil {
+			return "", ierr
 		}
 		return djot.WriteInlines(ins), nil
 	}
