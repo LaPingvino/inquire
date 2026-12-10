@@ -1,6 +1,8 @@
-package markdown
+package mdtext
 
 import (
+	"bytes"
+	"regexp"
 	"strings"
 
 	"github.com/yuin/goldmark/ast"
@@ -80,10 +82,10 @@ var (
 // inlines and puts the escaped brackets back.
 func finish(bs []*model.Block) {
 	model.Walk(bs, func(b, _ *model.Block) bool {
-		b.Inlines = spans(b.Inlines)
+		b.Inlines = noteRefs(spans(b.Inlines))
 		for _, r := range b.Rows {
 			for i := range r {
-				r[i] = spans(r[i])
+				r[i] = noteRefs(spans(r[i]))
 			}
 		}
 		return true
@@ -195,4 +197,174 @@ func splice(ins []model.Inline, o spanAt, j, k int, a model.Attr, n int) []model
 		out = append(out, model.T(rest))
 	}
 	return append(out, ins[j+1:]...)
+}
+
+// braceNode is what braceParser reads: CriticMarkup ({++ ++} {-- --}
+// {~~ ~> ~~} {== ==} {>> <<}), a {{field}}, or Djot's {-strike-}; its
+// inside as written, read later.
+type braceNode struct {
+	ast.BaseInline
+	open, inner string
+}
+
+var kindBrace = ast.NewNodeKind("Brace")
+
+func (n *braceNode) Kind() ast.NodeKind { return kindBrace }
+
+func (n *braceNode) Dump(src []byte, level int) { ast.DumpHelper(n, src, level, nil, nil) }
+
+var braceClose = map[string]string{"{{": "}}", "{++": "++}", "{--": "--}", "{~~": "~~}", "{==": "==}", "{>>": "<<}", "{-": "-}"}
+
+// braceParser reads the brace openers; one runs on within its paragraph
+// across lines (a field stays on one line), before emphasis and GFM's
+// ~~strike~~ see its marks.
+type braceParser struct{}
+
+func (braceParser) Trigger() []byte { return []byte{'{'} }
+
+func (braceParser) Parse(_ ast.Node, block text.Reader, _ parser.Context) ast.Node {
+	line, _ := block.PeekLine()
+	open := ""
+	for _, o := range []string{"{{", "{++", "{--", "{~~", "{==", "{>>", "{-"} {
+		if bytes.HasPrefix(line, []byte(o)) {
+			open = o
+			break
+		}
+	}
+	if open == "" {
+		return nil
+	}
+	cl := []byte(braceClose[open])
+	l0, s0 := block.Position()
+	var inner []byte
+	cur := line[len(open):]
+	for first := true; ; first = false {
+		if i := bytes.Index(cur, cl); i >= 0 {
+			inner = append(inner, cur[:i]...)
+			if first {
+				block.Advance(len(open) + i + len(cl))
+			} else {
+				block.Advance(i + len(cl))
+			}
+			return &braceNode{open: open, inner: string(inner)}
+		}
+		if open == "{{" {
+			return nil
+		}
+		inner = append(inner, cur...)
+		block.AdvanceLine()
+		next, _ := block.PeekLine()
+		if next == nil {
+			block.SetPosition(l0, s0)
+			return nil
+		}
+		cur = next
+	}
+}
+
+func (braceParser) CloseBlock(ast.Node, parser.Context) {}
+
+// mathNode is pandoc's $math$ or $$display math$$, kept with its
+// dollars as raw LaTeX (as the office readers keep an equation).
+type mathNode struct {
+	ast.BaseInline
+	text string
+}
+
+var kindMath = ast.NewNodeKind("Math")
+
+func (n *mathNode) Kind() ast.NodeKind { return kindMath }
+
+func (n *mathNode) Dump(src []byte, level int) { ast.DumpHelper(n, src, level, nil, nil) }
+
+// mathParser reads pandoc's tex_math_dollars: $ right before a
+// non-space, its closing $ right after a non-space and not before a
+// digit; $$…$$ may run across lines.
+type mathParser struct{}
+
+func (mathParser) Trigger() []byte { return []byte{'$'} }
+
+func (mathParser) Parse(_ ast.Node, block text.Reader, _ parser.Context) ast.Node {
+	line, _ := block.PeekLine()
+	if bytes.HasPrefix(line, []byte("$$")) {
+		l0, s0 := block.Position()
+		var inner []byte
+		cur := line[2:]
+		for first := true; ; first = false {
+			if i := bytes.Index(cur, []byte("$$")); i >= 0 {
+				inner = append(inner, cur[:i]...)
+				if strings.TrimSpace(string(inner)) == "" {
+					block.SetPosition(l0, s0)
+					return nil
+				}
+				if first {
+					block.Advance(2 + i + 2)
+				} else {
+					block.Advance(i + 2)
+				}
+				return &mathNode{text: "$$" + string(inner) + "$$"}
+			}
+			inner = append(inner, cur...)
+			block.AdvanceLine()
+			next, _ := block.PeekLine()
+			if next == nil {
+				block.SetPosition(l0, s0)
+				return nil
+			}
+			cur = next
+		}
+	}
+	if len(line) < 3 || line[1] == ' ' || line[1] == '\t' || line[1] == '\n' || line[1] == '$' {
+		return nil
+	}
+	for i := 1; i < len(line); i++ {
+		switch line[i] {
+		case '\\':
+			i++
+		case '\n':
+			return nil
+		case '$':
+			if line[i-1] == ' ' || line[i-1] == '\t' || i+1 < len(line) && line[i+1] >= '0' && line[i+1] <= '9' {
+				continue
+			}
+			block.Advance(i + 1)
+			return &mathNode{text: string(line[:i+1])}
+		}
+	}
+	return nil
+}
+
+func (mathParser) CloseBlock(ast.Node, parser.Context) {}
+
+var noteRefRE = regexp.MustCompile(`\[\^([^\]\s\[^]+)\]`)
+
+// noteRefs makes [^label] in text a note reference, as Djot reads it,
+// when goldmark did not (the note has no definition).
+func noteRefs(ins []model.Inline) []model.Inline {
+	var out []model.Inline
+	for _, in := range ins {
+		if len(in.Children) > 0 {
+			in.Children = noteRefs(in.Children)
+		}
+		if in.Kind != model.Text || !strings.Contains(in.Text, "[^") {
+			out = append(out, in)
+			continue
+		}
+		t := in.Text
+		for {
+			m := noteRefRE.FindStringSubmatchIndex(t)
+			if m == nil {
+				break
+			}
+			if m[0] > 0 {
+				out = append(out, model.T(t[:m[0]]))
+			}
+			out = append(out, model.Inline{Kind: model.NoteRef, Text: t[m[2]:m[3]]})
+			t = t[m[1]:]
+		}
+		if t != "" {
+			out = append(out, model.T(t))
+		}
+	}
+	return out
 }

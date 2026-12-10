@@ -1,11 +1,15 @@
-package markdown
+package mdtext
 
 import (
 	"regexp"
 	"strings"
+	"unicode"
 
+	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
 	east "github.com/yuin/goldmark/extension/ast"
+	"github.com/yuin/goldmark/parser"
+	"github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
 
 	"github.com/LaPingvino/inquire/djot"
@@ -17,6 +21,8 @@ type conv struct {
 	src    []byte
 	slides bool
 	notes  map[int]string // footnote index → label
+	md     goldmark.Markdown
+	pc     parser.Context // the document's: its link references and footnotes
 }
 
 func (c *conv) lines(n ast.Node) string {
@@ -29,10 +35,147 @@ func (c *conv) lines(n ast.Node) string {
 	return b.String()
 }
 
+// rawLines are a leaf block's source lines, without their newlines.
+func (c *conv) rawLines(n ast.Node) []string {
+	var out []string
+	ls := n.Lines()
+	for i := 0; i < ls.Len(); i++ {
+		seg := ls.At(i)
+		out = append(out, strings.TrimRight(string(seg.Value(c.src)), "\r\n"))
+	}
+	return out
+}
+
+// blocks are a container's blocks; an attribute line's attributes go
+// to the block after it.
 func (c *conv) blocks(n ast.Node) []*model.Block {
 	var out []*model.Block
+	var pending *model.Attr
 	for k := n.FirstChild(); k != nil; k = k.NextSibling() {
-		out = append(out, c.block(k)...)
+		for _, b := range c.block(k) {
+			if b.Kind == pendingAttr {
+				a := b.Attr
+				if pending != nil {
+					a = mergeAttr(*pending, a)
+				}
+				pending = &a
+				continue
+			}
+			if pending != nil {
+				b.Attr = mergeAttr(*pending, b.Attr)
+				pending = nil
+			}
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+// sentinel stands before and after a piece of text parsed alone (a
+// change's inside, a heading's text), so that it reads as a paragraph's
+// inside: not as a block, its spaces at the ends kept.
+const sentinel = "\u2060"
+
+// parseInlines reads text as the inside of a paragraph, with the
+// document's references.
+func (c *conv) parseInlines(s string) []model.Inline {
+	src := []byte(sentinel + s + sentinel)
+	doc := c.md.Parser().Parse(text.NewReader(src), parser.WithContext(c.pc))
+	sub := &conv{src: src, slides: c.slides, notes: c.notes, md: c.md, pc: c.pc}
+	para := doc.FirstChild()
+	if para == nil {
+		return nil
+	}
+	ins := sub.inlines(para)
+	if len(ins) > 0 && ins[0].Kind == model.Text {
+		ins[0].Text = strings.TrimPrefix(ins[0].Text, sentinel)
+		if ins[0].Text == "" {
+			ins = ins[1:]
+		}
+	}
+	if n := len(ins); n > 0 && ins[n-1].Kind == model.Text {
+		ins[n-1].Text = strings.TrimSuffix(ins[n-1].Text, sentinel)
+		if ins[n-1].Text == "" {
+			ins = ins[:n-1]
+		}
+	}
+	return ins
+}
+
+var headingAttr = regexp.MustCompile(`[ \t]+(\{[^{}]*\})[ \t]*$`)
+
+// paragraph is a paragraph's blocks: attribute lines over its text give
+// it attributes (alone they are for the block after it, kind
+// pendingAttr), a {=fmt …} line alone is a raw block.
+func (c *conv) paragraph(n ast.Node) []*model.Block {
+	lines := c.rawLines(n)
+	var a model.Attr
+	k := 0
+	for k < len(lines) {
+		t := strings.TrimSpace(lines[k])
+		x, format, m, ok := djot.ParseAttr(t)
+		if !ok || m != len(t) || !strings.HasPrefix(t, "{") {
+			break
+		}
+		if format != "" {
+			if k > 0 || len(lines) > 1 {
+				break
+			}
+			x.Delete("text")
+			b := &model.Block{Kind: model.Raw, Attr: x, Lang: format}
+			if raw, _, _, _ := djot.ParseAttr(t); raw.Has("text") {
+				b.Text = raw.Get("text")
+			}
+			return []*model.Block{b}
+		}
+		a = mergeAttr(a, x)
+		k++
+	}
+	if k == len(lines) && k > 0 {
+		return []*model.Block{{Kind: pendingAttr, Attr: a}}
+	}
+	ins := c.inlines(n)
+	if k > 0 { // the attribute lines' text and line breaks
+		for breaks := 0; len(ins) > 0 && breaks < k; ins = ins[1:] {
+			if ins[0].Kind == model.SoftBreak || ins[0].Kind == model.HardBreak {
+				breaks++
+			}
+		}
+	}
+	if len(ins) == 0 {
+		return nil
+	}
+	return []*model.Block{{Kind: model.Para, Inlines: ins, Attr: a}}
+}
+
+// heading is a heading, its attributes ({#id .class}) at its end.
+func (c *conv) heading(n *ast.Heading) *model.Block {
+	b := &model.Block{Kind: model.Heading, Level: n.Level}
+	raw := strings.Join(c.rawLines(n), "\n")
+	if am := headingAttr.FindStringSubmatchIndex(raw); am != nil {
+		if a, format, k, ok := djot.ParseAttr(raw[am[2]:am[3]]); ok && format == "" && k == am[3]-am[2] {
+			b.Attr = a
+			b.Inlines = oneLine(c.parseInlines(raw[:am[0]]))
+			return b
+		}
+	}
+	b.Inlines = oneLine(c.inlines(n))
+	return b
+}
+
+// oneLine is a heading's inlines on one line (a setext heading's lines
+// joined by spaces).
+func oneLine(ins []model.Inline) []model.Inline {
+	var out []model.Inline
+	for _, in := range ins {
+		if in.Kind == model.SoftBreak {
+			in = model.T(" ")
+		}
+		if n := len(out); n > 0 && in.Kind == model.Text && out[n-1].Kind == model.Text {
+			out[n-1].Text += in.Text
+			continue
+		}
+		out = append(out, in)
 	}
 	return out
 }
@@ -41,8 +184,10 @@ func (c *conv) blocks(n ast.Node) []*model.Block {
 func (c *conv) block(n ast.Node) []*model.Block {
 	switch n := n.(type) {
 	case *ast.Heading:
-		return []*model.Block{{Kind: model.Heading, Level: n.Level, Inlines: c.inlines(n), Attr: attrOf(n)}}
-	case *ast.Paragraph, *ast.TextBlock:
+		return []*model.Block{c.heading(n)}
+	case *ast.Paragraph:
+		return c.paragraph(n)
+	case *ast.TextBlock:
 		ins := c.inlines(n)
 		if len(ins) == 0 {
 			return nil
@@ -73,12 +218,12 @@ func (c *conv) block(n ast.Node) []*model.Block {
 		return c.html(n)
 	case *east.Table:
 		return []*model.Block{c.table(n)}
+	case *east.Footnote:
+		return []*model.Block{{Kind: model.Footnote, Label: string(n.Ref), Children: c.blocks(n)}}
 	case *east.FootnoteList:
 		var out []*model.Block
 		for f := n.FirstChild(); f != nil; f = f.NextSibling() {
-			if fn, ok := f.(*east.Footnote); ok {
-				out = append(out, &model.Block{Kind: model.Footnote, Label: string(fn.Ref), Children: c.blocks(fn)})
-			}
+			out = append(out, c.block(f)...)
 		}
 		return out
 	}
@@ -101,8 +246,7 @@ func codeInfo(info string) (string, model.Attr) {
 			return lang, a
 		}
 	}
-	lang, _, _ := strings.Cut(info, " ")
-	return lang, model.Attr{}
+	return info, model.Attr{}
 }
 
 // Marp's directives: a comment of these is not a note.
@@ -125,7 +269,7 @@ func (c *conv) html(n *ast.HTMLBlock) []*model.Block {
 			if inner == "" {
 				return nil
 			}
-			return []*model.Block{{Kind: model.Div, Attr: model.Attr{Classes: []string{"notes"}}, Children: Blocks(inner, false)}}
+			return []*model.Block{{Kind: model.Div, Attr: model.Attr{Classes: []string{"notes"}}, Children: nested(Parse(inner, Options{}).Blocks)}}
 		}
 	}
 	if !strings.HasSuffix(raw, "\n") {
@@ -166,11 +310,53 @@ func (c *conv) table(n *east.Table) *model.Block {
 					ins[i].Text = strings.ReplaceAll(ins[i].Text, `\|`, "|")
 				}
 			}
-			row = append(row, ins)
+			row = append(row, trimSpace(ins))
 		}
 		b.Rows = append(b.Rows, row)
 	}
+	// a table without a header row is written with an empty one
+	if len(b.Rows) > 0 && b.Header && emptyRow(b.Rows[0]) {
+		b.Rows, b.Header = b.Rows[1:], false
+		if strings.Join(b.Align, "") == "" {
+			b.Align = nil
+		}
+	}
 	return b
+}
+
+// trimSpace is inlines without the spaces at their ends (a cell's, as
+// Djot reads them).
+func trimSpace(ins []model.Inline) []model.Inline {
+	if n := len(ins); n > 0 && ins[n-1].Kind == model.Text {
+		ins[n-1].Text = strings.TrimRightFunc(ins[n-1].Text, unicode.IsSpace)
+		if ins[n-1].Text == "" {
+			ins = ins[:n-1]
+		}
+	}
+	if len(ins) > 0 && ins[0].Kind == model.Text {
+		ins[0].Text = strings.TrimLeftFunc(ins[0].Text, unicode.IsSpace)
+		if ins[0].Text == "" {
+			ins = ins[1:]
+		}
+	}
+	return ins
+}
+
+func emptyRow(r [][]model.Inline) bool {
+	for _, c := range r {
+		if len(c) > 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// nested are blocks inside another: no source ranges.
+func nested(bs []*model.Block) []*model.Block {
+	for _, b := range bs {
+		b.Src = model.Range{}
+	}
+	return bs
 }
 
 // attrOf is a node's attributes ({#id .class key=value} on a heading).
@@ -318,6 +504,10 @@ func (c *conv) inline(out []model.Inline, n ast.Node) []model.Inline {
 		return append(out, model.Inline{Kind: k, Children: []model.Inline{model.T(n.text)}})
 	case *east.Strikethrough:
 		return append(out, model.Inline{Kind: model.Strike, Children: c.inlines(n)})
+	case *mathNode:
+		return append(out, model.Inline{Kind: model.RawInline, URL: "latex", Text: n.text})
+	case *braceNode:
+		return c.brace(out, n)
 	}
 	for k := n.FirstChild(); k != nil; k = k.NextSibling() {
 		out = c.inline(out, k)
@@ -325,22 +515,51 @@ func (c *conv) inline(out []model.Inline, n ast.Node) []model.Inline {
 	return out
 }
 
+// brace is a CriticMarkup change, a field or a {-strike-}.
+func (c *conv) brace(out []model.Inline, n *braceNode) []model.Inline {
+	switch n.open {
+	case "{{":
+		return append(out, model.Inline{Kind: model.Field, Text: strings.TrimSpace(n.inner)})
+	case "{++":
+		return append(out, model.Inline{Kind: model.Insert, Children: c.parseInlines(n.inner)})
+	case "{--":
+		return append(out, model.Inline{Kind: model.Delete, Children: c.parseInlines(n.inner)})
+	case "{==":
+		return append(out, model.Inline{Kind: model.Mark, Children: c.parseInlines(n.inner)})
+	case "{>>":
+		return append(out, model.Inline{Kind: model.Comment, Text: n.inner})
+	case "{~~":
+		oldText, newText, _ := strings.Cut(n.inner, "~>")
+		return append(out, model.Inline{Kind: model.Delete, Subst: true, Children: c.parseInlines(oldText)},
+			model.Inline{Kind: model.Insert, Children: c.parseInlines(newText)})
+	case "{-":
+		return append(out, model.Inline{Kind: model.Strike, Children: c.parseInlines(n.inner)})
+	}
+	return out
+}
+
 // addText appends text, joining it to text before it; an attribute
-// block right after a picture, link or code span ({width=50%}, {=latex})
-// goes onto that inline.
+// block right after an inline other than text ({width=50%} after a
+// picture, {.Style} after emphasis, {#id} after a change, {=latex}
+// after a code span) goes onto that inline, as in Djot.
 func addText(out []model.Inline, s string) []model.Inline {
 	if s == "" {
 		return out
 	}
 	if len(out) > 0 && strings.HasPrefix(s, "{") {
 		last := &out[len(out)-1]
-		if last.Kind == model.Image || last.Kind == model.Link || last.Kind == model.CodeSpan {
+		switch last.Kind {
+		case model.Text, model.SoftBreak, model.HardBreak:
+		default:
 			if a, format, n, ok := djot.ParseAttr(s); ok {
 				switch {
 				case format != "" && last.Kind == model.CodeSpan:
 					last.Kind, last.URL = model.RawInline, format
 				case format == "":
 					last.Attr = mergeAttr(last.Attr, a)
+					if last.Kind == model.Insert && len(out) > 1 && out[len(out)-2].Subst {
+						out[len(out)-2].Attr = last.Attr // a substitution's go on both halves
+					}
 				default:
 					n = 0
 				}

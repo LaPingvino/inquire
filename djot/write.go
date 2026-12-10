@@ -3,6 +3,8 @@ package djot
 import (
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/LaPingvino/inquire/model"
 )
@@ -110,7 +112,11 @@ func writeBlock(b *strings.Builder, bl *model.Block, indent, lead string) {
 		}
 		line(lead + fence + bl.Lang)
 		for _, l := range strings.Split(strings.TrimSuffix(bl.Text, "\n"), "\n") {
-			line(indent + l)
+			if l == "" {
+				line(indent)
+			} else {
+				b.WriteString(indent + l + "\n") // code keeps its spaces
+			}
 		}
 		line(indent + fence)
 	case model.Break:
@@ -208,7 +214,11 @@ func WriteInlines(ins []model.Inline) string {
 				b.WriteString("{=" + in.URL + "}")
 			}
 		case model.Emph:
-			b.WriteString("_" + WriteInlines(in.Children) + "_")
+			if inWord(b.String(), ins[i+1:]) {
+				b.WriteString("{_" + WriteInlines(in.Children) + "_}") // _x_ does not open or close inside a word
+			} else {
+				b.WriteString("_" + WriteInlines(in.Children) + "_")
+			}
 		case model.Strong:
 			b.WriteString("*" + WriteInlines(in.Children) + "*")
 		case model.Strike:
@@ -304,4 +314,17 @@ func escapeCell(t string) string {
 		}
 	}
 	return b.String()
+}
+
+// inWord reports whether emphasis written after before, with rest after
+// it, would touch a letter or digit.
+func inWord(before string, rest []model.Inline) bool {
+	if r, _ := utf8.DecodeLastRuneInString(before); before != "" && (unicode.IsLetter(r) || unicode.IsDigit(r)) {
+		return true
+	}
+	if len(rest) > 0 && rest[0].Kind == model.Text && rest[0].Text != "" {
+		r, _ := utf8.DecodeRuneInString(rest[0].Text)
+		return unicode.IsLetter(r) || unicode.IsDigit(r)
+	}
+	return false
 }
