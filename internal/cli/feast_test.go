@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -156,5 +157,53 @@ func TestStarSlidesAndEditedDOCX(t *testing.T) {
 	}
 	if !strings.Contains(back.Content, "Edited with a star "+star+" in it.") {
 		t.Errorf("the star is not read back from the edited DOCX:\n%s", back.Content)
+	}
+}
+
+// Wherever a page break falls in a long quote, its source is never alone
+// at the top of a page: the quote's last lines go with it.
+func TestSourceKeptWithQuote(t *testing.T) {
+	quote := "{source=\"The Source\"}\n> " + strings.Repeat("A long quoted sentence that fills its line well enough. ", 9) + "alpha omega.\n"
+	split, alone := 0, 0 // cases where the quote breaks over the pages; where it would leave the source alone
+	for gap := 0; gap < 200; gap += 2 { // the break a point further up each time
+		var b strings.Builder
+		fmt.Fprintf(&b, "+++\n[styles.paragraph.Gap]\nbased-on = \"Body\"\nspace-after = \"%dpt\"\n+++\n# Q\n\n{.Gap}\nFirst.\n\n", gap)
+		for range 22 {
+			b.WriteString("Filler line.\n\n")
+		}
+		b.WriteString(quote)
+		bd, err := bundle.Parse(b.String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := render.PDF(bd, &bytes.Buffer{}, render.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		pages := drawnText(res)
+		for i := range pages {
+			pages[i] = strings.Join(strings.Fields(pages[i]), " ")
+		}
+		if len(pages) == 2 && strings.Contains(pages[0], "quoted") && strings.Contains(pages[1], "quoted") {
+			split++
+		}
+		for i, p := range pages {
+			at := strings.Index(p, "— The Source")
+			if at < 0 {
+				continue
+			}
+			if i > 0 && strings.Contains(pages[i-1], "omega") {
+				alone++
+			}
+			if !strings.Contains(p[:at], "omega") || i > 0 && strings.Count(p[:at], "quoted") < 1 && strings.Contains(pages[i-1], "quoted") {
+				t.Errorf("space after %dpt: the source is on page %d without the quote's last lines: %q", gap, i+1, p[:at])
+			}
+		}
+	}
+	if split == 0 {
+		t.Error("no case breaks the quote over two pages: the test tests nothing")
+	}
+	if alone > 0 {
+		t.Errorf("%d cases left the source alone", alone)
 	}
 }
