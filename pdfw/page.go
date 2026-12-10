@@ -288,7 +288,7 @@ func (p *Page) ShowGlyphs(f *Font, size, x, y float64, glyphs []Glyph, o TextOpt
 		b.WriteByte(' ')
 	}
 	for _, g := range glyphs {
-		f.use(g.ID, g.Text)
+		code := f.codeFor(g.ID, g.Text)
 		nat := f.file.Width(g.ID)
 		if g.YOff != 0 || rise != o.Rise {
 			want := o.Rise + g.YOff*size/1000
@@ -307,7 +307,7 @@ func (p *Page) ShowGlyphs(f *Font, size, x, y float64, glyphs []Glyph, o TextOpt
 			b.WriteByte('<')
 			inStr = true
 		}
-		fmt.Fprintf(&b, "%04X", g.ID)
+		fmt.Fprintf(&b, "%04X", code)
 		adjust(nat - g.Advance + g.XOff)
 	}
 	flush()
