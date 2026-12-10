@@ -638,6 +638,8 @@ func (im *Importer) attrOf(n *xhtml.Node, span bool) model.Attr {
 			}
 		case strings.HasPrefix(x.Key, "data-") && validName(x.Key[5:]):
 			a.KV = append(a.KV, model.KV{Key: x.Key[5:], Value: x.Val})
+		case x.Key == "lang" && !a.Has("lang"): // (xml:lang says the same)
+			a.KV = append(a.KV, model.KV{Key: "lang", Value: x.Val})
 		}
 	}
 	return a

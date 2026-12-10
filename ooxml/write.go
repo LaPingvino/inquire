@@ -43,6 +43,7 @@ type writer struct {
 	reuseNote   func(label string, bl *model.Block) (int, bool)
 	reuseComent func(in *model.Inline) (int, bool)
 	tmplRun     string // the template run's look (rPr children) for regenerated text
+	lang        string // the language of the paragraph being written (lang=), w:lang on its runs
 	// quietIDs are ids an import made up (p12): no bookmark is written
 	quietIDs map[string]bool
 	// existing are the parts a patched package has
@@ -100,7 +101,7 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 	doc := xmlHeader + `<w:document ` + docNS + `><w:body>` + body + w.sectPr() + `</w:body></w:document>`
 	parts := []office.Part{{Name: "word/document.xml", Data: []byte(doc)}}
 	w.docRels.id(relStyles, "styles.xml", false)
-	parts = append(parts, office.Part{Name: "word/styles.xml", Data: stylesXML(w.sheet)})
+	parts = append(parts, office.Part{Name: "word/styles.xml", Data: stylesXML(w.sheet, w.b.Meta.Lang)})
 	w.docRels.id(relSettings, "settings.xml", false)
 	parts = append(parts, office.Part{Name: "word/settings.xml", Data: []byte(settingsXML)})
 	if len(w.num.nums) > 0 {

@@ -44,11 +44,11 @@ var commands []command
 
 func init() {
 	commands = []command{
-		{"new", "[--slides] PATH", "make a fresh document (folder, .inq or .dj)", cmdNew},
+		{"new", "[--slides|--template] PATH", "make a fresh document (folder, .inq or .dj)", cmdNew},
 		{"outline", "DOC [ADDRESS]", "every block with its address, kind, style and first words", cmdOutline},
-		{"get", "DOC ADDRESS", "a block's source text", cmdGet},
+		{"get", "DOC ADDRESS [--section|--depth N]", "a block's source text; a heading's whole section", cmdGet},
 		{"set", "DOC ADDRESS < text", "replace a block with stdin (its id kept)", cmdSet},
-		{"insert", "DOC (--after|--before) ADDRESS < text", "add blocks from stdin; --end to append", cmdInsert},
+		{"insert", "DOC (--after|--before) ADDRESS [--pin] < text", "add blocks from stdin; --end to append", cmdInsert},
 		{"delete", "DOC ADDRESS", "remove a block", cmdDelete},
 		{"id", "DOC ADDRESS NEWID", "pin an explicit id on a block", cmdID},
 		{"apply", "DOC EDITS", "a batch of steps from a .toml/.json file (- stdin), all or none", cmdApply},
@@ -57,7 +57,8 @@ func init() {
 		{"styles", "DOC [NAME]", "the resolved styles and where they are used", cmdStyles},
 		{"check", "DOC", "problems: ids, styles, assets, fields, links, notes, overflow", cmdCheck},
 		{"diff", "A B", "block-level differences, keyed by id", cmdDiff},
-		{"render", "DOC [-o out.pdf] [--png N] [--scale S]", "PDF, or one page as PNG", cmdRender},
+		{"render", "DOC [-o out.pdf] [--png N] [--scale S] [--report] [--fit N]",
+			"PDF, or one page as PNG; a page report; fail past N pages", cmdRender},
 		{"convert", "IN OUT [--to slides|doc]", "between formats, by extension (inquire help formats)", cmdConvert},
 	}
 }
@@ -148,7 +149,8 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "Every command takes --json; commands that write take --dryrun (a diff, nothing written).")
 	fmt.Fprintln(w, "\nHelp topics: inquire help formats (what convert reads and writes; an imported")
 	fmt.Fprintln(w, ".docx/.odt/.pptx/.odp is patched on export, changing only what was edited),")
-	fmt.Fprintln(w, "inquire help apply (the batch file of apply, tracked-change ids for accept/reject).")
+	fmt.Fprintln(w, "inquire help apply (the batch file of apply, tracked-change ids for accept/reject),")
+	fmt.Fprintln(w, "inquire help cite ([@key] citations, a quote's source=, lang=).")
 }
 
 // printTopic prints a help topic.
@@ -160,8 +162,11 @@ func printTopic(e *Env, topic string) int {
 	case "apply", "edits", "changes", "accept", "reject":
 		fmt.Fprint(e.Stdout, strings.TrimPrefix(applyHelp, "\n"))
 		return 0
+	case "cite", "citations", "bibliography", "source", "lang", "quotes":
+		fmt.Fprint(e.Stdout, strings.TrimPrefix(citeHelp, "\n"))
+		return 0
 	}
-	fmt.Fprintf(e.Stderr, "inquire: no help topic %q (topics: formats, apply)\n", topic)
+	fmt.Fprintf(e.Stderr, "inquire: no help topic %q (topics: formats, apply, cite)\n", topic)
 	return 2
 }
 
@@ -256,6 +261,8 @@ func (c *ctx) saveWith(e *Env, b *bundle.Bundle, extra map[string]any) error {
 	result["written"] = true
 	if c.json {
 		writeJSON(e.Stdout, map[string]any{"ok": true, "result": result})
+	} else if ef, ok := extra["effect"].(edit.Effect); ok {
+		fmt.Fprint(e.Stdout, ef.String())
 	}
 	// a new problem the edit made (a duplicate id) is said at once
 	for _, p := range check.Run(b) {
@@ -270,8 +277,12 @@ func load(path string) (*bundle.Bundle, error) { return bundle.Load(path) }
 
 func cmdNew(e *Env, c *ctx) error {
 	slides := c.flags.Bool("slides", false, "a presentation")
+	template := c.flags.Bool("template", false, "a richer starter: a lead paragraph, a footnote, a field, a quote with its source")
 	if err := c.parse(1, 1); err != nil {
 		return err
+	}
+	if *slides && *template {
+		return usage("--template is for documents")
 	}
 	path := c.args[0]
 	if _, err := os.Stat(path); err == nil {
@@ -285,13 +296,81 @@ func cmdNew(e *Env, c *ctx) error {
 	}
 	b := bundle.New(kind)
 	b.Meta.Title = "Title"
+	form := bundle.FormOf(path)
+	if form != bundle.Single { // a single file starts bare; its front matter can take [styles.…] tables
+		b.StylesTOML = starterStyles
+	}
+	if *template {
+		content = templateContent
+		b.StylesTOML = templateStyles
+		b.Data = map[string]any{"audience": "the team"}
+	}
 	b.Content = content
 	b.Reparse()
-	if err := b.SaveAs(path, bundle.FormOf(path)); err != nil {
+	if err := b.SaveAs(path, form); err != nil {
 		return err
 	}
 	return c.ok(e, map[string]string{"path": path}, "")
 }
+
+// starterStyles is a new bundle's styles.toml: nothing set, the common
+// changes shown commented.
+const starterStyles = `# Styles: InQuire's defaults apply (inquire styles DOC --all lists them);
+# a table here overrides one or adds a new style. A block takes a
+# paragraph style with {.Name} on the line above it, a span with
+# [text]{.Name}. Lengths: pt, cm, mm, in; colours #rrggbb.
+
+# [page]
+# paper = "a4"
+# margins = "2.5cm"
+
+# [paragraph.Body]
+# size = 11
+# leading = 1.3
+# space-after = "6pt"
+
+# [paragraph.Lead]
+# based-on = "Body"
+# size = 13
+# italic = true
+
+# [paragraph.Quote]
+# indent-left = "1cm"
+# italic = true
+
+# [character.Term]
+# italic = true
+# color = "#225588"
+`
+
+// templateStyles go with --template's content.
+const templateStyles = `# Styles: InQuire's defaults apply (inquire styles DOC --all lists them);
+# a table here overrides one or adds a new style.
+
+[paragraph.Lead]
+based-on = "Body"
+size = 13
+italic = true
+color = "#334455"
+`
+
+// templateContent is --template's starter text.
+const templateContent = `# Title {#title}
+
+{.Lead}
+A lead paragraph: a sentence or two that says what this document is
+about and who it is for.
+
+## First section {#first}
+
+Body text. A footnote is marked like this,[^note] and a field takes its
+value from the data: this copy is for {{data.audience}}.
+
+{#first-quote source="A. Writer, An Example Book, p. 12"}
+> A quotation, with its source kept beside it.
+
+[^note]: The footnote's text, printed at the foot of the page.
+`
 
 func cmdOutline(e *Env, c *ctx) error {
 	words := c.flags.Int("words", 10, "words of text shown per block (0: all)")
@@ -325,12 +404,24 @@ func cmdOutline(e *Env, c *ctx) error {
 }
 
 func cmdGet(e *Env, c *ctx) error {
+	section := c.flags.Bool("section", false, "a heading with everything under it, in one piece")
+	depth := c.flags.Int("depth", -1, "a heading with its section, sub-sections down to N levels deeper (0: its own text only)")
 	if err := c.parse(2, 2); err != nil {
 		return err
 	}
 	b, err := load(c.args[0])
 	if err != nil {
 		return err
+	}
+	if *section || *depth >= 0 {
+		sec, serr := edit.GetSection(b, c.args[1], *depth)
+		if serr != nil {
+			return serr
+		}
+		if !c.json && len(sec.Omitted) > 0 {
+			fmt.Fprintf(e.Stderr, "left out (deeper than --depth): %s\n", strings.Join(sec.Omitted, " "))
+		}
+		return c.ok(e, sec, sec.Source+"\n")
 	}
 	src, err := edit.Get(b, c.args[1])
 	if errors.Is(err, edit.ErrNotFound) { // a tracked change's id: its markup
@@ -359,6 +450,39 @@ func cmdGet(e *Env, c *ctx) error {
 	return c.ok(e, map[string]any{"address": c.args[1], "source": src, "changes": changes}, src+"\n")
 }
 
+// edited saves an edit made by addresses: what it wrote, removed and
+// moved (addresses after the edit) is printed, and an address that named
+// its block by place is warned of on stderr ("warnings" in --json).
+func (c *ctx) edited(e *Env, b *bundle.Bundle, oldContent string, old *model.Doc, pin bool, addrs ...string) error {
+	ef := edit.Affected(oldContent, old, b)
+	if pin {
+		var err error
+		if ef, err = edit.PinWritten(b, oldContent, old); err != nil {
+			return err
+		}
+	}
+	extra := map[string]any{"effect": ef}
+	var warns []string
+	for _, a := range addrs {
+		if edit.Positional(a) {
+			warns = append(warns, fmt.Sprintf("%s is a positional address: it names another block once blocks before it move;"+
+				" pin an id (inquire id DOC %s NAME) to keep it", a, a))
+		}
+	}
+	if len(warns) > 0 {
+		extra["warnings"] = warns
+		if !c.json {
+			for _, w := range warns {
+				fmt.Fprintln(e.Stderr, "inquire: warning:", w)
+			}
+		}
+	}
+	if c.dryrun && !c.json {
+		fmt.Fprint(e.Stderr, ef.String())
+	}
+	return c.saveWith(e, b, extra)
+}
+
 func readStdin(e *Env) (string, error) {
 	data, err := io.ReadAll(e.Stdin)
 	return string(data), err
@@ -376,16 +500,18 @@ func cmdSet(e *Env, c *ctx) error {
 	if err != nil {
 		return err
 	}
+	oldC, old := b.Content, b.Doc
 	if err := edit.Set(b, c.args[1], text); err != nil {
 		return err
 	}
-	return c.save(e, b)
+	return c.edited(e, b, oldC, old, false, c.args[1])
 }
 
 func cmdInsert(e *Env, c *ctx) error {
 	after := c.flags.String("after", "", "insert after this address")
 	before := c.flags.String("before", "", "insert before this address")
 	end := c.flags.Bool("end", false, "append at the end")
+	pin := c.flags.Bool("pin", false, "give each new block without an id one made from its text (kind-hash)")
 	if err := c.parse(1, 1); err != nil {
 		return err
 	}
@@ -400,18 +526,22 @@ func cmdInsert(e *Env, c *ctx) error {
 	if err != nil {
 		return err
 	}
+	oldC, old := b.Content, b.Doc
+	at := *after
 	switch {
 	case *end:
 		edit.Append(b, text)
+		at = ""
 	case *after != "":
 		err = edit.Insert(b, *after, text, true)
 	default:
+		at = *before
 		err = edit.Insert(b, *before, text, false)
 	}
 	if err != nil {
 		return err
 	}
-	return c.save(e, b)
+	return c.edited(e, b, oldC, old, *pin, at)
 }
 
 func cmdDelete(e *Env, c *ctx) error {
@@ -422,10 +552,11 @@ func cmdDelete(e *Env, c *ctx) error {
 	if err != nil {
 		return err
 	}
+	oldC, old := b.Content, b.Doc
 	if err := edit.Delete(b, c.args[1]); err != nil {
 		return err
 	}
-	return c.save(e, b)
+	return c.edited(e, b, oldC, old, false, c.args[1])
 }
 
 func cmdID(e *Env, c *ctx) error {
@@ -539,6 +670,35 @@ func cmdDiff(e *Env, c *ctx) error {
 	return c.ok(e, cs, edit.FormatDiff(cs))
 }
 
+const citeHelp = `
+Citations are pandoc's: [@key], [@key, p. 12], [see @a; @b], [-@key], and
+@key in the text when the bibliography has the key. The works:
+
+  [meta]
+  bibliography = "refs.bib"   # BibTeX .bib or CSL-JSON .json beside the document
+  csl = "apa"                 # optional: a style by name (apa, ieee, …) or a .csl file
+
+  [data.references.reis1950]  # works written in the document, BibTeX's field names
+  type = "book"
+  author = ["Reis, Tomas", "Lopes, Ana"]
+  title = "Sayings of the Harbour"
+  year = 1950
+
+PDF, DOCX, ODT, HTML, EPUB (and FB2, RTF, PPTX, ODP) set them in the style
+and add the bibliography (in a ::: {#refs} div, else at the end); Markdown
+and LaTeX keep [@key] / \cite and add it too. check warns of unknown keys.
+
+A quote's source goes with it, set under it ("— source", style Attribution,
+kept on the page with the quote's last lines):
+
+  {source="Ines Varela, The Lamp and the Road, ch. 2" lang=en}
+  > Let every house keep one lamp burning toward the road.
+
+lang= (a BCP 47 tag) on a block or a container is its language: the
+PDF's /Lang for screen readers, DOCX w:lang, ODT fo:language, HTML lang.
+The source is in the document's language unless source-lang= says another.
+`
+
 const applyHelp = `
 apply EDITS: steps run in order on the document in memory; if one fails
 nothing is written and the error names the step (from 1). TOML:
@@ -554,6 +714,7 @@ nothing is written and the error names the step (from 1). TOML:
   op = "insert"              # insert: text + one of after, before, end = true
   after = "#intro"
   text = "Another paragraph."
+  pin = true                 # optional: new blocks get an id from their text
 
   [[step]]
   op = "delete"              # delete: at
@@ -574,6 +735,10 @@ JSON: the same steps as a list, or {"steps": [...]}:
 Tracked changes ({++ins++} {--del--} {~~old~>new~~} {>>comment<<}) have ids:
 an explicit {#id} right after the change, else kind-hash of its own text
 (ins-3fa91b), which other edits leave alone; outline and get show them.
+
+Addresses: each step's result names the blocks it wrote as they were
+right after it; a step whose address was positional (#heading/N, #/N)
+is flagged and warned of, since blocks inserted before it move it.
 `
 
 func cmdApply(e *Env, c *ctx) error {
@@ -604,11 +769,27 @@ func cmdApply(e *Env, c *ctx) error {
 	if err != nil {
 		return err
 	}
+	oldC, old := b.Content, b.Doc
 	done, err := edit.Apply(b, steps)
 	if err != nil {
 		return err
 	}
-	return c.saveWith(e, b, map[string]any{"steps": done})
+	extra := map[string]any{"steps": done, "effect": edit.Affected(oldC, old, b)}
+	var warns []string
+	for _, d := range done {
+		if d.Positional {
+			warns = append(warns, fmt.Sprintf("step %d: %s is a positional address (resolved at that step)", d.Step, d.At))
+		}
+	}
+	if len(warns) > 0 {
+		extra["warnings"] = warns
+		if !c.json {
+			for _, w := range warns {
+				fmt.Fprintln(e.Stderr, "inquire: warning:", w)
+			}
+		}
+	}
+	return c.saveWith(e, b, extra)
 }
 
 func cmdAccept(e *Env, c *ctx) error { return settle(e, c, true) }

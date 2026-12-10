@@ -57,7 +57,7 @@ func slidesPDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
 	res := &Result{}
 	slide, cont := -1, false
 	masterOfPage := map[int]string{}
-	doc := &prose.Doc{Title: b.Meta.Title, Blocks: blocks, Layout: &prose.Layout{W: pw, H: ph}}
+	doc := &prose.Doc{Title: b.Meta.Title, Lang: b.Meta.Lang, Blocks: blocks, Layout: &prose.Layout{W: pw, H: ph}}
 	doc.Layout.Frames = func(n int) []prose.Frame {
 		if !cont || slide < 0 {
 			slide++
@@ -75,6 +75,7 @@ func slidesPDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
 		cont = true
 		res.Overflow = append(res.Overflow, n)
 	}
+	doc.Layout.Cut = func(n int) { res.Cut = append(res.Cut, n) }
 	doc.Layout.Under = func(n int) []prose.Placed { return r.under(masterOfPage[n], pw, ph) }
 	doc.Layout.Over = func(n, pages int) []prose.Placed { return r.over(masterOfPage[n], n, pages) }
 	d, err := doc.WritePDF(w, notosans.Fonts())

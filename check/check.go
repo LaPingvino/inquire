@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/LaPingvino/inquire/biblio"
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/djot"
 	"github.com/LaPingvino/inquire/edit"
@@ -146,6 +147,13 @@ func Run(b *bundle.Bundle) []Problem {
 		}
 	}
 	ps = append(ps, passthroughLoss(b)...)
+	for _, p := range biblio.Problems(b) {
+		sev := Warning
+		if p.Error {
+			sev = Error
+		}
+		ps = append(ps, Problem{sev, p.Code, p.Address, p.Message})
+	}
 	sort.SliceStable(ps, func(i, j int) bool { return rank(ps[i].Severity) < rank(ps[j].Severity) })
 	return ps
 }

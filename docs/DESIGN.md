@@ -63,13 +63,13 @@ lines, each layer a TOML table:
 title = "Quarterly report"
 kind = "document"          # or "slides"
 
+[data]
+quarter = "Q3"
+
 [styles.paragraph.Lead]
 based-on = "Body"
 size = 13
 italic = true
-
-[data]
-quarter = "Q3"
 +++
 # Report for {{data.quarter}} {#top}
 
@@ -80,10 +80,26 @@ This quarter we ...
 `inquire convert report.dj report/` splits a single file into a bundle and
 `inquire convert report/ report.dj` joins it again. **[done]**
 
+Splitting and joining move the tables' text; they never decode and
+encode it again **[done]**. `[styles.paragraph.Lead]` in the front matter
+is `[paragraph.Lead]` in `styles.toml` (`[layout.…]` the same in
+`layout.toml`), `[data]`'s keys are `data.toml`'s top level, `[data.x]`
+its `[x]`, and `[meta]` stays `[meta]` in `data.toml` (after the data's
+own keys, as TOML wants). Only the header lines are rewritten; comments
+(a comment right above a table goes with it), key order, blank lines and
+formatting stay as written. Joining writes the tables in the order meta,
+data, styles, layout, so a single file written in that order comes back
+byte for byte from a bundle, and a style edited in `styles.toml` changes
+only its own table in the joined file. A table whose values the model
+changed (meta's `kind` after `convert --to slides`) is the one encoded
+again. Front matter the move cannot follow (keys outside any table, a
+table of no layer) falls back to encoding the values.
+
 `meta` (in front matter, or `[meta]` at the top of `data.toml` in a
 bundle) holds `title`, `author`, `date`, `lang`, `kind` (`document` or
-`slides`) and `paper` (`a4`, `letter`, `a5`, or `W×H` with units:
-`16cm×9cm`, `13.333in×7.5in`).
+`slides`), `paper` (`a4`, `letter`, `a5`, or `W×H` with units:
+`16cm×9cm`, `13.333in×7.5in`), and for citations `bibliography` and
+`csl` (§3.5).
 
 ## 3. Layer 1: content (`content.dj`)
 
@@ -177,8 +193,9 @@ The [grant]{.Term #grant-word} runs until 2027.
   the document.
 * `key=value` or `key="value"` are kept as properties. Known keys:
   `keep-with-next`, `page-break-before`, `frame` (the frame a block goes
-  into, §5), `slide` and `notes` (§10), `lang`, `author`/`date` (on
-  CriticMarkup), `width` (pictures).
+  into, §5), `slide` and `notes` (§10), `lang` (§3.5), `source` and
+  `source-lang` (on a quote, §3.5), `author`/`date` (on CriticMarkup),
+  `width` (pictures).
 
 A block's attributes stand on the line(s) directly above it; a span's
 directly after it. A heading may carry them at its end:
@@ -194,7 +211,93 @@ with `-2`, `-3`). Other blocks can be reached by position under a heading,
 id #market-size/2 budget` pins an explicit id onto that block. `outline`
 lists every block with its address.
 
-### 3.5 Example
+Because they shift, every edit says what it did to the addresses
+**[done]**: `set`, `insert`, `delete` and `apply` print the blocks they
+wrote (`written #summary/2`), removed, and the blocks after them whose
+positional address moved (`moved #summary/3 → #summary/4`); in `--json`
+as `effect: {written, removed, moved: [{from, to}]}`, and per step of
+`apply` as `written`. An edit whose address was positional warns on
+stderr (`warnings` in `--json`; `positional: true` on an `apply` step),
+`id` excepted, whose purpose it is. `insert --pin` (`pin = true` on an
+`apply` step) gives each new block without an id one made from its text,
+as change ids are: its kind and six hex digits of the SHA-256 of its
+source (`{#para-3fa91b}`), `-2`, `-3` when taken. It is a flag rather
+than the default because insert otherwise writes the text it is given
+byte for byte.
+
+### 3.5 Citations, quote sources and languages **[done]**
+
+**Citations** are pandoc's: `[@key]`, `[@key, p. 12]`, `[see @a; @b]`,
+`[-@key]` (the author left out), and `@key` in the text (only when the
+bibliography has that key, so an @ in other text stays text). The works
+come from meta's `bibliography`, a BibTeX (`.bib`) or CSL-JSON (`.json`)
+file beside the document (inside its folder: it is a file of the bundle,
+and a single file's is read from beside it and written beside it), and
+from works written in the document itself, a table each under
+`[data.references]` with BibTeX's field names:
+
+```toml
+[meta]
+bibliography = "refs.bib"   # optional
+csl = "apa"                 # optional: a style of the cite package's, or a .csl file in the bundle
+
+[data.references.reis1950]
+type = "book"               # BibTeX's entry type; book when left out
+author = ["Reis, Tomas", "Lopes, Ana"]
+title = "Sayings of the Harbour"
+publisher = "Tide Books"
+year = 1950
+```
+
+The text keeps `[@key]` as written; the writers set them
+(`biblio.View`, a copy, the document untouched): PDF, DOCX, ODT, HTML,
+EPUB, FB2, RTF, PPTX and ODP get the citation in the style (`(Reis and
+Lopes 1950)`; without `csl` the cite package's author-date style after
+Chicago) and the bibliography of the works cited, in a `::: {#refs}`
+div if the document has one, else at its end under a heading in its
+language (`References`, `Referências`, …), each entry a paragraph in the
+`Bibliography` style (a hanging indent). Markdown keeps `[@key]` and `@key` for
+pandoc (`bibliography:` and `csl:` in its front matter) and adds the
+same bibliography (run through `pandoc --citeproc` it would be listed
+twice: drop one); LaTeX keeps them as `\cite` (an `@key` in the text
+too) and adds a `thebibliography` of `\bibitem{key}`, so a stock
+`pdflatex` resolves them, numbered. `check` warns of a key no work has (`unknown_citation`, also when
+the document has no bibliography at all) and fails on a bibliography
+file that is missing or unreadable.
+
+**A quote's source** is an attribute of the quote, kept with it:
+
+```
+{source="Ines Varela, The Lamp and the Road, ch. 2" lang=en}
+> Let every house keep one lamp burning toward the road.
+```
+
+Writers put it under the quote as its last paragraph, `— source`, in
+the `Attribution` style (based on `Quote`: the quote's indent; set
+`align = "right"` on it to put it at the quote's right edge), with the
+quote's last paragraph kept with it (`keep-with-next`: in the PDF its
+last two lines go to the next page with the source rather than leave
+the source alone at a page's top; a quote of three lines or fewer goes
+whole) and close under it. In DOCX the keep is `w:keepNext`; ODT does
+not carry it yet. The source is in
+the document's language, not the quote's, unless `source-lang=` says
+another. The source may hold inline markup and a `[@key]` citation.
+
+**Languages.** meta's `lang` is the document's; `lang=` on a block (a
+BCP 47 tag: `en`, `pt-PT`) is that block's, and a container's (a quote,
+a div, a list) holds for everything in it. Writers say it: the PDF's
+catalogue `/Lang` and each structure element whose language differs
+(`/Lang` on its `P`, `H1`, `L`, …; screen readers switch voice); DOCX
+`w:lang` on the runs and the document's in `w:docDefaults`; ODT an
+automatic paragraph style with `fo:language`/`fo:country` over the
+paragraph's own, and the document's in the paragraphs' default style; HTML and EPUB `lang` and `xml:lang` on the element
+(read back as `lang=`). Not affected, because InQuire does not produce
+them: hyphenation (the line breaker does not hyphenate, §12) and quote
+marks (a quote is a block, set off by its indent; the text's own
+quotation marks are as typed). The CJK font fallback still follows the
+document's language only.
+
+### 3.6 Example
 
 ```
 # Proposal {#title}
@@ -222,8 +325,9 @@ Styles map close to 1:1 onto `styles.xml` in both ODF and OOXML. Three
 families: `paragraph`, `character`, `table`. A style is based on another
 (`based-on`) and inherits what it does not set. A default set exists
 (`Normal`/`Body`, `Heading1`–`Heading6`, `Title`, `Subtitle`, `Quote`,
-`Code`, `ListBullet`, `ListNumber`, `Caption`, `FootnoteText`, `Emphasis`,
-`Strong`, `CodeChar`, `Table`); `styles.toml` overrides or adds.
+`Code`, `ListBullet`, `ListNumber`, `Caption`, `FootnoteText`,
+`Attribution`, `Bibliography`, `Emphasis`, `Strong`, `CodeChar`,
+`Table`); `styles.toml` overrides or adds.
 
 ```toml
 [page]                     # defaults for the whole document
@@ -378,6 +482,41 @@ first slide defaults to `Title`, the rest to `Content`.
 
 DOCX has one flow per section: extra frames export as text boxes
 (`wp:anchor`) **[designed]**; columns as `w:cols` **[designed]**.
+
+### 5.3 Overflow, the page report and fitting **[done]**
+
+A document's text going on to the next page, or to the next frame of its
+flow, is not overflow: that is how a document flows. `check` reports
+overflow only where text does not fit a place that cannot grow: a slide's
+body frame (the rest goes on to a page of its own, `slide N`), and a
+fixed-text frame (a master's running head or foot) whose text runs past
+its foot (`page N`).
+
+`render` says how many pages and words the document has. `--report`
+adds a line a page: the top-level block that starts first on it (by
+address), the block it continues from the page before when it does not
+start with one of its own, and the height its text takes and leaves
+free at its foot, in points and in lines of body text (a slide deck:
+the page each slide starts on, and which overflow). `--json` always has
+these (`page_report`: `page`, `first`, `continues`, `used_pt`,
+`free_pt`).
+
+`--fit N` is a check, not a shrink: the PDF is written either way, and
+when the document takes more than N pages (a deck: more than N slides,
+or a slide overflowing) render exits 1 and says by how much: the height
+of the text on the pages past the Nth, the room free at the feet of the
+first N, and so about how many body lines to cut (at least the
+difference, at most all of it, since keeps may stop text moving into the
+free room): `does not fit on 1 page: it takes 2; the 1 page past it
+holds 84pt ≈ 5.9 lines of text, the first 1 page has 40pt ≈ 2.8 lines
+free; cut about 4–6 lines to fit`. In `--json` as `fit`: `want`,
+`pages`, `fits`, `over_pt`, `free_pt`, `over_lines`, `free_lines`,
+`cut_lines_min`, `cut_lines_max`, `message`.
+
+A paragraph kept with the next block (`keep-with-next`) starts where
+its first line and two more fit, and its last two lines go to the next
+page with the next block's first line rather than leave it alone there.
+A heading keeps its line and two lines of what follows.
 
 ## 6. Data (`data.toml`)
 
@@ -775,20 +914,21 @@ prints a unified diff of what would change and exits 0 without writing.
 
 | Command | What it does |
 |---|---|
-| `inquire new [--slides] PATH` | a fresh bundle or single file |
-| `inquire outline DOC` | every block: address, kind, style, first words; headings nested |
+| `inquire new [--slides\|--template] PATH` | a fresh bundle or single file; a folder or `.inq` gets a `styles.toml` with the common settings commented; `--template` starts a document with a lead paragraph in its own style, a footnote, a field and a quote with its source |
+| `inquire outline DOC [ADDRESS]` | every block: address, kind, style, first words; headings nested (`--json`: `text` the first words, `full_text` the block's whole text) |
 | `inquire get DOC #id` | the block's source text (Djot), exactly as in the file |
+| `inquire get DOC #heading --section` / `--depth N` | the heading and its section in one piece (up to the next heading of its level or higher), as written; `--depth N` keeps sub-sections down to N levels deeper and leaves deeper ones out whole (named on stderr, `omitted` in `--json`; 0: the heading's own text) |
 | `inquire set DOC #id < text` | replaces the block's source with stdin; keeps the id unless the new text sets another |
-| `inquire insert DOC --after #id < text` / `--before` | adds blocks |
+| `inquire insert DOC --after #id < text` / `--before` / `--end` | adds blocks; `--pin` gives them ids (§3.4) |
 | `inquire delete DOC #id` | removes a block |
 | `inquire id DOC ADDRESS NEWID` | pins an id on a block reached by position |
 | `inquire apply DOC EDITS` | a batch of `set`/`insert`/`delete`/`id`/`accept`/`reject` steps from a TOML or JSON file (`-`: stdin), all or none (§13) |
 | `inquire accept DOC ID...` / `--all` | accepts tracked changes by id; comments are removed (§3.2) |
 | `inquire reject DOC ID...` / `--all` | rejects tracked changes by id; comments are removed |
 | `inquire styles DOC` | the resolved styles (after based-on), with where each is used |
-| `inquire check DOC` | problems: duplicate ids, unknown styles, missing assets, unknown fields, broken `#links`, footnotes without text, slides that overflow |
+| `inquire check DOC` | problems: duplicate ids, unknown styles, missing assets, unknown fields, broken `#links`, footnotes without text, overflow (§5.3) |
 | `inquire diff A B` | block-level diff keyed by id: moved, changed, added, removed |
-| `inquire render DOC [-o out.pdf]` | PDF |
+| `inquire render DOC [-o out.pdf] [--report] [--fit N]` | PDF; the pages and words, `--report` what each page holds, `--fit N` a page budget (§5.3) |
 | `inquire render DOC --png N [-o page.png] [--scale 1.5]` | one page (or slide) as a picture, so a model can see the layout |
 | `inquire convert IN OUT [--show-changes]` | by extension, through the format registry (§14.1; `inquire help formats` lists them) |
 | `inquire convert --to slides\|doc IN OUT [--dryrun]` | §10 |
@@ -802,8 +942,9 @@ Exit status: 0 ok, 1 problems found (`check`) or failure, 2 usage.
 * **WYSIWYG editing.** The editor is a text editor or a model; `render
   --png` is how the layout is seen.
 * **Full TeX typesetting quality** (Knuth–Plass line breaking,
-  hyphenation, microtypography): prose's line breaker is greedy. A
-  later step could add hyphenation patterns.
+  hyphenation, microtypography): prose's line breaker is greedy and does
+  not hyphenate, so `lang=` has no hyphenation to choose. A later step
+  could add hyphenation patterns, chosen by the block's language.
 * **Arbitrary fonts.** PDF uses the embedded Noto Sans (and canvas's
   script fallbacks). Rare scripts take a system font at runtime, never a
   bundled one; so does Arabic in proportional text (the computer's
@@ -834,8 +975,8 @@ Taken from it:
   finer ones **[designed]**); `check`'s problems carry codes
   (`unknown_style`, `missing_asset`, … **[done]**).
 * Subtree addressing: `outline DOC #id` an outline of one section
-  **[done]**; `get #id --depth N` a heading with what is under it
-  **[designed]**.
+  **[done]**; `get #id --section` (or `--depth N`) a heading with what is
+  under it **[done]**.
 * A batch of edits applied atomically: `inquire apply DOC EDITS`
   **[done]**. EDITS is a `.toml` or `.json` file, or `-` for stdin (JSON
   told from TOML by its text). In TOML each step is a `[[step]]` table:

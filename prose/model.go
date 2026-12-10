@@ -61,6 +61,12 @@ type Block struct {
 	// ID is a heading's anchor (Markdown's, as [text](#id) links to it;
 	// "" if none)
 	ID string
+	// Lang is the block's language where it is not the document's (a
+	// BCP 47 tag): its structure element's /Lang in a tagged PDF.
+	Lang string
+	// Mark names the block to a Layout's Started (InQuire's address);
+	// it is not printed.
+	Mark string
 	// Look is how the block prints in a PDF over the default (nil: the
 	// default; pdf_layout.go)
 	Look *Look

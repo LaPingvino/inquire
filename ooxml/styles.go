@@ -415,11 +415,16 @@ var plumbingXML = map[string]string{
 
 func plumbingStyles() string { return plumbingXML["Hyperlink"] + plumbingXML["FootnoteReference"] }
 
-// stylesXML is a fresh styles.xml from a sheet.
-func stylesXML(s *style.Sheet) []byte {
+// stylesXML is a fresh styles.xml from a sheet; lang (meta's) is the
+// document's language.
+func stylesXML(s *style.Sheet, lang string) []byte {
 	var b strings.Builder
 	b.WriteString(xmlHeader + `<w:styles xmlns:w="` + W + `">`)
-	b.WriteString(`<w:docDefaults><w:rPrDefault><w:rPr/></w:rPrDefault><w:pPrDefault><w:pPr/></w:pPrDefault></w:docDefaults>`)
+	rPr := `<w:rPr/>`
+	if lang != "" {
+		rPr = `<w:rPr><w:lang w:val="` + office.Attr(lang) + `"/></w:rPr>`
+	}
+	b.WriteString(`<w:docDefaults><w:rPrDefault>` + rPr + `</w:rPrDefault><w:pPrDefault><w:pPr/></w:pPrDefault></w:docDefaults>`)
 	for _, fam := range []string{style.Paragraph, style.Character, style.Table} {
 		names := s.Names(fam)
 		sort.Strings(names)

@@ -98,6 +98,30 @@ type Layout struct {
 	// Overflow is told when text did not fit page n's frames and went on
 	// to the next page without a break asking for it (a slide too full).
 	Overflow func(n int)
+	// Cut is told when blocks placed in a frame of page n (Under, Over)
+	// are longer than the frame: their last lines run past its foot.
+	Cut func(n int)
+	// Started is told the page (from 1) a block with a Mark starts on,
+	// and whether it starts at the top of the page's first frame.
+	Started func(mark string, n int, top bool)
+	// Filled is told, when page n's flowing text is done, the height the
+	// text took in its frames and the room left at the foot of its last
+	// frame, in points.
+	Filled func(n int, used, free float64)
+}
+
+// filled tells the Layout how full the page's frames got.
+func (p *pdfWriter) filled() {
+	l := p.doc.Layout
+	if l == nil || l.Filled == nil {
+		return
+	}
+	used := p.usedPage
+	if !p.atTop {
+		used += p.y - p.top
+	}
+	l.Filled(p.d.PageNo(), used, max(p.limit()-p.y, 0))
+	p.usedPage = 0
 }
 
 // startPage sets the page's first frame and draws what is under its
@@ -135,6 +159,9 @@ func (p *pdfWriter) advance(asked bool) {
 	if p.doc.Layout == nil {
 		p.newPage()
 		return
+	}
+	if p.frame+1 < len(p.frames) && !p.atTop {
+		p.usedPage += p.y - p.top
 	}
 	p.finishPage() // this frame's notes at its foot
 	if p.frame+1 < len(p.frames) {

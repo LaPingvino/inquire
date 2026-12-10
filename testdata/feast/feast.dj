@@ -1,0 +1,89 @@
++++
+[meta]
+title = "Festa da Luz — programa"
+lang = "pt-PT"
+
+[data]
+date = "12 de dezembro de 2026"
+time = "18:00"
+place = "Sala do Jardim, Setúbal"
+
+[styles.paragraph.Title]
+based-on = "Normal"
+size = 22
+bold = true
+align = "center"
+
+[styles.paragraph.Subtitle]
+based-on = "Normal"
+size = 12
+align = "center"
+color = "#555555"
+
+[styles.paragraph.Quote]
+based-on = "Normal"
+italic = true
+indent-left = "1cm"
+indent-right = "1cm"
++++
+{.Title #title}
+Festa da Luz 🟙
+
+{.Subtitle #when}
+{{data.date}} · {{data.time}} · {{data.place}}
+
+{#intro}
+A Festa da Luz abre o mês do inverno com uma noite em comum. Reunimo-nos
+no sábado para a leitura, a conversa e o convívio; quem chegar cedo ajuda
+a preparar a sala.
+
+# Parte de leitura {#reading}
+
+{#reading-intro}
+Abertura com uma leitura, seguida de um momento de silêncio.
+
+{#q-lamp lang=en source="Ines Varela, The Lamp and the Road, ch. 2"}
+> Let every house keep one lamp burning toward the road, so that whoever
+> walks late may know the way is still open. A lamp costs little; the
+> courage it lends to a stranger cannot be weighed. Light it before you
+> are asked, and leave it burning after the guest has passed, for there
+> will be another. The road is long, and the lamps along it are how the
+> travellers speak to one another without words.
+
+{#q-bread lang=en source="Tomas Reis, Sayings of the Harbour, no. 14"}
+> Bread broken together is the oldest treaty: no seal is needed, and none
+> has ever outlasted it.
+
+{#q-tide lang=en source="Tomas Reis, Sayings of the Harbour, no. 15"}
+> The tide does not argue with the shore. It returns, and returns, until
+> the stone itself has learned its shape.
+
+{#song}
+Canção a combinar no momento.
+
+# Parte de conversa {#talk}
+
+{#q-council lang=en source="Ines Varela, Notes on Gathering"}
+> When people sit down to decide together, the first thing they build is
+> not a decision but a room: a room where each voice can be heard to the
+> end, and where a good idea belongs to everyone the moment it is spoken.
+
+{#agenda}
+- Relatório do grupo de coordenação
+- Contas e fundo comum
+- Atividades do mês: leitura, música, visitas
+- Avisos e próximas datas
+- Ideias para o próximo encontro
+- Voluntários para a limpeza da sala
+- Livro de presenças
+
+# Parte de convívio {#social}
+
+{#social-text}
+Chá, bolos e conversa. Traz um prato para partilhar, se puderes.
+
+{#q-country lang=en source="An old harbour saying"}
+> The sea is one water, and every coast its shore.
+
+{#notes}
+Notas: a sala abre às 17:30; o estacionamento fica atrás da escola. 🟙

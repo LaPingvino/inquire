@@ -247,9 +247,12 @@ const extraStyles = `<style:style style:name="HorizontalLine" style:display-name
 	`<style:paragraph-properties fo:border-bottom="0.5pt solid #808080" fo:padding="0pt" fo:margin-bottom="6pt"/></style:style>`
 
 // stylesXML is a fresh styles.xml: the sheet's styles, the page.
-func stylesXML(s *style.Sheet, page string) []byte {
+func stylesXML(s *style.Sheet, page, lang string) []byte {
 	var b strings.Builder
 	b.WriteString(xmlHeader + `<office:document-styles ` + rootNS + `><office:styles>`)
+	if lang != "" { // the document's language (meta's)
+		b.WriteString(`<style:default-style style:family="paragraph">` + langProps(lang) + `</style:default-style>`)
+	}
 	for _, fam := range []string{style.Paragraph, style.Character, style.Table} {
 		for _, n := range s.Names(fam) {
 			b.WriteString(styleXML(fam, n, s.Get(fam, n), displayNames[n]))

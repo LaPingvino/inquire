@@ -9,6 +9,7 @@ import (
 	"image"
 	"image/png"
 	"io"
+	"math"
 	"strconv"
 	"strings"
 
@@ -16,8 +17,10 @@ import (
 	"github.com/LaPingvino/inquire/prose"
 	"github.com/LaPingvino/inquire/prose/notosans"
 
+	"github.com/LaPingvino/inquire/biblio"
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/djot"
+	"github.com/LaPingvino/inquire/edit"
 	"github.com/LaPingvino/inquire/layout"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
@@ -36,27 +39,110 @@ type Options struct {
 // out found.
 type Result struct {
 	Drawing canvas.Drawing
-	// Overflow are the pages (from 1) whose frames the text overflowed
+	// Overflow are the pages (from 1) of a presentation whose slide's
+	// body did not fit its frame and went on to a page of its own. A
+	// document's text going on to the next page is not overflow: that is
+	// how a document flows.
 	Overflow []int
+	// Cut are the pages where text placed in a fixed frame (a master's
+	// running head or foot) is longer than the frame.
+	Cut []int
 	// Slides, for a presentation: the page each slide starts on
 	Slides []int
+	// Pages, for a document: what each page holds
+	Pages []Page
+	// Words are the document's words (tracked deletions and comments
+	// left out)
+	Words int
+	// BodyLine is the height of a line of body text, in points
+	BodyLine float64
+}
+
+// Page is what a page of a document holds: the top-level block that
+// starts first on it (by address), the one going on from the page before
+// when the page does not start with a block of its own, and the height
+// its text takes and leaves free at its foot, in points.
+type Page struct {
+	N         int     `json:"page"`
+	First     string  `json:"first,omitempty"`
+	Continues string  `json:"continues,omitempty"`
+	Used      float64 `json:"used_pt"`
+	Free      float64 `json:"free_pt"`
 }
 
 // PDF writes the document as a PDF.
 func PDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
+	b = biblio.View(b, biblio.Resolve, false) // citations, sources, lang (a copy, if any)
 	if b.Meta.Slides() && Slides != nil {
 		return Slides(b, w, o)
 	}
 	r := &renderer{b: b, o: o}
 	doc := r.document()
-	res := &Result{}
-	doc.Layout.Overflow = func(n int) { res.Overflow = append(res.Overflow, n) }
+	res := &Result{Words: words(b.Doc), BodyLine: bodyLine(b.Styles)}
+	page := func(n int) *Page {
+		for len(res.Pages) < n {
+			res.Pages = append(res.Pages, Page{N: len(res.Pages) + 1})
+		}
+		return &res.Pages[n-1]
+	}
+	last := ""
+	doc.Layout.Started = func(mark string, n int, top bool) {
+		pg := page(n)
+		if pg.First == "" {
+			pg.First = mark
+			if !top && n > 1 && last != "" {
+				pg.Continues = last
+			}
+		}
+		last = mark
+	}
+	doc.Layout.Filled = func(n int, used, free float64) {
+		pg := page(n)
+		pg.Used, pg.Free = round1(used), round1(free)
+		if pg.First == "" && n > 1 && last != "" {
+			pg.Continues = last
+		}
+	}
+	doc.Layout.Cut = func(n int) { res.Cut = append(res.Cut, n) }
 	d, err := doc.WritePDF(w, notosans.Fonts())
 	if err != nil {
 		return nil, err
 	}
 	res.Drawing = d
+	if len(res.Pages) > len(d.Pages) {
+		res.Pages = res.Pages[:len(d.Pages)]
+	}
+	for len(res.Pages) < len(d.Pages) {
+		page(len(res.Pages) + 1)
+	}
 	return res, nil
+}
+
+func round1(f float64) float64 { return math.Round(f*10) / 10 }
+
+// words counts a document's words as printed.
+func words(d *model.Doc) int {
+	n := 0
+	model.Walk(d.Blocks, func(b, _ *model.Block) bool {
+		if len(b.Children) == 0 {
+			n += len(strings.Fields(model.BlockText(b)))
+		}
+		return true
+	})
+	return n
+}
+
+// bodyLine is the height of a line of Body text.
+func bodyLine(sheet *style.Sheet) float64 {
+	l := Look(sheet, "Body")
+	size, lead := l.Size, l.Leading
+	if size <= 0 {
+		size = 11
+	}
+	if lead <= 0 {
+		lead = 1.3
+	}
+	return size * lead
 }
 
 // Slides renders a presentation (set by the slides renderer).
@@ -142,7 +228,7 @@ func (r *renderer) document() *prose.Doc {
 	b := r.b
 	r.collectNotes(b.Doc.Blocks)
 	w, h := PageSize(b)
-	doc := &prose.Doc{Title: b.Meta.Title, Blocks: r.blocks(b.Doc.Blocks, ""), AltCaptions: false}
+	doc := &prose.Doc{Title: b.Meta.Title, Lang: b.Meta.Lang, Blocks: r.topBlocks(b.Doc.Blocks), AltCaptions: false}
 	lay := &prose.Layout{W: w, H: h}
 	m := margins(b, w)
 	plain := []prose.Frame{{X: m[3], Y: m[0], W: w - m[1] - m[3], H: h - m[0] - m[2]}}
@@ -322,6 +408,21 @@ func (r *renderer) look(b *model.Block, def string) *prose.Look {
 	return l
 }
 
+// topBlocks lowers the document's blocks, the first prose block of
+// each marked with its address (for the page report).
+func (r *renderer) topBlocks(bs []*model.Block) []*prose.Block {
+	addrs := edit.Addresses(&model.Doc{Blocks: bs})
+	var out []*prose.Block
+	for i, b := range bs {
+		pbs := r.block(b, "")
+		if len(pbs) > 0 {
+			pbs[0].Mark = addrs[i]
+		}
+		out = append(out, pbs...)
+	}
+	return out
+}
+
 // Blocks lowers blocks onto prose's model; def is the paragraph style
 // for paragraphs without one ("" is Body).
 func (r *renderer) blocks(bs []*model.Block, def string) []*prose.Block {
@@ -332,8 +433,22 @@ func (r *renderer) blocks(bs []*model.Block, def string) []*prose.Block {
 	return out
 }
 
-//nolint:gocyclo,funlen // one case a kind of block
+// block lowers a block; a block with lang= tags what it makes with it
+// (a tagged PDF's /Lang).
 func (r *renderer) block(b *model.Block, def string) []*prose.Block {
+	pbs := r.lowered(b, def)
+	if lang := b.Attr.Get("lang"); lang != "" {
+		for _, pb := range pbs {
+			if pb.Lang == "" {
+				pb.Lang = lang
+			}
+		}
+	}
+	return pbs
+}
+
+//nolint:gocyclo,funlen // one case a kind of block
+func (r *renderer) lowered(b *model.Block, def string) []*prose.Block {
 	if def == "" {
 		def = "Body"
 	}
@@ -364,7 +479,18 @@ func (r *renderer) block(b *model.Block, def string) []*prose.Block {
 		}
 		return []*prose.Block{l}
 	case model.Quote:
-		return r.blocks(b.Children, r.styleOf(b, "Quote"))
+		var out []*prose.Block
+		for _, c := range b.Children {
+			pbs := r.block(c, r.styleOf(b, "Quote"))
+			if c.Attr.Style() == biblio.Attribution && len(out) > 0 { // the source close under the quote
+				if l := out[len(out)-1].Look; l != nil {
+					closeGap := 1.5
+					l.SpaceAfter = &closeGap
+				}
+			}
+			out = append(out, pbs...)
+		}
+		return out
 	case model.Div:
 		if b.Attr.Style() == "notes" {
 			return nil // speaker notes are not printed

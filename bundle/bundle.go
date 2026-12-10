@@ -54,6 +54,11 @@ type Meta struct {
 	Paper  string `toml:"paper,omitempty"`
 	// SlideLevel is the heading level that starts a slide (0: found)
 	SlideLevel int `toml:"slide-level,omitzero"`
+	// Bibliography is the file [@key] citations are looked up in
+	// (BibTeX .bib, CSL-JSON .json), beside the document; CSL the
+	// citation style (a name of the cite package's, or a .csl file).
+	Bibliography string `toml:"bibliography,omitempty"`
+	CSL          string `toml:"csl,omitempty"`
 }
 
 // Slides reports whether the document is a presentation.
@@ -262,7 +267,30 @@ func (b *Bundle) loadSiblingAssets(dir string) error {
 			b.Files[in.URL] = data
 		}
 	})
+	for _, name := range []string{b.Meta.Bibliography, b.Meta.CSL} { // files the meta names
+		if name == "" || !Inside(name) {
+			continue
+		}
+		if data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(name))); err == nil {
+			b.Files[name] = data
+		}
+	}
 	return nil
+}
+
+// Inside reports whether a file name the document gives stays inside
+// its folder: relative, no .. step.
+func Inside(name string) bool {
+	n := filepath.ToSlash(name)
+	if n == "" || strings.HasPrefix(n, "/") || filepath.IsAbs(name) || filepath.VolumeName(name) != "" {
+		return false
+	}
+	for _, part := range strings.Split(n, "/") {
+		if part == ".." {
+			return false
+		}
+	}
+	return true
 }
 
 // front matter's tables
@@ -307,9 +335,21 @@ func (b *Bundle) parseLayers() error {
 		if fm.Data != nil {
 			b.Data = fm.Data
 		}
-		b.StylesTOML, b.LayoutTOML = primitiveTOML(md, fm.Styles), primitiveTOML(md, fm.Layout)
-		if b.DataTOML == "" && len(fm.Data) > 0 {
-			b.DataTOML, _ = encodeTOML(fm.Data)
+		// the layers' text is the front matter's tables moved, when
+		// that gives the same values; else the values encoded
+		st, la, da, ok := splitFront(b.Front)
+		if ok {
+			b.StylesTOML, b.LayoutTOML, b.DataTOML = st, la, da
+			joined, jok := b.joinText()
+			ok = jok && sameTOML(joined, b.Front) && sameTOML(st, primitiveTOML(md, fm.Styles)) &&
+				sameTOML(la, primitiveTOML(md, fm.Layout))
+		}
+		if !ok {
+			b.StylesTOML, b.LayoutTOML = primitiveTOML(md, fm.Styles), primitiveTOML(md, fm.Layout)
+			b.DataTOML = ""
+			if len(fm.Data) > 0 {
+				b.DataTOML, _ = encodeTOML(fm.Data)
+			}
 		}
 	} else if b.DataTOML != "" {
 		var data map[string]any
@@ -362,8 +402,21 @@ func (b *Bundle) Text() string {
 }
 
 // joinedFront is the front matter a bundle has when it becomes a single
-// file.
+// file: the layers' tables as written, in the order meta, data, styles,
+// layout (a table whose values changed in the model is written again).
 func (b *Bundle) joinedFront() string {
+	front, ok := b.joinText()
+	if !ok {
+		front = b.encodedFront()
+	}
+	if front == "" {
+		return ""
+	}
+	return "+++\n" + front + "+++\n"
+}
+
+// encodedFront is the front matter of the layers' values, encoded.
+func (b *Bundle) encodedFront() string {
 	var parts []string
 	if b.Meta != (Meta{}) {
 		s, _ := encodeTOML(map[string]any{"meta": b.Meta})
@@ -383,19 +436,26 @@ func (b *Bundle) joinedFront() string {
 			parts = append(parts, s)
 		}
 	}
-	if len(parts) == 0 {
-		return ""
-	}
-	return "+++\n" + strings.Join(parts, "\n") + "+++\n"
+	return strings.Join(parts, "\n")
 }
 
-// dataTOML is data.toml for a folder: the data with [meta] first.
+// dataTOML is data.toml for a folder: the data's own keys, [meta], then
+// the data's tables; as written where it still holds the values.
 func (b *Bundle) dataTOML() string {
 	if b.Form != Single && b.DataTOML != "" {
+		if meta, data, ok := b.dataParts(); ok {
+			if m, d, _ := splitData(b.DataTOML); m == meta && d == data {
+				return b.DataTOML
+			}
+			return joinData(meta, data)
+		}
 		return b.DataTOML
 	}
 	if b.Meta == (Meta{}) && len(b.Data) == 0 {
 		return ""
+	}
+	if meta, data, ok := b.dataParts(); ok {
+		return joinData(meta, data)
 	}
 	m := map[string]any{}
 	for k, v := range b.Data {
@@ -449,8 +509,8 @@ func (b *Bundle) SaveAs(path string, form Form) error {
 			return err
 		}
 		dir := filepath.Dir(path)
-		for name, data := range b.Files { // assets beside it
-			if !strings.HasPrefix(name, "assets/") {
+		for name, data := range b.Files { // assets beside it, and the bibliography
+			if !strings.HasPrefix(name, "assets/") && (name != b.Meta.Bibliography && name != b.Meta.CSL || !Inside(name)) {
 				continue
 			}
 			if err := writeFile(filepath.Join(dir, filepath.FromSlash(name)), data); err != nil {

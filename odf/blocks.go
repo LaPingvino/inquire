@@ -1,6 +1,7 @@
 package odf
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
 	"strings"
@@ -121,7 +122,11 @@ func (w *writer) para(u unit, t *tmpl) string {
 		}
 	} else {
 		w.useStyle(style.Paragraph, st)
-		open = `<` + tag + ` text:style-name="` + office.Attr(st) + `"`
+		name := st
+		if lang := u.b.Attr.Get("lang"); lang != "" { // an automatic style of its own, in its language
+			name = w.autoStyle("paragraph", ` style:parent-style-name="`+office.Attr(cmp.Or(st, "Normal"))+`"`, langProps(lang))
+		}
+		open = `<` + tag + ` text:style-name="` + office.Attr(name) + `"`
 		if level > 0 {
 			open += fmt.Sprintf(` text:outline-level="%d"`, level)
 		}
@@ -589,4 +594,20 @@ func (w *writer) cellPara(tb *model.Block, r, c int) string {
 		return "Normal"
 	}
 	return w.autoStyle("paragraph", ` style:parent-style-name="Normal"`, inner)
+}
+
+// langProps are text properties in a language (a BCP 47 tag: "pt-PT"
+// is fo:language pt, fo:country PT; a script subtag is style:script).
+func langProps(lang string) string {
+	parts := strings.Split(lang, "-")
+	a := ` fo:language="` + office.Attr(strings.ToLower(parts[0])) + `"`
+	for _, p := range parts[1:] {
+		switch {
+		case len(p) == 2 || len(p) == 3 && p[0] >= '0' && p[0] <= '9':
+			a += ` fo:country="` + office.Attr(strings.ToUpper(p)) + `"`
+		case len(p) == 4:
+			a += ` fo:script="` + office.Attr(p) + `"`
+		}
+	}
+	return "<style:text-properties" + a + "/>"
 }
