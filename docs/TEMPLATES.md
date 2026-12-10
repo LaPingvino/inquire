@@ -173,10 +173,14 @@ inquire merge reference.pdf --like template.docx --by place -o filled.docx
 The filled document is then an ordinary source for translation: each slot's
 text out by id (or as XLIFF), translated, and back with `apply`.
 
-PDF reading moves here from Lexington, which has the general parts already:
-its PDF parser (filters including LZW, TeX encodings, encrypted files),
-column and reading-order rebuilding, garbled-text detection and OCR for
-scans. The screenplay classification stays in Lexington.
+PDF reading moves here from Lexington **[done]**: its PDF parser
+(`pdfparse`: filters including LZW, TeX encodings, encrypted files) and
+the general reading (`pdfread`: column and reading-order rebuilding,
+garbled-text detection and OCR for scans) are InQuire's, and Lexington
+builds its screenplay classification on them. What this step consumes is
+`pdfread.ReadLayout`: per page its lines in reading order, each with its
+box, its runs and spans (font, size, bold, italic, colour, raised or
+lowered) and, in a tagged PDF, its structure element (H1, P, LI, TD, …).
 
 ## The other way: restyling
 

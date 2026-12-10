@@ -26,6 +26,9 @@ type Block struct {
 	// for others.
 	List string
 	Text string
+	// Page and Y are where it starts: its first line's page and baseline
+	Page int
+	Y    float64
 }
 
 // Prose is a text read from a PDF, in its blocks.
@@ -129,7 +132,7 @@ func proseOf(pages [][]Line) Prose {
 			continue
 		}
 		if newBlock {
-			out = append(out, Block{Heading: lv, List: mark, Text: t})
+			out = append(out, Block{Heading: lv, List: mark, Text: t, Page: l.Page, Y: l.Y})
 			cur = &out[len(out)-1]
 		} else {
 			cur.Text = joinLine(cur.Text, t)

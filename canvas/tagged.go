@@ -25,6 +25,9 @@ type tagState struct {
 	cur   *pdfw.StructElem // the element drawn into; root or nil: an artifact
 	stack []*pdfw.StructElem
 	link  strings.Builder // the text drawn in the Link element open
+	// artifacts: what is drawn is an artifact, elements opened none
+	// (Artifacts)
+	artifacts bool
 }
 
 // Tag makes the PDF tagged, its text in language lang (a BCP 47 tag; ""
@@ -49,6 +52,11 @@ func (d *Doc) OpenStruct(typ string) *pdfw.StructElem {
 	}
 	t := d.tags
 	if t == nil {
+		return nil
+	}
+	if t.artifacts {
+		t.stack = append(t.stack, t.cur)
+		t.cur = nil
 		return nil
 	}
 	parent := t.cur
@@ -85,10 +93,29 @@ func (d *Doc) Struct() *pdfw.StructElem {
 	return d.tags.cur
 }
 
+// Artifacts makes all that is drawn from now on an artifact, the
+// elements opened none (on: a page's furniture, a master's fixed text),
+// or content again (off); it gives what it was.
+func (d *Doc) Artifacts(on bool) bool {
+	if d == nil || d.tags == nil {
+		return false
+	}
+	was := d.tags.artifacts
+	d.tags.artifacts = on
+	if on {
+		d.tags.cur = nil
+	}
+	return was
+}
+
 // SetStruct makes e the element drawn into (nil: what is drawn is an
-// artifact), and gives the one it was.
+// artifact), and gives the one it was; while all is drawn as artifacts
+// (Artifacts) it does nothing.
 func (d *Doc) SetStruct(e *pdfw.StructElem) *pdfw.StructElem {
 	if d == nil || d.tags == nil {
+		return nil
+	}
+	if d.tags.artifacts { // all is an artifact (Artifacts)
 		return nil
 	}
 	was := d.tags.cur

@@ -349,7 +349,8 @@ visible instead of accepting them):
 | `.doc` (Word 97–2003) | yes | yes |
 | `.epub`, `.fb2`, `.html` | yes | yes |
 | `.txt` | — | yes: the text, links' addresses after them, notes numbered at the end |
-| `.pdf`, `.png` (render) | — | yes |
+| `.pdf` | yes: a tagged PDF by its structure (InQuire's own, accessible ones), another by how it looks (headings, paragraphs, lists, columns; page numbers and running heads dropped) | yes (render) |
+| `.png` (render) | — | yes |
 
 The same table is a Go package, `formats`, for programs that would
 otherwise run pandoc or Calibre:

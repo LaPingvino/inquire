@@ -44,6 +44,30 @@ type Run struct {
 	// Inks are its letters by the colour they are printed in (#rrggbb;
 	// "" black, or so dark it reads as black)
 	Inks map[string]int
+	// Spans are its pieces in one font, size, ink and marked content, in
+	// the order drawn; their texts together are its Text before spaces
+	// were tidied (a span's text may start or end with spaces, or be
+	// only a space).
+	Spans []Span
+}
+
+// Span is a piece of a run in one font, size and ink: where it starts
+// and ends (inches from the page's left edge), its font (the PDF's
+// name, without a subset's prefix) and size in points, weight and
+// slant, ink (#rrggbb, "" black), and the marked content it is drawn in
+// (a tagged PDF's: Marked and its MCID; Artifact: no part of the text).
+type Span struct {
+	X, End       float64
+	Text         string
+	Font         string
+	Size         float64
+	Bold, Italic bool
+	Ink          string
+	// Rise is how far it is raised over its line's baseline, in inches
+	// (a superscript; negative, lowered: a subscript)
+	Rise             float64
+	MCID             int
+	Marked, Artifact bool
 }
 
 // WideGap is a stretch of spaces in a run: after its first Words words
@@ -69,6 +93,12 @@ type Line struct {
 	// OCR: read by OCR, with its misreadings; Scanned: a scanned page's
 	// own text layer (an OCR's, made with the scan)
 	OCR, Scanned bool
+	// Elem is the structure element whose content the line's text is
+	// (a tagged PDF's, read by ReadLayout: the block it is in, never an
+	// inline element); Artifact: the line is an artifact's (a page
+	// number, a running header or footer)
+	Elem     *Elem
+	Artifact bool
 }
 
 // X is where the line starts, End where it ends.
@@ -174,7 +204,11 @@ func JoinRuns(rs []Run) string {
 // MergeRuns are runs from left to right, those that overlap or nearly
 // touch made one (words of an OCR text layer, each placed on its own,
 // estimated too wide).
-func MergeRuns(runs []Run) []Run {
+func MergeRuns(runs []Run) []Run { return mergeRuns(runs, false) }
+
+// mergeRuns are MergeRuns's, runs that touch (tight: within a hundredth
+// of an inch) joined without a space.
+func mergeRuns(runs []Run, tight bool) []Run {
 	sort.SliceStable(runs, func(a, b int) bool { return runs[a].X < runs[b].X })
 	var joined []Run
 	for _, r := range runs {
@@ -186,7 +220,15 @@ func MergeRuns(runs []Run) []Run {
 				w.Words += len(strings.Fields(j.Text))
 				j.Wide = append(j.Wide, w)
 			}
-			j.Text = strings.TrimRight(j.Text, " ") + " " + strings.TrimLeft(r.Text, " ")
+			sep := " "
+			if tight && math.Abs(r.X-j.End) < 0.01 && !strings.HasSuffix(j.Text, " ") && !strings.HasPrefix(r.Text, " ") {
+				sep = ""
+			}
+			j.Text = strings.TrimRight(j.Text, " ") + sep + strings.TrimLeft(r.Text, " ")
+			if n := len(j.Spans); n > 0 && len(r.Spans) > 0 {
+				j.Spans[n-1].Text += sep
+			}
+			j.Spans = append(j.Spans, r.Spans...)
 			j.End = math.Max(j.End, r.End)
 			continue
 		}

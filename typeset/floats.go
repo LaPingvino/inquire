@@ -188,7 +188,18 @@ func (p *pdfWriter) pageFloats(n int) {
 			along = p.textArea()
 		}
 		x, y = aligned(f, x, y, w, h, across, along)
-		p.drawFloat(f, x, y, w, h)
+		if p.drawn[f] { // again (a header): the page's furniture
+			was, art := p.tag.SetStruct(nil), p.tag.Artifacts(true)
+			p.drawFloat(f, x, y, w, h)
+			p.tag.Artifacts(art)
+			p.tag.SetStruct(was)
+		} else {
+			if p.drawn == nil {
+				p.drawn = map[*Float]bool{}
+			}
+			p.drawn[f] = true
+			p.drawFloat(f, x, y, w, h)
+		}
 		p.exclude(f, x, y, w, h)
 	}
 	p.rebanded()

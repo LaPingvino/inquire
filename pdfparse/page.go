@@ -58,6 +58,29 @@ Search:
 	return Page{}
 }
 
+// Pages are the document's pages in order, its page tree walked once
+// (Page walks it again for each page: slow on a long document).
+func (r *Reader) Pages() []Page {
+	var out []Page
+	var walk func(v Value, depth int)
+	walk = func(v Value, depth int) {
+		if depth > 64 {
+			return
+		}
+		switch v.Key("Type").Name() {
+		case "Pages":
+			kids := v.Key("Kids")
+			for i := 0; i < kids.Len(); i++ {
+				walk(kids.Index(i), depth+1)
+			}
+		case "Page":
+			out = append(out, Page{v})
+		}
+	}
+	walk(r.Trailer().Key("Root").Key("Pages"), 0)
+	return out
+}
+
 // NumPage returns the number of pages in the PDF file.
 func (r *Reader) NumPage() int {
 	return int(r.Trailer().Key("Root").Key("Pages").Key("Count").Int64())
@@ -553,6 +576,45 @@ type Text struct {
 	// Colored is false for black (the default) and a colour not known.
 	Color   [3]float64
 	Colored bool
+	// MCID is the marked content it is drawn in (a tagged PDF's: its
+	// structure element's content), when Marked; Artifact: it is drawn
+	// in an artifact (a page number, a running header: no part of the
+	// text in a tagged PDF)
+	MCID     int
+	Marked   bool
+	Artifact bool
+}
+
+// An Image is an image XObject drawn on a page: where (in points, the
+// lower left corner and the size it is drawn at), the marked content it
+// is drawn in as Text's, and the XObject itself.
+type Image struct {
+	X, Y, W, H float64
+	Name       string
+	V          Value
+	MCID       int
+	Marked     bool
+	Artifact   bool
+}
+
+// mark is a marked-content sequence open: shown or hidden (an empty
+// ActualText), its MCID (-1: none), an artifact or not.
+type mark struct {
+	hide     bool
+	mcid     int
+	artifact bool
+}
+
+// markOf is where the open marked content puts what is drawn now: the
+// innermost MCID, and whether any of it is an artifact.
+func markOf(marked []mark) (mcid int, ok, artifact bool) {
+	for i := len(marked) - 1; i >= 0; i-- {
+		artifact = artifact || marked[i].artifact
+		if !ok && marked[i].mcid >= 0 {
+			mcid, ok = marked[i].mcid, true
+		}
+	}
+	return mcid, ok, artifact
 }
 
 // actualSpan is a marked-content span with an ActualText being read.
@@ -562,6 +624,10 @@ type actualSpan struct {
 	seen   bool // a glyph shown in it
 	first  Text // the first, for the font, size and baseline
 	x0, x1 float64
+	// the marked content its first glyph is drawn in (one opened inside
+	// the span, around each glyph, is closed before the span is)
+	mcid             int
+	marked, artifact bool
 }
 
 // textString is a PDF text string as UTF-8: UTF-16BE after its byte
@@ -594,8 +660,9 @@ type Point struct {
 
 // Content describes the basic content on a page: the text and any drawn rectangles.
 type Content struct {
-	Text []Text
-	Rect []Rect
+	Text   []Text
+	Rect   []Rect
+	Images []Image
 }
 
 type gstate struct {
@@ -973,7 +1040,7 @@ func (p Page) Content() Content {
 	var text []Text
 	// marked content (BMC, BDC … EMC): whether each open one is shown, not
 	// text (an empty ActualText, as Lexington prints a placed mark)
-	var marked []bool
+	var marked []mark
 	// an ActualText's span open (Lexington's shaped Devanagari): its text,
 	// read in place of the glyphs shown in it, which give it its place
 	var actual *actualSpan
@@ -992,16 +1059,27 @@ func (p Page) Content() Content {
 		return c
 	}
 	showText := func(s string) {
-		if slices.Contains(marked, true) {
+		if slices.ContainsFunc(marked, func(m mark) bool { return m.hide }) {
 			return
 		}
+		start0 := len(text)
+		defer func() { // what was drawn, in the marked content open
+			mcid, ok, art := markOf(marked)
+			for k := start0; k < len(text); k++ {
+				text[k].MCID, text[k].Marked, text[k].Artifact = mcid, ok, art
+			}
+		}()
 		cw := cidOf()
 		// (only where the font's widths place each glyph: without them,
 		// as in a CID font with none, every glyph of a line stands within
 		// a point of the others)
 		measured := cw != nil && cw.known || g.Tf.V.Key("Subtype").Name() != "Type0" && len(s) > 0 && g.Tf.Width(int(s[0])) > 0
 		dup := false
-		if strings.TrimSpace(s) != "" && measured {
+		// (an invisible glyph in a span with its ActualText marks where
+		// the text read stands, one ending where the next starts: none
+		// is a bold's double)
+		marker := actual != nil && g.Tmode == 3
+		if strings.TrimSpace(s) != "" && measured && !marker {
 			Trm := matrix{{g.Tfs * g.Th, 0, 0}, {0, g.Tfs, 0}, {0, g.Trise, 1}}.mul(g.Tm).mul(g.CTM)
 			x, y := Trm[2][0], Trm[2][1]
 			key := g.Tf.BaseFont() + "\x00" + s
@@ -1029,6 +1107,7 @@ func (p Page) Content() Content {
 					}
 					if !actual.seen {
 						actual.seen, actual.first = true, t
+						actual.mcid, actual.marked, actual.artifact = markOf(marked)
 						actual.x0, actual.x1 = t.X, t.X+w
 					}
 					actual.x0, actual.x1 = min(actual.x0, t.X), max(actual.x1, t.X+w)
@@ -1055,7 +1134,7 @@ func (p Page) Content() Content {
 							w = w0 / 1000 * Trm[0][0]
 						}
 						first = false
-						text = append(text, Text{f, Trm[0][0], Trm[2][0], Trm[2][1], w, unligature(ch), g.fill, g.colored})
+						text = append(text, Text{Font: f, FontSize: Trm[0][0], X: Trm[2][0], Y: Trm[2][1], W: w, S: unligature(ch), Color: g.fill, Colored: g.colored})
 					}
 				}
 				tx := (w0/1000*g.Tfs + g.Tc) * g.Th
@@ -1083,7 +1162,7 @@ func (p Page) Content() Content {
 			Trm := matrix{{g.Tfs * g.Th, 0, 0}, {0, g.Tfs, 0}, {0, g.Trise, 1}}.mul(g.Tm).mul(g.CTM)
 			if !dup {
 				w := w0 / 1000 * Trm[0][0]
-				text = append(text, Text{f, Trm[0][0], Trm[2][0], Trm[2][1], w, unligature(ch), g.fill, g.colored})
+				text = append(text, Text{Font: f, FontSize: Trm[0][0], X: Trm[2][0], Y: Trm[2][1], W: w, S: unligature(ch), Color: g.fill, Colored: g.colored})
 			}
 
 			tx := w0/1000*g.Tfs + g.Tc
@@ -1096,6 +1175,7 @@ func (p Page) Content() Content {
 	}
 
 	var rect []Rect
+	var images []Image
 	var gstack []gstate
 	// the resources of what is being drawn: the page's, or a form's
 	res := p.Resources()
@@ -1109,6 +1189,16 @@ func (p Page) Content() Content {
 				return
 			}
 			xo := res.Key("XObject").Key(args[0].Name())
+			if xo.Key("Subtype").Name() == "Image" {
+				// the unit square, through the CTM
+				m := g.CTM
+				x0, y0 := m[2][0], m[2][1]
+				w, h := math.Hypot(m[0][0], m[0][1]), math.Hypot(m[1][0], m[1][1])
+				mcid, ok, art := markOf(marked)
+				images = append(images, Image{X: x0 + math.Min(0, m[1][0]), Y: y0 + math.Min(0, m[1][1]), W: w, H: h,
+					Name: args[0].Name(), V: xo, MCID: mcid, Marked: ok, Artifact: art})
+				return
+			}
 			if xo.Key("Subtype").Name() != "Form" {
 				return
 			}
@@ -1198,10 +1288,17 @@ func (p Page) Content() Content {
 			g.Tlm = g.Tm
 
 		case "BMC":
-			marked = append(marked, false)
+			marked = append(marked, mark{mcid: -1, artifact: len(args) == 1 && args[0].Name() == "Artifact"})
 		case "BDC":
 			hide := false
+			m := mark{mcid: -1, artifact: len(args) == 2 && args[0].Name() == "Artifact"}
+			if len(args) == 2 && args[1].Kind() == Name { // a property list among the resources
+				args[1] = res.Key("Properties").Key(args[1].Name())
+			}
 			if len(args) == 2 && args[1].Kind() == Dict {
+				if id := args[1].Key("MCID"); id.Kind() == Integer {
+					m.mcid = int(id.Int64())
+				}
 				if a := args[1].Key("ActualText"); a.Kind() == String {
 					if a.RawString() == "" {
 						hide = true
@@ -1210,7 +1307,8 @@ func (p Page) Content() Content {
 					}
 				}
 			}
-			marked = append(marked, hide)
+			m.hide = hide
+			marked = append(marked, m)
 		case "EMC":
 			if len(marked) > 0 {
 				marked = marked[:len(marked)-1]
@@ -1219,9 +1317,14 @@ func (p Page) Content() Content {
 				// its characters over the glyphs' width, one after another
 				if rs := []rune(actual.text); actual.seen && len(rs) > 0 {
 					w := (actual.x1 - actual.x0) / float64(len(rs))
+					mcid, ok, art := markOf(marked)
+					if actual.marked || actual.artifact {
+						mcid, ok, art = actual.mcid, actual.marked, actual.artifact
+					}
 					for k, r := range rs {
 						t := actual.first
 						t.X, t.W, t.S = actual.x0+float64(k)*w, w, string(r)
+						t.MCID, t.Marked, t.Artifact = mcid, ok, art
 						text = append(text, t)
 					}
 				}
@@ -1351,7 +1454,7 @@ func (p Page) Content() Content {
 		}
 	}
 	Interpret(strm, do)
-	return Content{text, rect}
+	return Content{text, rect, images}
 }
 
 // TextVertical implements sort.Interface for sorting

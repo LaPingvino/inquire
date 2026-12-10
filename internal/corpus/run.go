@@ -238,7 +238,6 @@ func roundTrip(b *bundle.Bundle, want, out string, f Format) error {
 		if _, err := fh.Read(head); err != nil || !bytes.Equal(head, []byte("%PDF-")) {
 			return errors.New("the output is not a PDF")
 		}
-		return nil
 	}
 	if st, err := os.Stat(out); err != nil || (!st.IsDir() && st.Size() == 0 && want != "") {
 		return errors.New("wrote nothing")

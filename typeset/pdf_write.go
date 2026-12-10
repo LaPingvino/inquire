@@ -319,6 +319,9 @@ func (d *Doc) WritePDF(w io.Writer, f PDFFonts) (canvas.Drawing, error) {
 
 // pdfWriter lays a document out on pages.
 type pdfWriter struct {
+	// drawn are the page floats drawn so far: one on every page (a
+	// header) is the document's text on the first, an artifact after
+	drawn                    map[*Float]bool
 	d                        canvas.Drawer
 	tag                      *canvas.Doc // its structure: what a screen reader reads
 	f                        PDFFonts
@@ -1206,6 +1209,16 @@ type piece struct {
 	box      *Float
 	up, down float64
 	anchored *Image
+	// figure: the piece is (part of) a picture's stand-in, its
+	// description in brackets: tagged as a Figure with it as its Alt
+	figure string
+	source string // its picture's address
+	// figureRest: a stand-in's piece after its first, drawn as an
+	// artifact (its Figure is the first's)
+	figureRest bool
+	// broken: the line ends inside its word (one too long for a line):
+	// read with a soft hyphen after it, the word going on
+	broken bool
 }
 
 // cut is the piece's characters a..b (of its text), its marks' places
@@ -1303,12 +1316,16 @@ func (p *pdfWriter) pieces(spans []Span, base style) []piece {
 			if st.href != "" {
 				alt.color = [3]int{26, 13, 171}
 			}
-			text := "[" + cmp.Or(strings.TrimSpace(s.Image.Alt), "picture") + "]"
+			desc := cmp.Or(strings.TrimSpace(s.Image.Alt), "picture")
+			text := "[" + desc + "]"
 			for k, word := range strings.Fields(text) {
 				if k > 0 {
 					out = append(out, piece{text: " ", face: p.face(' ', alt), st: alt, space: true})
 				}
-				out = append(out, p.runs(word, alt)...)
+				for j, r := range p.runs(word, alt) {
+					r.figure, r.source, r.figureRest = desc, s.Image.Src, k > 0 || j > 0
+					out = append(out, r)
+				}
 			}
 			continue
 		}
@@ -1775,6 +1792,7 @@ func (p *pdfWriter) linesAt(ps []piece, widthAt func(i int) float64) [][]piece {
 					}
 				}
 				if w+c.w > width+fits && len(line) > 0 {
+					line[len(line)-1].broken = true
 					end()
 				}
 				line = append(line, c)
@@ -2075,7 +2093,12 @@ func (p *pdfWriter) drawAnchored(imgs []*Image, left, top float64) {
 			continue
 		}
 		w, h := anchoredSize(img, pc)
+		fig := p.tag.OpenStruct("Figure")
+		if fig != nil {
+			fig.Alt = cmp.Or(pc.alt, "Picture")
+		}
 		p.drawPic(pc, left+img.X, top+img.Y, w, h)
+		p.tag.CloseStruct()
 	}
 }
 
@@ -2204,6 +2227,57 @@ func (p *pdfWriter) linkable(href string) bool {
 	return href != "" && safeAddress(href)
 }
 
+// standIn tags a piece of a picture's stand-in: its first as a Figure,
+// the picture described (and where it is, on the web), the rest as
+// artifacts; the func ends it.
+func (p *pdfWriter) standIn(pc piece) func() {
+	switch {
+	case pc.figureRest:
+		was, art := p.tag.SetStruct(nil), p.tag.Artifacts(true)
+		return func() { p.tag.Artifacts(art); p.tag.SetStruct(was) }
+	case pc.figure != "":
+		if fig := p.tag.OpenStruct("Figure"); fig != nil {
+			fig.Alt = pc.figure
+			if safeAddress(pc.source) {
+				fig.Source = pc.source
+			}
+			return p.tag.CloseStruct
+		}
+	}
+	return func() {}
+}
+
+// readAs marks a piece's text as what is read where what is shown is
+// not the text as written (right to left, shaped), or with a soft
+// hyphen after it where it ends a line inside its word, read as one with
+// what the next line starts with; the func ends it.
+func (p *pdfWriter) readAs(pc piece) func() {
+	if pc.rtl || complexText(pc.text) {
+		if span := p.tag.OpenStruct("Span"); span != nil {
+			span.ActualText = asWritten(pc.text)
+			return p.tag.CloseStruct
+		}
+	} else if raw, ok := rawWriter(p.d); ok && pc.broken && p.tag != nil {
+		raw.RawWriteStr("/Span <</ActualText " + pdfw.TextString(pc.text+"\u00ad") + ">> BDC")
+		return func() { raw.RawWriteStr("EMC") }
+	}
+	return func() {}
+}
+
+// rawWriter is what writes d's content as it is, under its shifts.
+func rawWriter(d canvas.Drawer) (interface{ RawWriteStr(string) }, bool) {
+	for {
+		switch x := d.(type) {
+		case shifted:
+			d = x.Drawer
+		case interface{ RawWriteStr(string) }:
+			return x, true
+		default:
+			return nil, false
+		}
+	}
+}
+
 // safeAddress reports whether href is a web or mail address.
 func safeAddress(href string) bool {
 	u, err := url.Parse(strings.TrimSpace(href))
@@ -2253,12 +2327,8 @@ func (p *pdfWriter) draw(pc piece, x, y, lh float64) {
 	if pc.anchored != nil {
 		return // drawn with its paragraph's first line (flowHanging)
 	}
-	if pc.rtl || complexText(pc.text) { // what is shown is not the text as written: read the text
-		if span := p.tag.OpenStruct("Span"); span != nil {
-			span.ActualText = asWritten(pc.text)
-			defer p.tag.CloseStruct()
-		}
-	}
+	defer p.standIn(pc)()
+	defer p.readAs(pc)()
 	p.setFont(pc.face, pc.st)
 	d.SetTextColor(pc.st.color[0], pc.st.color[1], pc.st.color[2])
 	d.SetXY(x, y-pc.st.rise)
@@ -2364,7 +2434,7 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 			p.picture(img, b.Spans, left)
 			return
 		}
-		defer p.open("P")()
+		defer p.open(cmp.Or(b.Tag, "P"))()
 		l, r, firstLine := indents(look, left, p.right)
 		st := p.looked(body, look)
 		if look != nil && look.KeepWithNext {
@@ -2387,6 +2457,11 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 			p.headingPlace(b, indent == 0 && !quoted && p.collect == nil && !p.fixed))
 		if look == nil || look.SpaceAfter == nil {
 			p.gap(st.size * 0.2)
+		}
+	case Group:
+		defer p.open(cmp.Or(b.Tag, "Div"))()
+		for i, c := range b.Children {
+			p.block(c, indent, quoted, first && i == 0)
 		}
 	case Quote:
 		if !first || p.spaceAtTop() {
@@ -2523,10 +2598,18 @@ func (p *pdfWriter) picture(img *Image, spans []Span, left float64) {
 		}
 	}
 	pc := p.pic(img)
-	if pc.err != nil { // its alt text and where it is, read as a paragraph
-		defer p.open("P")()
+	if pc.err != nil { // its alt text and where it is, a figure described
 		lh := noteSize * leading
 		label := cmp.Or(strings.TrimSpace(img.Alt), "Picture")
+		if fig := p.tag.OpenStruct("Figure"); fig != nil {
+			// its description, and where it is: a reader names the
+			// picture again
+			fig.Alt = label
+			if safeAddress(img.Src) {
+				fig.Source = img.Src
+			}
+			defer p.tag.CloseStruct()
+		}
 		where := img.Src
 		if strings.HasPrefix(strings.ToLower(where), "data:") {
 			where = "an embedded picture"

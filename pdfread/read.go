@@ -30,6 +30,9 @@ type Options struct {
 	Context context.Context
 	// MaxPages, if more than 0, reads only the first so many pages.
 	MaxPages int
+	// Untagged reads a tagged PDF as an untagged one: its structure
+	// guessed from how it looks (ReadLayout, ReadBundle).
+	Untagged bool
 }
 
 // Document is what a PDF gives to read: its pages' lines (the pages that
@@ -123,6 +126,12 @@ func Read(r io.ReaderAt, size int64, opts Options) (d Document, err error) {
 // mostly in right-to-left letters is mirrored, to read as a
 // left-to-right one; a scan's own text layer is marked Scanned.
 func ReadPage(ctx context.Context, i int, p pdfparse.Page, width float64, opts Options) (ls []Line, err error) {
+	return readPage(ctx, i, p, nil, width, opts)
+}
+
+// readPage is ReadPage with the page's content, if it has been read.
+func readPage(ctx context.Context, i int, p pdfparse.Page, c *pdfparse.Content, width float64,
+	opts Options) (ls []Line, err error) {
 	defer func() {
 		if r := recover(); r != nil { // the PDF library panics on broken data
 			err = fmt.Errorf("%v", r)
@@ -135,7 +144,11 @@ func ReadPage(ctx context.Context, i int, p pdfparse.Page, width float64, opts O
 			}
 		}
 	}()
-	ls = PageLines(i, p)
+	if c != nil {
+		ls = linesOf(i, pageGlyphs(p, *c))
+	} else {
+		ls = PageLines(i, p)
+	}
 	if opts.OCR != nil && (len(ls) == 0 || opts.OCRText && IsScan(p)) { // a scanned page
 		read, err := ocrPage(ctx, i, p, width, opts.OCR)
 		if err == nil || len(ls) == 0 || ctx.Err() != nil {

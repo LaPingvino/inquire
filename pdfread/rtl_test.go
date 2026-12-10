@@ -33,3 +33,14 @@ func TestMirror(t *testing.T) {
 		t.Errorf("mirrored: %+v", r)
 	}
 }
+
+func TestAsWrittenStretches(t *testing.T) {
+	for seen, want := range map[string]string{
+		"Windows 10 םע":    "עם Windows 10", // as seen: the left-to-right words in their order
+		"你好 · नमस्ते םולש": "שלום 你好 · नमस्ते",
+	} {
+		if got := asWritten(seen); got != want {
+			t.Errorf("asWritten(%q) = %q, want %q", seen, got, want)
+		}
+	}
+}

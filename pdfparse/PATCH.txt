@@ -57,3 +57,15 @@ Colored): g, rg, k, and cs with sc or scn (DeviceGray, DeviceRGB,
 DeviceCMYK, CalGray, CalRGB, ICCBased by its N; a pattern or another
 space is no colour), kept in the graphics state, so that q and Q and a
 form's drawing restore it. pdfin imports coloured text as colour.
+
+Marked content, moved to InQuire: each Text says which marked content
+it is drawn in (Text.MCID, Marked: an MCID from BDC's properties, inline
+or a /Properties resource; Artifact: inside an Artifact), and the
+characters of an ActualText span take the marks its first glyph is
+drawn in. Content.Images are the image XObjects a page draws (Do), each
+with its box from the CTM and its marks: pdfread reads a tagged PDF's
+structure tree (Value.Ref: an object's number, to match /Pg and /Obj
+references) and finds each element's text and pictures. An invisible
+glyph inside an ActualText span (rendering mode 3: a mark of where the
+text read stands, InQuire's Arabic) is never taken for a string shown
+over itself.

@@ -490,6 +490,25 @@ type Value struct {
 	data interface{}
 }
 
+// Ref is the object number and generation of the indirect object v is
+// (or is inside of: a value written directly in an object has its
+// object's); 0, 0 for none. Two values with one Ref are one object: a
+// structure element's page (/Pg) is the page whose Ref it has.
+func (v Value) Ref() (id uint32, gen uint16) { return v.ptr.id, v.ptr.gen }
+
+// KeyRef is the object number and generation of the indirect object the
+// entry key of dictionary v refers to, without reading it (0: none).
+func (v Value) KeyRef(key string) (id uint32, gen uint16) {
+	x, ok := v.data.(dict)
+	if !ok {
+		return 0, 0
+	}
+	if p, ok := x[name(key)].(objptr); ok {
+		return p.id, p.gen
+	}
+	return 0, 0
+}
+
 // IsNull reports whether the value is a null. It is equivalent to Kind() == Null.
 func (v Value) IsNull() bool {
 	return v.data == nil

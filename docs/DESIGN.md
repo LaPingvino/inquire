@@ -785,6 +785,7 @@ designed; patching styles.xml designed]**
 | PDF (documents) | out **[done]** | `render`: model + styles + layout lowered into `typeset`'s boxes (blocks with their looks, spans, floats, the frames) → `typeset` lays out the pages → the PDF writer (`canvas`, `pdfw`) |
 | PDF (slides) | out **[done]** | each slide a page of the slide size, frames from the master |
 | PNG | out **[done]** | the PDF's `pdf.Drawing` rasterised (`render --png N`) |
+| PDF in | in **[done]** | `pdfread` on `pdfparse` (the PDF parser, a patched ledongthuc/pdf, moved here from Lexington with its text runs, columns, reading order, right-to-left lines, small capitals, garbled-layer detection and OCR through Tesseract). A tagged PDF (InQuire's own, accessible ones) is read by its structure tree: headings, paragraphs, lists (numbered from their labels), tables, quotations, code (its indents from where its lines stand), figures with their descriptions, captions and picture files (PNG, JPEG as it is), notes, links, sub- and superscripts; artifacts (page numbers, running headers, a master's furniture) left out; a tree that leaves text out is not trusted and the file is read as untagged. An untagged one's structure is guessed from how it looks: headings by size and weight, paragraphs by spacing and indents, lists by their marks, columns rebuilt, page numbers and running heads dropped, pictures where they stand. `pdfread.ReadLayout` gives the geometry (per page its lines in reading order, each with its box, runs and spans with font, size, weight, colour and rise, its structure element) for filling a template from a PDF of the same layout (TEMPLATES.md). The writer helps: a page's furniture (a master's text, page numbers, a header repeated on each page after its first) is drawn as artifacts, a slide's title tagged as its heading, a quotation as a BlockQuote, a picture's stand-in (one on the web, not fetched) as a Figure whose address is a URL associated file (`/AF`), a word broken at a line's end read with a soft hyphen (ActualText). Not read: styles (a PDF's look is read as structure only), speaker notes (never printed), pictures drawn as vectors or not drawn at all (SVGs InQuire cannot draw: no file to give back) |
 | DOCX | in/out **[done]** | own OOXML reader/writer (styles, tracked changes, comments, notes, tables, pictures) |
 | ODT | in/out **[done]** | own ODF reader/writer, same coverage |
 | PPTX | in/out **[done]** | slide per slide, layouts from masters, notes slides; in with passthrough (§9.5) |
@@ -1415,7 +1416,7 @@ running pandoc or ebook-convert. No format package imports `formats`.
 |---|---|---|---|---|
 | InQuire (.dj, folder, .inq) | done | done | — | |
 | Markdown | done | done | — | pandoc/Marp slides too; out: CommonMark + pandoc's extensions |
-| PDF | — | done | — | render → typeset; PNG pages |
+| PDF | done | done | — | render → typeset; PNG pages; read by its structure when tagged, guessed when not (`pdfread`, §8) |
 | DOCX, ODT | done | done | — | with passthrough |
 | PPTX, ODP | done | done | — | with passthrough (§9.5) |
 | Beamer .tex | done | done | — | |

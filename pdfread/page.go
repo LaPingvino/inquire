@@ -26,9 +26,30 @@ func MediaBox(p pdfparse.Page) (x0, y0, width, height float64, ok bool) {
 }
 
 // PageLines are a page's text lines, top to bottom; page is its number.
-//
-//nolint:gocyclo,funlen // long-standing (Lexington's pdfin): glyphs into rows, rows into runs
 func PageLines(page int, p pdfparse.Page) []Line {
+	return linesOf(page, pageGlyphs(p, p.Content()))
+}
+
+// glyph is a piece of text drawn on a page (a character, or a few: a
+// ligature's), in inches from the page's top left.
+type glyph struct {
+	x, y, size, w float64 // w: the glyph's width, 0 if the PDF does not say
+	s             string
+	bold, italic  bool
+	font          string
+	sc            bool   // a small capital, read in lower case
+	ink           string // its colour (#rrggbb), "" black
+	// the marked content it is drawn in (pdfparse.Text)
+	mcid             int
+	marked, artifact bool
+	// rise: how far it is raised over the line's baseline, in inches
+	// (a superscript; lowered, negative: a subscript), set by onBaseline
+	rise float64
+}
+
+// pageGlyphs are the glyphs of a page's content c, small capitals read
+// in their case.
+func pageGlyphs(p pdfparse.Page, c pdfparse.Content) []glyph {
 	x0, y0, width, height := 0.0, 0.0, 8.5, 11.0
 	if bx, by, w, h, ok := MediaBox(p); ok {
 		x0, y0, width, height = bx, by, w, h
@@ -37,16 +58,8 @@ func PageLines(page int, p pdfparse.Page) []Line {
 	// text upside down with them): read as it is shown, its glyphs turned
 	// the right way up, else every line's words came out back to front
 	turned := p.Rotate() == 180
-	type glyph struct {
-		x, y, size, w float64 // w: the glyph's width, 0 if the PDF does not say
-		s             string
-		bold, italic  bool
-		font          string
-		sc            bool   // a small capital, read in lower case
-		ink           string // its colour (#rrggbb), "" black
-	}
 	var gs []glyph
-	for _, t := range p.Content().Text {
+	for _, t := range c.Text {
 		if t.S == "" || t.S == "\n" || t.S == "\r" || t.S == "\uFFFD" { // no Unicode for it: lost
 			continue
 		}
@@ -57,7 +70,8 @@ func PageLines(page int, p pdfparse.Page) []Line {
 		}
 		gs = append(gs, glyph{x, y, size, w, t.S,
 			strings.Contains(font, "bold") || strings.HasSuffix(t.Font, "B"),
-			strings.Contains(font, "italic") || strings.Contains(font, "oblique"), t.Font, false, inkOf(t)})
+			strings.Contains(font, "italic") || strings.Contains(font, "oblique"), t.Font, false, inkOf(t),
+			t.MCID, t.Marked, t.Artifact, 0})
 	}
 	smallCapitals(len(gs), func(i int) (x, y, size float64, s, font string) {
 		g := gs[i]
@@ -66,6 +80,18 @@ func PageLines(page int, p pdfparse.Page) []Line {
 		gs[i].size, gs[i].sc = full, true
 		gs[i].s = strings.ToLower(gs[i].s)
 	})
+	return gs
+}
+
+// linesOf are the lines glyphs make, top to bottom.
+func linesOf(page int, gs []glyph) []Line { return linesWith(page, gs, false) }
+
+// linesWith are linesOf's, runs that touch joined without a space when
+// tight (a PDF whose widths are known: InQuire's, a tagged one, whose
+// right-to-left text and links are drawn piece by piece).
+//
+//nolint:gocyclo,funlen // long-standing (Lexington's pdfin): glyphs into rows, rows into runs
+func linesWith(page int, gs []glyph, tight bool) []Line {
 	// rows: glyphs on (nearly) the same baseline, in the order printed
 	sort.SliceStable(gs, func(i, j int) bool { return gs[i].y < gs[j].y-0.02 })
 	var out []Line
@@ -112,7 +138,7 @@ func PageLines(page int, p pdfparse.Page) []Line {
 			// whose widths are unknown, its glyphs all drawn from one
 			// position: where the estimate has got to)
 			if strings.TrimSpace(r.Text) == "" && strings.TrimSpace(g.s) != "" {
-				r.X, r.Text = g.x, ""
+				r.X, r.Text, r.Spans = g.x, "", nil
 				if math.Abs(g.x-last) < 0.02 {
 					r.X = math.Max(est, g.x)
 				}
@@ -132,15 +158,19 @@ func PageLines(page int, p pdfparse.Page) []Line {
 			// the PDF left out
 			if g.x > est+0.15*em && !strings.HasSuffix(r.Text, " ") && g.s != " " {
 				r.Text += " "
+				if n := len(r.Spans); n > 0 {
+					r.Spans[n-1].Text += " "
+				}
 			}
 			r.Text += g.s
+			addSpan(r, g)
 			adv := g.w
 			if adv <= 0 { // one of the standard fonts, which need not say
 				adv = standardWidth(g.font, g.s, g.size)
 			}
-			if adv <= 0 { // Courier's width a character; a combining mark has none
+			if adv <= 0 { // Courier's width a character; a combining mark, a ZWNJ has none
 				for _, c := range g.s {
-					if !unicode.Is(unicode.Mn, c) {
+					if !unicode.In(c, unicode.Mn, unicode.Cf) {
 						adv += cw
 					}
 				}
@@ -156,11 +186,12 @@ func PageLines(page int, p pdfparse.Page) []Line {
 			}
 			last = g.x
 			r.End = est
+			r.Spans[len(r.Spans)-1].End = est
 			if g.s != " " {
 				textEnd = est
 			}
 		}
-		runs = MergeRuns(runs)
+		runs = mergeRuns(runs, tight)
 		var clean []Run
 		for _, r := range runs {
 			r.Text = strings.Join(strings.Fields(r.Text), " ")
@@ -174,4 +205,61 @@ func PageLines(page int, p pdfparse.Page) []Line {
 		i = j
 	}
 	return out
+}
+
+// addSpan puts g's text on r's last span, or a new one where g's font,
+// size, ink or marked content differ.
+func addSpan(r *Run, g glyph) {
+	if n := len(r.Spans); n > 0 {
+		sp := &r.Spans[n-1]
+		if sp.Font == g.font && sp.Size == g.size && sp.Ink == g.ink && sp.MCID == g.mcid && sp.Marked == g.marked &&
+			sp.Artifact == g.artifact && sp.Rise == g.rise || g.s == " " {
+			sp.Text += g.s
+			return
+		}
+	}
+	r.Spans = append(r.Spans, Span{X: g.x, Text: g.s, Font: g.font, Size: g.size, Bold: g.bold, Italic: g.italic,
+		Ink: g.ink, MCID: g.mcid, Marked: g.marked, Artifact: g.artifact, Rise: g.rise})
+}
+
+// onBaseline puts glyphs set smaller and raised or lowered next to text
+// (a superscript, a subscript, a note's number), in the order drawn, on
+// that text's baseline, their rise kept: they belong to its line.
+func onBaseline(gs []glyph) {
+	near := func(g, o glyph) bool {
+		em := o.size / 72
+		return strings.TrimSpace(o.s) != "" && o.rise == 0 && g.size > 0 && g.size < 0.9*o.size &&
+			math.Abs(g.y-o.y) > 0.005 && math.Abs(g.y-o.y) < 0.6*em && math.Abs(g.x-o.x) < 30*em
+	}
+	was := make([]float64, len(gs))
+	for i := range gs {
+		was[i] = gs[i].y
+		if strings.TrimSpace(gs[i].s) == "" {
+			continue
+		}
+		for _, k := range []int{i - 1, i + 1, i - 2, i + 2} {
+			if k >= 0 && k < len(gs) && near(gs[i], gs[k]) {
+				gs[i].rise, gs[i].y = gs[k].y-gs[i].y, gs[k].y
+				break
+			}
+		}
+	}
+	withRaised(gs, was)
+}
+
+// withRaised puts the rest of a raised word with the glyphs of it that
+// found their line (onBaseline): those beside them, drawn (was) as high
+// and as large.
+func withRaised(gs []glyph, was []float64) {
+	for changed := true; changed; {
+		changed = false
+		for i := range gs {
+			for _, k := range []int{i - 1, i + 1} {
+				if k >= 0 && k < len(gs) && gs[i].rise == 0 && gs[k].rise != 0 && gs[i].size == gs[k].size &&
+					math.Abs(was[i]-was[k]) < 0.01 {
+					gs[i].rise, gs[i].y, changed = gs[k].rise, gs[k].y, true
+				}
+			}
+		}
+	}
 }

@@ -23,8 +23,8 @@ panics and hangs (`$INQUIRE_CORPUS_TIMEOUT`, default 5m):
 |---|---|
 | `read` | the file's format (its extension) reads without error |
 | `check` | the document has blocks and `inquire check` finds no errors (duplicate ids, notes without text, broken links, missing pictures) |
-| `dj`, `inq`, `docx`, `odt`, `epub`, `fb2`, `html`, `tex`, … | the writer writes it; where the format has a reader too, reading it back keeps ≥ 99 % of the words, adds ≤ 5 %, and loses no pictures |
-| `pdf`, `pptx`, `odp` (write-only) | the writer writes a non-empty file (`%PDF-` for the PDF) |
+| `dj`, `inq`, `docx`, `odt`, `epub`, `fb2`, `html`, `tex`, `pdf`, … | the writer writes it (a PDF starting `%PDF-`); where the format has a reader too, reading it back keeps ≥ 99 % of the words, adds ≤ 5 %, and loses no pictures |
+| `pptx`, `odp` (write-only) | the writer writes a non-empty file |
 
 The formats are the CLI's own importers and converters, so a format
 registered there joins the run by itself. Text is compared as words
