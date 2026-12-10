@@ -130,6 +130,12 @@ type pageW struct {
 	n      int
 	ids    int
 	builds map[int][]string // step → xml:ids to show
+	// styleFor, when set, is the text:style-name a list at a level gets
+	// ("" none: it takes its outer list's); pOpen, when set, is the start
+	// tag of a paragraph that needs no attributes of its own (patching:
+	// the looks of the element a block replaces)
+	styleFor func(level int, pa slides.Para) string
+	pOpen    string
 }
 
 func (p *pageW) id() string { p.ids++; return fmt.Sprintf("%ss%de%d", p.pre, p.n, p.ids) }
@@ -215,7 +221,14 @@ func (p *pageW) listStyle(pa slides.Para) string {
 // own, so that every block is one element of the text box).
 func (p *pageW) list(x *strings.Builder, ps []slides.Para, i, level int) int {
 	style := p.listStyle(ps[i])
-	fmt.Fprintf(x, `<text:list text:style-name="%s">`, style)
+	switch {
+	case p.styleFor == nil:
+		fmt.Fprintf(x, `<text:list text:style-name="%s">`, style)
+	case p.styleFor(level, ps[i]) == "":
+		x.WriteString(`<text:list>`)
+	default:
+		fmt.Fprintf(x, `<text:list text:style-name="%s">`, esc(p.styleFor(level, ps[i])))
+	}
 	for first := true; i < len(ps) && ps[i].Level >= level; first = false {
 		if ps[i].Level == level && (p.listStyle(ps[i]) != style || level == 0 && ps[i].Bullet == "" && !first) {
 			break
@@ -260,7 +273,11 @@ func (p *pageW) para(pa slides.Para, algn string) string {
 	case pa.Code:
 		size = p.bodySize * 0.85
 	}
-	return `<text:p` + attrs + `>` + p.runs(pa.Inlines, size, pa) + `</text:p>`
+	open := `<text:p` + attrs + `>`
+	if attrs == "" && p.pOpen != "" {
+		open = p.pOpen
+	}
+	return open + p.runs(pa.Inlines, size, pa) + `</text:p>`
 }
 
 // runs writes inlines as spans and links.

@@ -78,9 +78,12 @@ type page struct {
 	node   *office.Node
 	master string // the master name
 	shapes []*shape
+	byKey  map[string]*shape
 	title  *shape
-	// empty is an empty title placeholder (an untitled slide's)
+	// empty is an empty title placeholder (an untitled slide's), body an
+	// empty body placeholder (outline or subtitle)
 	empty  *shape
+	body   *shape
 	notes  *shape
 	nbox   *office.Node   // the notes' text box
 	nels   []*office.Node // the notes' mapped elements
@@ -101,6 +104,7 @@ type deck struct {
 	content  []byte
 	styles   []byte
 	pres     *office.Node // office:presentation
+	cauto    *office.Node // content.xml's office:automatic-styles
 	pages    []*page
 	autos    map[string]*office.Node // automatic styles by "family/name"
 	named    map[string]*office.Node // common styles by "family/name"
@@ -137,7 +141,8 @@ func readDeck(data []byte) (*deck, error) {
 			d.readMasters(st.Root())
 		}
 	}
-	d.collect(t.Root().Child(nsOffice, "automatic-styles"), d.autos)
+	d.cauto = t.Root().Child(nsOffice, "automatic-styles")
+	d.collect(d.cauto, d.autos)
 	d.pres = t.Root().Path(nsOffice, "body", "presentation")
 	if d.pres == nil {
 		return nil, fmt.Errorf("odp: no office:presentation")
@@ -193,7 +198,7 @@ func masterName(display string) string {
 	}
 	var b strings.Builder
 	for _, w := range strings.FieldsFunc(display, func(r rune) bool {
-		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9')
+		return (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9')
 	}) {
 		b.WriteString(strings.ToUpper(w[:1]) + w[1:])
 	}
@@ -227,7 +232,8 @@ func (d *deck) readMasters(root *office.Node) {
 				continue
 			}
 			b := frameBox(f)
-			m.frames = append(m.frames, layout.Frame{Name: fname, X: units.Length(b.X), Y: units.Length(b.Y), W: units.Length(b.W), H: units.Length(b.H)})
+			m.frames = append(m.frames, layout.Frame{Name: fname, X: units.Length(b.X), Y: units.Length(b.Y),
+				W: units.Length(b.W), H: units.Length(b.H)})
 		}
 		if nf := mp.Child(nsPres, "notes").Find(nsDraw, "frame"); nf != nil && nf.Get(nsPres, "class") == "notes" {
 			m.ph["notes"] = nf.Get(nsPres, "style-name")
@@ -271,7 +277,8 @@ func length(s string) float64 {
 
 // frameBox is a shape's position and size.
 func frameBox(n *office.Node) slides.Box {
-	return slides.Box{X: length(n.Get(nsSVG, "x")), Y: length(n.Get(nsSVG, "y")), W: length(n.Get(nsSVG, "width")), H: length(n.Get(nsSVG, "height"))}
+	return slides.Box{X: length(n.Get(nsSVG, "x")), Y: length(n.Get(nsSVG, "y")),
+		W: length(n.Get(nsSVG, "width")), H: length(n.Get(nsSVG, "height"))}
 }
 
 var nonKey = regexp.MustCompile(`[^A-Za-z0-9_-]`)
@@ -294,9 +301,11 @@ func shapeKey(n *office.Node, pos int, seen map[string]bool) string {
 // readShapes sorts a page's child elements into the kinds.
 func (d *deck) readShapes(p *page) {
 	seen := map[string]bool{}
+	p.byKey = map[string]*shape{}
 	for i, n := range p.node.Elements() {
 		sh := &shape{n: n, pos: i, key: shapeKey(n, i+1, seen), class: n.Get(nsPres, "class")}
 		p.shapes = append(p.shapes, sh)
+		p.byKey[sh.key] = sh
 		switch {
 		case n.Is(nsPres, "notes"):
 			sh.kind = shNotes
@@ -338,6 +347,9 @@ func (d *deck) frame(p *page, sh *shape) {
 			p.empty = sh
 		case len(sh.els) == 0:
 			sh.kind = shGlue
+			if p.body == nil && (sh.class == "outline" || sh.class == "subtitle") {
+				p.body = sh
+			}
 		case sh.class == "title" && p.title == nil:
 			sh.kind = shTitle
 			p.title = sh

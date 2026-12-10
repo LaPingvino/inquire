@@ -283,5 +283,6 @@ func (d *deck) cell(tc *office.Node, header bool) []model.Inline {
 func (d *deck) cellAlign(tc *office.Node) string {
 	p := tc.Child(nsText, "p")
 	a := d.autos["paragraph/"+p.Get(nsText, "style-name")]
-	return map[string]string{"start": "left", "left": "left", "center": "center", "end": "right", "right": "right"}[a.Child(nsStyle, "paragraph-properties").Get(nsFO, "text-align")]
+	algn := a.Child(nsStyle, "paragraph-properties").Get(nsFO, "text-align")
+	return map[string]string{"start": "left", "left": "left", "center": "center", "end": "right", "right": "right"}[algn]
 }
