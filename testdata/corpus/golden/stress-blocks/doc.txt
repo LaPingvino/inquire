@@ -8,10 +8,12 @@ Sixth level
 A paragraph under the sixth level.
 Lists
 a bullet item a bullet item with a nested list nested once nested twice nested three times back to twice back to once a last bullet
-a numbered list that starts at three four, with a nested bullet list inside four also inside four five parenthesised numbers a second one
+a numbered list that starts at three four, with a nested bullet list inside four also inside four five
+parenthesised numbers a second one
 an asterisk list
 with a second paragraph in its item (a loose list)
-and a second item a plus list with two items
+and a second item
+a plus list with two items
 Quote
 A quoted paragraph.
 A quote inside the quote.

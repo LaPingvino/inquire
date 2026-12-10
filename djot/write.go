@@ -1,7 +1,6 @@
 package djot
 
 import (
-	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -37,8 +36,15 @@ func writeBlocks(b *strings.Builder, bs []*model.Block, indent, first string, ti
 		} else if b.Len() > 0 && (!tight || i == 0 || bl.Kind != model.List) {
 			b.WriteString(strings.TrimRight(indent, " ") + "\n")
 		}
-		if bl.Kind != model.Heading && bl.Kind != model.Raw && !bl.Attr.Empty() && bl.Kind != model.Div {
-			b.WriteString(lead + bl.Attr.String() + "\n")
+		a := bl.Attr
+		if bl.Kind == model.List && listAmbiguous(bl) {
+			a.KV = append(append([]model.KV{}, a.KV...), model.KV{Key: "number", Value: bl.Number})
+		}
+		if bl.Kind != model.Heading && bl.Kind != model.Raw && !a.Empty() && bl.Kind != model.Div {
+			b.WriteString(lead + a.String() + "\n")
+			lead = indent
+		} else if bl.Kind == model.List && i > 0 && bs[i-1].Kind == model.List && listsJoin(bs[i-1], bl) {
+			b.WriteString(lead + "{% a new list %}\n") // else the two would read as one
 			lead = indent
 		}
 		writeBlock(b, bl, indent, lead)
@@ -70,21 +76,13 @@ func writeBlock(b *strings.Builder, bl *model.Block, indent, lead string) {
 	case model.Quote:
 		writeBlocks(b, bl.Children, indent+"> ", lead+"> ", false)
 	case model.List:
-		n := bl.Start
-		if n == 0 {
-			n = 1
-		}
 		for i, it := range bl.Children {
 			mark := bl.Marker
 			if mark == "" {
 				mark = "-"
 			}
 			if bl.Ordered {
-				d := bl.Marker
-				if d == "" {
-					d = "."
-				}
-				mark = strconv.Itoa(n+i) + d
+				mark = listMark(bl, i)
 			}
 			mark += " "
 			l := indent
@@ -281,6 +279,59 @@ var textEscaper = strings.NewReplacer(`\`, `\\`, `*`, `\*`, `_`, `\_`, "`", "\\`
 
 func escapeText(s string) string { return textEscaper.Replace(s) }
 
+// listMark is an ordered list's mark for its item i.
+func listMark(l *model.Block, i int) string {
+	n := l.Start
+	if n == 0 && l.Number == model.Decimal {
+		n = 1
+	}
+	return model.ListMark(l, max(n, 0)+i)
+}
+
+// listAmbiguous reports whether a lettered list's marks would all read
+// as roman numerals ("c. d.", "i."): it then says number=a.
+func listAmbiguous(l *model.Block) bool {
+	if !l.Ordered || l.Number != model.LowerAlpha && l.Number != model.UpperAlpha || len(l.Children) == 0 {
+		return false
+	}
+	for i := range l.Children {
+		if st := markStyles(listMark(l, i)); len(st) < 2 {
+			return false
+		}
+	}
+	return true
+}
+
+// listsJoin reports whether list b written right after list a would
+// read as more items of a.
+func listsJoin(a, b *model.Block) bool {
+	if !a.Ordered || !b.Ordered {
+		return !a.Ordered && !b.Ordered && orDash(a.Marker) == orDash(b.Marker)
+	}
+	if len(b.Children) == 0 {
+		return false
+	}
+	as := markStyles(listMark(a, 0))
+	if !listAmbiguous(a) && len(as) > 1 {
+		as = as[:1]
+	}
+	for _, x := range markStyles(listMark(b, 0)) {
+		for _, y := range as {
+			if x == y {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func orDash(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
+}
+
 // escapeStart escapes what would make a paragraph another block.
 func escapeStart(s string) string {
 	first, _, _ := strings.Cut(s, "\n")
@@ -288,7 +339,7 @@ func escapeStart(s string) string {
 	if !opens && !footnoteRE.MatchString(first) && !isAttrLine(first) {
 		return s
 	}
-	if m := listRE.FindStringSubmatch(first); m != nil && isDigit(m[2][0]) {
+	if m := listRE.FindStringSubmatch(first); m != nil && isAlnum(m[2][0]) {
 		k := len(m[1]) + len(m[2]) - 1
 		return s[:k] + `\` + s[k:]
 	}

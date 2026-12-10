@@ -149,7 +149,8 @@ type Block struct {
 
 	Ordered bool   // a list's
 	Start   int    // an ordered list's first number
-	Marker  string // the list's mark: "-", "*", "+", "." or ")"
+	Marker  string // the list's mark: "-", "*", "+"; ordered "." or ")", or "()" around the number
+	Number  string // an ordered list's numbering: "" decimal, "a"/"A" letters, "i"/"I" roman numerals
 	Loose   bool   // a list with blank lines between items
 
 	Lang string // a code block's language; a raw block's format

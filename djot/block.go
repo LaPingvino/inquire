@@ -59,7 +59,7 @@ func indent(s string) int {
 var (
 	headingRE   = regexp.MustCompile(`^(#{1,6})(?:[ \t]+(.*?))?[ \t]*$`)
 	breakRE     = regexp.MustCompile(`^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$`)
-	listRE      = regexp.MustCompile(`^( {0,3})([-*+]|\d{1,9}[.)])([ \t]+|$)`)
+	listRE      = regexp.MustCompile(`^( {0,3})([-*+]|(?:\d{1,9}|[a-zA-Z]|[ivxlcdm]+|[IVXLCDM]+)[.)]|\((?:\d{1,9}|[a-zA-Z]|[ivxlcdm]+|[IVXLCDM]+)\))([ \t]+|$)`)
 	fenceRE     = regexp.MustCompile("^( {0,3})(`{3,}|~{3,})[ \t]*([^`]*?)[ \t]*$")
 	divRE       = regexp.MustCompile(`^(:{3,})[ \t]*([\p{L}\p{N}_-]*)[ \t]*(\{.*\})?[ \t]*$`)
 	footnoteRE  = regexp.MustCompile(`^\[\^([^\]\s]+)\]:[ \t]?(.*)$`)
@@ -119,13 +119,75 @@ func startsBlock(s string) bool {
 		return true
 	}
 	if m := listRE.FindStringSubmatch(s); m != nil && m[3] != "" {
-		// an ordered list interrupts a paragraph only from 1
-		return !isDigit(m[2][0]) || strings.TrimRight(m[2], ".)") == "1"
+		// a bullet list interrupts a paragraph, an ordered one only from 1
+		// (lettered and roman ones never: "I. M. Pei" in a line stays text)
+		return !isAlnum(m[2][0]) && m[2][0] != '(' || strings.TrimRight(m[2], ".)") == "1"
 	}
 	return false
 }
 
 func isDigit(c byte) bool { return c >= '0' && c <= '9' }
+
+func isAlnum(c byte) bool { return isDigit(c) || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' }
+
+// listStyle is one reading of an ordered list's mark: its numbering
+// (model.Block.Number) and marker ("." ")" "()").
+type listStyle struct{ number, marker string }
+
+// markStyles are the readings of an ordered list mark (none for a bullet),
+// the preferred first: "i." is a roman numeral before it is a letter
+// (Djot's rule; the next marks may settle it the other way).
+func markStyles(mark string) []listStyle {
+	marker := mark[len(mark)-1:]
+	label := strings.TrimSuffix(mark[:len(mark)-1], ".")
+	if mark[0] == '(' {
+		marker, label = "()", mark[1:len(mark)-1]
+	}
+	if label == "" || !isAlnum(label[0]) {
+		return nil
+	}
+	if isDigit(label[0]) {
+		return []listStyle{{model.Decimal, marker}}
+	}
+	var out []listStyle
+	switch {
+	case strings.Trim(label, "ivxlcdm") == "":
+		out = append(out, listStyle{model.LowerRoman, marker})
+	case strings.Trim(label, "IVXLCDM") == "":
+		out = append(out, listStyle{model.UpperRoman, marker})
+	}
+	if len(label) == 1 {
+		if label[0] >= 'a' {
+			out = append(out, listStyle{model.LowerAlpha, marker})
+		} else {
+			out = append(out, listStyle{model.UpperAlpha, marker})
+		}
+	}
+	return out
+}
+
+// numberAs reads a list's marks in the numbering an attribute names
+// ({number=a} over "c. d.", which would otherwise be roman), if they can
+// be read so; the attribute is the text's way of saying it, not the
+// list's own.
+func numberAs(b *model.Block, number string) {
+	if b.Number == model.Decimal || number != "a" && number != "A" && number != "i" && number != "I" {
+		return
+	}
+	label := model.NumberLabel(b.Number, b.Start)
+	if n, ok := model.ParseNumberLabel(number, label); ok && model.NumberLabel(number, n) == label {
+		b.Number, b.Start = number, n
+		b.Attr.Delete("number")
+	}
+}
+
+// markLabel is the label in an ordered list's mark: "iv" of "(iv)".
+func markLabel(mark string) string {
+	if mark[0] == '(' {
+		return mark[1 : len(mark)-1]
+	}
+	return mark[:len(mark)-1]
+}
 
 //nolint:gocyclo,funlen // one case a kind of block
 func parseBlocks(ls []line, top bool) []*model.Block {
@@ -135,6 +197,9 @@ func parseBlocks(ls []line, top bool) []*model.Block {
 	add := func(b *model.Block, from, to int) {
 		if hasPending {
 			b.Attr = mergeAttr(pending, b.Attr)
+		}
+		if b.Kind == model.List && b.Ordered && b.Attr.Has("number") {
+			numberAs(b, b.Attr.Get("number"))
 		}
 		if top {
 			start := ls[from].off
@@ -332,22 +397,35 @@ func parseList(ls []line, i int) (*model.Block, int) {
 	m := listRE.FindStringSubmatch(ls[i].text)
 	mark := m[2]
 	b := &model.Block{Kind: model.List}
-	if isDigit(mark[0]) {
+	styles := markStyles(mark)
+	if len(styles) > 0 {
 		b.Ordered = true
-		b.Start, _ = strconv.Atoi(mark[:len(mark)-1])
-		b.Marker = mark[len(mark)-1:]
+		defer func() { // the reading the marks settled on
+			b.Number, b.Marker = styles[0].number, styles[0].marker
+			b.Start, _ = model.ParseNumberLabel(b.Number, markLabel(mark))
+		}()
 	} else {
 		b.Marker = mark
 	}
+	var next []listStyle // the readings left if the item read by same joins
 	same := func(s string) (int, bool) {
 		mm := listRE.FindStringSubmatch(s)
 		if mm == nil {
 			return 0, false
 		}
 		if b.Ordered {
-			if !isDigit(mm[2][0]) || mm[2][len(mm[2])-1:] != b.Marker {
+			var keep []listStyle
+			for _, st := range markStyles(mm[2]) {
+				for _, have := range styles {
+					if st == have {
+						keep = append(keep, st)
+					}
+				}
+			}
+			if len(keep) == 0 {
 				return 0, false
 			}
+			next = keep
 		} else if mm[2] != b.Marker {
 			return 0, false
 		}
@@ -365,6 +443,9 @@ func parseList(ls []line, i int) (*model.Block, int) {
 		w, ok := same(ls[j].text)
 		if !ok || indent(ls[j].text) > indent(ls[i].text)+1 {
 			break
+		}
+		if b.Ordered {
+			styles = next
 		}
 		body := []line{ls[j].strip(min(w, len(ls[j].text)))}
 		k := j + 1
