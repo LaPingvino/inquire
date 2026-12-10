@@ -1079,7 +1079,15 @@ split (`slides.Join`), at `slide-level = 2` (written in meta):
   (InQuire's own Title, Section and Content come back as such),
   otherwise its type names it (PPTX `title` Title, `secHead` Section,
   `obj` Content) or its words run together (`Two Content` →
-  `TwoContent`). The slide size is the page.
+  `TwoContent`). The slide size is the page. A layout with more than
+  one body placeholder (Two Content, Comparison: placeholders told
+  apart only by `idx`) has a body frame for each, `body`, `body2`,
+  `body3`… in the layout's order; a slide placeholder finds its frame by
+  `idx` (else by type), and its blocks after the first frame's name it,
+  `{#s4-2 frame=body2}`. Written back, each body frame is a placeholder
+  of its own (PPTX `idx` 1, 2, …; ODP an outline each, in order, an
+  empty one kept before a filled one), and the PDF sets each frame's
+  blocks in its frame. Regrouped as a document (§10.2) the mark goes.
 
 What the writers make for slides, the readers take back:
 

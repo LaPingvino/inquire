@@ -112,7 +112,9 @@ func fromID(bl *model.Block) string {
 }
 
 // plain is a block without slide-only structure: incremental divs and
-// columns unwrapped, incremental classes and pauses dropped; changed
+// columns unwrapped, incremental classes, pauses and the body frame a
+// block stood in (frame=body2: a document's frame is an anchored one)
+// dropped; changed
 // reports whether there was any.
 func plain(bl *model.Block) ([]*model.Block, bool) {
 	changed := false
@@ -139,6 +141,13 @@ func plain(bl *model.Block) ([]*model.Block, bool) {
 						}
 					}
 					c.Attr.Classes = cls
+				}
+				if BodyIndex(x.Attr.Get("frame")) > 0 { // the slide column it stood in
+					changed = true
+					if c == x {
+						c = copyBlock(x)
+					}
+					c.Attr.Delete("frame")
 				}
 				if len(x.Children) > 0 {
 					kids := walk(x.Children)

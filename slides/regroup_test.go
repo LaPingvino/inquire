@@ -215,3 +215,14 @@ Content "Layout" [para para]`
 		t.Errorf("diff: %s", got)
 	}
 }
+
+// A block a deck put in a second body frame (frame=body2, a Two Content
+// slide's right column) is a plain block in the document: frame= there
+// names an anchored frame.
+func TestToDocBodyFrame(t *testing.T) {
+	b := parse(t, "## Two {#two master=TwoContent}\n\n{#l}\nLeft\n\n{#r frame=body2}\nRight\n")
+	d, _ := ToDoc(b)
+	if strings.Contains(d.Content, "frame=") || !strings.Contains(d.Content, "{#r}\nRight") {
+		t.Errorf("doc:\n%s", d.Content)
+	}
+}
