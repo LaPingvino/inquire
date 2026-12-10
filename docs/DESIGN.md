@@ -502,7 +502,8 @@ name = "Sidebar"
 anchor = "page"        # page | paragraph | char
 page = 1               # for anchor = "page"
 pages = "all"          # or "after" (pages after page): a running frame
-region = "header"      # header | footer: kept in the master page
+region = "header"      # header | footer: kept in the master page when patched;
+                       # a fresh ODT/DOCX has it as a page frame [designed: a master header]
 x = "13.54cm"          # from the page (page anchor), else from the column
 y = "6.86cm"           # and the anchoring paragraph's top
 w = "5.5cm"
