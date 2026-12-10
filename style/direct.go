@@ -18,7 +18,8 @@ import (
 // they are written; spanKeys those a span may.
 var (
 	paraKeys = []string{"font", "size", "bold", "italic", "underline", "strike", "color", "background", "align",
-		"space-before", "space-after", "indent-left", "indent-right", "indent-first", "line-height", "tabs", "tab-distance", "keep-with-next", "page-break-before"}
+		"space-before", "space-after", "indent-left", "indent-right", "indent-first", "line-height", "tabs", "tab-distance",
+		"keep-with-next", "page-break-before"}
 	spanKeys = []string{"font", "size", "underline", "color", "background"}
 )
 
@@ -64,19 +65,16 @@ func setDirect(p *Props, k, v string) bool {
 		return true
 	}
 	str := func(dst **string) bool { s := v; *dst = &s; return true }
+	flags := map[string]**bool{"bold": &p.Bold, "italic": &p.Italic, "underline": &p.Underline, "strike": &p.Strike,
+		"keep-with-next": &p.KeepWithNext, "page-break-before": &p.PageBreakBefore}
+	if dst, ok := flags[k]; ok {
+		return flag(dst)
+	}
 	switch k {
 	case "font":
 		return str(&p.Font)
 	case "size":
 		return length(&p.Size)
-	case "bold":
-		return flag(&p.Bold)
-	case "italic":
-		return flag(&p.Italic)
-	case "underline":
-		return flag(&p.Underline)
-	case "strike":
-		return flag(&p.Strike)
 	case "color":
 		return str(&p.Color)
 	case "background":
@@ -99,10 +97,6 @@ func setDirect(p *Props, k, v string) bool {
 		return str(&p.Tabs)
 	case "tab-distance":
 		return length(&p.TabDistance)
-	case "keep-with-next":
-		return flag(&p.KeepWithNext)
-	case "page-break-before":
-		return flag(&p.PageBreakBefore)
 	}
 	return false
 }
