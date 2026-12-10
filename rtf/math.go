@@ -66,56 +66,11 @@ func (rd *reader) omml(g *node) string {
 				sb.WriteString(`\sqrt{` + rd.mathArg(k, "me") + `}`)
 			}
 		case "md":
-			beg, ok := rd.mathProp(k, "mdPr", "mbegChr")
-			if !ok {
-				beg = "("
-			}
-			end, ok := rd.mathProp(k, "mdPr", "mendChr")
-			if !ok {
-				end = ")"
-			}
-			var parts []string
-			for _, e := range k.kids {
-				if n, _ := e.destination(); e.kind == group && n == "me" {
-					parts = append(parts, rd.omml(e))
-				}
-			}
-			sb.WriteString(`\left` + delim(beg) + strings.Join(parts, ",") + `\right` + delim(end))
+			sb.WriteString(rd.delimited(k))
 		case "meqArr", "mm":
-			var rows []string
-			for _, e := range k.kids {
-				switch n, _ := e.destination(); {
-				case e.kind != group:
-				case n == "me":
-					rows = append(rows, rd.omml(e))
-				case n == "mmr":
-					var cells []string
-					for _, c := range e.kids {
-						if n, _ := c.destination(); c.kind == group && n == "me" {
-							cells = append(cells, rd.omml(c))
-						}
-					}
-					rows = append(rows, strings.Join(cells, " & "))
-				}
-			}
-			sb.WriteString(`\begin{matrix}` + strings.Join(rows, `\\`) + `\end{matrix}`)
+			sb.WriteString(rd.array(k))
 		case "mnary":
-			op := `\int`
-			if c, ok := rd.mathProp(k, "mnaryPr", "mchr"); ok {
-				if o, ok := naryOps[c]; ok {
-					op = o
-				} else if c != "" {
-					op = c
-				}
-			}
-			sb.WriteString(op)
-			if s := rd.mathArg(k, "msub"); s != "" {
-				sb.WriteString(`_{` + s + `}`)
-			}
-			if s := rd.mathArg(k, "msup"); s != "" {
-				sb.WriteString(`^{` + s + `}`)
-			}
-			sb.WriteString(`{` + rd.mathArg(k, "me") + `}`)
+			sb.WriteString(rd.nary(k))
 		case "mfunc":
 			sb.WriteString(rd.mathArg(k, "mfName") + ` ` + rd.mathArg(k, "me"))
 		case "mbar", "macc", "mgroupChr", "mborderBox", "mbox", "mphant", "mlimLow", "mlimUpp", "msSubSupPr":
@@ -141,4 +96,70 @@ func delim(c string) string {
 		return `\}`
 	}
 	return c
+}
+
+// delimited is \md: its parts between delimiters.
+func (rd *reader) delimited(k *node) string {
+	var out strings.Builder
+	beg, ok := rd.mathProp(k, "mdPr", "mbegChr")
+	if !ok {
+		beg = "("
+	}
+	end, ok := rd.mathProp(k, "mdPr", "mendChr")
+	if !ok {
+		end = ")"
+	}
+	var parts []string
+	for _, e := range k.kids {
+		if n, _ := e.destination(); e.kind == group && n == "me" {
+			parts = append(parts, rd.omml(e))
+		}
+	}
+	out.WriteString(`\left` + delim(beg) + strings.Join(parts, ",") + `\right` + delim(end))
+	return out.String()
+}
+
+// array is \meqArr or \mm: rows (of cells) as a matrix.
+func (rd *reader) array(k *node) string {
+	var out strings.Builder
+	var rows []string
+	for _, e := range k.kids {
+		switch n, _ := e.destination(); {
+		case e.kind != group:
+		case n == "me":
+			rows = append(rows, rd.omml(e))
+		case n == "mmr":
+			var cells []string
+			for _, c := range e.kids {
+				if n, _ := c.destination(); c.kind == group && n == "me" {
+					cells = append(cells, rd.omml(c))
+				}
+			}
+			rows = append(rows, strings.Join(cells, " & "))
+		}
+	}
+	out.WriteString(`\begin{matrix}` + strings.Join(rows, `\\`) + `\end{matrix}`)
+	return out.String()
+}
+
+// nary is \mnary: an operator with its limits and operand.
+func (rd *reader) nary(k *node) string {
+	var out strings.Builder
+	op := `\int`
+	if c, ok := rd.mathProp(k, "mnaryPr", "mchr"); ok {
+		if o, ok := naryOps[c]; ok {
+			op = o
+		} else if c != "" {
+			op = c
+		}
+	}
+	out.WriteString(op)
+	if s := rd.mathArg(k, "msub"); s != "" {
+		out.WriteString(`_{` + s + `}`)
+	}
+	if s := rd.mathArg(k, "msup"); s != "" {
+		out.WriteString(`^{` + s + `}`)
+	}
+	out.WriteString(`{` + rd.mathArg(k, "me") + `}`)
+	return out.String()
 }

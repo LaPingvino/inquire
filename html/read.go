@@ -78,7 +78,8 @@ type page struct {
 func NewImporter(opt ReadOptions) *Importer {
 	return &Importer{opt: opt, isPage: map[string]bool{}, files: map[string][]byte{}, assetOf: map[string]string{},
 		notes: map[string]string{}, noteRefs: map[string]bool{}, noteSeen: map[string]bool{}, ids: map[string]string{},
-		used: map[string]bool{}, firstID: map[string]string{}, first: map[string]*model.Block{}, blockClass: map[string]bool{}, spanClass: map[string]bool{}}
+		used: map[string]bool{}, firstID: map[string]string{}, first: map[string]*model.Block{},
+		blockClass: map[string]bool{}, spanClass: map[string]bool{}}
 }
 
 // Add reads a page; name is its path (in an EPUB, in the zip), against
@@ -937,32 +938,7 @@ func (im *Importer) pre(n *xhtml.Node) *model.Block {
 //nolint:gocyclo // walks rows and cells
 func (im *Importer) table(n *xhtml.Node) *model.Block {
 	t := &model.Block{Kind: model.Table, Attr: im.attrOf(n, false)}
-	var rows []*xhtml.Node
-	var heads []bool
-	rowIDs := map[*xhtml.Node][]string{} // ids of a row and the groups it starts: on its first cell
-	var walk func(n *xhtml.Node, head bool, ids []string) []string
-	walk = func(n *xhtml.Node, head bool, ids []string) []string {
-		for c := n.FirstChild; c != nil; c = c.NextSibling {
-			if c.Type != xhtml.ElementNode {
-				continue
-			}
-			if id := attr(c, "id"); id != "" && c.DataAtom != atom.Td && c.DataAtom != atom.Th {
-				ids = append(ids, id)
-			}
-			switch c.DataAtom {
-			case atom.Thead:
-				ids = walk(c, true, ids)
-			case atom.Tbody, atom.Tfoot:
-				ids = walk(c, false, ids)
-			case atom.Tr:
-				rows = append(rows, c)
-				heads = append(heads, head)
-				rowIDs[c], ids = ids, nil
-			}
-		}
-		return ids
-	}
-	walk(n, false, nil)
+	rows, heads, rowIDs := tableRows(n)
 	width := 0
 	for i, r := range rows {
 		var row [][]model.Inline
@@ -1018,6 +994,37 @@ func (im *Importer) table(n *xhtml.Node) *model.Block {
 		t.Align = append(t.Align, "")
 	}
 	return t
+}
+
+// tableRows are a table's rows, whether each is a header row, and the
+// ids of each row and of the row groups it starts (they go on its first
+// cell).
+func tableRows(n *xhtml.Node) (rows []*xhtml.Node, heads []bool, rowIDs map[*xhtml.Node][]string) {
+	rowIDs = map[*xhtml.Node][]string{}
+	var walk func(n *xhtml.Node, head bool, ids []string) []string
+	walk = func(n *xhtml.Node, head bool, ids []string) []string {
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			if c.Type != xhtml.ElementNode {
+				continue
+			}
+			if id := attr(c, "id"); id != "" && c.DataAtom != atom.Td && c.DataAtom != atom.Th {
+				ids = append(ids, id)
+			}
+			switch c.DataAtom {
+			case atom.Thead:
+				ids = walk(c, true, ids)
+			case atom.Tbody, atom.Tfoot:
+				ids = walk(c, false, ids)
+			case atom.Tr:
+				rows = append(rows, c)
+				heads = append(heads, head)
+				rowIDs[c], ids = ids, nil
+			}
+		}
+		return ids
+	}
+	walk(n, false, nil)
+	return rows, heads, rowIDs
 }
 
 // inlineRun is nodes as inlines, with HTML's white space rules applied.

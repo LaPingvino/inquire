@@ -112,31 +112,8 @@ func (em *emitter) group(g *node, st *state) {
 	case "pict":
 		em.picture(g)
 		return
-	case "shp":
-		for _, k := range g.kids {
-			if n, _ := k.destination(); k.kind == group && n == "shprslt" {
-				em.walk(k, st)
-			}
-		}
-		return
-	case "object":
-		for _, k := range g.kids {
-			if n, _ := k.destination(); k.kind == group && n == "result" {
-				em.walk(k, st)
-			}
-		}
-		return
-	case "mmath": // Office Math: as LaTeX
-		if tex := em.rd.math(g); tex != "" {
-			em.special(model.Inline{Kind: model.RawInline, URL: "latex", Text: "$" + tex + "$"}, st)
-		}
-		return
-	case "do": // an old-style drawing object: a text box's text
-		for _, k := range g.kids {
-			if n, _ := k.destination(); k.kind == group && n == "dptxbxtext" {
-				em.walk(k, st)
-			}
-		}
+	case "shp", "object", "mmath", "do":
+		em.embedded(name, g, st)
 		return
 	case "shppict", "fldrslt", "result", "shprslt", "upr", "ud":
 	default:
@@ -153,6 +130,30 @@ func (em *emitter) group(g *node, st *state) {
 		}
 	}
 	em.walk(g, st)
+}
+
+// embedded reads what stands for an embedded thing: a shape's or an
+// object's result, Office Math, an old-style text box.
+func (em *emitter) embedded(name string, g *node, st *state) {
+	only := func(dest string) {
+		for _, k := range g.kids {
+			if n, _ := k.destination(); k.kind == group && n == dest {
+				em.walk(k, st)
+			}
+		}
+	}
+	switch name {
+	case "shp":
+		only("shprslt")
+	case "object":
+		only("result")
+	case "mmath": // Office Math: as LaTeX
+		if tex := em.rd.math(g); tex != "" {
+			em.special(model.Inline{Kind: model.RawInline, URL: "latex", Text: "$" + tex + "$"}, st)
+		}
+	case "do": // an old-style drawing object: a text box's text
+		only("dptxbxtext")
+	}
 }
 
 // wordFuncs are the control words of the text, by name.
