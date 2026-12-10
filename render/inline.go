@@ -5,6 +5,7 @@ import (
 
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
+	"github.com/LaPingvino/inquire/units"
 )
 
 // fmtState is the formatting inlines inherit from those around them.
@@ -79,7 +80,7 @@ func (r *renderer) inlines(out *[]prose.Span, ins []model.Inline, f fmtState) {
 			r.inlines(out, in.Children, g)
 		case model.Image:
 			*out = append(*out, prose.Span{Text: in.Text, Link: f.link,
-				Image: &prose.Image{Src: in.URL, Alt: in.Text, Title: in.Title, Data: r.b.Files[in.URL]}})
+				Image: &prose.Image{Src: in.URL, Alt: in.Text, Title: in.Title, Data: r.b.Files[in.URL], W: pictureWidth(in.Attr.Get("width"))}})
 		case model.Span:
 			g := f
 			if s := in.Attr.Style(); s != "" && r.b.Styles.Has(style.Character, s) {
@@ -172,4 +173,17 @@ func (r *renderer) field(name string) string {
 		return v
 	}
 	return "{{" + name + "}}"
+}
+
+// pictureWidth is a picture's width attribute in points (0: none, or a
+// share of the text's width).
+func pictureWidth(v string) float64 {
+	if v == "" {
+		return 0
+	}
+	pt, err := units.ParseLength(v)
+	if err != nil || pt <= 0 {
+		return 0
+	}
+	return pt
 }

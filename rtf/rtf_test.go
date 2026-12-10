@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/metafile/metafiletest"
 )
 
 func read(t *testing.T, src string) *bundle.Bundle {
@@ -351,5 +352,25 @@ func TestPictureKinds(t *testing.T) {
 	}
 	if !bytes.Equal(back.Files["assets/image3.emf"], emf) || !bytes.Equal(back.Files["assets/image4.wmf"], b.Files["assets/m.wmf"]) {
 		t.Error("metafiles changed")
+	}
+}
+
+// An SVM, which RTF has no keyword for, goes in as its PNG drawing at
+// its own size (20 by 10 mm: 1134 by 567 twips) and comes back as a
+// picture; an SVM that draws nothing is still its description.
+func TestPictureSVM(t *testing.T) {
+	b, err := bundle.Parse("![v](assets/o.svm) ![dead](assets/x.svm)\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Files["assets/o.svm"] = metafiletest.SVM()
+	b.Files["assets/x.svm"] = []byte("VCLMTF\x01\x00")
+	src := write(t, b, Options{})
+	if !strings.Contains(src, `\pngblip\picw`) || !strings.Contains(src, `\picwgoal1134\pichgoal567`) {
+		t.Errorf("no PNG drawing of the SVM:\n%.400s", src)
+	}
+	back := read(t, src)
+	if want := "![](assets/image1.png) dead\n"; back.Content != want {
+		t.Errorf("back:\n%s\nwant\n%s", back.Content, want)
 	}
 }
