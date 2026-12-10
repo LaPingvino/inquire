@@ -38,6 +38,19 @@ Status markers: **[done]** is implemented and tested in this repository,
    `cite`, `syntax`, the embedded fonts); Lexington's
    screenplay support builds on it, and InQuire never imports Lexington
    (`imports_test.go`).
+7. **Lose data only when there is no other way, and then gracefully.**
+   When a target format can't say something, try in this order:
+   1. its native equivalent;
+   2. an expansion into what it can say (an extra section, a field, a
+      table, fixed text), with the intention kept beside it (a custom
+      part, an extension, a passthrough id) so reading it back restores
+      the original;
+   3. a visual stand-in (the thing drawn as a picture, or written as
+      text), again with the original kept where the format has room;
+   4. leaving it out — only when the format has no room for anything, and
+      then said: in the format's `Lossy` list, in `convert`'s report, and
+      in the corpus with the reason. "Not written yet" is a bug to fix,
+      not a reason; a `known` corpus line must say why no other way exists.
 
 ## 2. The bundle
 
