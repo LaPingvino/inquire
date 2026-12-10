@@ -86,8 +86,36 @@ func (w *writer) writeSlidePart(part, layoutTarget, notesPart string, s slides.S
 		para := w.para(slides.Para{Inlines: s.Title}, &sw.r, 0, "")
 		sw.x.WriteString(shape(sw.next(), "Title", ph, box, `<a:bodyPr/>`, para))
 	}
+	for _, part := range slides.ByFrame(w.l, master, s) {
+		ph := `idx="1"`
+		if master == slides.TitleMaster {
+			ph = `type="subTitle" idx="1"`
+		}
+		box, has := bb, hasBody
+		if n := slides.BodyIndex(part.Name); n > 1 {
+			box, has = slides.FrameBox(w.l, master, part.Name, w.w, w.h)
+			ph = fmt.Sprintf(`idx="%d"`, n)
+		}
+		sw.frame(part.Slide, box, has, ph)
+	}
+	sw.x.WriteString(`</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>`)
+	sw.x.WriteString(sw.timing())
+	sw.x.WriteString(`</p:sld>`)
+	if len(s.Notes) > 0 {
+		w.writeNotes(notesPart, part, s, &sw.r)
+	}
+	w.p.add(part, []byte(sw.x.String()), ctSlide)
+	w.p.add(relsName(part), sw.r.xml(), "")
+}
+
+// frame writes the part of a slide one body frame holds, arranged in
+// its box: the first text in the frame's placeholder (ph its p:ph
+// attributes; has: the layout has the frame), the rest in shapes of
+// their own.
+func (sw *slideW) frame(s slides.Slide, bb slides.Box, has bool, ph string) {
+	w := sw.writer
 	regions := slides.Arrange(s, bb, w.bodySize)
-	usedPh := !hasBody
+	usedPh := !has
 	for _, rg := range regions {
 		switch {
 		case rg.Picture != nil:
@@ -96,10 +124,6 @@ func (w *writer) writeSlidePart(part, layoutTarget, notesPart string, s slides.S
 			sw.table(rg)
 		case !usedPh && !rg.Footnotes:
 			usedPh = true
-			ph := `idx="1"`
-			if master == slides.TitleMaster {
-				ph = `type="subTitle" idx="1"`
-			}
 			var box *slides.Box
 			if len(regions) > 1 || rg.Box != bb {
 				box = &rg.Box
@@ -118,14 +142,6 @@ func (w *writer) writeSlidePart(part, layoutTarget, notesPart string, s slides.S
 				id, name, xfrm(rg.Box), sw.paras(id, rg.Paras, w.bodySize))
 		}
 	}
-	sw.x.WriteString(`</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>`)
-	sw.x.WriteString(sw.timing())
-	sw.x.WriteString(`</p:sld>`)
-	if len(s.Notes) > 0 {
-		w.writeNotes(notesPart, part, s, &sw.r)
-	}
-	w.p.add(part, []byte(sw.x.String()), ctSlide)
-	w.p.add(relsName(part), sw.r.xml(), "")
 }
 
 // paras writes a text shape's paragraphs, noting their build steps.

@@ -2,6 +2,8 @@ package slides
 
 import (
 	"sort"
+	"strconv"
+	"strings"
 
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/layout"
@@ -89,4 +91,87 @@ func FrameBox(l *layout.Layout, master, name string, w, h float64) (Box, bool) {
 		return Box{0.0625 * w, 0.22 * h, 0.875 * w, 0.7 * h}, false
 	}
 	return Box{}, false
+}
+
+// BodyFrame is the name of a master's n-th body frame (from 1): "body",
+// then "body2", "body3", … A layout with two content placeholders side
+// by side (PowerPoint's Two Content and Comparison, LibreOffice's two
+// outline frames) has a body frame for each, and a slide's blocks name
+// the one they stand in with frame=body2 (the first needs no name).
+func BodyFrame(n int) string {
+	if n <= 1 {
+		return "body"
+	}
+	return "body" + strconv.Itoa(n)
+}
+
+// BodyIndex is a body frame's number (1 for "body", 2 for "body2"), 0
+// when the name is not a body frame's.
+func BodyIndex(name string) int {
+	if name == "body" {
+		return 1
+	}
+	rest, ok := strings.CutPrefix(name, "body")
+	if !ok || rest == "" || rest[0] == '0' {
+		return 0
+	}
+	n, err := strconv.Atoi(rest)
+	if err != nil || n < 2 {
+		return 0
+	}
+	return n
+}
+
+// BodyFrames are the master's body frames by number, in order ("body"
+// first when it has one).
+func BodyFrames(l *layout.Layout, master string) []string {
+	var out []string
+	for _, f := range l.Frames(master) {
+		if BodyIndex(f.Name) > 0 {
+			out = append(out, f.Name)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return BodyIndex(out[i]) < BodyIndex(out[j]) })
+	return out
+}
+
+// Framed is the part of a slide one body frame holds.
+type Framed struct {
+	Name  string // the frame: "body", "body2", …
+	Slide Slide  // the slide with the frame's blocks as its body
+}
+
+// ByFrame divides a slide's body among the master's body frames: a
+// block naming another body frame the master has (frame=body2) goes
+// there, every other block into "body". The first part is "body"'s and
+// keeps the title, footnotes and notes (and so the pictures that stand
+// in them); the others hold their blocks only. Frames that get no
+// blocks are left out, except "body".
+func ByFrame(l *layout.Layout, master string, s Slide) []Framed {
+	have := map[string]bool{}
+	for _, n := range BodyFrames(l, master) {
+		have[n] = true
+	}
+	first := s
+	first.Body = nil
+	other := map[string]*Slide{}
+	var order []string
+	for _, bl := range s.Body {
+		name := layout.FrameOf(bl)
+		if BodyIndex(name) < 2 || !have[name] {
+			first.Body = append(first.Body, bl)
+			continue
+		}
+		if other[name] == nil {
+			other[name] = &Slide{Master: s.Master}
+			order = append(order, name)
+		}
+		other[name].Body = append(other[name].Body, bl)
+	}
+	sort.SliceStable(order, func(i, j int) bool { return BodyIndex(order[i]) < BodyIndex(order[j]) })
+	out := []Framed{{"body", first}}
+	for _, n := range order {
+		out = append(out, Framed{n, *other[n]})
+	}
+	return out
 }

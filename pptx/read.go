@@ -159,6 +159,9 @@ type source struct {
 	w, h    float64 // the slide size in points
 	layouts []string
 	names   map[string]string // layout part → master name
+	// phFrame is, by layout part, the body frame each of its content
+	// placeholders is (by phKey): "body", "body2", …
+	phFrame map[string]map[string]string
 	files   map[string][]byte // assets
 	assetOf map[string]string // media part → asset path
 	l       *layout.Layout
@@ -170,7 +173,8 @@ func readDeck(data []byte) (*source, error) {
 	if err != nil {
 		return nil, fmt.Errorf("pptx: %w", err)
 	}
-	d := &source{pkg: pkg, names: map[string]string{}, files: map[string][]byte{}, assetOf: map[string]string{}, w: 960, h: 540}
+	d := &source{pkg: pkg, names: map[string]string{}, phFrame: map[string]map[string]string{},
+		files: map[string][]byte{}, assetOf: map[string]string{}, w: 960, h: 540}
 	presName := "ppt/presentation.xml"
 	if t, ok := relOfType(readRels(pkg, ""), relOffice); ok {
 		presName = t
@@ -249,7 +253,9 @@ func (d *source) readLayouts() {
 			taken[name] = true
 			d.names[r.Target] = name
 			d.layouts = append(d.layouts, r.Target)
-			d.l.Masters[name] = &layout.Master{Frames: d.frames(lp, mp)}
+			frames, byPh := d.frames(lp, mp)
+			d.l.Masters[name] = &layout.Master{Frames: frames}
+			d.phFrame[r.Target] = byPh
 		}
 	}
 }
@@ -284,10 +290,13 @@ func layoutName(root *office.Node) string {
 }
 
 // frames are a layout's title and body placeholders as frames, a
-// placeholder without a position taking the master's of its type.
-func (d *source) frames(lp, mp *part) []layout.Frame {
-	var out []layout.Frame
-	have := map[string]bool{}
+// placeholder without a position taking the master's of its type. The
+// body placeholders (body, object, subtitle) are frames "body", "body2",
+// … in the layout's order, so that Two Content's and Comparison's
+// columns stay apart; byPh maps each one's key (phKey) to its frame.
+func (d *source) frames(lp, mp *part) (out []layout.Frame, byPh map[string]string) {
+	byPh = map[string]string{}
+	hasTitle, bodies := false, 0
 	for _, sp := range lp.root.Path(nsP, "cSld", "spTree").Children(nsP, "sp") {
 		typ, ok := phType(sp)
 		if !ok {
@@ -296,29 +305,66 @@ func (d *source) frames(lp, mp *part) []layout.Frame {
 		name := ""
 		switch typ {
 		case "title", "ctrTitle":
+			if hasTitle {
+				continue
+			}
 			name = "title"
 		case "body", "subTitle", "obj":
-			name = "body"
+			name = slides.BodyFrame(bodies + 1)
 		default:
 			continue
 		}
-		if have[name] {
-			continue
-		}
 		x := sp.Path(nsP, "spPr").Child(nsA, "xfrm")
-		if x == nil {
-			x = masterXfrm(mp, name)
+		if x == nil && (name == "title" || name == "body") {
+			x = masterXfrm(mp, name) // a second body without a place of its own would lie over the first
 		}
 		if x == nil {
 			continue
+		}
+		if name == "title" {
+			hasTitle = true
+		} else {
+			bodies++
+			byPh[phKey(sp)] = name
 		}
 		box := xfrmBox(x)
-		have[name] = true
 		out = append(out, layout.Frame{Name: name, X: units.Length(box.X), Y: units.Length(box.Y),
 			W: units.Length(box.W), H: units.Length(box.H)})
 	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].Name > out[j].Name }) // title first
-	return out
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Name == "title" && out[j].Name != "title" }) // title first
+	return out, byPh
+}
+
+// phKey is how a slide's placeholder finds its layout's: by idx, else
+// (no idx) by type.
+func phKey(sp *office.Node) string {
+	ph := sp.Path(nsP, "nvSpPr", "nvPr", "ph")
+	if ph == nil {
+		ph = sp.Path(nsP, "nvPicPr", "nvPr", "ph")
+	}
+	if ph == nil {
+		ph = sp.Path(nsP, "nvGraphicFramePr", "nvPr", "ph")
+	}
+	if idx := ph.Get("", "idx"); idx != "" && idx != "0" {
+		return "idx" + idx
+	}
+	typ := ph.Get("", "type")
+	if typ == "" || typ == "obj" {
+		typ = "body"
+	}
+	return "type" + typ
+}
+
+// bodyFrame is the body frame a slide's shape stands in: its layout
+// placeholder's ("" for none, or the first body frame).
+func (d *source) bodyFrame(s *slide, sh *rshape) string {
+	if _, ok := phType(sh.n); !ok && sh.n.Path(nsP, "nvGraphicFramePr", "nvPr", "ph") == nil {
+		return ""
+	}
+	if name := d.phFrame[s.layout][phKey(sh.n)]; name != "body" {
+		return name
+	}
+	return ""
 }
 
 func masterXfrm(mp *part, name string) *office.Node {
@@ -556,6 +602,11 @@ func (d *source) slidePart(s *slide) slides.Part {
 		case shFoot:
 			foot, _ := d.blocks(s.p, sh.paras, false)
 			p.Foot = append(p.Foot, foot...)
+		}
+		if f := d.bodyFrame(s, sh); f != "" && sh.kind != shRaw {
+			for _, bl := range sh.blocks {
+				bl.Attr.Set("frame", f)
+			}
 		}
 		p.Body = append(p.Body, sh.blocks...)
 	}

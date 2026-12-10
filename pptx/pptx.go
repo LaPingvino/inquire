@@ -206,6 +206,9 @@ func (w *writer) layoutXML(name string) string {
 				ph, lst = `type="subTitle" idx="1"`, levels(w.bodySize, false, "")
 			}
 			x.WriteString(shapeLst(id, "Body", ph, &box, `<a:bodyPr/>`, lst, emptyPara(w.lang)))
+		case slides.BodyIndex(f.Name) > 1: // a second column's body: its own idx
+			n := slides.BodyIndex(f.Name)
+			x.WriteString(shapeLst(id, fmt.Sprintf("Body %d", n), fmt.Sprintf(`idx="%d"`, n), &box, `<a:bodyPr/>`, "", emptyPara(w.lang)))
 		case f.Text != "":
 			x.WriteString(w.fixedText(id, f, box))
 		default:
