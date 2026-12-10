@@ -84,7 +84,9 @@ go test ./internal/corpus -run CorpusGolden -args -update
      `$INQUIRE_CORPUS_CACHE`, else the user cache folder
      (`~/.cache/inquire-corpus` on Linux), and checked against their
      hash.
-   * anything whose licence is unclear stays out.
+   * anything whose licence is unclear stays out, but for documents
+     InQuire's author wrote and posted publicly himself: licence
+     `unknown (author …, posted publicly …)`, fetched only.
 3. Hash it and add an entry to `testdata/corpus/MANIFEST.toml`:
 
    ```sh

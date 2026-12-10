@@ -182,6 +182,10 @@ type renderer struct {
 	// listStyle, on a slide, is the body frame's style: lists print in it
 	// and headings inside the body are bold paragraphs of it
 	listStyle string
+	// pageFloats are the frames anchored to each page
+	pageFloats map[int][]*prose.Float
+	// everyFloats are those on every page from a page on (headers)
+	everyFloats []pageFloat
 }
 
 // PageSize is the document's paper, in points: layout.toml's, styles'
@@ -231,7 +235,8 @@ func (r *renderer) document() *prose.Doc {
 	doc := &prose.Doc{Title: b.Meta.Title, Lang: b.Meta.Lang, Blocks: r.topBlocks(b.Doc.Blocks), AltCaptions: false}
 	lay := &prose.Layout{W: w, H: h}
 	m := margins(b, w)
-	plain := []prose.Frame{{X: m[3], Y: m[0], W: w - m[1] - m[3], H: h - m[0] - m[2]}}
+	area := prose.Frame{X: m[3], Y: m[0], W: w - m[1] - m[3], H: h - m[0] - m[2]}
+	plain := columns(b.Layout.Page.Columns, b.Layout.Page.ColumnGap.Pt(), area)
 	if len(b.Layout.Masters) == 0 {
 		lay.Frames = func(int) []prose.Frame { return plain }
 		lay.Over = func(n, pages int) []prose.Placed {
@@ -254,6 +259,15 @@ func (r *renderer) document() *prose.Doc {
 		}
 		lay.Under = func(n int) []prose.Placed { return r.under(b.Layout.MasterOf(n), w, h) }
 		lay.Over = func(n, pages int) []prose.Placed { return r.over(b.Layout.MasterOf(n), n, pages) }
+	}
+	lay.Floats = func(n int) []*prose.Float {
+		fs := r.pageFloats[n]
+		for _, e := range r.everyFloats {
+			if n >= e.from {
+				fs = append(fs, e.f)
+			}
+		}
+		return fs
 	}
 	doc.Layout = lay
 	return doc
@@ -414,7 +428,10 @@ func (r *renderer) topBlocks(bs []*model.Block) []*prose.Block {
 	addrs := edit.Addresses(&model.Doc{Blocks: bs})
 	var out []*prose.Block
 	for i, b := range bs {
-		pbs := r.block(b, "")
+		pbs, isFrame := r.framed(b)
+		if !isFrame {
+			pbs = r.block(b, "")
+		}
 		if len(pbs) > 0 {
 			pbs[0].Mark = addrs[i]
 		}
@@ -516,6 +533,11 @@ func (r *renderer) lowered(b *model.Block, def string) []*prose.Block {
 		return []*prose.Block{t}
 	case model.Break:
 		return []*prose.Block{{Kind: prose.Rule}}
+	case model.Raw:
+		if k := b.Attr.Get("kind"); (k == "text:p" || k == "w:p") && b.Attr.Get("text") == "" {
+			// an empty paragraph a word processor kept: a line of space
+			return []*prose.Block{{Kind: prose.Para, Spans: []prose.Span{{Text: "\u00a0"}}, Look: r.look(b, def)}}
+		}
 	}
 	return nil // footnotes print where they are referred to; raw blocks and pauses not at all
 }

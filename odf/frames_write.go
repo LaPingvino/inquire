@@ -1,0 +1,299 @@
+package odf
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/LaPingvino/inquire/internal/office"
+	"github.com/LaPingvino/inquire/layout"
+	"github.com/LaPingvino/inquire/model"
+	"github.com/LaPingvino/inquire/units"
+)
+
+// frameOf is the layout of a frame's block (a paragraph-anchored frame
+// of 6cm when layout.toml has none).
+func (w *writer) frameOf(b *model.Block) layout.Frame {
+	name := layout.FrameOf(b)
+	if w.b.Layout != nil {
+		if f, ok := w.b.Layout.Anchored(name); ok {
+			return f
+		}
+	}
+	return layout.Frame{Name: name, Anchor: layout.AnchorParagraph, W: units.Length(6 * 72 / 2.54), Grow: true, Wrap: layout.WrapNone}
+}
+
+var wrapOut = map[string]string{layout.WrapNone: "none", layout.WrapLeft: "left", layout.WrapRight: "right",
+	layout.WrapAround: "biggest", layout.WrapThrough: "run-through"}
+
+// graphicStyle is the automatic graphic style a fresh frame is drawn in.
+func (w *writer) graphicStyle(f layout.Frame, picture bool) string {
+	var a strings.Builder
+	if v := wrapOut[f.Wrap]; v != "" {
+		a.WriteString(` style:wrap="` + v + `"`)
+		if v == "run-through" && f.Z < 0 {
+			a.WriteString(` style:run-through="background"`)
+		}
+	}
+	rel := "paragraph"
+	if f.Anchor == layout.AnchorPage {
+		rel = "page"
+	}
+	if f.Anchor != layout.AnchorChar {
+		hp := map[string]string{"left": "left", "center": "center", "right": "right"}[f.HPos]
+		if hp == "" {
+			hp = "from-left"
+		}
+		vp := map[string]string{"top": "top", "middle": "middle", "bottom": "bottom"}[f.VPos]
+		if vp == "" {
+			vp = "from-top"
+		}
+		fmt.Fprintf(&a, ` style:horizontal-pos="%s" style:horizontal-rel="%s" style:vertical-pos="%s" style:vertical-rel="%s"`, hp, rel, vp, rel)
+	}
+	if f.Background != "" {
+		a.WriteString(` fo:background-color="` + office.Attr(f.Background) + `"`)
+	}
+	if f.Border != "" {
+		a.WriteString(` fo:border="` + office.Attr(borderSpec(f.Border)) + `"`)
+	} else {
+		a.WriteString(` fo:border="none"`)
+	}
+	p := f.Padding
+	a.WriteString(` fo:padding="` + ptLen(&p) + `"`)
+	if f.Margin != nil {
+		if box, err := units.ParseBox(f.Margin); err == nil {
+			for i, side := range []string{"top", "right", "bottom", "left"} {
+				l := units.Length(box[i])
+				a.WriteString(` fo:margin-` + side + `="` + ptLen(&l) + `"`)
+			}
+		}
+	}
+	parent := "Frame"
+	if picture {
+		parent = "Graphics"
+	}
+	return w.autoStyle("graphic", ` style:parent-style-name="`+parent+`"`, `<style:graphic-properties`+a.String()+`/>`)
+}
+
+// freshFrame is a frame's block as a new draw:frame.
+func (w *writer) freshFrame(b *model.Block) string {
+	f := w.frameOf(b)
+	picture := b.Kind == model.Para
+	var s strings.Builder
+	anchor := map[string]string{layout.AnchorPage: "page", layout.AnchorChar: "char"}[f.Anchor]
+	if anchor == "" {
+		anchor = "paragraph"
+	}
+	fmt.Fprintf(&s, `<draw:frame draw:style-name="%s" draw:name="%s" text:anchor-type="%s"`,
+		w.graphicStyle(f, picture), office.Attr(f.Name), anchor)
+	if anchor == "page" {
+		fmt.Fprintf(&s, ` text:anchor-page-number="%d"`, max(f.Page, 1))
+	}
+	l := func(v units.Length) string { return ptLen(&v) }
+	if f.HPos == "" {
+		s.WriteString(` svg:x="` + l(f.X) + `"`)
+	}
+	if f.VPos == "" {
+		s.WriteString(` svg:y="` + l(f.Y) + `"`)
+	}
+	s.WriteString(` svg:width="` + l(f.W) + `"`)
+	if !f.Grow && f.H > 0 {
+		s.WriteString(` svg:height="` + l(f.H) + `"`)
+	}
+	s.WriteString(` draw:z-index="` + strconv.Itoa(max(f.Z, 0)) + `">`)
+	if picture {
+		img := ""
+		for _, in := range b.Inlines {
+			if in.Kind == model.Image {
+				x := w.picture(&in)
+				if i, j := strings.Index(x, "<draw:image"), strings.Index(x, "</draw:frame>"); i >= 0 && j > i {
+					img = x[i:j]
+				}
+				break
+			}
+		}
+		s.WriteString(img + "</draw:frame>")
+		return s.String()
+	}
+	s.WriteString("<draw:text-box")
+	if f.Grow && f.H > 0 {
+		s.WriteString(` fo:min-height="` + l(f.H) + `"`)
+	}
+	s.WriteString(">")
+	n := 0
+	hold := w.holdFrames
+	w.holdFrames = false // a frame in a frame stands in a paragraph of its own
+	defer func() { w.holdFrames = hold }()
+	for _, c := range b.Children {
+		for _, u := range unitsOf(c) {
+			s.WriteString(w.unitXML(u, nil))
+			n++
+		}
+	}
+	if n == 0 {
+		s.WriteString("<text:p/>") // a text box holds a paragraph at least
+	}
+	s.WriteString("</draw:text-box></draw:frame>")
+	return s.String()
+}
+
+// frameUnit is a frame's block where the body has it: a frame on the
+// page as an element of its own; another, in a fresh document, waits for
+// the paragraph after it (pending), or stands in an empty one.
+func (w *writer) frameUnit(b *model.Block) string {
+	x := w.freshFrame(b)
+	if w.frameOf(b).Anchor == layout.AnchorPage {
+		return x
+	}
+	if w.holdFrames {
+		w.pending = append(w.pending, x)
+		return ""
+	}
+	return `<text:p text:style-name="Normal">` + x + `</text:p>`
+}
+
+// withPending puts the frames waiting for a paragraph at its start.
+func (w *writer) withPending(open string) string {
+	if len(w.pending) == 0 {
+		return open
+	}
+	x := strings.Join(w.pending, "")
+	w.pending = nil
+	return open + x
+}
+
+// flushPending writes the frames still waiting, each in a paragraph of
+// its own (no paragraph came after them).
+func (w *writer) flushPending() string {
+	if len(w.pending) == 0 {
+		return ""
+	}
+	w.useStyle("paragraph", "Normal")
+	x := `<text:p text:style-name="Normal">` + strings.Join(w.pending, "") + `</text:p>`
+	w.pending = nil
+	return x
+}
+
+// picFrames are the picture frames in a paragraph that stay in its
+// text (not frames of their own).
+func picFrames(p *office.Node) []*office.Node {
+	var out []*office.Node
+	var walk func(n *office.Node)
+	walk = func(n *office.Node) {
+		for _, k := range n.Elements() {
+			switch {
+			case k.Is(Draw, "frame"):
+				if frameKind(k) == "picture" {
+					out = append(out, k)
+				}
+			case k.Is(Text, "span"), k.Is(Text, "a"):
+				walk(k)
+			}
+		}
+	}
+	walk(p)
+	return out
+}
+
+// frameXML is a frame's block over its original draw:frame: the start
+// tags kept and the text box's elements patched as the body's are; a
+// frame that is no longer the kind it was is written fresh.
+func (p *patcher) frameXML(b *model.Block, orig *office.Node) string {
+	tb := orig.Child(Draw, "text-box")
+	if b.Kind != model.Div || tb == nil {
+		return p.freshFrame(b)
+	}
+	name := layout.FrameOf(b)
+	els := majors(tb)
+	var fe *office.FrameEntry
+	for i := range p.idx.Frames {
+		if p.idx.Frames[i].Name == name {
+			fe = &p.idx.Frames[i]
+		}
+	}
+	if fe == nil || fe.Elements != len(els) {
+		return p.freshFrame(b)
+	}
+	src := p.r.content
+	cut := office.Body{Prefix: string(src[orig.Start:els[0].Start])}
+	if len(els) == 0 {
+		return p.freshFrame(b)
+	}
+	prev := els[0].Start
+	for _, e := range els {
+		cut.Glue = append(cut.Glue, string(src[prev:e.Start]))
+		cut.Elems = append(cut.Elems, string(src[e.Start:e.End]))
+		prev = e.End
+	}
+	cut.Suffix = string(src[prev:orig.End])
+	return office.Reassemble(cut, p.idx.Sub(office.FrameBody(name), len(els)), b.Children, unitsOf,
+		func(u unit) string { return key(u, p.b, p.notes) },
+		func(u unit, slot int) string {
+			if slot < 0 {
+				return p.unitXML(u, nil)
+			}
+			return p.unitXML(u, p.tmplFor(els[slot]))
+		})
+}
+
+// hostedFramesXML works out, before the body is put together again, the
+// frames that stand inside paragraphs: a frame whose block changed is
+// written again in its host element (deleted, it goes), and each host's
+// frames as they now are wait for the host, in case its paragraph is
+// written again (hostXML).
+func (p *patcher) hostedFramesXML(cut *office.Body, b []*model.Block) {
+	blocks := map[string]*model.Block{}
+	for _, bl := range b {
+		if isFrame(bl) {
+			blocks[layout.FrameOf(bl)] = bl
+		}
+	}
+	byID := p.idx.ByID()
+	for _, fe := range p.idx.Frames {
+		if fe.Host < 0 || fe.Host >= len(cut.Elems) {
+			continue
+		}
+		node := p.r.frameNodes[fe.Name]
+		if node == nil {
+			continue
+		}
+		orig := string(p.r.content[node.Start:node.End])
+		x := orig
+		bl := blocks[fe.Name]
+		switch e := byID[fe.Name]; {
+		case bl == nil:
+			x = ""
+		case e == nil || len(e.Hashes) != 1 || key(unit{b: bl, top: bl, id: bl.Attr.ID}, p.b, p.notes) != e.Hashes[0]:
+			x = p.frameXML(bl, node)
+		}
+		p.hostXML[fe.Host] += x
+		if x != orig {
+			cut.Elems[fe.Host] = strings.Replace(cut.Elems[fe.Host], orig, x, 1)
+		}
+	}
+}
+
+// withHosted puts a host's frames at the start of its paragraph written
+// again (once).
+func (p *patcher) withHosted(x string, slot int) string {
+	h, ok := p.hostXML[slot]
+	if !ok || p.hostDone[slot] {
+		return x
+	}
+	p.hostDone[slot] = true
+	if h == "" {
+		return x
+	}
+	i := strings.IndexByte(x, '>')
+	if i < 0 || !strings.HasPrefix(x, "<text:p") && !strings.HasPrefix(x, "<text:h") {
+		return x
+	}
+	if x[i-1] == '/' { // an empty paragraph: opened
+		tag := "text:p"
+		if strings.HasPrefix(x, "<text:h") {
+			tag = "text:h"
+		}
+		return x[:i-1] + ">" + h + "</" + tag + ">" + x[i+1:]
+	}
+	return x[:i+1] + h + x[i+1:]
+}

@@ -1810,6 +1810,18 @@ size = 144880
 notes = "bug attachment tdf113284; Hebrew book (~28.7k words) on unvocalized Hebrew spelling"
 
 [[file]]
+name = "odt/tdf47545-newsletter.odt"
+fetch = true
+url = "http://lists.freedesktop.org/archives/libreoffice/attachments/20120319/3b20cf3a/attachment-0001.odt"
+source = "LibreOffice bug tdf#47545 https://bugs.documentfoundation.org/show_bug.cgi?id=47545, posted to the libreoffice list"
+licence = "unknown (author Joop Kiefte, posted publicly 2012)"
+attribution = "Joop Kiefte"
+stresses = ["frames", "anchored-frames", "columns", "headers-footers", "images-jpeg", "tables"]
+sha256 = "c95aff3a1d0739ef7730a34d6cdfd942192ea8a8476decebeae1f8def4f6a029"
+size = 4480987
+notes = "OpenOffice 3.3 newsletter (3 columns, page/paragraph/as-char frames, text frame holding a table); names real people: fetch only, never committed"
+
+[[file]]
 name = "odt/lo-japanese-tables.odt"
 fetch = true
 url = "https://raw.githubusercontent.com/LibreOffice/core/ada0541b7caba722463e2b0e03ffec29843b7223/sw/qa/extras/cjk/data/tdf115079.odt"

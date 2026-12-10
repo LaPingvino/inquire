@@ -30,6 +30,11 @@ func unitsOf(top *model.Block) []unit {
 	var out []unit
 	var walk func(b *model.Block, u unit)
 	walk = func(b *model.Block, u unit) {
+		if isFrame(b) { // a frame: one unit, its drawing
+			u.b = b
+			out = append(out, u)
+			return
+		}
 		switch b.Kind {
 		case model.Para, model.Heading, model.Code, model.Table, model.Break, model.Raw:
 			u.b = b

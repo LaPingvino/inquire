@@ -5,13 +5,16 @@ import (
 	"os"
 	"path"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/djot"
 	"github.com/LaPingvino/inquire/internal/office"
+	"github.com/LaPingvino/inquire/layout"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
+	"github.com/LaPingvino/inquire/units"
 )
 
 // Options are how a DOCX is read.
@@ -62,6 +65,17 @@ type reader struct {
 	entries  []entry
 	// glueNames are the bookmarks at body level that name a block
 	glueNames []string
+	// anchored frames (frames.go): their layout, the entries of each text
+	// box's blocks, whether a text box is being read and the prefix of
+	// the ids made there, the run elements read as frames
+	layout       *layout.Layout
+	frameEntries map[string][]entry
+	inFrame      bool
+	prefix       string
+	frameN       int
+	hosted       map[*office.Node]bool
+	frameNodes   map[string]*office.Node
+	unpatched    []string // the text boxes in text boxes, written with their host
 }
 
 // Read reads DOCX bytes into a bundle.
@@ -94,6 +108,8 @@ func newReader(pkg *office.Package, opt Options) *reader {
 	return &reader{opt: opt, pkg: pkg, styles: map[string]*styleInfo{}, notes: map[string]*office.Node{},
 		comments: map[string]*office.Node{}, noteLbl: map[string]string{}, data: map[string]string{},
 		files: map[string][]byte{}, assetOf: map[string]string{}, used: map[string]bool{}, linked: map[string]bool{}, page: map[string]any{},
+		layout: &layout.Layout{Masters: map[string]*layout.Master{}}, frameEntries: map[string][]entry{},
+		hosted: map[*office.Node]bool{}, frameNodes: map[string]*office.Node{},
 		idx: &office.Index{Format: "docx", Styles: map[string]string{}, Notes: map[string]office.Note{}, Data: map[string]string{}}}
 }
 
@@ -248,6 +264,12 @@ func (r *reader) finish(blocks []*model.Block, src []byte) (*bundle.Bundle, erro
 	for k, v := range r.files {
 		b.Files[k] = v
 	}
+	if !r.layout.Empty() {
+		b.LayoutTOML = r.layout.Encode()
+		if b.Layout, err = layout.Parse(b.LayoutTOML); err != nil {
+			return nil, err
+		}
+	}
 	if r.opt.Passthrough {
 		if err := r.index(b, blocks); err != nil {
 			return nil, err
@@ -290,6 +312,11 @@ func (r *reader) readPage(sect *office.Node) {
 	r.page["paper"] = office.PaperName(w, h)
 	if m := sect.Child(W, "pgMar"); m != nil {
 		r.page["margins"] = office.Margins(pt(m.Get(W, "top")), pt(m.Get(W, "right")), pt(m.Get(W, "bottom")), pt(m.Get(W, "left")))
+	}
+	if c := sect.Child(W, "cols"); c != nil {
+		if n, _ := strconv.Atoi(c.Get(W, "num")); n > 1 {
+			r.layout.Page.Columns, r.layout.Page.ColumnGap = n, units.Length(pt(c.Get(W, "space")))
+		}
 	}
 }
 

@@ -80,7 +80,7 @@ func checkEntry(t *testing.T, e *Entry) {
 		t.Errorf("%s: name it <format>/<file>.<format>", e.Name)
 	}
 	switch {
-	case e.Fetch && !Committable[e.Licence] && !Fetchable[e.Licence]:
+	case e.Fetch && !Committable[e.Licence] && !Fetchable[e.Licence] && !AuthorOnly(e.Licence):
 		t.Errorf("%s: licence %q is neither committable nor fetchable", e.Name, e.Licence)
 	case !e.Fetch && !Committable[e.Licence]:
 		t.Errorf("%s: licence %q may not be committed: mark it fetch = true", e.Name, e.Licence)

@@ -47,6 +47,13 @@ var Fetchable = map[string]bool{
 	"OFL-1.1": true, "AGPL-3.0-or-later": true, "GFDL-1.2-only": true,
 }
 
+// AuthorOnly reports whether a licence is "unknown (author …)": a file
+// the author of InQuire wrote himself and posted publicly without a
+// licence. It may be fetched for local tests, never committed.
+func AuthorOnly(licence string) bool {
+	return strings.HasPrefix(licence, "unknown (author ")
+}
+
 // Manifest lists the corpus.
 type Manifest struct {
 	File []*Entry `toml:"file"`

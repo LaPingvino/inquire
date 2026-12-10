@@ -7,6 +7,7 @@ import (
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/djot"
 	"github.com/LaPingvino/inquire/internal/office"
+	"github.com/LaPingvino/inquire/layout"
 	"github.com/LaPingvino/inquire/model"
 )
 
@@ -19,12 +20,38 @@ func (r *reader) index(b *bundle.Bundle, _ []*model.Block) error {
 			tops = append(tops, bl)
 		}
 	}
-	if len(tops) != len(r.entries) {
-		return fmt.Errorf("docx: %d blocks read back from %d elements", len(tops), len(r.entries))
+	if err := r.indexBody(tops, r.entries, "", b); err != nil {
+		return err
+	}
+	for _, top := range tops {
+		if top.Kind == model.Div && isFrame(top) {
+			name := layout.FrameOf(top)
+			if err := r.indexBody(top.Children, r.frameEntries[name], office.FrameBody(name), b); err != nil {
+				return err
+			}
+		}
+	}
+	for _, bl := range b.Doc.Blocks {
+		if bl.Kind != model.Footnote {
+			continue
+		}
+		for id, l := range r.noteLbl {
+			if l == bl.Label {
+				r.idx.Notes[l] = office.Note{ID: id, Hash: noteHash(bl)}
+			}
+		}
+	}
+	return nil
+}
+
+// indexBody records a body's blocks with the elements they came from.
+func (r *reader) indexBody(tops []*model.Block, entries []entry, body string, b *bundle.Bundle) error {
+	if len(tops) != len(entries) {
+		return fmt.Errorf("docx: %d blocks read back from %d elements", len(tops), len(entries))
 	}
 	for i, top := range tops {
-		e := r.entries[i]
-		ent := office.Entry{ID: top.ID(), Kind: top.Kind.String(), Slots: e.slots, Opaque: dedupe(e.opaque), Made: e.made}
+		e := entries[i]
+		ent := office.Entry{ID: top.ID(), Kind: top.Kind.String(), Slots: e.slots, Opaque: dedupe(e.opaque), Made: e.made, Body: body}
 		if len(ent.Opaque) > 0 {
 			ent.Source = office.Key(djot.WriteBlock(top))
 		}
@@ -38,16 +65,6 @@ func (r *reader) index(b *bundle.Bundle, _ []*model.Block) error {
 			}
 		}
 		r.idx.Blocks = append(r.idx.Blocks, ent)
-	}
-	for _, bl := range b.Doc.Blocks {
-		if bl.Kind != model.Footnote {
-			continue
-		}
-		for id, l := range r.noteLbl {
-			if l == bl.Label {
-				r.idx.Notes[l] = office.Note{ID: id, Hash: noteHash(bl)}
-			}
-		}
 	}
 	return nil
 }

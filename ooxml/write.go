@@ -50,6 +50,12 @@ type writer struct {
 	quietIDs map[string]bool
 	// existing are the parts a patched package has
 	existing map[string]bool
+	// frames (frames.go): in a fresh document those waiting for the next
+	// paragraph; when patching, those a host paragraph writes and how a
+	// frame is written over its original
+	holdFrames  bool
+	pending     []string
+	hostedNames map[string]bool
 }
 
 func newWriter(b *bundle.Bundle) *writer {
@@ -93,14 +99,19 @@ func (w *writer) body() string {
 			continue
 		}
 		for _, u := range unitsOf(top) {
+			if !isFrame(u.b) && u.b.Kind != model.Para && u.b.Kind != model.Heading {
+				s.WriteString(w.flushPending())
+			}
 			s.WriteString(w.unitXML(u, nil))
 		}
 	}
+	s.WriteString(w.flushPending())
 	return s.String()
 }
 
 func fresh(b *bundle.Bundle, out io.Writer) error {
 	w := newWriter(b)
+	w.holdFrames = true
 	body := w.body()
 	doc := xmlHeader + `<w:document ` + docNS + `><w:body>` + body + w.sectPr() + `</w:body></w:document>`
 	parts := []office.Part{{Name: "word/document.xml", Data: []byte(doc)}}
@@ -166,8 +177,12 @@ func (w *writer) sectPr() string {
 		}
 	}
 	tw := func(pt float64) int { return int(pt*20 + 0.5) }
+	cols := ""
+	if lay := w.b.Layout; lay != nil && lay.Page.Columns > 1 {
+		cols = fmt.Sprintf(`<w:cols w:num="%d" w:space="%d"/>`, lay.Page.Columns, tw(lay.Page.ColumnGap.Pt()))
+	}
 	return fmt.Sprintf(`<w:sectPr><w:pgSz w:w="%d" w:h="%d"/><w:pgMar w:top="%d" w:right="%d" w:bottom="%d" w:left="%d" `+
-		`w:header="708" w:footer="708" w:gutter="0"/></w:sectPr>`, tw(pw), tw(ph), tw(m[0]), tw(m[1]), tw(m[2]), tw(m[3]))
+		`w:header="708" w:footer="708" w:gutter="0"/>%s</w:sectPr>`, tw(pw), tw(ph), tw(m[0]), tw(m[1]), tw(m[2]), tw(m[3]), cols)
 }
 
 // footnotesXML is the footnotes part: the separators and the notes.

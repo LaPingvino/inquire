@@ -1,0 +1,153 @@
+package odf
+
+import (
+	"strings"
+
+	"github.com/LaPingvino/inquire/internal/office"
+	"github.com/LaPingvino/inquire/layout"
+	"github.com/LaPingvino/inquire/model"
+	"github.com/LaPingvino/inquire/units"
+)
+
+// Headers and footers (docs/DESIGN.md §5.0): those of the master page
+// the document starts with, and of the master its pages go on with, are
+// frames anchored to the page (every page, the first, or those after
+// it) at the top or foot of the text area, the text kept below or above
+// them. Their blocks stand at the end of content.dj in the frame's
+// div. They live in styles.xml, which an export does not patch: an edit
+// to them is not written back, and check says so.
+
+// masterOf is the master page a paragraph style starts, through its
+// parents ("" when none).
+func (r *reader) masterOf(fam, name string) string {
+	for i := 0; i < 20 && name != ""; i++ {
+		s := r.autos[fam+"/"+name]
+		if s == nil {
+			s = r.named[fam+"/"+name]
+		}
+		if s == nil {
+			return ""
+		}
+		if s.Has(Style, "master-page-name") {
+			return s.Get(Style, "master-page-name")
+		}
+		name = s.Get(Style, "parent-style-name")
+	}
+	return ""
+}
+
+// firstMaster is the master page the body's first paragraph starts.
+func (r *reader) firstMaster(text *office.Node) string {
+	for _, e := range majors(text) {
+		if e.Is(Text, "p") || e.Is(Text, "h") {
+			return r.masterOf("paragraph", e.Get(Text, "style-name"))
+		}
+		if e.Is(Table, "table") {
+			return r.masterOf("table", e.Get(Table, "style-name"))
+		}
+	}
+	return ""
+}
+
+// masterFrames are the header and footer frames' blocks of the masters the
+// document's pages use: the first page's, and the one it goes on with.
+func (r *reader) masterFrames(text *office.Node) []*model.Block {
+	if r.masterStyles == nil {
+		return nil
+	}
+	masters := r.masterStyles.Children(Style, "master-page")
+	if len(masters) == 0 {
+		return nil
+	}
+	byName := map[string]*office.Node{}
+	for _, m := range masters {
+		byName[m.Get(Style, "name")] = m
+	}
+	first := byName[r.firstMaster(text)]
+	if first == nil {
+		first = byName["Standard"]
+	}
+	if first == nil {
+		first = masters[0]
+	}
+	var out []*model.Block
+	next := byName[first.Get(Style, "next-style-name")]
+	if next == nil || next == first {
+		return r.masterRegions(first, 1, "all")
+	}
+	out = append(out, r.masterRegions(first, 1, "")...)
+	return append(out, r.masterRegions(next, 1, "after")...)
+}
+
+// masterRegions are a master page's header and footer as page frames.
+func (r *reader) masterRegions(m *office.Node, page int, pages string) []*model.Block {
+	pl := r.pageLayouts[m.Get(Style, "page-layout-name")]
+	pp := pl.Child(Style, "page-layout-properties")
+	l := func(n *office.Node, k string) units.Length {
+		if v := readLen(n.Get(FO, k)); v != nil {
+			return *v
+		}
+		return 0
+	}
+	pw, ml, mr := l(pp, "page-width"), l(pp, "margin-left"), l(pp, "margin-right")
+	var out []*model.Block
+	for _, region := range []string{layout.RegionHeader, layout.RegionFooter} {
+		n := m.Child(Style, region)
+		if n == nil || n.Get(Style, "display") == "false" || len(majors(n)) == 0 {
+			continue
+		}
+		hf := pl.Path(Style, region+"-style", "header-footer-properties")
+		mn := m.Get(Style, "display-name")
+		if mn == "" {
+			mn = m.Get(Style, "name")
+		}
+		name := r.uniqueName(layout.FrameName(strings.ToUpper(region[:1]) + region[1:] + " " + mn))
+		lf := layout.Frame{Name: name, Anchor: layout.AnchorPage, Page: page, Pages: pages, Region: region,
+			X: ml + l(hf, "margin-left"), W: pw - ml - mr - l(hf, "margin-left") - l(hf, "margin-right"),
+			H: l(hf, "min-height"), Grow: true, Wrap: layout.WrapNone}
+		if lf.H == 0 {
+			lf.H = l(hf, "height")
+		}
+		if region == layout.RegionHeader {
+			lf.Y = l(pp, "margin-top")
+			lf.Margin = "0cm 0cm " + layout.Cm(l(hf, "margin-bottom")) + " 0cm"
+		} else {
+			lf.VPos, lf.VRel = "bottom", "margin"
+			lf.Margin = layout.Cm(l(hf, "margin-top")) + " 0cm 0cm 0cm"
+		}
+		b := r.regionBlock(n, name)
+		r.layout.AnchoredFrames = append(r.layout.AnchoredFrames, lf)
+		out = append(out, r.top([]item{{kind: "frame", block: b, slot: -1,
+			opaque: []string{"style:" + region + " (kept in styles.xml: an edit is not exported)"}}}))
+	}
+	return out
+}
+
+// regionBlock reads a header or footer's elements as a frame's body:
+// the frames in its paragraphs blocks of their own, as in the body's.
+func (r *reader) regionBlock(n *office.Node, name string) *model.Block {
+	saved, savedIn, savedPrefix, savedRegion := r.entries, r.inFrame, r.prefix, r.region
+	r.entries, r.inFrame, r.prefix, r.region = nil, false, name+"-", true
+	els := majors(n)
+	items := make([]item, len(els))
+	for i, e := range els {
+		items[i] = r.element(e)
+		items[i].slot, items[i].el = i, e
+	}
+	blocks := r.group(items)
+	r.frameEntries[name] = r.entries
+	r.entries, r.inFrame, r.prefix, r.region = saved, savedIn, savedPrefix, savedRegion
+	b := &model.Block{Kind: model.Div, Children: blocks}
+	b.Attr.ID = name
+	b.Attr.Set("frame", name)
+	return b
+}
+
+// uniqueName is a name no block has taken yet.
+func (r *reader) uniqueName(name string) string {
+	for r.used[name] {
+		name += "x"
+	}
+	r.used[name] = true
+	return name
+}

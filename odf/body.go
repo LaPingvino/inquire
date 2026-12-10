@@ -18,7 +18,8 @@ type item struct {
 	bm     string
 	opaque []string
 	slot   int
-	paras  int // a list's paragraphs read so far
+	paras  int    // a list's paragraphs read so far
+	frames []item // the frames a paragraph anchors: blocks before its own
 }
 
 // office:text children that are not blocks: declarations at its start,
@@ -52,8 +53,34 @@ func (r *reader) body(text *office.Node) []*model.Block {
 	for i, e := range els {
 		items[i] = r.element(e)
 		items[i].slot, items[i].el = i, e
+		if items[i].kind == "frame" {
+			r.idx.Frames[len(r.idx.Frames)-1].Host = -1
+		}
+		for k := range items[i].frames {
+			r.idx.Frames[len(r.idx.Frames)-len(items[i].frames)+k].Host = i
+		}
 	}
-	return r.group(items)
+	blocks := r.group(items)
+	return append(blocks, r.masterFrames(text)...) // headers and footers after the body
+}
+
+// hostParagraph reads a body paragraph and the frames it anchors (each a
+// block before it); a paragraph that holds nothing else is kept raw.
+func (r *reader) hostParagraph(e *office.Node) item {
+	var frames []item
+	for _, f := range hostedFrames(e) {
+		if r.inFrame && frameKind(f) != "text" {
+			continue // a picture in a frame's text stays in its line
+		}
+		if it, ok := r.frameItem(f, -1, 0, len(frames)); ok {
+			it.el = f
+			r.hosted[f] = true
+			frames = append(frames, it)
+		}
+	}
+	it := r.paragraph(e)
+	it.frames = frames
+	return it
 }
 
 func (r *reader) collectBookmarks(n *office.Node) {
@@ -68,7 +95,11 @@ func (r *reader) collectBookmarks(n *office.Node) {
 func (r *reader) element(e *office.Node) item {
 	switch {
 	case e.Is(Text, "p"), e.Is(Text, "h"):
-		return r.paragraph(e)
+		return r.hostParagraph(e)
+	case e.Is(Draw, "frame") && !r.inFrame:
+		if it, ok := r.frameItem(e, 0, -1, 0); ok {
+			return it
+		}
 	case e.Is(Text, "list"):
 		if it, ok := r.list(e); ok {
 			return it
@@ -386,6 +417,11 @@ func (r *reader) group(items []item) []*model.Block {
 				j++
 			}
 		}
+		for _, it := range items[i:j] {
+			for _, f := range it.frames {
+				out = append(out, r.top([]item{f}))
+			}
+		}
 		if items[i].kind == "raw" && !r.opt.Passthrough {
 			i = j
 			continue
@@ -419,7 +455,14 @@ func (r *reader) top(items []item) *model.Block {
 			b.Children = append(b.Children, it.block)
 		}
 	}
-	e.made = r.setID(b, items[0].bm, items[0].slot)
+	if items[0].kind == "frame" {
+		e.made = true // its name, never written as a bookmark
+		if !r.opt.Passthrough {
+			b.Attr.ID = ""
+		}
+	} else {
+		e.made = r.setID(b, items[0].bm, items[0].slot)
+	}
 	r.entries = append(r.entries, e)
 	return b
 }
@@ -437,7 +480,7 @@ func (r *reader) setID(b *model.Block, bm string, slot int) bool {
 	if !r.opt.Passthrough {
 		return false
 	}
-	id := fmt.Sprintf("p%d", slot+1)
+	id := fmt.Sprintf("%sp%d", r.prefix, slot+1)
 	for r.used[id] {
 		id += "x"
 	}

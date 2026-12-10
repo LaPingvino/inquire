@@ -27,6 +27,10 @@ type patcher struct {
 	added    []office.Part
 	newNotes map[string]string // footnote id → its rewritten element
 	usedCom  map[int]bool
+	// hostXML are the frames each host paragraph holds, as they now are;
+	// hostDone the hosts written again with them
+	hostXML  map[int]string
+	hostDone map[int]bool
 }
 
 var (
@@ -69,8 +73,20 @@ func patch(b *bundle.Bundle, src []byte, idx *office.Index, out io.Writer) error
 		return fresh(b, out) // not the package the index was made for
 	}
 	p := &patcher{writer: newWriter(b), pkg: pkg, r: r, idx: idx, els: els, cut: office.CutBody(r.docData, els),
-		changed: map[string][]byte{}, newNotes: map[string]string{}, usedCom: map[int]bool{}}
+		changed: map[string][]byte{}, newNotes: map[string]string{}, usedCom: map[int]bool{},
+		hostXML: map[int]string{}, hostDone: map[int]bool{}}
 	p.setup()
+	if len(idx.Frames) > 0 {
+		r.body(body) // which frames the import read, where
+		p.hostedNames = map[string]bool{}
+		for _, fe := range idx.Frames {
+			p.hostedNames[fe.Name] = true
+		}
+		for _, name := range r.unpatched {
+			p.hostedNames[name] = true
+		}
+		p.hostedFramesXML()
+	}
 	text := p.body()
 	if text != string(r.docData) {
 		p.changed["word/document.xml"] = []byte(text)
@@ -145,13 +161,13 @@ func (p *patcher) reuseComment(in *model.Inline) (int, bool) {
 // their original bytes, changed ones over their original elements, new
 // ones fresh.
 func (p *patcher) body() string {
-	return office.Reassemble(p.cut, p.idx, p.b.Doc.Blocks, unitsOf,
+	return office.Reassemble(p.cut, p.idx.Sub("", p.idx.Elements), p.b.Doc.Blocks, unitsOf,
 		func(u unit) string { return key(u, p.b) },
 		func(u unit, slot int) string {
 			if slot < 0 {
 				return p.unitXML(u, nil)
 			}
-			return p.unitXML(u, p.tmplFor(p.els[slot]))
+			return p.withHosted(p.unitXML(u, p.tmplFor(p.els[slot])), slot)
 		})
 }
 

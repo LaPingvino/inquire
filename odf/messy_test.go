@@ -13,7 +13,7 @@ import (
 // messy is a small "client" ODT written by hand the way word processors
 // write them: declarations and tracked changes at the start, soft page
 // breaks, automatic styles over named ones, empty paragraphs, a section,
-// a field InQuire does not know, a frame that is not a picture.
+// a field InQuire does not know, a text frame (a block of its own).
 func messy(t *testing.T) []byte {
 	content := `<?xml version="1.0" encoding="UTF-8"?>
 <office:document-content ` + rootNS + `>
@@ -66,6 +66,11 @@ Split *runs* on page {{page}}, dated 1 May 2026, {++inserted++}{author=Ana date=
 
 {#p4}
 In a section
+
+::: {#Shape frame=Shape}
+{#Shape-p1}
+boxed
+:::
 
 {#p5}
 A frame:

@@ -40,6 +40,35 @@ type Index struct {
 	Data map[string]string `toml:"data,omitempty"`
 	// Slides are an imported deck's slides (PPTX, ODP), in order.
 	Slides []SlideEntry `toml:"slide,omitempty"`
+	// Frames are an imported document's anchored frames (ODT draw:frame,
+	// DOCX wp:anchor), in document order.
+	Frames []FrameEntry `toml:"frame,omitempty"`
+}
+
+// FrameEntry is an anchored frame of an imported document: its name
+// (its block's frame= and id), the body element it stands in when a
+// paragraph anchors it (Host; -1: it is a body element of its own), its
+// place among that host's frames (Nth), and how many elements its text
+// holds (their blocks are entries with Body "frame/<name>").
+type FrameEntry struct {
+	Name     string `toml:"name"`
+	Host     int    `toml:"host"`
+	Nth      int    `toml:"nth,omitempty"`
+	Elements int    `toml:"elements,omitempty"`
+}
+
+// FrameBody is the Body of the entries of a frame's blocks.
+func FrameBody(name string) string { return "frame/" + name }
+
+// Sub is the index of one body's entries (Body body), its Elements n.
+func (x *Index) Sub(body string, n int) *Index {
+	s := &Index{Format: x.Format, Elements: n}
+	for _, e := range x.Blocks {
+		if e.Body == body {
+			s.Blocks = append(s.Blocks, e)
+		}
+	}
+	return s
 }
 
 // SlideEntry is a slide of an imported deck: the id of the block that
@@ -304,7 +333,9 @@ func Reassemble[U any](cut Body, idx *Index, tops []*model.Block, units func(*mo
 		done[top.ID()] = true
 		if top.Kind == model.Raw {
 			for _, slot := range e.Slots {
-				s.WriteString(cut.Slot(slot))
+				if slot >= 0 {
+					s.WriteString(cut.Slot(slot))
+				}
 			}
 			continue
 		}
@@ -318,6 +349,9 @@ func Reassemble[U any](cut Body, idx *Index, tops []*model.Block, units func(*mo
 		for j, u := range us {
 			if m[j] >= 0 {
 				slot := e.Slots[m[j]]
+				if slot < 0 {
+					continue // a unit inside another's element (a frame in its paragraph): written with it
+				}
 				glued[slot] = true
 				s.WriteString(cut.Slot(slot))
 				continue
@@ -325,7 +359,7 @@ func Reassemble[U any](cut Body, idx *Index, tops []*model.Block, units func(*mo
 			slot := -1
 			if tm[j] >= 0 && tm[j] < len(e.Slots) {
 				slot = e.Slots[tm[j]]
-				if !glued[slot] {
+				if slot >= 0 && !glued[slot] {
 					glued[slot] = true
 					s.WriteString(cut.Glue[slot])
 				}

@@ -11,7 +11,9 @@ import (
 	"github.com/LaPingvino/inquire/units"
 )
 
-// Frame is a rectangle on a master page.
+// Frame is a rectangle on a master page, or, in Layout.Frames, one the
+// content anchors (docs/DESIGN.md §5): a text frame or a picture placed
+// on a page or by the block after it, which the text wraps around.
 type Frame struct {
 	Name       string       `toml:"name"`
 	X          units.Length `toml:"x"`
@@ -23,6 +25,36 @@ type Frame struct {
 	Style      string       `toml:"style,omitempty"` // the paragraph style of its text
 	Background string       `toml:"background,omitempty"`
 	Image      string       `toml:"image,omitempty"`
+
+	// An anchored frame's place: Anchor (AnchorPage, AnchorParagraph,
+	// AnchorChar), its page; HPos and VPos (left, center, right; top,
+	// middle, bottom) align it in the column or page instead of x and y
+	Anchor string `toml:"anchor,omitempty"`
+	Page   int    `toml:"page,omitempty"`
+	// Pages, for a page's frame: "all" puts it on every page, "after" on
+	// every page after Page
+	Pages string `toml:"pages,omitempty"`
+	// Region is where a word processor keeps the frame: "header" or
+	// "footer" of a master page (not in the body)
+	Region string `toml:"region,omitempty"`
+	HPos   string `toml:"hpos,omitempty"`
+	VPos   string `toml:"vpos,omitempty"`
+	// HRel and VRel, for a frame a paragraph anchors, measure x and y
+	// (and align it) from the page ("page") or its margins ("margin")
+	// instead of the column and the paragraph, on the paragraph's page
+	HRel string `toml:"hrel,omitempty"`
+	VRel string `toml:"vrel,omitempty"`
+	// Grow: h is the least height, the frame grows with its text
+	Grow bool `toml:"grow,omitempty"`
+	// Wrap is how the text goes around it (WrapNone, …); Z its place in
+	// the stack (higher over lower)
+	Wrap string `toml:"wrap,omitempty"`
+	Z    int    `toml:"z,omitempty"`
+	// Border ("0.5pt #469fbe"), Padding inside it, Margin (one to four
+	// lengths) the room kept between it and the text around it
+	Border  string       `toml:"border,omitempty"`
+	Padding units.Length `toml:"padding,omitempty"`
+	Margin  any          `toml:"margin,omitempty"`
 }
 
 // Master is a master page.
@@ -39,10 +71,13 @@ type Step struct {
 	Pages  int    `toml:"pages,omitempty"`
 }
 
-// Page is the page's size and margins.
+// Page is the page's size and margins, and the columns the text flows
+// in on a page without a master.
 type Page struct {
-	Paper   string `toml:"paper,omitempty"`
-	Margins any    `toml:"margins,omitempty"`
+	Paper     string       `toml:"paper,omitempty"`
+	Margins   any          `toml:"margins,omitempty"`
+	Columns   int          `toml:"columns,omitempty"`
+	ColumnGap units.Length `toml:"column-gap,omitempty"`
 }
 
 // Layout is layout.toml.
@@ -50,6 +85,9 @@ type Layout struct {
 	Page     Page               `toml:"page"`
 	Masters  map[string]*Master `toml:"master"`
 	Sequence []Step             `toml:"sequence"`
+	// Frames are the anchored frames: placed by the blocks that name
+	// them (frame=name), not by a master
+	AnchoredFrames []Frame `toml:"frames"`
 }
 
 // Parse reads layout.toml ("" is no layout: flow on plain pages).

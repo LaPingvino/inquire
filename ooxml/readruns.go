@@ -242,6 +242,9 @@ func (ps *pstate) run(k *office.Node, marks []office.Mark) {
 		ps.leaf(model.Inline{Kind: kind, Text: s}, marks)
 	}
 	for _, c := range k.Elements() {
+		if ps.r.hosted[c] {
+			continue // a frame: a block of its own, before the paragraph's
+		}
 		if c.Name.Space != W {
 			ps.skip(c.Name.Local)
 			ps.content = true
@@ -466,40 +469,48 @@ func commentHash(in *model.Inline) string {
 
 // drawing reads a picture; anything else drawn is kept opaque.
 func (ps *pstate) drawing(d *office.Node, marks []office.Mark) {
-	blip := d.Find(A, "blip")
-	pic := d.Find(PIC, "pic")
-	if blip == nil || pic == nil || blip.Get(R, "embed") == "" && blip.Get(R, "link") == "" {
-		ps.skip("w:drawing")
-		ps.content = true
-		return
-	}
-	asset, ok := "", false
-	if id := blip.Get(R, "embed"); id != "" {
-		target, _ := ps.r.rels.target(id)
-		asset, ok = ps.r.asset(target)
-	} else if target, external := ps.r.rels.target(blip.Get(R, "link")); external && images.IsRemote(target) {
-		asset, ok = target, true // a picture linked by its address
-	}
+	in, ok := ps.r.pictureOf(d)
 	if !ok {
 		ps.skip("w:drawing")
 		ps.content = true
 		return
 	}
+	if d.Find(WP, "anchor") != nil {
+		ps.skip("wp:anchor")
+	}
+	ps.leaf(in, marks)
+}
+
+// pictureOf is a drawing's picture as an inline, its width when it is
+// not the picture's own.
+func (r *reader) pictureOf(d *office.Node) (model.Inline, bool) {
+	blip := d.Find(A, "blip")
+	pic := d.Find(PIC, "pic")
+	if blip == nil || pic == nil || blip.Get(R, "embed") == "" && blip.Get(R, "link") == "" {
+		return model.Inline{}, false
+	}
+	asset, ok := "", false
+	if id := blip.Get(R, "embed"); id != "" {
+		target, _ := r.rels.target(id)
+		asset, ok = r.asset(target)
+	} else if target, external := r.rels.target(blip.Get(R, "link")); external && images.IsRemote(target) {
+		asset, ok = target, true // a picture linked by its address
+	}
+	if !ok {
+		return model.Inline{}, false
+	}
 	in := model.Inline{Kind: model.Image, URL: asset}
 	if dp := d.Find(WP, "docPr"); dp != nil {
 		in.Text, in.Title = dp.Get("", "descr"), dp.Get("", "title")
 	}
-	if d.Find(WP, "anchor") != nil {
-		ps.skip("wp:anchor")
-	}
 	if ext := d.Find(WP, "extent"); ext != nil {
 		cx, _ := strconv.ParseInt(ext.Get("", "cx"), 10, 64)
-		nx, _ := naturalSize(ps.r.files[asset])
+		nx, _ := naturalSize(r.files[asset])
 		if cx > 0 && math.Abs(float64(cx-nx)) > float64(nx)/100 {
 			in.Attr.Set("width", strconv.FormatFloat(math.Round(float64(cx)/emuPerPt/72*2.54*100)/100, 'f', -1, 64)+"cm")
 		}
 	}
-	ps.leaf(in, marks)
+	return in, true
 }
 
 // noteBlocks are a footnote's paragraphs as blocks.

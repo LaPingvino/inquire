@@ -7,6 +7,7 @@ import (
 
 	"github.com/LaPingvino/inquire/djot"
 	"github.com/LaPingvino/inquire/internal/office"
+	"github.com/LaPingvino/inquire/layout"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
 )
@@ -35,6 +36,23 @@ func (t *tmpl) bytes(n *office.Node) string {
 
 // unitXML is one body element.
 func (w *writer) unitXML(u unit, t *tmpl) string {
+	if isFrame(u.b) {
+		if w.hostedNames[layout.FrameOf(u.b)] {
+			return "" // its host paragraph has it
+		}
+		hold := w.holdFrames
+		w.holdFrames = false // a frame in a frame stands in a paragraph of its own
+		x := w.freshFrame(u.b)
+		w.holdFrames = hold
+		if hold {
+			w.pending = append(w.pending, x)
+			return ""
+		}
+		if x == "" {
+			return ""
+		}
+		return "<w:p><w:r>" + x + "</w:r></w:p>"
+	}
 	switch u.b.Kind {
 	case model.Table:
 		return w.table(u, t)
@@ -66,7 +84,7 @@ func (w *writer) unitXML(u unit, t *tmpl) string {
 // para is a w:p with its properties, the unit's bookmark and content.
 func (w *writer) para(u unit, pPr, lead string) string {
 	var b strings.Builder
-	b.WriteString("<w:p>" + pPr)
+	b.WriteString("<w:p>" + pPr + w.withPending())
 	bm := w.bookmark(u.id)
 	b.WriteString(bm[0] + lead)
 	switch u.b.Kind {

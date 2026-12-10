@@ -21,6 +21,10 @@ type patcher struct {
 	els     []*office.Node
 	changed map[string][]byte
 	added   []office.Part
+	// hostXML are the frames each host element holds, as they now are;
+	// hostDone the hosts written again with them
+	hostXML  map[int]string
+	hostDone map[int]bool
 }
 
 func patch(b *bundle.Bundle, src []byte, idx *office.Index, out io.Writer) error {
@@ -37,7 +41,24 @@ func patch(b *bundle.Bundle, src []byte, idx *office.Index, out io.Writer) error
 	if len(els) != idx.Elements {
 		return fresh(b, out) // not the package the index was made for
 	}
-	p := &patcher{writer: newWriter(b), pkg: pkg, r: r, idx: idx, els: els, changed: map[string][]byte{}}
+	p := &patcher{writer: newWriter(b), pkg: pkg, r: r, idx: idx, els: els, changed: map[string][]byte{},
+		hostXML: map[int]string{}, hostDone: map[int]bool{}}
+	p.picOf = r.pictureOf
+	p.keepRegions = true
+	if len(idx.Frames) > 0 {
+		r.opt.Passthrough = true
+		r.body(text) // which frames the import read, where
+		p.hostedNames = map[string]bool{}
+		for _, fe := range idx.Frames {
+			if fe.Host >= 0 {
+				p.hostedNames[fe.Name] = true
+			}
+		}
+		for _, name := range r.unpatched {
+			p.hostedNames[name] = true
+		}
+		p.frameOver = p.frameXML
+	}
 	styles, _ := pkg.Read("styles.xml")
 	p.prefix = office.FreshPrefix(r.content, styles)
 	p.fieldN = office.MaxNum(office.FieldNumRE, r.content)
@@ -49,13 +70,15 @@ func patch(b *bundle.Bundle, src []byte, idx *office.Index, out io.Writer) error
 	for _, n := range pkg.Names() {
 		p.existing[n] = true
 	}
-	content := office.Reassemble(office.CutBody(r.content, els), idx, b.Doc.Blocks, unitsOf,
+	cut := office.CutBody(r.content, els)
+	p.hostedFramesXML(&cut, b.Doc.Blocks)
+	content := office.Reassemble(cut, idx.Sub("", idx.Elements), b.Doc.Blocks, unitsOf,
 		func(u unit) string { return key(u, b, p.notes) },
 		func(u unit, slot int) string {
 			if slot < 0 {
 				return p.unitXML(u, nil)
 			}
-			return p.unitXML(u, p.tmplFor(els[slot]))
+			return p.withHosted(p.unitXML(u, p.tmplFor(els[slot])), slot)
 		})
 	if _, err := office.Parse([]byte(content)); err != nil {
 		return fresh(b, out) // an edit took a section's start or end tag with it

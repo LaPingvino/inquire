@@ -70,6 +70,9 @@ type Block struct {
 	// Look is how the block prints in a PDF over the default (nil: the
 	// default; pdf_layout.go)
 	Look *Look
+	// Float makes the block a frame anchored where it stands (floats.go):
+	// placed in its column from where the text has got to, not flowed
+	Float *Float
 }
 
 // Span is text in one format, a line break, a footnote or a comment.
@@ -98,9 +101,9 @@ type Span struct {
 type Image struct {
 	Src, Alt, Title string
 	Data            []byte
-	// W is the width the document gives the picture, in points (0: none);
-	// the PDF draws a metafile at it.
-	W float64
+	// W and H are its size in points when the document gives it (0: the
+	// picture's own)
+	W, H float64
 }
 
 func (s Span) sameFormat(o Span) bool {

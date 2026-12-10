@@ -440,7 +440,61 @@ master = "TwoColumn"       # the rest
 * `background = "#…"` or `image = "assets/…"` on a master or frame draws
   behind its text.
 * A block with `frame=name` goes into that named frame instead of the
-  main flow (a sidebar, a pull quote). **[designed]**
+  main flow (a sidebar, a pull quote). **[done for anchored frames, below;
+  for a master's named frames designed]**
+* `[page] columns = 3` and `column-gap` divide the body frame into
+  columns the main flow fills in turn (ODT `style:columns`). **[done]**
+
+### 5.0 Anchored frames **[done]**
+
+Frames a word processor anchors (ODT `draw:frame`, DOCX `wp:anchor` and
+text boxes) are `[[frames]]` entries; their content is the block named
+by `frame=name`, standing in `content.dj` before the paragraph that
+anchors it: a div for a text frame, a paragraph holding one picture for
+a picture.
+
+```toml
+[[frames]]
+name = "Sidebar"
+anchor = "page"        # page | paragraph | char
+page = 1               # for anchor = "page"
+pages = "all"          # or "after" (pages after page): a running frame
+region = "header"      # header | footer: kept in the master page
+x = "13.54cm"          # from the page (page anchor), else from the column
+y = "6.86cm"           # and the anchoring paragraph's top
+w = "5.5cm"
+h = "19.27cm"
+grow = true            # h is a minimum: the frame grows with its text
+hpos = "center"        # left | center | right: aligned instead of x
+vpos = "top"           # top | middle | bottom
+hrel = "page"          # paragraph anchor: x, hpos from the page or its
+vrel = "margin"        # margins ("margin") instead of column/paragraph
+wrap = "left"          # none | left | right | around | through
+z = 2                  # drawing order; negative is behind the text
+background = "#e4f2f4"
+border = "0.035cm #469fbe"
+padding = "0.15cm"
+margin = "0.2cm"       # the space kept around it when text wraps
+```
+
+```djot
+::: {#Sidebar frame=Sidebar}
+Councillors …
+:::
+```
+
+The PDF/PNG renderer places them: a page frame on its page, a paragraph
+frame at its paragraph (on the next column or page when it does not
+fit); text keeps out of a frame's rectangle line by line (`wrap = left`:
+text on its left only, `none`: above and below only, `through`: over
+it); frames draw in `z` order. A frame anchored as a character
+(`anchor = "char"`, a picture in the line) stays an inline picture with
+its `width`/`height`; a text frame set as a character is a block before
+its paragraph; inside another frame (a header) such frames share a line,
+left to right, feet on its baseline. Tab stops are not modelled, so a
+frame a tab would push right stands next to the one before it.
+**[designed: tab stops; text frames as characters in body text]** DOCX reads text boxes once from the DrawingML shape
+(not again from the VML fallback) and an edit is written into both.
 * `page-break-before` (or `{.PageBreak}`) moves to the next page;
   `frame-break` to the next frame in the chain.
 
@@ -481,7 +535,7 @@ first slide defaults to `Title`, the rest to `Content`.
 | `sequence` | pages' `style:master-page-name` | sections | slides' layout relationship | pages' `MNAM` |
 
 DOCX has one flow per section: extra frames export as text boxes
-(`wp:anchor`) **[designed]**; columns as `w:cols` **[designed]**.
+(`wp:anchor`) **[done]**; columns as `w:cols` **[done]**.
 
 ### 5.3 Overflow, the page report and fitting **[done]**
 
@@ -576,6 +630,22 @@ attribute), byte-equal parts, pPr and first-run look kept on edit, table
 rows spliced; point 4: the opaque pieces are recorded in the index and
 `check` warns (`passthrough_lost`) when a block holding them was edited —
 designed: keeping them in the edited paragraph. PPTX and ODP: §9.5]**
+
+Anchored frames (§5.0) are blocks of their own though their element
+stands inside the paragraph that anchors them; the index records each
+frame (`[[frame]]`: name, host element, its place there) and the blocks
+of a text frame under `body = "frame/<name>"`. Unchanged, the host's
+bytes are written whole; a frame's text edited patches only the
+paragraphs inside the frame (in the original frame element, both copies
+of a DOCX text box); a frame deleted takes its element out of the host;
+a host paragraph edited gets its frames back at its start. **[done for
+ODT and DOCX]** An ODT's headers and footers (those of the master page
+it starts with and of the one it goes on with) import as page frames
+with `region = "header"`/`"footer"` (`pages = "all"`, or `page = 1` and
+`pages = "after"`), their text and frames in the frame's div; they live
+in `styles.xml`, which is not patched: an edit to them is not exported
+and `check` warns (`passthrough_lost`). **[done for ODT; DOCX headers
+designed; patching styles.xml designed]**
 
 ## 8. Output formats
 

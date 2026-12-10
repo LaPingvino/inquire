@@ -3,6 +3,8 @@
 package prose
 
 import (
+	"slices"
+
 	"github.com/LaPingvino/inquire/canvas"
 )
 
@@ -108,6 +110,9 @@ type Layout struct {
 	// text took in its frames and the room left at the foot of its last
 	// frame, in points.
 	Filled func(n int, used, free float64)
+	// Floats are page n's floats (frames anchored to the page), placed
+	// when it starts: the text flows around them.
+	Floats func(n int) []*Float
 }
 
 // filled tells the Layout how full the page's frames got.
@@ -139,12 +144,18 @@ func (p *pdfWriter) startPage() {
 	if len(p.frames) == 0 {
 		p.frames = []Frame{{72, 72, l.W - 144, l.H - 144}}
 	}
+	p.baseFrames, p.excl = slices.Clone(p.frames), nil
+	p.frameBase = make([]int, len(p.frames))
+	for i := range p.frameBase {
+		p.frameBase[i] = i
+	}
 	p.frame = 0
 	p.setFrame(p.frames[0])
 	p.pageFresh = true
 	if l.Under != nil {
 		p.place(l.Under(n))
 	}
+	p.pageFloats(n)
 }
 
 func (p *pdfWriter) setFrame(f Frame) {
