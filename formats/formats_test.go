@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/model"
 )
 
 func TestLookup(t *testing.T) {
@@ -136,7 +137,7 @@ func TestAssets(t *testing.T) {
 		}
 	}
 	got := map[string]string{}
-	opt := Options{WriteAsset: func(name string, data []byte) error { got[name] = string(data); return nil }}
+	opt := Options{WriteAsset: func(name string, data []byte) (string, error) { got[name] = string(data); return "", nil }}
 	var buf bytes.Buffer
 	f, _ := Lookup("beamer")
 	if err := f.Write(b, &buf, opt); err != nil {
@@ -165,7 +166,7 @@ func TestOfficeToMarkdown(t *testing.T) {
 	var buf bytes.Buffer
 	f, _ := Lookup("markdown")
 	files := map[string]bool{}
-	if err := f.Write(b, &buf, Options{WriteAsset: func(name string, _ []byte) error { files[name] = true; return nil }}); err != nil {
+	if err := f.Write(b, &buf, Options{WriteAsset: func(name string, _ []byte) (string, error) { files[name] = true; return "", nil }}); err != nil {
 		t.Fatal(err)
 	}
 	md := buf.String()
@@ -215,4 +216,32 @@ func TestTeX(t *testing.T) {
 	if b, err := f.Read(strings.NewReader(deck), int64(len(deck)), Options{}); err != nil || !b.Meta.Slides() {
 		t.Errorf("beamer read: %v", err)
 	}
+}
+
+// WriteAsset may give a picture another address (a data: URI, another
+// folder): the output names it so, and the document is left as it was.
+func TestAssetRenamed(t *testing.T) {
+	b, err := bundle.Parse("![A](assets/a.png)\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Files["assets/a.png"] = []byte("png")
+	f, _ := Lookup("markdown")
+	var buf bytes.Buffer
+	opt := Options{WriteAsset: func(name string, data []byte) (string, error) { return "data:image/png;base64,cG5n", nil }}
+	if err := f.Write(b, &buf, opt); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(buf.String(), "(data:image/png;base64,cG5n)") {
+		t.Errorf("not renamed: %s", buf.String())
+	}
+	if !strings.Contains(djotOf(b), "(assets/a.png)") {
+		t.Error("the document changed")
+	}
+}
+
+func djotOf(b *bundle.Bundle) string {
+	var sb strings.Builder
+	model.WalkInlines(b.Doc.Blocks, func(in *model.Inline) { sb.WriteString("(" + in.URL + ")") })
+	return sb.String()
 }

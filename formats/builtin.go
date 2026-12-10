@@ -11,7 +11,6 @@ import (
 	"github.com/LaPingvino/inquire/epub"
 	"github.com/LaPingvino/inquire/fb2"
 	"github.com/LaPingvino/inquire/html"
-	"github.com/LaPingvino/inquire/internal/assets"
 	"github.com/LaPingvino/inquire/latex"
 	"github.com/LaPingvino/inquire/markdown"
 	"github.com/LaPingvino/inquire/odf"
@@ -78,10 +77,11 @@ func readMarkdown(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error
 }
 
 func writeMarkdown(b *bundle.Bundle, w io.Writer, opt Options) error {
-	if err := markdown.Write(b, w, markdown.WriteOptions{ShowChanges: opt.ShowChanges}); err != nil {
+	b, err := handOut(b, opt)
+	if err != nil {
 		return err
 	}
-	return assets.Put(b.Files, opt.WriteAsset)
+	return markdown.Write(b, w, markdown.WriteOptions{ShowChanges: opt.ShowChanges})
 }
 
 func readHTML(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
@@ -166,10 +166,12 @@ func readLaTeX(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
 }
 
 func writeBeamer(b *bundle.Bundle, w io.Writer, opt Options) error {
-	if _, err := io.WriteString(w, beamer.Write(b)); err != nil {
+	b, err := handOut(b, opt)
+	if err != nil {
 		return err
 	}
-	return assets.Put(b.Files, opt.WriteAsset)
+	_, err = io.WriteString(w, beamer.Write(b))
+	return err
 }
 
 // writeLaTeX is Beamer for slides, else an article.
@@ -177,10 +179,11 @@ func writeLaTeX(b *bundle.Bundle, w io.Writer, opt Options) error {
 	if b.Meta.Slides() {
 		return writeBeamer(b, w, opt)
 	}
-	if err := latex.Write(b, w, latex.Options{ShowChanges: opt.ShowChanges}); err != nil {
+	b, err := handOut(b, opt)
+	if err != nil {
 		return err
 	}
-	return assets.Put(b.Files, opt.WriteAsset)
+	return latex.Write(b, w, latex.Options{ShowChanges: opt.ShowChanges})
 }
 
 var lossyRTF = []string{"layout", "passthrough (office parts kept for export)", "colours", "comments"}

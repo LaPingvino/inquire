@@ -20,6 +20,7 @@ import (
 
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/internal/assets"
+	"github.com/LaPingvino/inquire/model"
 )
 
 // Options are how a format is read or written. The zero value reads
@@ -36,9 +37,12 @@ type Options struct {
 	// ReadAsset gives a file the input names by a relative path (the
 	// pictures of Markdown, HTML, LaTeX); nil: none are read.
 	ReadAsset func(name string) ([]byte, bool)
-	// WriteAsset takes a file the output names by a relative path
-	// (assets/… pictures beside Markdown or LaTeX); nil: left out.
-	WriteAsset func(name string, data []byte) error
+	// WriteAsset takes a file the output names (the assets/… pictures
+	// of Markdown and LaTeX) and gives the address the output should
+	// name it by: "" keeps name; a data: URI or another folder is fine.
+	// nil: the files are left out and the output names them as they
+	// are.
+	WriteAsset func(name string, data []byte) (string, error)
 }
 
 // ReadFunc reads a format into a bundle.
@@ -186,7 +190,8 @@ func WriteFile(b *bundle.Bundle, path string, opt Options) error {
 		return fmt.Errorf("cannot write %s files (yet)", strings.ToLower(filepath.Ext(path)))
 	}
 	if opt.WriteAsset == nil {
-		opt.WriteAsset = assets.Into(filepath.Dir(path))
+		into := assets.Into(filepath.Dir(path))
+		opt.WriteAsset = func(name string, data []byte) (string, error) { return "", into(name, data) }
 	}
 	var buf bytes.Buffer
 	if err := f.Write(b, &buf, opt); err != nil {
@@ -202,6 +207,43 @@ func Convert(in, out string, opt Options) error {
 		return err
 	}
 	return WriteFile(b, out, opt)
+}
+
+// handOut hands the bundle's assets/ files to opt.WriteAsset; when it
+// gives some another address, the document written is a copy that names
+// them so.
+func handOut(b *bundle.Bundle, opt Options) (*bundle.Bundle, error) {
+	if opt.WriteAsset == nil {
+		return b, nil
+	}
+	var names []string
+	for name := range b.Files {
+		if strings.HasPrefix(name, "assets/") {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	moved := map[string]string{}
+	for _, name := range names {
+		ref, err := opt.WriteAsset(name, b.Files[name])
+		if err != nil {
+			return nil, err
+		}
+		if ref != "" && ref != name {
+			moved[name] = ref
+		}
+	}
+	if len(moved) == 0 {
+		return b, nil
+	}
+	nb := *b
+	nb.Doc = &model.Doc{Blocks: model.CloneBlocks(b.Doc.Blocks)}
+	model.WalkInlines(nb.Doc.Blocks, func(in *model.Inline) {
+		if to, ok := moved[in.URL]; ok && (in.Kind == model.Image || in.Kind == model.Link) {
+			in.URL = to
+		}
+	})
+	return &nb, nil
 }
 
 // CanWritePath reports whether WriteFile can write path.
