@@ -24,3 +24,16 @@ func TestHorizontalMergeCovered(t *testing.T) {
 		}
 	}
 }
+
+// A cell an hMerge continues into that has text of its own keeps it,
+// after the merged cell's.
+func TestHorizontalMergeKeepsText(t *testing.T) {
+	body := `<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="2880"/><w:gridCol w:w="2880"/><w:gridCol w:w="2880"/></w:tblGrid>` +
+		`<w:tr>` + tc("Merged", `<w:hMerge w:val="restart"/>`) + tc("Hidden", `<w:hMerge/>`) + tc("Right", "") + `</w:tr>` +
+		`<w:tr>` + tc("a1", "") + tc("a2", "") + tc("a3", "") + `</w:tr></w:tbl>`
+	got := readBody(t, body)
+	want := "::: {table=cell colspan=2}\nMerged\n\nHidden\n:::\n\n::: {table=cell}\nRight\n:::\n:::"
+	if !strings.Contains(got, want) {
+		t.Errorf("got:\n%s", got)
+	}
+}

@@ -25,6 +25,9 @@ func isGrid(b *model.Block) bool {
 type placed struct {
 	col, span int
 	tc        *office.Node
+	// more are the cells a w:hMerge continues it into that hold
+	// something: their blocks follow its own
+	more []*office.Node
 }
 
 // rowCells are a row's cells with their columns, out of a grid of cols
@@ -42,6 +45,9 @@ func rowCells(tr *office.Node, cols int) []placed {
 			last := &out[len(out)-1]
 			if last.tc.Path(W, "tcPr", "gridSpan") == nil { // (a gridSpan has its columns already)
 				last.span += span
+			}
+			if !blankCell(tc) { // (Word shows the first cell's only; its text is kept with it)
+				last.more = append(last.more, tc)
 			}
 			continue
 		}
@@ -147,7 +153,7 @@ func (r *reader) gridTable(e *office.Node) (item, bool) {
 			if vm != nil {
 				rows += merged(cells, ri, pc.col)
 			}
-			cell, opaque, ok := r.gridCell(pc.tc, pc.span, rows)
+			cell, opaque, ok := r.gridCell(pc, rows)
 			if !ok {
 				return item{}, false
 			}
@@ -199,9 +205,10 @@ var tcSides = []struct {
 	box      int
 }{{"top", "top", 0}, {"left", "left", 3}, {"bottom", "bottom", 2}, {"right", "right", 1}}
 
-// gridCell reads a cell (span: the columns it spans, rows: the rows it
-// is merged over): its spans, look and blocks.
-func (r *reader) gridCell(tc *office.Node, span, rows int) (*model.Block, []string, bool) {
+// gridCell reads a cell (rows: the rows it is merged over): its spans,
+// look and blocks.
+func (r *reader) gridCell(pc placed, rows int) (*model.Block, []string, bool) {
+	tc, span := pc.tc, pc.span
 	cell := &model.Block{Kind: model.Div}
 	cell.Attr.Set("table", "cell")
 	pr := tc.Child(W, "tcPr")
@@ -213,7 +220,11 @@ func (r *reader) gridCell(tc *office.Node, span, rows int) (*model.Block, []stri
 	}
 	cellLook(pr, &cell.Attr)
 	var items []item
-	for i, k := range tc.Elements() {
+	var els []*office.Node
+	for _, c := range append([]*office.Node{tc}, pc.more...) {
+		els = append(els, c.Elements()...)
+	}
+	for i, k := range els {
 		switch {
 		case k.Is(W, "tcPr"), k.Name.Space == W && minor[k.Name.Local]:
 			continue
