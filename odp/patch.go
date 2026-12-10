@@ -107,6 +107,17 @@ func newPatcher(b *bundle.Bundle, d *deck, idx *office.Index) *patcher {
 	for _, m := range d.masters {
 		w.masterName[m.name] = m.style
 	}
+	for _, m := range slides.Masters(w.l) { // a master the package lacks: its first
+		if w.masterName[m] == "" && len(d.masters) > 0 {
+			w.masterName[m] = d.masters[0].style
+		}
+	}
+	// a picture the package has (unchanged) is used as it is
+	for part, asset := range d.assetOf {
+		if data, err := d.pkg.Read(part); err == nil && bytes.Equal(data, b.Files[asset]) {
+			w.pictures[asset] = part
+		}
+	}
 	w.phStyle = pt.phStyle
 	w.pageName = func(n int) string {
 		name := fmt.Sprintf("page%d", n)
@@ -116,7 +127,7 @@ func newPatcher(b *bundle.Bundle, d *deck, idx *office.Index) *patcher {
 		d.pageName[name] = true
 		return name
 	}
-	w.freePart = func(name string) bool { return !d.pkg.Has(name) }
+	w.freePart = func(name string) bool { return !d.pkg.Has(name) && w.picData[name] == nil }
 	// an automatic style the package has with just the properties new
 	// text needs is used as it is
 	for _, s := range d.cauto.Children(nsStyle, "style") {

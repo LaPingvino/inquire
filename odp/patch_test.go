@@ -312,10 +312,96 @@ func TestFillEmptyPlaceholder(t *testing.T) {
 	b.Content = strings.Replace(b.Content, "## Third {#s3 master=TitleAndContent}", "## Third {#s3 master=TitleAndContent}\n\nFilled body.", 1)
 	b.Reparse()
 	content := string(unzip(t, export(t, reload(t, b)))["content.xml"])
-	if strings.Count(content, `presentation:class="outline"`) != 2 || strings.Contains(content, `presentation:placeholder="true"`) {
+	if strings.Count(content, `presentation:class="outline"`) != 2 || strings.Count(content, `presentation:placeholder="true"`) != 1 {
 		t.Errorf("placeholder not filled:\n%s", content)
 	}
 	if _, err := Read(nil); err == nil {
 		t.Error("no package read")
+	}
+}
+
+// TestNewPictures: two new pictures get two parts; an unchanged picture
+// in a changed frame keeps its part.
+func TestNewPictures(t *testing.T) {
+	b, err := Read(decks(t)["own"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := pngBytes(t)
+	other[len(other)-20] ^= 1 // another picture (the CRC does not matter to the test)
+	b.Files["assets/a.png"], b.Files["assets/b.png"] = pngBytes(t), other
+	b.Content = strings.Replace(b.Content, "![Cost per week]", "![Cost a week]", 1)
+	b.Content = strings.Replace(b.Content, "Untitled slide text.", "Untitled slide text.\n\n![A](assets/a.png)\n\n![B](assets/b.png)", 1)
+	b.Reparse()
+	parts := unzip(t, export(t, reload(t, b)))
+	man := string(parts["META-INF/manifest.xml"])
+	for _, n := range []string{"Pictures/image2.png", "Pictures/image3.png"} {
+		if parts[n] == nil || strings.Count(man, `"`+n+`"`) != 1 {
+			t.Errorf("%s missing or twice:\n%s", n, man)
+		}
+	}
+	if parts["Pictures/image4.png"] != nil {
+		t.Error("unchanged picture copied again")
+	}
+	if !strings.Contains(string(parts["content.xml"]), "<svg:desc>Cost a week</svg:desc>") {
+		t.Error("alt text not changed")
+	}
+}
+
+// TestEditTitleAndDeletes: a changed title keeps its frame and look; a
+// deleted paragraph leaves its neighbours byte for byte; a deleted
+// picture and raw block take their shapes with them.
+func TestEditTitleAndDeletes(t *testing.T) {
+	src := decks(t)["foreign"]
+	b, err := Read(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := edit.Set(b, "#s2", "## Second, renamed"); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"#s2-2", "#s2-3", "#s3-xid7"} {
+		if err := edit.Delete(b, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := string(unzip(t, src)["content.xml"])
+	content := string(unzip(t, export(t, reload(t, b)))["content.xml"])
+	for _, want := range []string{`presentation:style-name="pr1" svg:width="20cm" svg:height="2cm" svg:x="1cm" svg:y="1cm" presentation:class="title"><draw:text-box><text:p>Second, renamed</text:p>`,
+		`<text:list text:style-name="L1"><text:list-item><text:p>First <text:span text:style-name="T1">bold</text:span></text:p></text:list-item>`} {
+		if !strings.Contains(content, want) {
+			t.Errorf("no %q in\n%s", want, content)
+		}
+	}
+	for _, gone := range []string{"A plain paragraph", "Pictures/logo.png", "Shape text"} {
+		if !strings.Contains(old, gone) || strings.Contains(content, gone) {
+			t.Errorf("%q not removed", gone)
+		}
+	}
+	if !strings.Contains(content, "<text:p/></draw:text-box>") {
+		t.Error("empty paragraph (glue) lost")
+	}
+}
+
+// TestNotesIntoPlaceholder: notes added to a slide whose notes are an
+// empty placeholder fill it.
+func TestNotesIntoPlaceholder(t *testing.T) {
+	b, err := Read(decks(t)["foreign"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Content = strings.Replace(b.Content, "Subtitle line\n", "Subtitle line\n\n::: notes\nOpening words.\n:::\n", 1)
+	b.Reparse()
+	out := export(t, reload(t, b))
+	content := string(unzip(t, out)["content.xml"])
+	if strings.Count(content, `presentation:placeholder="true"`) != 1 || strings.Count(content, "</presentation:notes>") != 2 {
+		t.Errorf("notes:\n%s", content)
+	}
+	nb, err := Read(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(nb.Content, "::: notes\nOpening words.\n:::") {
+		t.Errorf("read back:\n%s", nb.Content)
 	}
 }

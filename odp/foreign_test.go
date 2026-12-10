@@ -30,6 +30,7 @@ const foreignContent = `<?xml version="1.0" encoding="UTF-8"?>
 	`<draw:frame draw:name="Title 1" presentation:style-name="pr1" svg:width="20cm" svg:height="3cm" svg:x="2cm" svg:y="4cm" presentation:class="title"><draw:text-box><text:p text:style-name="P1">Foreign deck</text:p></draw:text-box></draw:frame>` +
 	`<draw:frame draw:name="Subtitle 2" svg:width="20cm" svg:height="3cm" svg:x="2cm" svg:y="8cm" presentation:class="subtitle"><draw:text-box><text:p>Subtitle line</text:p></draw:text-box></draw:frame>` +
 	`<draw:frame draw:name="Footer 3" svg:width="8cm" svg:height="1cm" svg:x="10cm" svg:y="14cm" presentation:class="footer"><draw:text-box><text:p>Company footer</text:p></draw:text-box></draw:frame>` +
+	`<presentation:notes draw:style-name="dp1"><draw:frame svg:width="17cm" svg:height="12cm" svg:x="2cm" svg:y="13cm" presentation:class="notes" presentation:placeholder="true"><draw:text-box/></draw:frame></presentation:notes>` +
 	`</draw:page>` +
 	`<draw:page draw:name="Second page" draw:style-name="dp1" draw:master-page-name="Title_20_and_20_Content">` +
 	`<draw:frame draw:name="Title 1" presentation:style-name="pr1" svg:width="20cm" svg:height="2cm" svg:x="1cm" svg:y="1cm" presentation:class="title"><draw:text-box><text:p>Second</text:p></draw:text-box></draw:frame>` +
