@@ -27,10 +27,8 @@ func (mw *mdWriter) inlines(ins []model.Inline) string {
 			sb.WriteString(delimit("**", mw.inlines(in.Children)))
 		case model.Strike:
 			sb.WriteString(delimit("~~", mw.inlines(in.Children)))
-		case model.Sub:
-			sb.WriteString(delimit("~", strings.ReplaceAll(mw.inlines(in.Children), " ", `\ `)))
-		case model.Sup:
-			sb.WriteString(delimit("^", strings.ReplaceAll(mw.inlines(in.Children), " ", `\ `)))
+		case model.Sub, model.Sup:
+			sb.WriteString(mw.subSup(in))
 		case model.CodeSpan:
 			sb.WriteString(codeSpan(in.Text) + mw.inlineAttr(in.Attr))
 		case model.RawInline:
@@ -207,4 +205,23 @@ func escapeLines(s string) string {
 		lines[i] = l
 	}
 	return strings.Join(lines, "\n")
+}
+
+// subSup is ~sub~ or ^super^ when it holds plain text on one line;
+// else (a link, emphasis: ^[x](u)^ would read as pandoc's inline note
+// ^[…], and ^…^ holds text only) <sub>…</sub> or <sup>…</sup> around
+// the Markdown, which pandoc and GitHub read.
+func (mw *mdWriter) subSup(in model.Inline) string {
+	mark, tag := "^", "sup"
+	if in.Kind == model.Sub {
+		mark, tag = "~", "sub"
+	}
+	plain := len(in.Children) > 0
+	for _, c := range in.Children {
+		plain = plain && c.Kind == model.Text && !strings.ContainsAny(c.Text, "\n\t")
+	}
+	if plain {
+		return delimit(mark, strings.ReplaceAll(mw.inlines(in.Children), " ", `\ `))
+	}
+	return "<" + tag + ">" + mw.inlines(in.Children) + "</" + tag + ">"
 }

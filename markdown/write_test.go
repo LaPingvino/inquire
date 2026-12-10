@@ -147,3 +147,24 @@ func TestWriteSlidesRoundTrip(t *testing.T) {
 		t.Errorf("slides differ:\n%s\n--- got\n%s %+v\n--- want\n%s %+v", md, back.Content, back.Meta, b.Content, b.Meta)
 	}
 }
+
+// A superscript or subscript holding a link or emphasis is written as
+// <sup>/<sub> HTML (^[x](u)^ would be pandoc's inline note, and ^…^
+// holds text only), and reads back as one; plain ones stay ^x^.
+func TestWriteSupWithLink(t *testing.T) {
+	b, err := bundle.Parse("Text^[\\[3\\]](https://x.org/a)^, H~2~O, ^a b^ and ~_x_ y~.\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	md := write(t, b, WriteOptions{})
+	if !strings.Contains(md, "Text<sup>[\\[3\\]](https://x.org/a)</sup>, H~2~O, ^a\\ b^ and <sub>*x* y</sub>.") {
+		t.Errorf("markdown:\n%s", md)
+	}
+	back, err := Import(md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := djot.Write(back.Doc.Blocks), djot.Write(b.Doc.Blocks); got != want {
+		t.Errorf("round trip:\n%s\nwant\n%s", got, want)
+	}
+}
