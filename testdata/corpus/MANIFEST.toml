@@ -7,7 +7,7 @@ attribution = "Copyright (c) 2013 Steve Canny"
 stresses = ["styles", "tables", "lists"]
 sha256 = "fba1c76b66ff30982e5281941ca1111eaeaeb092abb6dfbe1730bed3774f40b6"
 size = 31773
-known.beamer = "Beamer round trip loses heading text: the writer takes the first heading for the deck title and drops it (verified); other losses not localised yet"
+known.beamer = "Beamer round trip: the title page made from metadata (author Cisco Employee, date 2013-12-15) reads back as a byline paragraph, words the original held only as metadata (all its text is kept)"
 
 [[file]]
 name = "docx/pydocx-having-images.docx"
@@ -55,7 +55,7 @@ stresses = ["rtl-arabic", "rtl-hebrew", "cjk", "devanagari", "emoji", "combining
 sha256 = "80caeb743f0cecb589a06f68dcb2fe9cbbf4257e7f5010a1004aca1d1c97756e"
 size = 2863
 notes = "synthetic: every feature of its kind, for golden tests"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))), so UTF-8 comes back as mojibake; Beamer round trip loses heading text: the writer takes the first heading for the deck title and drops it (verified); other losses not localised yet"
+known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))), so UTF-8 comes back as mojibake"
 
 [[file]]
 name = "dj/stress-layout.dj"

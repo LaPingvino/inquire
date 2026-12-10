@@ -63,7 +63,7 @@ func TestRawForOtherFormatsLeftOut(t *testing.T) {
 // picture; FB2, whose pictures are binaries, links to it with its
 // description.
 func TestPictureByAddressKept(t *testing.T) {
-	src := "Before ![a remote picture](https://example.org/p.png) after.\n"
+	src := "Before ![a remote picture](https://example.org/p.png) after.\n\n![alone](https://example.org/q.png)\n"
 	for _, name := range []string{"docx", "odt", "rtf", "fb2"} {
 		t.Run(name, func(t *testing.T) {
 			back := viaFormat(t, src, name)
@@ -71,7 +71,11 @@ func TestPictureByAddressKept(t *testing.T) {
 			if name == "fb2" {
 				want = "[a remote picture](https://example.org/p.png)"
 			}
-			if !strings.Contains(back.Content, want) {
+			alone := "![alone](https://example.org/q.png)"
+			if name == "fb2" {
+				alone = "[alone](https://example.org/q.png)"
+			}
+			if !strings.Contains(back.Content, want) || !strings.Contains(back.Content, alone) {
 				t.Errorf("%s:\n%s", name, back.Content)
 			}
 		})
