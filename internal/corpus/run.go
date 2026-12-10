@@ -21,7 +21,7 @@ import (
 // Format is one format the harness reads and writes, as the CLI's
 // converters and importers provide it.
 type Format struct {
-	Name  string // "docx"; a manifest entry's format is its extension
+	Name  string // the registry's name: "docx", "markdown", "latex"
 	Ext   string // ".docx"
 	Read  func(path string) (*bundle.Bundle, error) // nil: no reader
 	Write func(b *bundle.Bundle, path string) error // nil: no writer
@@ -128,7 +128,7 @@ func Run(t *testing.T, entries []*Entry, paths map[*Entry]string, formats []Form
 		for i, e := range entries {
 			t.Run(e.Name, func(t *testing.T) {
 				t.Parallel()
-				r := runFile(t, e, paths[e], byName[e.Format()], formats)
+				r := runFile(t, e, paths[e], byName[FormatOf(e.Name)], formats)
 				mu.Lock()
 				rows[i] = r
 				mu.Unlock()

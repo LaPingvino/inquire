@@ -1,4 +1,4 @@
-package cli
+package corpus_test
 
 import (
 	"errors"
@@ -6,7 +6,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"sort"
 	"strings"
 	"testing"
 
@@ -17,42 +16,6 @@ import (
 
 // corpusDir is the committed corpus (docs/CORPUS.md).
 var corpusDir = filepath.Join("..", "..", "testdata", "corpus")
-
-// aliases are extensions that name a format already in the table.
-var aliases = map[string]bool{".htm": true, ".xhtml": true, ".markdown": true}
-
-// corpusFormats are the formats the CLI reads and writes, from its
-// importers and converters, so a format registered there joins the
-// corpus run by itself. InQuire's own forms come first.
-//
-// .tex is Beamer both ways for now; when LaTeX out arrives the
-// extension's writer is whichever the CLI registers.
-func corpusFormats() []corpus.Format {
-	load := func(p string) (*bundle.Bundle, error) { return bundle.Load(p) }
-	save := func(b *bundle.Bundle, p string) error { return b.SaveAs(p, bundle.FormOf(p)) }
-	fs := []corpus.Format{
-		{Name: "dj", Ext: ".dj", Read: load, Write: save},
-		{Name: "inq", Ext: ".inq", Read: load, Write: save},
-	}
-	exts := map[string]bool{}
-	for e := range importers {
-		exts[e] = true
-	}
-	for e := range converters {
-		exts[e] = true
-	}
-	var sorted []string
-	for e := range exts {
-		if !aliases[e] {
-			sorted = append(sorted, e)
-		}
-	}
-	sort.Strings(sorted)
-	for _, e := range sorted {
-		fs = append(fs, corpus.Format{Name: strings.TrimPrefix(e, "."), Ext: e, Read: importers[e], Write: converters[e]})
-	}
-	return fs
-}
 
 func loadCorpus(t *testing.T) *corpus.Manifest {
 	t.Helper()
@@ -77,7 +40,7 @@ func TestCorpus(t *testing.T) {
 			paths[e] = p
 		}
 	}
-	rows := corpus.Run(t, es, paths, corpusFormats())
+	rows := corpus.Run(t, es, paths, corpus.Formats())
 	report(t, "committed", rows)
 }
 
@@ -130,7 +93,7 @@ func TestCorpusFetched(t *testing.T) {
 	if missing > 0 {
 		t.Logf("%d fetched files are not in %s; go run ./internal/corpus/fetch gets them", missing, cache)
 	}
-	rows := corpus.Run(t, es, paths, corpusFormats())
+	rows := corpus.Run(t, es, paths, corpus.Formats())
 	report(t, "fetched", rows)
 }
 
@@ -139,12 +102,12 @@ var update = flag.Bool("update", false, "rewrite the corpus golden files")
 // TestCorpusGolden: each hand-made document's outline, and its text
 // after a round trip through every format that reads and writes, as
 // golden files (testdata/corpus/golden/<name>/). A diff there shows what
-// a change to a reader or writer did; go test ./internal/cli -run
+// a change to a reader or writer did; go test ./internal/corpus -run
 // CorpusGolden -args -update rewrites them.
 func TestCorpusGolden(t *testing.T) {
 	m := loadCorpus(t)
 	for _, e := range m.File {
-		if e.Format() != "dj" {
+		if corpus.FormatOf(e.Name) != "inquire" {
 			continue
 		}
 		name := strings.TrimSuffix(path.Base(e.Name), ".dj")
@@ -155,7 +118,7 @@ func TestCorpusGolden(t *testing.T) {
 				t.Fatal(err)
 			}
 			golden(t, name, "outline", edit.FormatOutline(edit.Outline(b.Doc, 8)))
-			for _, f := range corpusFormats() {
+			for _, f := range corpus.Formats() {
 				if f.Read == nil || f.Write == nil {
 					continue
 				}
@@ -189,7 +152,7 @@ func golden(t *testing.T, name, part, got string) {
 	want, err := os.ReadFile(p)
 	if err != nil {
 		// a format new to the CLI has no golden file yet: say so, do not fail
-		t.Logf("%s: %v (go test ./internal/cli -run CorpusGolden -args -update writes it)", p, err)
+		t.Logf("%s: %v (go test ./internal/corpus -run CorpusGolden -args -update writes it)", p, err)
 		return
 	}
 	if string(want) != got {

@@ -8,9 +8,9 @@ visible without turning the build red.
 ## Running it
 
 ```sh
-go test ./internal/cli -run Corpus -v           # committed files: the table at the end
+go test ./internal/corpus -run Corpus -v           # committed files: the table at the end
 go run ./internal/corpus/fetch                  # download the larger part into the cache
-go test ./internal/cli -run CorpusFetched -v    # ...and run it
+go test ./internal/corpus -run CorpusFetched -v    # ...and run it
 ```
 
 CI runs only the committed part (`go test ./...`). `TestCorpusFetched`
@@ -63,7 +63,7 @@ and writes. A change to a reader or writer that changes what survives
 shows as a diff; when the change is right:
 
 ```sh
-go test ./internal/cli -run CorpusGolden -args -update
+go test ./internal/corpus -run CorpusGolden -args -update
 ```
 
 ## Adding a file

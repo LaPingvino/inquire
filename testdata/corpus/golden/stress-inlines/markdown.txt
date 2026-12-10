@@ -1,5 +1,4 @@
 Every kind of inline
-InQuire corpus · 2026-12-10
 Emphasis
 Plain, emphasis, strong, strong with emphasis inside, emphasis with strong inside, code with <angle> & ampersand, H2O, E = mc2, struck through and Markdown strike.
 Links and pictures
@@ -14,10 +13,9 @@ Prepared for Acme & Co (1 200 euro), led by Ana Souza; Every kind of inline by I
 Tracked changes and comments
 Some inserted text and some ; twelve people take part. The budget line holds.
 Breaks
-A line ends here\
-and the next starts on a new line, while a soft break joins these lines.
+A line ends here and the next starts on a new line, while a soft break joins these lines.
 Raw inline
-Raw HTML and raw TeX inline.
+Raw HTML Ctrl and raw TeX inline.
 Notes
 A note reference. Text after it.
 Escapes
