@@ -458,6 +458,8 @@ a picture.
 name = "Sidebar"
 anchor = "page"        # page | paragraph | char
 page = 1               # for anchor = "page"
+pages = "all"          # or "after" (pages after page): a running frame
+region = "header"      # header | footer: kept in the master page
 x = "13.54cm"          # from the page (page anchor), else from the column
 y = "6.86cm"           # and the anchoring paragraph's top
 w = "5.5cm"
@@ -487,7 +489,11 @@ fit); text keeps out of a frame's rectangle line by line (`wrap = left`:
 text on its left only, `none`: above and below only, `through`: over
 it); frames draw in `z` order. A frame anchored as a character
 (`anchor = "char"`, a picture in the line) stays an inline picture with
-its `width`/`height`. DOCX reads text boxes once from the DrawingML shape
+its `width`/`height`; a text frame set as a character is a block before
+its paragraph; inside another frame (a header) such frames share a line,
+left to right, feet on its baseline. Tab stops are not modelled, so a
+frame a tab would push right stands next to the one before it.
+**[designed: tab stops; text frames as characters in body text]** DOCX reads text boxes once from the DrawingML shape
 (not again from the VML fallback) and an edit is written into both.
 * `page-break-before` (or `{.PageBreak}`) moves to the next page;
   `frame-break` to the next frame in the chain.
@@ -633,8 +639,13 @@ bytes are written whole; a frame's text edited patches only the
 paragraphs inside the frame (in the original frame element, both copies
 of a DOCX text box); a frame deleted takes its element out of the host;
 a host paragraph edited gets its frames back at its start. **[done for
-ODT and DOCX]** Header and footer frames of a master page (ODT
-`styles.xml`) are not imported yet. **[designed]**
+ODT and DOCX]** An ODT's headers and footers (those of the master page
+it starts with and of the one it goes on with) import as page frames
+with `region = "header"`/`"footer"` (`pages = "all"`, or `page = 1` and
+`pages = "after"`), their text and frames in the frame's div; they live
+in `styles.xml`, which is not patched: an edit to them is not exported
+and `check` warns (`passthrough_lost`). **[done for ODT; DOCX headers
+designed; patching styles.xml designed]**
 
 ## 8. Output formats
 

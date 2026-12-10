@@ -44,6 +44,7 @@ func patch(b *bundle.Bundle, src []byte, idx *office.Index, out io.Writer) error
 	p := &patcher{writer: newWriter(b), pkg: pkg, r: r, idx: idx, els: els, changed: map[string][]byte{},
 		hostXML: map[int]string{}, hostDone: map[int]bool{}}
 	p.picOf = r.pictureOf
+	p.keepRegions = true
 	if len(idx.Frames) > 0 {
 		r.opt.Passthrough = true
 		r.body(text) // which frames the import read, where

@@ -184,6 +184,8 @@ type renderer struct {
 	listStyle string
 	// pageFloats are the frames anchored to each page
 	pageFloats map[int][]*prose.Float
+	// everyFloats are those on every page from a page on (headers)
+	everyFloats []pageFloat
 }
 
 // PageSize is the document's paper, in points: layout.toml's, styles'
@@ -258,7 +260,15 @@ func (r *renderer) document() *prose.Doc {
 		lay.Under = func(n int) []prose.Placed { return r.under(b.Layout.MasterOf(n), w, h) }
 		lay.Over = func(n, pages int) []prose.Placed { return r.over(b.Layout.MasterOf(n), n, pages) }
 	}
-	lay.Floats = func(n int) []*prose.Float { return r.pageFloats[n] }
+	lay.Floats = func(n int) []*prose.Float {
+		fs := r.pageFloats[n]
+		for _, e := range r.everyFloats {
+			if n >= e.from {
+				fs = append(fs, e.f)
+			}
+		}
+		return fs
+	}
 	doc.Layout = lay
 	return doc
 }

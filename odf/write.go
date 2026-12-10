@@ -51,6 +51,8 @@ type writer struct {
 	hostedNames map[string]bool
 	frameOver   func(b *model.Block, n *office.Node) string
 	picOf       func(f *office.Node) (model.Inline, bool) // a picture frame as the import read it
+	// keepRegions: a patched package keeps its headers and footers
+	keepRegions bool
 }
 
 func newWriter(b *bundle.Bundle) *writer {

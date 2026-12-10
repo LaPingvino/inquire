@@ -104,3 +104,92 @@ func TestFramesWrapAndAnchor(t *testing.T) {
 		t.Error("the side frame's background is not drawn")
 	}
 }
+
+// headedDoc has a header frame on every page (two boxes set as
+// characters side by side in it) and a footer at the foot of the text.
+var headedDoc = `+++
+[[layout.frames]]
+name = "head"
+anchor = "page"
+pages = "all"
+region = "header"
+x = "2.54cm"
+y = "2.54cm"
+w = "15.92cm"
+grow = true
+wrap = "none"
+margin = "0 0 0.5cm 0"
+
+[[layout.frames]]
+name = "left"
+anchor = "char"
+w = "3cm"
+h = "2cm"
+
+[[layout.frames]]
+name = "right"
+anchor = "char"
+w = "4cm"
+h = "1cm"
+
+[[layout.frames]]
+name = "foot"
+anchor = "page"
+pages = "all"
+region = "footer"
+x = "2.54cm"
+w = "15.92cm"
+vpos = "bottom"
+vrel = "margin"
+grow = true
+wrap = "none"
++++
+::: {frame=head}
+::: {frame=left}
+Left box
+:::
+
+::: {frame=right}
+Right box
+:::
+
+Issue line
+:::
+
+::: {frame=foot}
+Foot line
+:::
+
+` + strings.Repeat("Body words run on and on down the page and onto the next one. ", 150) + "\n"
+
+func TestHeaderFrames(t *testing.T) {
+	b, err := bundle.Parse(headedDoc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	res, err := PDF(b, &buf, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Drawing.Pages) < 2 {
+		t.Fatalf("%d pages", len(res.Drawing.Pages))
+	}
+	cm := 72 / 2.54
+	for i, pg := range res.Drawing.Pages[:2] {
+		ts := texts(pg)
+		l, r, issue, foot := find(ts, "Left"), find(ts, "Right"), find(ts, "Issue"), find(ts, "Foot")
+		if l == nil || r == nil || issue == nil || foot == nil {
+			t.Fatalf("page %d: header or footer missing", i+1)
+		}
+		if r.X < l.X+3*cm-1 || r.Y > l.Y+2*cm || issue.Y < l.Y+2*cm {
+			t.Errorf("page %d: boxes not side by side over the issue line: %+v %+v %+v", i+1, *l, *r, *issue)
+		}
+		for _, tx := range ts {
+			if strings.HasPrefix(tx.Text, "Body") && (tx.Y < issue.Y+0.5*cm || tx.Y > foot.Y) {
+				t.Errorf("page %d: body text at %.0f, header ends %.0f, footer at %.0f", i+1, tx.Y, issue.Y, foot.Y)
+				break
+			}
+		}
+	}
+}

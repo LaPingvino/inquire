@@ -64,6 +64,11 @@ type reader struct {
 	frameN       int
 	hosted       map[*office.Node]bool // the frames read as blocks of their own
 	frameNodes   map[string]*office.Node
+	// headers and footers (masters.go): styles.xml's master pages and
+	// page layouts; region is set while one is read
+	masterStyles *office.Node
+	pageLayouts  map[string]*office.Node
+	region       bool
 }
 
 // entry is a top-level block read and the body elements it came from.
@@ -93,7 +98,7 @@ func newReader(pkg *office.Package, opt Options) *reader {
 		lists: map[string]*office.Node{}, regions: map[string]region{}, data: map[string]string{}, files: map[string][]byte{},
 		assetOf: map[string]string{}, used: map[string]bool{}, page: map[string]any{},
 		layout: &layout.Layout{Masters: map[string]*layout.Master{}}, frameEntries: map[string][]entry{},
-		hosted: map[*office.Node]bool{}, frameNodes: map[string]*office.Node{},
+		hosted: map[*office.Node]bool{}, frameNodes: map[string]*office.Node{}, pageLayouts: map[string]*office.Node{},
 		idx: &office.Index{Format: "odt", Styles: map[string]string{}, Notes: map[string]office.Note{}, Data: map[string]string{}}}
 }
 
@@ -141,10 +146,13 @@ func (r *reader) collect(n *office.Node, into map[string]*office.Node) {
 func (r *reader) styles(root *office.Node) {
 	r.collect(root.Child(Office, "styles"), r.named)
 	r.collect(root.Child(Office, "automatic-styles"), r.autos)
-	for _, k := range root.Path(Office, "automatic-styles").Children(Style, "page-layout") {
-		r.readPage(k.Child(Style, "page-layout-properties"))
-		break
+	for i, k := range root.Path(Office, "automatic-styles").Children(Style, "page-layout") {
+		if i == 0 {
+			r.readPage(k.Child(Style, "page-layout-properties"))
+		}
+		r.pageLayouts[k.Get(Style, "name")] = k
 	}
+	r.masterStyles = root.Child(Office, "master-styles")
 	for _, k := range sortedKeys(r.named) {
 		s := r.named[k]
 		fam := map[string]string{"paragraph": style.Paragraph, "text": style.Character}[s.Get(Style, "family")]

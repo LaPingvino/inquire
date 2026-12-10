@@ -31,6 +31,12 @@ type Frame struct {
 	// middle, bottom) align it in the column or page instead of x and y
 	Anchor string `toml:"anchor,omitempty"`
 	Page   int    `toml:"page,omitempty"`
+	// Pages, for a page's frame: "all" puts it on every page, "after" on
+	// every page after Page
+	Pages string `toml:"pages,omitempty"`
+	// Region is where a word processor keeps the frame: "header" or
+	// "footer" of a master page (not in the body)
+	Region string `toml:"region,omitempty"`
 	HPos   string `toml:"hpos,omitempty"`
 	VPos   string `toml:"vpos,omitempty"`
 	// HRel and VRel, for a frame a paragraph anchors, measure x and y

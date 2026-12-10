@@ -91,6 +91,8 @@ func (w *writer) unitXML(u unit, t *tmpl) string {
 		switch name := layout.FrameOf(u.b); {
 		case w.hostedNames[name]:
 			return "" // its host paragraph has it
+		case w.keepRegions && w.frameOf(u.b).Region != "":
+			return "" // a header or footer: styles.xml keeps it as it was
 		case t != nil && t.n.Is(Draw, "frame") && w.frameOver != nil:
 			return w.frameOver(u.b, t.n)
 		}

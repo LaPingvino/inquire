@@ -382,6 +382,7 @@ type pdfWriter struct {
 	frameBase  []int
 	excl       []exclusion
 	floatLaid  map[*Float]laidLines
+	lastRow    *inlineRow // the line of floats set as characters being filled
 }
 
 // pic is a picture in the PDF: its name there and its size in pixels, or

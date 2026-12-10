@@ -34,6 +34,8 @@ type Float struct {
 	// HRel and VRel, for a block's float: X and Y (and HPos, VPos) are
 	// from the page ("page") or its text area ("margin") instead
 	HRel, VRel string
+	// Inline: set as a character, in a float's text it takes its place
+	Inline bool
 	// Grow makes H the least height: it grows with its blocks
 	Grow bool
 	Wrap Wrap
@@ -80,7 +82,7 @@ func bands(frames []Frame, ex []exclusion) (out []Frame, base []int) {
 		for i := 0; i+1 < len(ys); i++ {
 			a, b := ys[i], ys[i+1]
 			l, r := span(f, hit, a, b)
-			if r-l < minBand {
+			if r-l < minBand || b-a < 0.5 { // (a sliver: lengths rounded apart)
 				continue
 			}
 			if n := len(out); n > 0 && base[n-1] == fi && out[n-1].X == l && out[n-1].W == r-l && out[n-1].Y+out[n-1].H == a {
@@ -175,7 +177,14 @@ func (p *pdfWriter) pageFloats(n int) {
 	for _, f := range fs {
 		x, y := f.X, f.Y
 		w, h := f.W, p.floatHeight(f)
-		x, y = aligned(f, x, y, w, h, page, page)
+		across, along := page, page
+		if f.HRel == "margin" {
+			across = p.textArea()
+		}
+		if f.VRel == "margin" {
+			along = p.textArea()
+		}
+		x, y = aligned(f, x, y, w, h, across, along)
 		p.drawFloat(f, x, y, w, h)
 		p.exclude(f, x, y, w, h)
 	}
@@ -216,6 +225,10 @@ func (p *pdfWriter) exclude(f *Float, x, y, w, h float64) {
 // when it is not room for it here); the text then goes on beside or
 // under it.
 func (p *pdfWriter) blockFloat(f *Float) {
+	if p.collect != nil && p.fixed && p.doc.Layout != nil {
+		p.innerFloat(f)
+		return
+	}
 	if p.collect != nil || p.fixed || p.doc.Layout == nil {
 		return // in a note or a fixed frame: not placed
 	}
@@ -252,6 +265,64 @@ func (p *pdfWriter) blockFloat(f *Float) {
 		p.y = y + h + f.Gap[2]
 	}
 	p.rebanded()
+}
+
+// innerFloat is a float in a float's blocks. Floats set as characters
+// next to each other share a line, left to right, their feet on its
+// baseline (one placed by Y from the baseline, the top of it there); the
+// line is as high as they reach. One anchored to a paragraph is drawn
+// where it says over the text, which does not go round it.
+func (p *pdfWriter) innerFloat(f *Float) {
+	w, h := f.W, p.floatHeight(f)
+	width := p.right - p.left
+	if f.Inline {
+		lines := *p.collect
+		var r *inlineRow
+		if n := len(lines); n > 0 && p.lastRow != nil && p.lastRow.line == n-1 {
+			r = p.lastRow
+		} else {
+			r = &inlineRow{line: len(lines)}
+			p.lastRow = r
+			*p.collect = append(*p.collect, footLine{})
+		}
+		up, down := h, 0.0 // above and below the baseline
+		if f.Y < 0 {
+			up, down = -f.Y, max(h+f.Y, 0)
+		}
+		r.items = append(r.items, inlineItem{f, r.x, up, w, h})
+		r.x += w
+		r.up, r.down = max(r.up, up), max(r.down, down)
+		row := *r
+		(*p.collect)[r.line] = footLine{h: r.up + r.down, draw: func(y float64) {
+			for _, it := range row.items {
+				p.drawFloat(it.f, it.x, y+row.up-it.up, it.w, it.h)
+			}
+		}}
+		return
+	}
+	x := f.X
+	switch f.HPos {
+	case "left":
+		x = 0
+	case "center":
+		x = (width - w) / 2
+	case "right":
+		x = width - w
+	}
+	*p.collect = append(*p.collect, footLine{draw: func(y float64) { p.drawFloat(f, x, y+f.Y, w, h) }})
+}
+
+// inlineRow is a line of floats set as characters in a float's text.
+type inlineRow struct {
+	line     int // its place among the lines collected
+	x        float64
+	up, down float64
+	items    []inlineItem
+}
+
+type inlineItem struct {
+	f           *Float
+	x, up, w, h float64
 }
 
 // textArea is the page's frames together: its text's area.
@@ -311,7 +382,9 @@ func (p *pdfWriter) laidIn(bs []*Block, width float64) ([]footLine, float64) {
 	var refs []*note
 	saved := [4]float64{p.left, p.right, p.top, p.bottom}
 	savedCollect, savedRefs, savedGap, savedFixed, savedY := p.collect, p.collected, p.gapNext, p.fixed, p.y
-	p.left, p.right = 0, width
+	savedRow := p.lastRow
+	p.left, p.right, p.lastRow = 0, width, nil
+	defer func() { p.lastRow = savedRow }()
 	p.collect, p.collected, p.gapNext, p.fixed = &lines, &refs, 0, true
 	p.blocks(bs, 0, false)
 	p.left, p.right, p.top, p.bottom = saved[0], saved[1], saved[2], saved[3]

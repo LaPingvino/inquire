@@ -11,6 +11,12 @@ import (
 	"github.com/LaPingvino/inquire/units"
 )
 
+// Region values: a master page's header and footer.
+const (
+	RegionHeader = "header"
+	RegionFooter = "footer"
+)
+
 // The anchors of a frame the content places (Layout.Frames).
 const (
 	AnchorPage      = "page"      // x and y from the page's top left, on page Page
@@ -121,6 +127,8 @@ func writeFrame(b *strings.Builder, f Frame) {
 	if f.Page > 0 {
 		fmt.Fprintf(b, "page = %d\n", f.Page)
 	}
+	kv(b, "pages", f.Pages)
+	kv(b, "region", f.Region)
 	for _, l := range []struct {
 		k string
 		v units.Length

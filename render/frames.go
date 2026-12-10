@@ -33,7 +33,7 @@ func (r *renderer) float(b *model.Block) (*prose.Float, layout.Frame, bool) {
 		HPos: lf.HPos, VPos: lf.VPos, HRel: lf.HRel, VRel: lf.VRel, Grow: lf.Grow, Wrap: wraps[lf.Wrap], Z: lf.Z, Fill: rgb(lf.Background),
 		Padding: lf.Padding.Pt()}
 	if lf.Anchor == layout.AnchorChar {
-		f.Wrap = prose.WrapNone
+		f.Wrap, f.Inline = prose.WrapNone, true
 	}
 	if lf.Margin != nil {
 		if box, err := units.ParseBox(lf.Margin); err == nil {
@@ -54,8 +54,20 @@ func (r *renderer) float(b *model.Block) (*prose.Float, layout.Frame, bool) {
 		c.Attr.Delete("frame")
 		inner = []*model.Block{&c}
 	}
-	f.Blocks = r.blocks(inner, "")
+	for _, c := range inner {
+		if bs, ok := r.framed(c); ok { // a frame in the frame
+			f.Blocks = append(f.Blocks, bs...)
+			continue
+		}
+		f.Blocks = append(f.Blocks, r.blocks([]*model.Block{c}, "")...)
+	}
 	return f, lf, true
+}
+
+// pageFloat is a float on every page from page from on.
+type pageFloat struct {
+	f    *prose.Float
+	from int
 }
 
 // pictureOnly is the picture a frame's paragraph holds alone.
@@ -101,7 +113,14 @@ func (r *renderer) framed(b *model.Block) ([]*prose.Block, bool) {
 			r.pageFloats = map[int][]*prose.Float{}
 		}
 		n := max(lf.Page, 1)
-		r.pageFloats[n] = append(r.pageFloats[n], f)
+		switch lf.Pages {
+		case "all":
+			r.everyFloats = append(r.everyFloats, pageFloat{f, 1})
+		case "after":
+			r.everyFloats = append(r.everyFloats, pageFloat{f, n + 1})
+		default:
+			r.pageFloats[n] = append(r.pageFloats[n], f)
+		}
 		return nil, true
 	}
 	return []*prose.Block{{Kind: prose.Para, Float: f}}, true

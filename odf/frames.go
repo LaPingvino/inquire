@@ -215,7 +215,9 @@ func (r *reader) frameItem(f *office.Node, slot, host, nth int) (item, bool) {
 	b.Attr.Set("frame", name)
 	r.layout.AnchoredFrames = append(r.layout.AnchoredFrames, lf)
 	r.frameNodes[name] = f
-	r.idx.Frames = append(r.idx.Frames, fe)
+	if !r.region { // a header's frames are not patched: styles.xml stays
+		r.idx.Frames = append(r.idx.Frames, fe)
+	}
 	return item{kind: "frame", block: b, slot: slot}, true
 }
 

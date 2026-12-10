@@ -49,6 +49,7 @@ func (r *reader) body(text *office.Node) []*model.Block {
 	r.collectBookmarks(text)
 	els := majors(text)
 	r.idx.Elements = len(els)
+	regions := r.masterFrames(text)
 	items := make([]item, len(els))
 	for i, e := range els {
 		items[i] = r.element(e)
@@ -60,7 +61,7 @@ func (r *reader) body(text *office.Node) []*model.Block {
 			r.idx.Frames[len(r.idx.Frames)-len(items[i].frames)+k].Host = i
 		}
 	}
-	return r.group(items)
+	return append(regions, r.group(items)...)
 }
 
 // hostParagraph reads a body paragraph and the frames it anchors (each a
