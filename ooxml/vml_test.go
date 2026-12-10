@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/LaPingvino/inquire/internal/office"
+	"github.com/LaPingvino/inquire/internal/office/officetest"
 	"github.com/LaPingvino/inquire/layout"
 )
 
@@ -42,6 +43,36 @@ func TestVMLTextBox(t *testing.T) {
 			if !bytes.Contains(got, []byte("<v:textbox>")) || bytes.Count(got, []byte("floating box")) != 1 {
 				t.Errorf("patched:\n%s", got)
 			}
+		}
+	}
+}
+
+// An embedded object reads as its fallback picture, named after its
+// program; an unchanged import writes it back as it was.
+func TestObjectFallbackPicture(t *testing.T) {
+	body := `<w:p><w:r><w:object xmlns:v="` + VML + `" xmlns:o="urn:schemas-microsoft-com:office:office" w:dxaOrig="2880" w:dyaOrig="1440">` +
+		`<v:shape id="_x0000_i1025" style="width:144pt;height:72pt"><v:imagedata r:id="rId7" o:title=""/></v:shape>` +
+		`<o:OLEObject Type="Embed" ProgID="Excel.Sheet.12" ShapeID="_x0000_i1025" DrawAspect="Content" ObjectID="_1" r:id="rId8"/></w:object></w:r></w:p>`
+	rels := `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="` + PR + `">` +
+		`<Relationship Id="rId7" Type="` + relImage + `" Target="media/image1.png"/>` +
+		`<Relationship Id="rId8" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/package" Target="embeddings/Sheet1.xlsx"/></Relationships>`
+	data := docxOf(t, body, W, R, office.Part{Name: "word/_rels/document.xml.rels", Data: []byte(rels)},
+		office.Part{Name: "word/media/image1.png", Data: officetest.PNG(4, 2)},
+		office.Part{Name: "word/embeddings/Sheet1.xlsx", Data: []byte("PK not really")})
+	for _, pt := range []bool{false, true} {
+		b, err := Read(data, Options{Passthrough: pt})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(b.Content, "![embedded Excel.Sheet.12](assets/image1.png){width=2in}") {
+			t.Errorf("passthrough %v:\n%s", pt, b.Content)
+		}
+		if pt {
+			var out bytes.Buffer
+			if err := Export(b, &out); err != nil {
+				t.Fatal(err)
+			}
+			officetest.SameParts(t, data, out.Bytes())
 		}
 	}
 }

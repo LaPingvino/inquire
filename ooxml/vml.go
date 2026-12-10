@@ -5,6 +5,7 @@ import (
 
 	"github.com/LaPingvino/inquire/internal/office"
 	"github.com/LaPingvino/inquire/layout"
+	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/units"
 )
 
@@ -65,4 +66,41 @@ func vmlGeometry(pict *office.Node, name string) layout.Frame {
 		lf.Background = c
 	}
 	return lf
+}
+
+// objectPicture is the picture an embedded object (w:object: an OLE
+// object, a worksheet, an equation) shows: its VML fallback
+// (v:imagedata), at the shape's width; the object itself stays in the
+// package for passthrough. Its description names the program
+// (o:OLEObject's ProgID).
+func (r *reader) objectPicture(obj *office.Node) (model.Inline, bool) {
+	img := obj.Find(VML, "imagedata")
+	target, external := r.rels.target(img.Get(R, "id"))
+	if img == nil || target == "" || external {
+		return model.Inline{}, false
+	}
+	asset, ok := r.asset(target)
+	if !ok {
+		return model.Inline{}, false
+	}
+	in := model.Inline{Kind: model.Image, URL: asset, Text: "embedded object"}
+	var sh *office.Node
+	for _, k := range obj.Elements() {
+		if k.Name.Local == "OLEObject" && k.Get("", "ProgID") != "" {
+			in.Text = "embedded " + k.Get("", "ProgID")
+		}
+		if k.Name.Space == VML && k.Find(VML, "imagedata") != nil && sh == nil {
+			sh = k
+		}
+	}
+	if sh != nil {
+		for _, decl := range strings.Split(sh.Get("", "style"), ";") {
+			if k, v, ok := strings.Cut(decl, ":"); ok && strings.TrimSpace(k) == "width" {
+				if pt, err := units.ParseLength(strings.TrimSpace(v)); err == nil && pt > 0 {
+					in.Attr.Set("width", units.Readable(pt))
+				}
+			}
+		}
+	}
+	return in, true
 }

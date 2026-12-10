@@ -276,6 +276,12 @@ func (ps *pstate) run(k *office.Node, marks []office.Mark) {
 			ps.leaf(model.Inline{Kind: model.HardBreak}, marks)
 		case "drawing":
 			ps.drawing(c, marks)
+		case "object": // an embedded object: its picture, the object kept for passthrough
+			ps.skip("w:object")
+			ps.content = true
+			if in, ok := ps.r.objectPicture(c); ok {
+				ps.leaf(in, marks)
+			}
 		case "ruby":
 			// the base text, the reading as the span's ruby attribute
 			ps.skip("w:ruby")
