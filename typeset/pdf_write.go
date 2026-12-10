@@ -241,6 +241,13 @@ func glyphs(data []byte) func(rune) bool {
 // characters no font of the PDF has, nor any of the computer's ("" if it
 // prints well).
 func (d *Doc) PDFMissing(f PDFFonts) string {
+	return Missing(d.Plain()+strings.Join(d.TitlePage, "\n"), d.Lang, f)
+}
+
+// Missing says what of text a PDF in fonts f cannot print as written:
+// characters no font of the PDF has, nor any of the computer's for the
+// language lang ("" if it prints all of it).
+func Missing(text, lang string, f PDFFonts) string {
 	f = f.orGo()
 	has := []func(rune) bool{glyphs(f.Regular), glyphs(courier.GetFont(courier.CourierBadiName, ""))}
 	for _, sf := range scriptFaces {
@@ -248,10 +255,10 @@ func (d *Doc) PDFMissing(f PDFFonts) string {
 	}
 	var missing []rune
 	seen := map[rune]bool{}
-	for _, r := range d.Plain() + strings.Join(d.TitlePage, "\n") {
+	for _, r := range text {
 		if unicode.IsSpace(r) || unicode.IsControl(r) || seen[r] ||
 			slices.ContainsFunc(has, func(h func(rune) bool) bool { return h(r) }) ||
-			canvas.SystemFont(r, false, d.Lang) != nil {
+			canvas.SystemFont(r, false, lang) != nil {
 			continue
 		}
 		seen[r] = true
