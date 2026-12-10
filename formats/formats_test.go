@@ -1,0 +1,148 @@
+package formats
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/LaPingvino/inquire/bundle"
+)
+
+func TestLookup(t *testing.T) {
+	for _, q := range []string{"docx", ".docx", "DOCX", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"} {
+		if f, ok := Lookup(q); !ok || f.Name != "docx" {
+			t.Errorf("Lookup(%q) = %q, %v", q, f.Name, ok)
+		}
+	}
+	if f, ok := ForPath("/x/Book.EPUB"); !ok || f.Name != "epub" {
+		t.Errorf("ForPath: %q %v", f.Name, ok)
+	}
+	if f, ok := ByMIME("text/html; charset=utf-8"); !ok || f.Name != "html" {
+		t.Errorf("ByMIME: %q %v", f.Name, ok)
+	}
+	if _, ok := Lookup("nonsense"); ok {
+		t.Error("found nonsense")
+	}
+	if f, _ := Lookup("pdf"); f.CanRead() || !f.CanWrite() {
+		t.Error("pdf is write only")
+	}
+	names := map[string]bool{}
+	exts := map[string]string{}
+	for _, f := range All() {
+		if names[f.Name] {
+			t.Errorf("%s twice", f.Name)
+		}
+		names[f.Name] = true
+		if !f.CanRead() && !f.CanWrite() {
+			t.Errorf("%s does nothing", f.Name)
+		}
+		for _, e := range f.Extensions {
+			if other, ok := exts[e]; ok {
+				t.Errorf("%s: %s and %s", e, other, f.Name)
+			}
+			exts[e] = f.Name
+		}
+	}
+}
+
+const sample = "# Title\n\nSome *strong* and _emph_ text.[^n]\n\n- one\n- two\n\n[^n]: A note.\n"
+
+// Every writer takes the same document, and every format that reads
+// what it writes gets the text back.
+func TestEveryFormat(t *testing.T) {
+	b, err := bundle.Parse(sample)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range All() {
+		if !f.CanWrite() {
+			continue
+		}
+		var buf bytes.Buffer
+		if err := f.Write(b, &buf, Options{}); err != nil {
+			t.Errorf("%s: %v", f.Name, err)
+			continue
+		}
+		if buf.Len() == 0 {
+			t.Errorf("%s wrote nothing", f.Name)
+		}
+		if !f.CanRead() || f.Name == "beamer" || f.Name == "latex" {
+			continue
+		}
+		back, err := f.Read(bytes.NewReader(buf.Bytes()), int64(buf.Len()), Options{})
+		if err != nil {
+			t.Errorf("%s back: %v", f.Name, err)
+			continue
+		}
+		if !strings.Contains(back.Content, "strong") || !strings.Contains(back.Content, "two") {
+			t.Errorf("%s back:\n%s", f.Name, back.Content)
+		}
+	}
+}
+
+func TestConvertFiles(t *testing.T) {
+	dir := t.TempDir()
+	in := filepath.Join(dir, "a.dj")
+	if err := os.WriteFile(in, []byte(sample), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, out := range []string{"a.docx", "a.html", "a.inq", "folder"} {
+		if err := Convert(in, filepath.Join(dir, out), Options{}); err != nil {
+			t.Fatalf("%s: %v", out, err)
+		}
+		b, err := ReadFile(filepath.Join(dir, out), Options{Passthrough: true})
+		if err != nil {
+			t.Fatalf("%s back: %v", out, err)
+		}
+		if !strings.Contains(b.Content, "two") {
+			t.Errorf("%s back: %s", out, b.Content)
+		}
+	}
+	if err := Convert(in, filepath.Join(dir, "a.xyz"), Options{}); err == nil || !strings.Contains(err.Error(), "cannot write .xyz") {
+		t.Errorf("xyz: %v", err)
+	}
+}
+
+// Pictures come in from beside the input, never from outside its
+// folder, and go out beside the output.
+func TestAssets(t *testing.T) {
+	dir := t.TempDir()
+	sub := filepath.Join(dir, "in")
+	if err := os.MkdirAll(filepath.Join(sub, "img"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sub, "img", "a.png"), []byte("png"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "secret.png"), []byte("secret"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	in := filepath.Join(sub, "d.md")
+	if err := os.WriteFile(in, []byte("![A](img/a.png) ![B](../secret.png)\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	b, err := ReadFile(in, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(b.Files["assets/img/a.png"]) != "png" {
+		t.Errorf("not gathered: %v", b.Files)
+	}
+	for name, data := range b.Files {
+		if string(data) == "secret" {
+			t.Errorf("read from outside the folder: %s", name)
+		}
+	}
+	got := map[string]string{}
+	opt := Options{WriteAsset: func(name string, data []byte) error { got[name] = string(data); return nil }}
+	var buf bytes.Buffer
+	f, _ := Lookup("beamer")
+	if err := f.Write(b, &buf, opt); err != nil {
+		t.Fatal(err)
+	}
+	if got["assets/img/a.png"] != "png" {
+		t.Errorf("asset not handed out: %v", got)
+	}
+}

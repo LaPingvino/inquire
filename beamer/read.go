@@ -22,13 +22,19 @@ func ImportFile(path string) (*bundle.Bundle, error) {
 	if err != nil {
 		return nil, err
 	}
-	return importText(string(data), filepath.Dir(path))
+	return importText(string(data), assets.Beside(filepath.Dir(path)))
 }
 
 // Import reads Beamer source into a slides bundle.
-func Import(src string) (*bundle.Bundle, error) { return importText(src, "") }
+func Import(src string) (*bundle.Bundle, error) { return importText(src, nil) }
 
-func importText(src, dir string) (*bundle.Bundle, error) {
+// ImportWith is Import, the pictures the text names read through asset
+// (by their relative path) into the bundle's assets/.
+func ImportWith(src string, asset func(name string) ([]byte, bool)) (*bundle.Bundle, error) {
+	return importText(src, asset)
+}
+
+func importText(src string, asset assets.ReadFunc) (*bundle.Bundle, error) {
 	src = strings.ReplaceAll(src, "\r\n", "\n")
 	preamble, body := "", src
 	if i := strings.Index(src, `\begin{document}`); i >= 0 {
@@ -50,9 +56,7 @@ func importText(src, dir string) (*bundle.Bundle, error) {
 	b.Meta.SlideLevel = r.frameLevel
 	bs := r.document(body)
 	bs = append(bs, r.footnotes...)
-	if dir != "" {
-		assets.Gather(bs, dir, b.Files)
-	}
+	assets.Gather(bs, asset, b.Files)
 	if strings.TrimSpace(preamble) != "" {
 		b.Files[PreambleFile] = []byte(preamble)
 	}

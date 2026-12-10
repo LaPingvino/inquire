@@ -195,7 +195,11 @@ func (b *Bundle) loadZip(path string) error {
 		return err
 	}
 	defer z.Close()
-	for _, f := range z.File {
+	return b.loadZipFiles(z.File)
+}
+
+func (b *Bundle) loadZipFiles(files []*zip.File) error {
+	for _, f := range files {
 		if f.FileInfo().IsDir() {
 			continue
 		}
@@ -211,6 +215,37 @@ func (b *Bundle) loadZip(path string) error {
 		b.setFile(f.Name, data)
 	}
 	return b.parseLayers()
+}
+
+// ReadZip reads a bundle zipped (.inq) from a reader.
+func ReadZip(r io.ReaderAt, size int64) (*Bundle, error) {
+	z, err := zip.NewReader(r, size)
+	if err != nil {
+		return nil, err
+	}
+	b := &Bundle{Form: Zip, Files: map[string][]byte{}}
+	if err := b.loadZipFiles(z.File); err != nil {
+		return nil, err
+	}
+	b.original = b.Content
+	b.Reparse()
+	return b, nil
+}
+
+// WriteZip writes the bundle zipped (.inq) to w.
+func (b *Bundle) WriteZip(w io.Writer) error {
+	z := zip.NewWriter(w)
+	files := b.files()
+	for _, name := range sortedNames(files) {
+		fw, err := z.Create(name)
+		if err != nil {
+			return err
+		}
+		if _, err := fw.Write(files[name]); err != nil {
+			return err
+		}
+	}
+	return z.Close()
 }
 
 // loadSiblingAssets reads the files a single file's text names beside it
@@ -410,11 +445,7 @@ func FormOf(path string) Form {
 func (b *Bundle) SaveAs(path string, form Form) error {
 	switch form {
 	case Single:
-		text := b.Text()
-		if b.Form != Single {
-			text = b.joinedFront() + b.Content
-		}
-		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		if err := os.WriteFile(path, []byte(b.Text()), 0o644); err != nil {
 			return err
 		}
 		dir := filepath.Dir(path)
@@ -428,18 +459,7 @@ func (b *Bundle) SaveAs(path string, form Form) error {
 		}
 	case Zip:
 		var buf bytes.Buffer
-		z := zip.NewWriter(&buf)
-		files := b.files()
-		for _, name := range sortedNames(files) {
-			w, err := z.Create(name)
-			if err != nil {
-				return err
-			}
-			if _, err := w.Write(files[name]); err != nil {
-				return err
-			}
-		}
-		if err := z.Close(); err != nil {
+		if err := b.WriteZip(&buf); err != nil {
 			return err
 		}
 		if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil {

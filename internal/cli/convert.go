@@ -2,13 +2,13 @@ package cli
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/check"
 	"github.com/LaPingvino/inquire/edit"
+	"github.com/LaPingvino/inquire/formats"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
 )
@@ -107,57 +107,42 @@ func describe(p style.Props) string {
 // overflow); filled in by the renderer.
 var renderProblems = func(*bundle.Bundle) []check.Problem { return nil }
 
-// converters write a bundle in a format, by the output's extension.
-var converters = map[string]func(b *bundle.Bundle, out string) error{}
-
-// importers read a format into a bundle, by the input's extension.
-var importers = map[string]func(in string) (*bundle.Bundle, error){}
+// formatOptions are the registry's options for convert.
+func formatOptions(show bool) formats.Options {
+	return formats.Options{Passthrough: true, ShowChanges: show}
+}
 
 func cmdConvert(e *Env, c *ctx) error {
 	to := c.flags.String("to", "", "slides or doc: re-group the content (DESIGN.md §10)")
+	show := c.flags.Bool("show-changes", false, "show tracked changes and comments instead of accepting them")
 	if err := c.parse(2, 2); err != nil {
 		return err
 	}
 	in, out := c.args[0], c.args[1]
-	var b *bundle.Bundle
-	var err error
-	if imp, ok := importers[strings.ToLower(filepath.Ext(in))]; ok {
-		b, err = imp(in)
-	} else {
-		b, err = load(in)
-	}
+	opt := formatOptions(*show)
+	b, err := formats.ReadFile(in, opt)
 	if err != nil {
 		return err
 	}
 	if *to != "" {
 		return regroup(e, c, b, *to, out)
 	}
-	ext := strings.ToLower(filepath.Ext(out))
-	if conv, ok := converters[ext]; ok {
-		if c.dryrun {
-			return c.ok(e, map[string]any{"out": out, "written": false}, fmt.Sprintf("would write %s\n", out))
-		}
-		if err := conv(b, out); err != nil {
-			return err
-		}
-		return c.ok(e, map[string]any{"out": out, "written": true}, "")
+	return writeOut(e, c, b, out, opt)
+}
+
+// writeOut writes b to out in the format of its extension (with
+// --dryrun, only says so).
+func writeOut(e *Env, c *ctx, b *bundle.Bundle, out string, opt formats.Options) error {
+	if !formats.CanWritePath(out) {
+		return usage("cannot write %s files (yet)", strings.ToLower(filepath.Ext(out)))
 	}
-	switch ext {
-	case ".dj", ".inq", "":
-		if c.dryrun {
-			return c.ok(e, map[string]any{"out": out, "written": false}, fmt.Sprintf("would write %s\n", out))
-		}
-		if ext == "" {
-			if st, err := os.Stat(out); err == nil && !st.IsDir() {
-				return fmt.Errorf("%s is a file, not a bundle folder", out)
-			}
-		}
-		if err := b.SaveAs(out, bundle.FormOf(out)); err != nil {
-			return err
-		}
-		return c.ok(e, map[string]any{"out": out, "written": true}, "")
+	if c.dryrun {
+		return c.ok(e, map[string]any{"out": out, "written": false}, fmt.Sprintf("would write %s\n", out))
 	}
-	return usage("cannot write %s files (yet)", ext)
+	if err := formats.WriteFile(b, out, opt); err != nil {
+		return err
+	}
+	return c.ok(e, map[string]any{"out": out, "written": true}, "")
 }
 
 // regroup is convert --to slides|doc; set by the slides package.

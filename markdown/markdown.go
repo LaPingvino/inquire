@@ -35,14 +35,20 @@ func ImportFile(path string) (*bundle.Bundle, error) {
 	if err != nil {
 		return nil, err
 	}
-	return importText(string(data), filepath.Dir(path))
+	return importText(string(data), assets.Beside(filepath.Dir(path)))
 }
 
 // Import reads Markdown text into a bundle (kind "slides" when it uses
 // slide conventions or its front matter says so, else "document").
-func Import(src string) (*bundle.Bundle, error) { return importText(src, "") }
+func Import(src string) (*bundle.Bundle, error) { return importText(src, nil) }
 
-func importText(src, dir string) (*bundle.Bundle, error) {
+// ImportWith is Import, the pictures the text names read through asset
+// (by their relative path) into the bundle's assets/.
+func ImportWith(src string, asset func(name string) ([]byte, bool)) (*bundle.Bundle, error) {
+	return importText(src, asset)
+}
+
+func importText(src string, asset assets.ReadFunc) (*bundle.Bundle, error) {
 	fm, body := frontMatter(src)
 	pre := prepass(body)
 	marp := fm["marp"] == "true"
@@ -65,9 +71,7 @@ func importText(src, dir string) (*bundle.Bundle, error) {
 	if slides && !marp && b.Meta.Title != "" {
 		bs = append(titleSlide(b.Meta), bs...)
 	}
-	if dir != "" {
-		assets.Gather(bs, dir, b.Files)
-	}
+	assets.Gather(bs, asset, b.Files)
 	b.Content = djot.Write(bs)
 	b.Reparse()
 	return b, nil
