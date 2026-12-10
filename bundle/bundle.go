@@ -17,6 +17,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -268,7 +269,12 @@ func (b *Bundle) WriteZip(w io.Writer) error {
 	z := zip.NewWriter(w)
 	files := b.files()
 	for _, name := range sortedNames(files) {
-		fw, err := z.Create(name)
+		h := &zip.FileHeader{Name: name, Method: zip.Deflate}
+		switch strings.ToLower(path.Ext(name)) {
+		case ".jpg", ".jpeg", ".png", ".gif", ".webp", ".woff", ".woff2", ".zip", ".gz", ".mp3", ".mp4", ".ogg":
+			h.Method = zip.Store // compressed already: deflating again only costs time
+		}
+		fw, err := z.CreateHeader(h)
 		if err != nil {
 			return err
 		}
