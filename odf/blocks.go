@@ -229,13 +229,31 @@ func foreignOnly(it *model.Block) bool {
 				return false
 			}
 		case model.Para:
-			if len(c.Inlines) == 0 {
+			if !foreignInlines(c.Inlines) {
 				return false
 			}
-			for _, in := range c.Inlines {
-				if in.Kind != model.RawInline || in.URL == "odt" || in.URL == "opendocument" {
-					return false
-				}
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// foreignInlines reports whether inlines are only raw text for another
+// format, perhaps inside emphasis or spans.
+func foreignInlines(ins []model.Inline) bool {
+	if len(ins) == 0 {
+		return false
+	}
+	for _, in := range ins {
+		switch in.Kind {
+		case model.RawInline:
+			if in.URL == "odt" || in.URL == "opendocument" {
+				return false
+			}
+		case model.Emph, model.Strong, model.Span, model.Sup, model.Sub, model.Strike:
+			if !foreignInlines(in.Children) {
+				return false
 			}
 		default:
 			return false
@@ -277,6 +295,9 @@ func (w *writer) items(l *model.Block, i *int, paras []*office.Node, t *tmpl, id
 				s.WriteString("<text:list>" + w.items(c, i, paras, t, "") + "</text:list>")
 				w.openLists = w.openLists[:len(w.openLists)-1]
 			case model.Para, model.Heading:
+				if foreignInlines(c.Inlines) {
+					continue // raw text for another format: no empty paragraph
+				}
 				s.WriteString(w.itemPara(l, c, i, paras, t, id))
 				id = ""
 			default: // a quote, div, table, code block in the item: its units

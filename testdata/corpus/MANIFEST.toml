@@ -37,9 +37,6 @@ stresses = ["headings", "nested-lists", "numbering", "tables", "footnotes", "cod
 sha256 = "e1c7108dc8b580e9d711d7523dbcdabc12298ef3f39591d4202743a13509b3f7"
 size = 2487
 notes = "synthetic: every feature of its kind, for golden tests"
-known.docx = "DOCX/ODT writers write ```=html and ```=latex raw blocks as visible code paragraphs instead of leaving them out"
-known.odt = "DOCX/ODT writers write ```=html and ```=latex raw blocks as visible code paragraphs instead of leaving them out"
-known.beamer = "Beamer round trip loses heading text: the writer takes the first heading for the deck title and drops it (verified); other losses not localised yet; the ```=latex raw block comes back as text"
 
 [[file]]
 name = "dj/stress-inlines.dj"
@@ -49,8 +46,6 @@ stresses = ["emphasis", "hyperlinks", "images-png", "images-jpeg", "images-svg",
 sha256 = "437eff33a3f5958a34ed7d292558ea37e223804873a7d5e24259a73348604d2c"
 size = 2076
 notes = "synthetic: every feature of its kind, for golden tests"
-known.beamer = "Beamer round trip loses the text of an internal link ([inside link](#emphasis)) and reads the title page's author and date back as body text"
-known.rtf = "RTF writer leaves the SVG picture out (RTF has no SVG picture type; a PNG fallback would carry it)"
 
 [[file]]
 name = "dj/stress-scripts.dj"
@@ -70,7 +65,6 @@ stresses = ["styles", "layout", "masters", "columns", "page-breaks", "fields", "
 sha256 = "f26ed1f6fc052a0f716696c775b9f3e77a4d94fa4d6b4b9f26993545659c7996"
 size = 3688
 notes = "synthetic: every feature of its kind, for golden tests"
-known.beamer = "Beamer round trip loses heading text: the writer takes the first heading for the deck title and drops it (verified); other losses not localised yet"
 
 [[file]]
 name = "dj/stress-slides.dj"
@@ -274,6 +268,7 @@ stresses = ["charts"]
 sha256 = "33a34765258a24d1f7ce454d96b8a3bee756ff8e47840fefc2fe5f4b6ef07398"
 size = 19027
 notes = "3 pages, 2 embedded chart sub-documents (Object N/ with own content.xml) + replacement images"
+known.rtf = "writer: the picture is a StarView metafile (SVM: an object's replacement picture), which RTF has no picture type for and nothing here can draw"
 
 [[file]]
 name = "odp/odftoolkit-100-tables.odp"
@@ -330,6 +325,7 @@ stresses = ["slide-tables", "pictures", "images-png"]
 sha256 = "f9c294924fb1ac35e5dc0c27723d058c63a07a825b05529859398196ea29c4d4"
 size = 25480
 notes = "4 pages: title, table, nested lists, image (PNG + SVM metafile)"
+known.rtf = "writer: the picture is a StarView metafile (SVM: an object's replacement picture), which RTF has no picture type for and nothing here can draw"
 
 [[file]]
 name = "odp/lo-math.odp"
@@ -341,6 +337,7 @@ stresses = ["math"]
 sha256 = "b26e237edd0cf2b2a3f39efa91b7a136e405b99144203569084dcd42124472a0"
 size = 12269
 notes = "embedded Math (MathML formula) object with replacement image"
+known.rtf = "writer: the picture is a StarView metafile (SVM: an object's replacement picture), which RTF has no picture type for and nothing here can draw"
 
 [[file]]
 name = "odp/lo-svg-image.odp"
@@ -397,8 +394,6 @@ stresses = ["math", "columns", "blocks", "overlays", "incremental"]
 sha256 = "858a5607467a926ce619965d9db966fd640316f00a6b588562972fedc0899fa2"
 size = 20741
 notes = "22 frames; theorems/proofs, tikz, tabular, overprint, columns; ISO-8859-1 encoded (inputenc latin1); self-contained (standard TeX packages only); dual licensed LPPL-1.3c or GPL-2.0-or-later"
-known.docx = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
-known.odt = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
 
 [[file]]
 name = "tex/beamer-solution-conference.tex"
@@ -411,8 +406,6 @@ stresses = ["overlays", "incremental"]
 sha256 = "81bd1846e47ca3fc41190b04f62b7ade2520abad6e6d5ff813a0bc62cf01adb7"
 size = 6858
 notes = "solution template: 15 frames, sections/subsections, \\pause, <n-> overlays, \\uncover; self-contained; header grants extra permission when used as a template"
-known.docx = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
-known.odt = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
 
 [[file]]
 name = "tex/metropolis-demo.tex"
@@ -425,8 +418,6 @@ stresses = ["math", "columns", "blocks", "charts", "slide-tables"]
 sha256 = "6e7a98ba3d402c4e660f71111abdbdbb07ebb38e0e0e1d56ef471d04570be553"
 size = 9175
 notes = "metropolis theme demo; pgfplots charts, booktabs table, alert/example blocks, columns, \\only; needs demo.bib (\\bibliography{demo}) and the metropolis theme"
-known.docx = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
-known.odt = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
 
 [[file]]
 name = "tex/arguelles-demo.tex"
@@ -438,8 +429,6 @@ stresses = ["math", "slide-tables"]
 sha256 = "f60fcc2637e7971c12847dfb2a860546db002f9a1a5b8b32ca4187d4d6955644"
 size = 3737
 notes = "6 frames; align*, table; needs the Arguelles theme .sty files from the same repo"
-known.docx = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
-known.odt = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
 
 [[file]]
 name = "tex/sustech-zh.tex"
@@ -452,8 +441,6 @@ sha256 = "dbcdbe196553b61e7fbe445d344ed5a8188533073f3d675703b0489ebb05b559"
 size = 9426
 notes = "15 frames, Chinese via xeCJK (SimHei font), <0-> overlays, algorithm2e, listings; NOT self-contained: needs beamercolorthemesustech.sty, figures/sustech.pdf, HOSVD.py (\\lstinputlisting)"
 known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
-known.docx = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
-known.odt = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
 
 [[file]]
 name = "tex/ruc-zh.tex"
@@ -466,8 +453,6 @@ sha256 = "d769cc4bd59954d032efb959351cde47ef77213f2f4ce69bde9561e80ec5764b"
 size = 12609
 notes = "17 frames, Chinese via ctex, equation/align, exampleblocks, \\pause; NOT self-contained: needs RenminUniv.sty, pic/*.pdf|eps, ref.bib"
 known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
-known.docx = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
-known.odt = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
 
 [[file]]
 name = "tex/persian-xepersian.tex"
@@ -479,9 +464,7 @@ stresses = ["rtl-arabic", "blocks"]
 sha256 = "6abb9905197673526d5c0ef20dd39df8dac7c093bc8a4274d6da073d012943bb"
 size = 2429
 notes = "Persian (Arabic script, RTL) via xepersian, sections/TOC, block+alertblock, ZWNJ characters; self-contained but needs Yas + Times New Roman fonts"
-known.docx = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
 known.markdown = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
-known.odt = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
 
 [[file]]
 name = "tex/arabic-polyglossia.tex"
@@ -508,7 +491,6 @@ sha256 = "0786f6efb82e7aa9ec6cfad955c26545d0cded7b2177735d01dfd397cd889e54"
 size = 6652
 notes = "pandoc slides: # / ## slide levels, ::: notes, ::: columns, pipe tables, [@cite] citations, ::: {lang=en} div; images by relative path (not included)"
 known.check = "the Markdown names pictures beside it that are not part of the corpus"
-known.beamer = "Beamer round trip loses heading text: the writer takes the first heading for the deck title and drops it (verified); other losses not localised yet"
 known.epub = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"
 known.fb2 = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out; FB2 round trip turns picture titles/captions into body text"
 known.html = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"
@@ -538,11 +520,9 @@ stresses = ["columns", "incremental", "overlays", "notes"]
 sha256 = "57f4f6bdc34c8cce55088e4bad086e92e3820f78a2df353465ed1b94ad00b01f"
 size = 5168
 notes = "real course deck (pandoc -> reveal.js): nested ::: columns / :::: column, ::: fragment, ::: incremental, ::: notes, code blocks"
-known.docx = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
 known.epub = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"
 known.fb2 = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"
 known.html = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"
-known.odt = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
 
 [[file]]
 name = "md/marp-neobeam.md"
@@ -555,13 +535,9 @@ sha256 = "72cf8554275882f7c11c5361ca147c756992217a76120c0c0a5f241bc56711db"
 size = 2887
 notes = "Marp deck: front-matter (marp: true, math: katex), <!-- _class --> / <!-- header --> directives, KaTeX $$ math, aligned table, raw HTML incl. <audio>; images are a remote URL and ../assets path (not included)"
 known.check = "the Markdown names pictures beside it that are not part of the corpus"
-known.beamer = "Beamer round trip loses heading text: the writer takes the first heading for the deck title and drops it (verified); other losses not localised yet"
-known.docx = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
 known.epub = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"
 known.fb2 = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"
 known.html = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"
-known.odt = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
-known.rtf = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
 
 [[file]]
 name = "md/slidev-starter.md"
@@ -573,10 +549,8 @@ stresses = ["incremental", "layouts", "math", "notes", "columns"]
 sha256 = "e6cccc7fb09dbefc2cbc161734f22864dd9cf753065ed5eb80878bfef99f44a1"
 size = 14816
 notes = "Slidev starter: per-slide YAML front-matter between --- separators, layout: two-cols/image-right, v-click, <!-- --> presenter notes, $$ math, Vue components; imports pages/imported-slides.md (not included); Slidev dialect, neither pandoc nor Marp"
-known.docx = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
 known.epub = "raw HTML in the Markdown becomes real content after an HTML/EPUB round trip (expected)"
 known.html = "raw HTML in the Markdown becomes real content after an HTML/EPUB round trip (expected)"
-known.odt = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
 
 [[file]]
 name = "md/revealjs-markdown.md"
@@ -588,10 +562,7 @@ stresses = ["notes", "math", "pictures"]
 sha256 = "661768cad3ee7d0273f906c8fd3351a62f2e007c6fe928e1f45d658ab13b6fd9"
 size = 398
 notes = "reveal.js external markdown: slides split by blank-line separators configured in the HTML (data-separator), \"Note:\" speaker notes, $$ math, remote image"
-known.docx = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
-known.fb2 = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
-known.odt = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
-known.rtf = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+known.fb2 = "writer: FB2 holds pictures only as binaries in the file: one named by URL is written as a link with its description, so the picture count drops"
 
 [[file]]
 name = "pptx/lo-rtl-hebrew.pptx"
@@ -636,7 +607,6 @@ stresses = ["notes", "styles", "emoji"]
 sha256 = "293757a58bc72c5b52e028a6fb3a6f80a3e2a48a7dba11d8ff31c4698c89ce88"
 size = 334
 notes = "official Marp demo: front-matter (marp: true, theme), presenter notes in HTML comments, <!-- backgroundColor --> directive, <!--fit--> heading, :+1: emoji shortcode"
-known.beamer = "Beamer round trip loses heading text: the writer takes the first heading for the deck title and drops it (verified); other losses not localised yet"
 known.epub = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"
 known.fb2 = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"
 known.html = "EPUB/FB2/HTML writers leave speaker notes (::: notes) out"
@@ -665,7 +635,6 @@ stresses = ["cover", "nav", "toc", "notes", "endnotes", "poetry", "images-jpeg",
 sha256 = "1653b9fbe225b89a008f980744d6b89940504a4533b9036821f9d99daf8f6c9c"
 size = 101904
 notes = "The Waste Land in one XHTML with epub:type note apparatus; day/night alternate stylesheets; EPUB 2 NCX + cover meta for compat; licence: https://github.com/IDPF/epub3-samples/blob/main/README.md#licensing (CC-BY-SA 3.0 unless the sample table says otherwise; table checked http://idpf.github.io/epub3-samples/30/samples.html)"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 
 [[file]]
 name = "epub/idpf-childrens-literature.epub"
@@ -744,8 +713,6 @@ sha256 = "def6a7a1d2302689c77d7c04585f9eb2da825a7ef546888cfe2f5fbba92d51ce"
 size = 227821
 notes = "the EPUB 3.0 spec as EPUB: many tables, cross links, code samples; licence: https://github.com/IDPF/epub3-samples/blob/main/README.md#licensing (CC-BY-SA 3.0 unless the sample table says otherwise; table checked http://idpf.github.io/epub3-samples/30/samples.html)"
 known.check = "EPUB reader: links to ids in other spine documents (and ids on inline elements) dangle"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
-known.odt = "ODT round trip loses about 30-45% of list and quote items in these large W3C/EPUB documents (544 -> 295 list/quote lines on jlreq); DOCX keeps them"
 
 [[file]]
 name = "epub/idpf-linear-algebra.epub"
@@ -808,7 +775,6 @@ stresses = ["cover", "toc", "tables", "images-jpeg", "epub2"]
 sha256 = "a4cc54d0311911edab12911168ce9277d8a20d45f3445f93eac61d0e5fd88d2e"
 size = 30552
 notes = "EPUB 2.0 written for Tika (An ePub for Tika, 2009), HTML TOC page plus NCX; licence https://github.com/apache/tika/blob/main/LICENSE.txt"
-known.beamer = "Beamer round trip loses heading text: the writer takes the first heading for the deck title and drops it (verified); other losses not localised yet"
 
 [[file]]
 name = "epub/versone-typical-epub2.epub"
@@ -819,7 +785,6 @@ stresses = ["cover", "toc", "images-jpeg", "styles", "epub2"]
 sha256 = "c00b976b263cab393078bab48a5a8127cbcce6b2547b7163a8748aae792ad92a"
 size = 5450
 notes = "synthetic but complete EPUB 2 fixture (two titles/creators, mp3, font, cover); OPF has test dc:rights values incl. All rights reserved (fixture text; repo is Unlicense https://github.com/vers-one/EpubReader/blob/master/LICENSE)"
-known.beamer = "Beamer round trip loses heading text: the writer takes the first heading for the deck title and drops it (verified); other losses not localised yet"
 
 [[file]]
 name = "epub/versone-typical-epub3.epub"
@@ -830,7 +795,6 @@ stresses = ["cover", "nav", "toc", "images-jpeg", "styles", "epub3"]
 sha256 = "89aa6addd1bf81046b6fedae5f8aeba4e419a6dd7baa6c814c02bc227e7cb8ff"
 size = 6992
 notes = "synthetic but complete EPUB 3 fixture (two titles/creators, mp3, font, cover); OPF has test dc:rights values incl. All rights reserved (fixture text; repo is Unlicense https://github.com/vers-one/EpubReader/blob/master/LICENSE)"
-known.beamer = "Beamer round trip loses heading text: the writer takes the first heading for the deck title and drops it (verified); other losses not localised yet"
 
 [[file]]
 name = "fb2/vivliostyle-demo.fb2"
@@ -866,7 +830,6 @@ stresses = ["notes", "images-png"]
 sha256 = "51524f854bfdbe7c2736df45cc941dccde141b3cfed7cc01abd774d52a363097"
 size = 1181
 notes = "tiny synthetic fixture: notes body + png binary; repo licence Apache-2.0 https://github.com/flyfish-dev/file-viewer (GitHub metadata)"
-known.beamer = "Beamer round trip loses heading text: the writer takes the first heading for the deck title and drops it (verified); other losses not localised yet"
 
 [[file]]
 name = "fb2/rga-wasteland.fb2"
@@ -880,7 +843,6 @@ sha256 = "fa42a06d4581b25ba6f6e25542370059fb2a7042e0c6963465bc8366556bd48a"
 size = 182038
 notes = "pandoc-generated FB2 of The Waste Land (text PD): notes body, jpeg cover binary; verse as plain paragraphs, no <poem>; repo AGPL https://github.com/phiresky/ripgrep-all/blob/master/LICENSE.md"
 known.check = "the file's links still name EPUB files (wasteland-content.xhtml#ln20): broken in the source"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 
 [[file]]
 name = "fb2/pandoc-writer.fb2"
@@ -948,7 +910,6 @@ size = 132379
 notes = "MathML + SVG fallback images; Wikipedia REST /api/rest_v1/page/html/<title>/<revid>: identical sha256 on two fetches 2026-12-10, but old revisions are re-rendered with current templates/Parsoid so bytes may drift later; images are remote URLs; licence https://creativecommons.org/licenses/by-sa/4.0/"
 known.check = "pictures are protocol-relative URLs (//upload.wikimedia.org/…): check (and the readers) take them for missing local files"
 known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
-known.markdown = "Markdown writer writes a superscript link as ^[...](...)^, which reads back as pandoc's inline-note syntax ^[...]: the link is lost"
 
 [[file]]
 name = "html/wp-en-periodic-table.html"
@@ -963,8 +924,6 @@ size = 1972219
 notes = "huge colour-coded tables; Wikipedia REST /api/rest_v1/page/html/<title>/<revid>: identical sha256 on two fetches 2026-12-10, but old revisions are re-rendered with current templates/Parsoid so bytes may drift later; images are remote URLs; licence https://creativecommons.org/licenses/by-sa/4.0/"
 known.check = "pictures are protocol-relative URLs (//upload.wikimedia.org/…): check (and the readers) take them for missing local files"
 known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
-known.markdown = "Markdown writer writes a superscript link as ^[...](...)^, which reads back as pandoc's inline-note syntax ^[...]: the link is lost"
-known.rtf = "a span whose text starts with a superscript is written [^x^]{.Style}, which djot reads back as a footnote reference (djot writer ambiguity, seen through RTF)"
 
 [[file]]
 name = "html/wp-en-emoji.html"
@@ -979,8 +938,6 @@ size = 844287
 notes = "Wikipedia REST /api/rest_v1/page/html/<title>/<revid>: identical sha256 on two fetches 2026-12-10, but old revisions are re-rendered with current templates/Parsoid so bytes may drift later; images are remote URLs; licence https://creativecommons.org/licenses/by-sa/4.0/"
 known.check = "pictures are protocol-relative URLs (//upload.wikimedia.org/…): check (and the readers) take them for missing local files"
 known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
-known.markdown = "Markdown writer writes a superscript link as ^[...](...)^, which reads back as pandoc's inline-note syntax ^[...]: the link is lost"
-known.rtf = "a span whose text starts with a superscript is written [^x^]{.Style}, which djot reads back as a footnote reference (djot writer ambiguity, seen through RTF)"
 
 [[file]]
 name = "html/wp-ar-arabic-language.html"
@@ -995,8 +952,6 @@ size = 1079309
 notes = "Wikipedia REST /api/rest_v1/page/html/<title>/<revid>: identical sha256 on two fetches 2026-12-10, but old revisions are re-rendered with current templates/Parsoid so bytes may drift later; images are remote URLs; licence https://creativecommons.org/licenses/by-sa/4.0/"
 known.check = "pictures are protocol-relative URLs (//upload.wikimedia.org/…): check (and the readers) take them for missing local files"
 known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
-known.markdown = "Markdown writer writes a superscript link as ^[...](...)^, which reads back as pandoc's inline-note syntax ^[...]: the link is lost"
-known.rtf = "a span whose text starts with a superscript is written [^x^]{.Style}, which djot reads back as a footnote reference (djot writer ambiguity, seen through RTF)"
 
 [[file]]
 name = "html/wp-he-hebrew-language.html"
@@ -1066,10 +1021,7 @@ size = 91379
 notes = "relative images not included; licence W3C Software and Document Notice and License 2015 https://www.w3.org/Consortium/Legal/2015/copyright-software-and-document"
 known.check = "the page names pictures beside it (images/…) that are not part of the corpus"
 known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
-known.docx = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
-known.fb2 = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
-known.odt = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
-known.rtf = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+known.fb2 = "writer: FB2 holds pictures only as binaries in the file: one named by URL is written as a link with its description, so the picture count drops"
 
 [[file]]
 name = "html/w3c-jlreq.html"
@@ -1084,10 +1036,7 @@ size = 2318308
 notes = "bilingual ja/en with its-locale-filter-list; licence W3C Software and Document Notice and License 2015 https://www.w3.org/Consortium/Legal/2015/copyright-software-and-document"
 known.check = "HTML reader drops ids on table rows (<tr id=term.composition>): links to them dangle"
 known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
-known.docx = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
-known.fb2 = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
-known.odt = "ODT round trip loses about 30-45% of list and quote items in these large W3C/EPUB documents (544 -> 295 list/quote lines on jlreq); DOCX keeps them"
-known.rtf = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+known.fb2 = "writer: FB2 holds pictures only as binaries in the file: one named by URL is written as a link with its description, so the picture count drops"
 
 [[file]]
 name = "html/w3c-alreq.html"
@@ -1102,10 +1051,7 @@ size = 380214
 notes = "Arabic + Persian examples, 769 dir=rtl; licence W3C Software and Document License 2023 https://www.w3.org/copyright/software-license-2023/ (same terms as W3C-20150513; no SPDX id of its own)"
 known.check = "the page names pictures beside it (images/…) that are not part of the corpus"
 known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
-known.docx = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
-known.fb2 = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
-known.odt = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
-known.rtf = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+known.fb2 = "writer: FB2 holds pictures only as binaries in the file: one named by URL is written as a link with its description, so the picture count drops"
 
 [[file]]
 name = "html/w3c-mathml-core.html"
@@ -1119,11 +1065,7 @@ sha256 = "f61ebea74ba54c489646e6969983ef977f448c26602edff75ec4e3ba77216373"
 size = 1127295
 notes = "licence W3C Software and Document License 2023 https://www.w3.org/copyright/software-license-2023/ (same terms as W3C-20150513; no SPDX id of its own)"
 known.check = "the page names pictures beside it (examples/…) that are not part of the corpus"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
-known.docx = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
-known.fb2 = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
-known.odt = "ODT round trip loses about 30-45% of list and quote items in these large W3C/EPUB documents (544 -> 295 list/quote lines on jlreq); DOCX keeps them"
-known.rtf = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+known.fb2 = "writer: FB2 holds pictures only as binaries in the file: one named by URL is written as a link with its description, so the picture count drops"
 
 [[file]]
 name = "html/usgov-constitution.html"
@@ -1191,10 +1133,7 @@ size = 25701
 notes = "translated README; long nested link lists, tables, inline HTML; images referenced by URL/relative path (not present); licence https://github.com/trekhleb/javascript-algorithms/blob/master/LICENSE"
 known.check = "the Markdown names pictures beside it that are not part of the corpus"
 known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
-known.docx = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
-known.fb2 = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
-known.odt = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
-known.rtf = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+known.fb2 = "writer: FB2 holds pictures only as binaries in the file: one named by URL is written as a link with its description, so the picture count drops"
 
 [[file]]
 name = "md/jsalgo-readme-he.md"
@@ -1208,10 +1147,7 @@ size = 29515
 notes = "translated README; long nested link lists, tables, inline HTML; images referenced by URL/relative path (not present); licence https://github.com/trekhleb/javascript-algorithms/blob/master/LICENSE"
 known.check = "the Markdown names pictures beside it that are not part of the corpus"
 known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
-known.docx = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
-known.fb2 = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
-known.odt = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
-known.rtf = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+known.fb2 = "writer: FB2 holds pictures only as binaries in the file: one named by URL is written as a link with its description, so the picture count drops"
 
 [[file]]
 name = "md/jsalgo-readme-ja.md"
@@ -1225,10 +1161,7 @@ size = 23340
 notes = "translated README; long nested link lists, tables, inline HTML; images referenced by URL/relative path (not present); licence https://github.com/trekhleb/javascript-algorithms/blob/master/LICENSE"
 known.check = "the Markdown names pictures beside it that are not part of the corpus"
 known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
-known.docx = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
-known.fb2 = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
-known.odt = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
-known.rtf = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+known.fb2 = "writer: FB2 holds pictures only as binaries in the file: one named by URL is written as a link with its description, so the picture count drops"
 
 [[file]]
 name = "md/jsalgo-readme-zh.md"
@@ -1242,10 +1175,7 @@ size = 18910
 notes = "translated README; long nested link lists, tables, inline HTML; images referenced by URL/relative path (not present); licence https://github.com/trekhleb/javascript-algorithms/blob/master/LICENSE"
 known.check = "the Markdown names pictures beside it that are not part of the corpus"
 known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
-known.docx = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
-known.fb2 = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
-known.odt = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
-known.rtf = "the writer drops pictures named by URL (not in the bundle); EPUB/HTML keep them as links"
+known.fb2 = "writer: FB2 holds pictures only as binaries in the file: one named by URL is written as a link with its description, so the picture count drops"
 
 [[file]]
 name = "md/ghdocs-math.md"
@@ -1258,7 +1188,6 @@ sha256 = "e0440dca59c2f45a6489e065c891416a82cd9ace595d70a91816ca73e23fb684"
 size = 5006
 notes = "$...$, $$...$$ and ```math blocks; YAML front matter + Liquid {% data %} tags; relative images not present; licence CC-BY-4.0 https://github.com/github/docs/blob/main/LICENSE"
 known.check = "the Markdown names pictures beside it that are not part of the corpus"
-known.beamer = "Beamer round trip loses heading text: the writer takes the first heading for the deck title and drops it (verified); other losses not localised yet"
 known.docx = "the Markdown names pictures it does not include: writers put their description in as text instead (a sensible fallback; the harness sees added words)"
 known.fb2 = "the Markdown names pictures it does not include: writers put their description in as text instead (a sensible fallback; the harness sees added words)"
 known.odt = "the Markdown names pictures it does not include: writers put their description in as text instead (a sensible fallback; the harness sees added words)"
@@ -1275,7 +1204,6 @@ sha256 = "fe4c6aaeffac8eafbc493c49aaa24f8f2fbb24ba03fb36851df33a1c66c6f143"
 size = 24659
 notes = "GFM footnotes, alerts, task lists, emoji shortcodes; YAML front matter + Liquid {% data %} tags; relative images not present; licence CC-BY-4.0 https://github.com/github/docs/blob/main/LICENSE"
 known.check = "the Markdown names pictures beside it that are not part of the corpus"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 known.docx = "the Markdown names pictures it does not include: writers put their description in as text instead (a sensible fallback; the harness sees added words)"
 known.fb2 = "the Markdown names pictures it does not include: writers put their description in as text instead (a sensible fallback; the harness sees added words)"
 known.odt = "the Markdown names pictures it does not include: writers put their description in as text instead (a sensible fallback; the harness sees added words)"
@@ -1292,7 +1220,6 @@ sha256 = "0fb07a98f984271fae926731efa64f8cfe35de15b8d0215fd341a1948d2adfd0"
 size = 4020
 notes = "GFM tables with alignment, escaped pipes; YAML front matter + Liquid {% data %} tags; relative images not present; licence CC-BY-4.0 https://github.com/github/docs/blob/main/LICENSE"
 known.check = "the Markdown names pictures beside it that are not part of the corpus"
-known.beamer = "Beamer round trip loses heading text: the writer takes the first heading for the deck title and drops it (verified); other losses not localised yet"
 known.docx = "the Markdown names pictures it does not include: writers put their description in as text instead (a sensible fallback; the harness sees added words)"
 known.fb2 = "the Markdown names pictures it does not include: writers put their description in as text instead (a sensible fallback; the harness sees added words)"
 known.odt = "the Markdown names pictures it does not include: writers put their description in as text instead (a sensible fallback; the harness sees added words)"
@@ -1307,8 +1234,6 @@ stresses = ["nested-lists", "hyperlinks"]
 sha256 = "465cd781335e44587d238f666800104b63d4fc8ba2395d6422974dcba421c616"
 size = 78330
 notes = "very long nested link lists, inline HTML header with remote images; licence https://github.com/sindresorhus/awesome/blob/main/license"
-known.docx = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
-known.odt = "DOCX/ODT/RTF/FB2 writers write raw blocks meant for another format (```=html, ```=latex) as visible text instead of leaving them out"
 
 [[file]]
 name = "md/dsfb-stats-probability-hi.md"
@@ -1382,7 +1307,6 @@ stresses = ["images-png", "images-jpeg", "images-emf"]
 sha256 = "c1eecbca7de9f99e21c677e1d5b045eaa1d5a442eff4c82f0cbe9af93726a070"
 size = 103677
 notes = "word/media holds EMF, WMF, JPEG and PNG"
-known.rtf = "RTF round trip turns pictures' names (santa, wmfcow, …) into text"
 
 [[file]]
 name = "docx/tika-endnote-table.docx"
@@ -1406,7 +1330,6 @@ sha256 = "9bebf723b3c9f8ee4c7bbaf2670c287d7419f4393eacca96e793e7a45a4bd6cf"
 size = 1261
 notes = "minimal package (document.xml only); REF/PAGEREF/SEQ/HYPERLINK \\l complex fields, fldSimple, nested and unclosed field variants"
 known.check = "DOCX reader drops bookmarks (w:bookmarkStart): REF/hyperlink anchors #_Ref… dangle"
-known.beamer = "Beamer round trip loses heading text: the writer takes the first heading for the deck title and drops it (verified); other losses not localised yet"
 
 [[file]]
 name = "docx/tika-comments-tracked.docx"
@@ -1486,7 +1409,6 @@ stresses = ["tracked-changes", "comments", "footnotes", "numbering", "tables", "
 sha256 = "a13a456b2b0a8b6f4aac8e975ef0d748c009d92cd7cd87ef12d7d3db71d33268"
 size = 11829
 notes = "project-authored review file: revisions by several authors, 5 comments"
-known.beamer = "a footnote whose reference sits in a tracked deletion: accepting the change drops it (expected); the harness counts the note's text"
 known.epub = "a footnote whose reference sits in a tracked deletion: accepting the change drops it (expected); the harness counts the note's text"
 known.fb2 = "a footnote whose reference sits in a tracked deletion: accepting the change drops it (expected); the harness counts the note's text"
 known.html = "a footnote whose reference sits in a tracked deletion: accepting the change drops it (expected); the harness counts the note's text"
@@ -1541,7 +1463,6 @@ sha256 = "71890ab32a9fc3aec74c40bbf059f2b09da6d11a443051489608d4ce83a8e2e4"
 size = 60272
 notes = "bug attachment tdf157131; German template-style doc with SVG logo and PNG fallback"
 known.check = "DOCX reader drops bookmarks (w:bookmarkStart): TOC links to #_Toc… dangle"
-known.beamer = "Beamer reader decodes non-ASCII byte by byte (beamer/inline.go: p.text(string(c))): UTF-8 comes back as mojibake"
 
 [[file]]
 name = "docx/lo-persian-prose-footnotes.docx"
@@ -1589,7 +1510,6 @@ stresses = ["numbering", "nested-lists"]
 sha256 = "82b235ece31662a9b1b414f32a556d203261296e22689470a79007f0b29c37fa"
 size = 27648
 notes = "ordered/unordered, custom bullets, 5-level lists (text visible in file)"
-known.beamer = "Beamer round trip loses heading text: the writer takes the first heading for the deck title and drops it (verified); other losses not localised yet"
 
 [[file]]
 name = "doc/poi-table-merges.doc"
@@ -1803,7 +1723,8 @@ stresses = ["images-emf", "large"]
 sha256 = "98c43e4364197125640bdfff5ca8bf56a7bdec42cfd0e8883632bca583345a8e"
 size = 1234084
 notes = "1.2 MB; 14 embedded \\object items with EMF and WMF previews (fetch-only for size)"
-known.check = "the content is embedded objects (\\object): the RTF reader skips them, nothing is left"
+known.odp = "writer: ODP/PPTX write a picture they cannot draw (the embedded objects' EMF previews) as its file name"
+known.pptx = "writer: ODP/PPTX write a picture they cannot draw (the embedded objects' EMF previews) as its file name"
 
 [[file]]
 name = "rtf/lo-tracked-changes.rtf"
@@ -1890,8 +1811,7 @@ stresses = ["tracked-changes", "comments", "footnotes", "math", "bookmarks", "nu
 sha256 = "b6cd74b570a98fcb6d838dd85ab869604e0711812d9533d5ecde0000b24ba7ef"
 size = 24286
 notes = "OOo 3 file with an embedded ODF formula object (MathML) and an embedded spreadsheet object"
-known.beamer = "Beamer round trip loses heading text: the writer takes the first heading for the deck title and drops it (verified); other losses not localised yet"
-known.rtf = "RTF writer leaves out picture types RTF has no keyword for (GIF, SVG, …)"
+known.rtf = "writer: the pictures are StarView metafiles (SVM: an object's replacement picture), which RTF has no picture type for and nothing here can draw"
 
 [[file]]
 name = "odt/odftoolkit-noaa-merged-table.odt"
@@ -1948,7 +1868,7 @@ stresses = ["prose", "toc", "tables", "merged-cells", "numbering", "hyperlinks",
 sha256 = "796241c4c1448b42df9c4e8901b983237bda2d00069e0cff3ef0fb9921f83a86"
 size = 474500
 notes = "474 KB OpenOffice.org specification document; embedded objects, SVM images (fetch-only for size)"
-known.rtf = "RTF writer leaves out picture types RTF has no keyword for (GIF, SVG, …)"
+known.rtf = "writer: the pictures are StarView metafiles (SVM: an object's replacement picture), which RTF has no picture type for and nothing here can draw"
 
 [[file]]
 name = "odt/lo-hebrew-book.odt"

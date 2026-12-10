@@ -81,9 +81,14 @@ func TestPictureByAddressKept(t *testing.T) {
 // A list item holding only raw text for another format is left out of
 // ODT whole: an empty item would make the list unreadable as a list.
 func TestODTListItemOfOtherFormatLeftOut(t *testing.T) {
-	src := "- Regular\n- `\\textsc{Small caps}`{=latex}\n- ALL CAPS\n\nAfter.\n"
+	src := "- Regular\n- `\\textsc{Small caps}`{=latex}\n- *`\\textsc{Bold}`{=latex}*\n- ALL CAPS\n\nAfter.\n"
 	back := viaFormat(t, src, "odt")
 	if !strings.Contains(back.Content, "- Regular\n- ALL CAPS") || strings.Contains(back.Content, "=raw") {
+		t.Errorf("odt:\n%s", back.Content)
+	}
+	// nor a paragraph of it inside an item
+	back = viaFormat(t, "1. One.\n\n   `\\textcolor{green}{So:}`{=latex}\n   - Sub.\n2. Two.\n", "odt")
+	if !strings.Contains(back.Content, "Sub.") || strings.Contains(back.Content, "=raw") {
 		t.Errorf("odt:\n%s", back.Content)
 	}
 }
