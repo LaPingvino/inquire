@@ -2,6 +2,7 @@ package canvas_test
 
 import (
 	"bytes"
+	"encoding/base64"
 	"fmt"
 	"image"
 	"image/color"
@@ -150,5 +151,30 @@ func TestImageNotAPicture(t *testing.T) {
 	var b bytes.Buffer
 	if err := r.Output(&b); err != nil {
 		t.Errorf("the PDF failed: %v", err)
+	}
+}
+
+// A BMP and a TIFF (as Word files carry them) go into the PDF as their
+// pixels, not as a placeholder.
+func TestImageBMPAndTIFF(t *testing.T) {
+	for name, b64 := range map[string]string{
+		"bmp":  "Qk1OAAAAAAAAADYAAAAoAAAAAwAAAAIAAAABABgAAAAAABgAAAAAAAAAAAAAAAAAAAAAAAAA////CgrI////AAAA////////////AAAA",
+		"tiff": "SUkqACAAAAD/////////////////////yAoK//////8NAAABAwABAAAAAwAAAAEBAwABAAAAAgAAAAIBAwAEAAAAwgAAAAMBAwABAAAAAQAAAAYBAwABAAAAAgAAABEBBAABAAAACAAAABUBAwABAAAABAAAABYBAwABAAAAAgAAABcBBAABAAAAGAAAABoBBQABAAAAygAAABsBBQABAAAA0gAAACgBAwABAAAAAgAAAFIBAwABAAAAAgAAAAAAAAAIAAgACAAIAEgAAAABAAAASAAAAAEAAAA=",
+	} {
+		data, err := base64.StdEncoding.DecodeString(b64)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := canvas.NewRecorder(fixedDoc("P", "pt", "A5"))
+		r.AddPage()
+		w, h, err := canvas.AddImage(r, name, data)
+		if err != nil || w != 3 || h != 2 {
+			t.Fatalf("%s: %d×%d %v", name, w, h, err)
+		}
+		canvas.DrawImage(r, name, 10, 10, 30, 20)
+		var b bytes.Buffer
+		if err := r.Output(&b); err != nil || !bytes.Contains(b.Bytes(), []byte("/Subtype /Image")) {
+			t.Errorf("%s: the PDF has no picture (%v)", name, err)
+		}
 	}
 }

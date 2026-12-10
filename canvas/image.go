@@ -10,17 +10,19 @@ import (
 	_ "image/jpeg"
 	"math"
 
+	_ "golang.org/x/image/bmp" // Word files carry BMP and TIFF pictures
 	xdraw "golang.org/x/image/draw"
+	_ "golang.org/x/image/tiff"
 	_ "golang.org/x/image/webp"
 )
 
 // Pictures in a PDF: AddImage reads a picture into the PDF (PNG, JPEG,
-// GIF or WebP), so a bad file is an error of its own, never the
+// GIF, WebP, BMP or TIFF), so a bad file is an error of its own, never the
 // document's (whose errors stick to the whole PDF). DrawImage places it. A Recorder records the picture (Image) and
 // keeps it decoded in the Drawing's Images, which the Rasterizer paints.
 
 // ErrImage is a picture AddImage cannot read.
-var ErrImage = errors.New("not a picture PDF can show (PNG, JPEG, GIF or WebP)")
+var ErrImage = errors.New("not a picture PDF can show (PNG, JPEG, GIF, WebP, BMP or TIFF)")
 
 // ImageSize is a picture's size in pixels, read from its header.
 func ImageSize(data []byte) (w, h int, err error) {
@@ -33,7 +35,8 @@ func ImageSize(data []byte) (w, h int, err error) {
 
 // AddImage reads the picture data into d under name (once: a name added
 // already is kept), and gives its size in pixels. A JPEG goes into the
-// PDF as it is; any other picture (PNG, GIF, WebP) as its pixels.
+// PDF as it is; any other picture (PNG, GIF, WebP, BMP, TIFF) as its
+// pixels.
 func AddImage(d Drawer, name string, data []byte) (w, h int, err error) {
 	img, format, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
