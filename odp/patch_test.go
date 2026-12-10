@@ -351,7 +351,7 @@ func TestNewPictures(t *testing.T) {
 
 // TestEditTitleAndDeletes: a changed title keeps its frame and look; a
 // deleted paragraph leaves its neighbours byte for byte; a deleted
-// picture and raw block take their shapes with them.
+// picture and a shape whose text is gone take their shapes with them.
 func TestEditTitleAndDeletes(t *testing.T) {
 	src := decks(t)["foreign"]
 	b, err := Read(src)
@@ -361,7 +361,7 @@ func TestEditTitleAndDeletes(t *testing.T) {
 	if err := edit.Set(b, "#s2", "## Second, renamed"); err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range []string{"#s2-2", "#s2-3", "#s3-xid7"} {
+	for _, id := range []string{"#s2-2", "#s2-3", "#s3-1"} {
 		if err := edit.Delete(b, id); err != nil {
 			t.Fatal(err)
 		}
@@ -429,4 +429,20 @@ func TestReadFullDeck(t *testing.T) {
 		}
 	}
 	samePartsBut(t, unzip(t, data), unzip(t, export(t, nb)))
+}
+
+// A custom shape's text reads as a text box's; an edit keeps the shape
+// and its geometry.
+func TestEditShapeText(t *testing.T) {
+	b, err := Read(decks(t)["foreign"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := edit.Set(b, "#s3-1", "{#s3-1}\nNew shape text"); err != nil {
+		t.Fatal(err)
+	}
+	content := string(unzip(t, export(t, reload(t, b)))["content.xml"])
+	if !strings.Contains(content, `New shape text</text:p><draw:enhanced-geometry draw:type="ellipse"/></draw:custom-shape>`) {
+		t.Errorf("shape:\n%s", content)
+	}
 }

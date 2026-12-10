@@ -9,12 +9,13 @@ import (
 
 // inlineCommands are the commands that stay inside a paragraph.
 var inlineCommands = map[string]bool{
-	"textbf": true, "emph": true, "textit": true, "texttt": true, "href": true, "url": true, "footnote": true,
+	"textbf": true, "emph": true, "textit": true, "texttt": true, "href": true, "hyperref": true, "url": true, "footnote": true,
 	"includegraphics": true, "alert": true, "textsuperscript": true, "textsubscript": true, "sout": true,
 	"ldots": true, "dots": true, "\\": true, "textcolor": true, "structure": true, "underline": true, "uline": true,
-	"LaTeX": true, "TeX": true, "today": true, "cite": true, "ref": true, "label": true, "hyperlink": true,
+	"LaTeX": true, "TeX": true, "today": true, "cite": true, "ref": true, "label": true, "hyperlink": true, "hypertarget": true,
 	"textsc": true, "textrm": true, "textsf": true, "mbox": true, "bf": true, "it": true, "em": true, "tt": true,
 	"S": true, "P": true, "&": true, "%": true, "$": true, "#": true, "_": true, "{": true, "}": true, " ": true,
+	"LR": true, "RL": true, "textLR": true, "textRL": true,
 	"textbackslash": true, "textasciitilde": true, "textasciicircum": true, ",": true, "-": true, "quad": true,
 }
 
@@ -54,6 +55,12 @@ func (r *reader) blocks(s string) []*model.Block {
 			continue
 		case c == '%':
 			i = lineEnd(s, i) + 1 // a comment inside a paragraph is dropped
+			continue
+		case c == '$':
+			// math is the paragraph's, whatever environments it holds
+			end := mathEnd(s, i)
+			para.WriteString(s[i:end])
+			i = end
 			continue
 		case c != '\\':
 			para.WriteByte(c)
@@ -292,4 +299,22 @@ func table(body string, r *reader) *model.Block {
 		return nil
 	}
 	return t
+}
+
+// mathEnd is the index after the math that starts with $ (or $$) at
+// s[i], or after that $ when it is not closed.
+func mathEnd(s string, i int) int {
+	delim := "$"
+	if strings.HasPrefix(s[i:], "$$") {
+		delim = "$$"
+	}
+	for k := i + len(delim); k < len(s); k++ {
+		switch {
+		case s[k] == '\\':
+			k++
+		case strings.HasPrefix(s[k:], delim):
+			return k + len(delim)
+		}
+	}
+	return i + 1
 }

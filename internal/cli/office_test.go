@@ -47,3 +47,20 @@ func TestConvertOffice(t *testing.T) {
 		}
 	}
 }
+
+// convert keeps an office package only where it serves: the same format
+// out, or a bundle that keeps it for a later export.
+func TestKeepsPackage(t *testing.T) {
+	for _, c := range []struct {
+		in, out string
+		want    bool
+	}{
+		{"a.docx", "b.docx", true}, {"a.odt", "b.ODT", true}, {"a.pptx", "deck.pptx", true},
+		{"a.docx", "b.inq", true}, {"a.docx", "folder", true},
+		{"a.docx", "b.md", false}, {"a.docx", "b.dj", false}, {"a.docx", "b.odt", false}, {"a.odp", "b.pptx", false},
+	} {
+		if got := keepsPackage(c.in, c.out); got != c.want {
+			t.Errorf("%s → %s: %v", c.in, c.out, got)
+		}
+	}
+}

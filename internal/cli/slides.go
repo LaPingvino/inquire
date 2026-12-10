@@ -2,6 +2,7 @@ package cli
 
 import (
 	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/formats"
 	"github.com/LaPingvino/inquire/slides"
 )
 
@@ -45,5 +46,5 @@ func regroupSlides(e *Env, c *ctx, b *bundle.Bundle, to, out string) error {
 	if c.dryrun {
 		return c.ok(e, plan, plan.String())
 	}
-	return writeOut(e, c, nb, out, formatOptions(false))
+	return writeOut(e, c, nb, out, formats.Options{})
 }

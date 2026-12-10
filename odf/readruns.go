@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/LaPingvino/inquire/images"
 	"github.com/LaPingvino/inquire/internal/office"
 	"github.com/LaPingvino/inquire/model"
 )
@@ -288,7 +289,14 @@ func (ps *pstate) frame(k *office.Node, marks []office.Mark) {
 		ps.content = true
 		return
 	}
-	asset, ok := ps.r.asset(img.Get(XLink, "href"))
+	href := img.Get(XLink, "href")
+	asset, ok := ps.r.asset(href)
+	if !ok && images.IsRemote(href) {
+		asset, ok = href, true // a picture linked by its address
+	}
+	if rel, beside := strings.CutPrefix(href, "../"); !ok && beside && rel != "" {
+		asset, ok = rel, true // a picture linked beside the document
+	}
 	if !ok {
 		ps.skip("draw:frame")
 		ps.content = true

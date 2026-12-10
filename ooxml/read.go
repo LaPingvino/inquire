@@ -5,7 +5,6 @@ import (
 	"os"
 	"path"
 	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/LaPingvino/inquire/bundle"
@@ -56,6 +55,7 @@ type reader struct {
 	files    map[string][]byte
 	assetOf  map[string]string // media part → asset path
 	used     map[string]bool   // ids taken
+	linked   map[string]bool   // bookmark names a link or reference field points to
 	sheet    *style.Sheet
 	idx      *office.Index
 	page     map[string]any
@@ -66,6 +66,10 @@ type reader struct {
 
 // Read reads DOCX bytes into a bundle.
 func Read(data []byte, opt Options) (*bundle.Bundle, error) {
+	data, strict, _ := office.Transitional(data) // ISO Strict: its namespaces renamed
+	if strict {
+		opt.Passthrough = false // a patch would mix transitional names and Strict values
+	}
 	pkg, err := office.OpenPackage(data)
 	if err != nil {
 		return nil, fmt.Errorf("docx: %w", err)
@@ -89,7 +93,7 @@ func Read(data []byte, opt Options) (*bundle.Bundle, error) {
 func newReader(pkg *office.Package, opt Options) *reader {
 	return &reader{opt: opt, pkg: pkg, styles: map[string]*styleInfo{}, notes: map[string]*office.Node{},
 		comments: map[string]*office.Node{}, noteLbl: map[string]string{}, data: map[string]string{},
-		files: map[string][]byte{}, assetOf: map[string]string{}, used: map[string]bool{}, page: map[string]any{},
+		files: map[string][]byte{}, assetOf: map[string]string{}, used: map[string]bool{}, linked: map[string]bool{}, page: map[string]any{},
 		idx: &office.Index{Format: "docx", Styles: map[string]string{}, Notes: map[string]office.Note{}, Data: map[string]string{}}}
 }
 
@@ -281,7 +285,7 @@ func (r *reader) readPage(sect *office.Node) {
 	if sz == nil {
 		return
 	}
-	pt := func(s string) float64 { f, _ := strconv.ParseFloat(s, 64); return f / 20 }
+	pt := func(s string) float64 { f, _ := twipsPt(s); return f }
 	w, h := pt(sz.Get(W, "w")), pt(sz.Get(W, "h"))
 	r.page["paper"] = office.PaperName(w, h)
 	if m := sect.Child(W, "pgMar"); m != nil {

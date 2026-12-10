@@ -118,6 +118,11 @@ func (r *reader) document(s string) []*model.Block {
 	i := 0
 	for i < len(s) {
 		c := s[i]
+		if c == ' ' || c == '\t' || c == '\n' || c == '\r' {
+			raw.WriteByte(c) // indentation: what follows decides
+			i++
+			continue
+		}
 		if c != '\\' {
 			end := lineEnd(s, i)
 			if c == '%' || strings.TrimSpace(s[i:end]) != "" {
@@ -203,6 +208,18 @@ func (r *reader) titleSlide() []*model.Block {
 	return out
 }
 
+// titlePage reads a frame that is the title page: \titlepage (or
+// \maketitle) and what the frame holds besides it (its notes).
+func (r *reader) titlePage(body string) ([]*model.Block, bool) {
+	for _, cmd := range []string{`\titlepage`, `\maketitle`} {
+		rest, ok := strings.CutPrefix(strings.TrimSpace(body), cmd)
+		if ok && (rest == "" || !isLetter(rest[0])) {
+			return append(r.titleSlide(), r.blocks(rest)...), true
+		}
+	}
+	return nil, false
+}
+
 // frame reads a frame's \begin{frame} arguments and body: a heading
 // (or a break for an untitled frame) and the body's blocks.
 func (r *reader) frame(s string) []*model.Block {
@@ -216,8 +233,8 @@ func (r *reader) frame(s string) []*model.Block {
 		hasTitle = false
 	}
 	body := s[i:]
-	if t := strings.TrimSpace(body); t == `\titlepage` || t == `\maketitle` {
-		return r.titleSlide()
+	if bs, ok := r.titlePage(body); ok {
+		return bs
 	}
 	var attr model.Attr
 	incremental := false
@@ -230,6 +247,9 @@ func (r *reader) frame(s string) []*model.Block {
 		case "<+->", "<+-| alert@+>":
 			incremental = true
 		default:
+			if l, ok := strings.CutPrefix(o, "label="); ok && strings.TrimSpace(l) != "" {
+				attr.ID = strings.TrimSpace(l) // \hyperlink's target; the option stays for the writer
+			}
 			keep = append(keep, o)
 		}
 	}

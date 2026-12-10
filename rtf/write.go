@@ -2,9 +2,10 @@ package rtf
 
 import (
 	"bytes"
+	le "encoding/binary"
 	"encoding/hex"
 	"image"
-	"image/gif"
+	_ "image/gif" // pictures' sizes
 	"image/png"
 	"io"
 	"strconv"
@@ -13,6 +14,7 @@ import (
 	_ "image/jpeg" // pictures' sizes
 
 	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/images"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
 )
@@ -543,30 +545,89 @@ func (wr *writer) note(label string) {
 	wr.s("}")
 }
 
-// picture writes a PNG or JPEG picture (a GIF as PNG); another kind
-// becomes its description.
+// picture writes a picture: a PNG or JPEG as it is, an EMF or WMF as
+// the metafile RTF takes, another kind the raster path reads (GIF, SVG,
+// …) as a PNG; one named by its address (not in the bundle) as an
+// INCLUDEPICTURE field linking it, its description the field's result.
+// Only one that cannot be read becomes its description.
 func (wr *writer) picture(in model.Inline) {
-	data := wr.b.Files[in.URL]
-	cfg, kind, err := image.DecodeConfig(bytes.NewReader(data))
-	if err == nil && kind == "gif" {
-		if img, gerr := gif.Decode(bytes.NewReader(data)); gerr == nil {
-			var buf bytes.Buffer
-			if png.Encode(&buf, img) == nil {
-				data, kind = buf.Bytes(), "png"
-			}
-		}
+	data, ok := wr.b.Files[in.URL]
+	if !ok && images.IsRemote(in.URL) {
+		wr.s(`{\field{\*\fldinst{INCLUDEPICTURE "`)
+		wr.text(in.URL)
+		wr.s(`" \\d}}{\fldrslt{`)
+		wr.text(in.Text)
+		wr.s("}}}")
+		return
 	}
-	blip := map[string]string{"png": `\pngblip`, "jpeg": `\jpegblip`}[kind]
-	if err != nil || blip == "" {
+	pict := rtfPict(data, in.URL)
+	if pict.blip == "" {
 		wr.text(model.PlainText(in.Children) + in.Text)
 		return
 	}
-	wr.s(`{\*\shppict{\pict`, blip, `\picw`, strconv.Itoa(cfg.Width), `\pich`, strconv.Itoa(cfg.Height),
-		`\picwgoal`, strconv.Itoa(cfg.Width*15), `\pichgoal`, strconv.Itoa(cfg.Height*15), "\n")
-	h := hex.EncodeToString(data)
+	wr.s(`{\*\shppict{\pict`, pict.blip, `\picw`, strconv.Itoa(pict.w), `\pich`, strconv.Itoa(pict.h),
+		`\picwgoal`, strconv.Itoa(pict.wGoal), `\pichgoal`, strconv.Itoa(pict.hGoal), "\n")
+	h := hex.EncodeToString(pict.data)
 	for len(h) > 128 {
 		wr.s(h[:128], "\n")
 		h = h[128:]
 	}
 	wr.s(h, "}}")
+}
+
+// pict is a picture as RTF holds it: its blip keyword ("" if it cannot
+// be written), its bytes, its size (\picw, \pich: pixels, or for a
+// metafile hundredths of a millimetre) and its size shown, in twips.
+type pict struct {
+	blip         string
+	data         []byte
+	w, h         int
+	wGoal, hGoal int
+}
+
+// rtfPict is a picture's bytes as RTF holds them.
+func rtfPict(data []byte, name string) pict {
+	if cfg, kind, err := image.DecodeConfig(bytes.NewReader(data)); err == nil && (kind == "png" || kind == "jpeg") {
+		blip := map[string]string{"png": `\pngblip`, "jpeg": `\jpegblip`}[kind]
+		return pict{blip, data, cfg.Width, cfg.Height, cfg.Width * 15, cfg.Height * 15}
+	}
+	if p, ok := metafile(data); ok {
+		return p
+	}
+	img, err := images.Decode(data, name) // GIF, SVG, BMP, …: drawn, as a PNG
+	if err != nil {
+		return pict{}
+	}
+	var buf bytes.Buffer
+	if png.Encode(&buf, img) != nil {
+		return pict{}
+	}
+	b := img.Bounds()
+	return pict{`\pngblip`, buf.Bytes(), b.Dx(), b.Dy(), b.Dx() * 15, b.Dy() * 15}
+}
+
+// metafile is an EMF (\emfblip) or a placeable WMF (\wmetafile8,
+// without its placeable header, which RTF does not keep), sized from its
+// header.
+func metafile(data []byte) (pict, bool) {
+	le32 := func(i int) int { return int(int32(le.LittleEndian.Uint32(data[i:]))) }
+	le16 := func(i int) int { return int(int16(le.LittleEndian.Uint16(data[i:]))) }
+	switch {
+	case len(data) >= 88 && le32(0) == 1 && string(data[40:44]) == " EMF":
+		// rclFrame: the picture's bounds in hundredths of a millimetre
+		w, h := le32(32)-le32(24), le32(36)-le32(28)
+		if w <= 0 || h <= 0 {
+			return pict{}, false
+		}
+		return pict{`\emfblip`, data, w, h, w * 1440 / 2540, h * 1440 / 2540}, true
+	case len(data) >= 22+18 && le.LittleEndian.Uint32(data) == 0x9AC6CDD7:
+		inch := int(le.LittleEndian.Uint16(data[14:]))
+		w, h := le16(10)-le16(6), le16(12)-le16(8)
+		if inch <= 0 || w <= 0 || h <= 0 {
+			return pict{}, false
+		}
+		// MM_ANISOTROPIC; \picw, \pich in hundredths of a millimetre
+		return pict{`\wmetafile8`, data[22:], w * 2540 / inch, h * 2540 / inch, w * 1440 / inch, h * 1440 / inch}, true
+	}
+	return pict{}, false
 }

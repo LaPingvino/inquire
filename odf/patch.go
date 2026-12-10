@@ -57,6 +57,9 @@ func patch(b *bundle.Bundle, src []byte, idx *office.Index, out io.Writer) error
 			}
 			return p.unitXML(u, p.tmplFor(els[slot]))
 		})
+	if _, err := office.Parse([]byte(content)); err != nil {
+		return fresh(b, out) // an edit took a section's start or end tag with it
+	}
 	content = p.withAutoStyles(content)
 	content = p.withChanges(content)
 	if content != string(r.content) {

@@ -163,13 +163,30 @@ tracked insertions underlined and deletions struck through. With a
 [page]
 paper = "a5"
 
-[master.Default]
-frames = [
-  { name = "left",  x = "1cm",   y = "1.5cm", w = "6cm", h = "17cm", flow = "main" },
-  { name = "right", x = "7.8cm", y = "1.5cm", w = "6cm", h = "17cm", flow = "main" },
-  { name = "foot",  x = "1cm",   y = "19.6cm", w = "12.8cm", h = "0.6cm",
-    text = "{{title}} — {{page}}/{{pages}}", style = "Footer" },
-]
+[[master.Default.frames]]
+name = "left"
+x = "1cm"
+y = "1.5cm"
+w = "6cm"
+h = "17cm"
+flow = "main"
+
+[[master.Default.frames]]
+name = "right"
+x = "7.8cm"
+y = "1.5cm"
+w = "6cm"
+h = "17cm"
+flow = "main"
+
+[[master.Default.frames]]
+name = "foot"
+x = "1cm"
+y = "19.6cm"
+w = "12.8cm"
+h = "0.6cm"
+text = "{{title}} — {{page}}/{{pages}}"
+style = "Footer"
 ```
 
 ## Citations, sources, languages

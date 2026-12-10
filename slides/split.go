@@ -210,9 +210,10 @@ func SplitDoc(d *model.Doc, level int) []Slide {
 			content = true
 			continue
 		case bl.Kind == model.Heading && bl.Level <= level && slide != "same" && cur != nil && cur.Anchor != nil &&
-			cur.Heading == nil && len(cur.Body) == 0 && len(cur.Notes) == 0:
+			cur.Heading == nil && len(cur.Body) == 0 && len(cur.Notes) == 0 && bl.Attr.ID == "":
 			// a title given to an untitled slide: the heading right after its
-			// anchoring break
+			// anchoring break (one with an id of its own anchors its own
+			// slide: the break's slide is an empty one)
 			cur.Heading, cur.Title = bl, bl.Inlines
 			cur.Section = bl.Level < level
 			cur.Source = append(cur.Source, addr)

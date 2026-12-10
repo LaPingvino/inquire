@@ -103,6 +103,10 @@ func (d *source) inlines(pt *part, p *office.Node) []model.Inline {
 			runs = append(runs, office.Run{Marks: marks, Leaf: leaf})
 		case "br":
 			runs = append(runs, office.Run{Leaf: model.Inline{Kind: model.HardBreak}})
+		case "m": // a14:m: Office Math
+			if tex := office.OMML(k); tex != "" {
+				runs = append(runs, office.Run{Leaf: model.Inline{Kind: model.RawInline, URL: "latex", Text: "$" + tex + "$"}})
+			}
 		case "fld":
 			marks, _ := d.runMarks(pt, k.Child(nsA, "rPr"))
 			leaf := model.T(k.Child(nsA, "t").InnerText())

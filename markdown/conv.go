@@ -201,6 +201,40 @@ func (c *conv) inlines(n ast.Node) []model.Inline {
 	for k := n.FirstChild(); k != nil; k = k.NextSibling() {
 		out = c.inline(out, k)
 	}
+	return htmlSubSup(out)
+}
+
+// htmlSubSup makes <sup>…</sup> and <sub>…</sub> around Markdown
+// (what the writer writes for a superscript holding a link or emphasis)
+// a superscript or subscript.
+func htmlSubSup(ins []model.Inline) []model.Inline {
+	tags := map[string]model.InlineKind{"sup": model.Sup, "sub": model.Sub}
+	var out []model.Inline
+	for i := 0; i < len(ins); i++ {
+		in := ins[i]
+		name := ""
+		if in.Kind == model.RawInline && in.URL == "html" {
+			name = strings.ToLower(strings.TrimSuffix(strings.TrimPrefix(in.Text, "<"), ">"))
+		}
+		kind, ok := tags[name]
+		if !ok {
+			out = append(out, in)
+			continue
+		}
+		end := -1
+		for j := i + 1; j < len(ins); j++ {
+			if ins[j].Kind == model.RawInline && ins[j].URL == "html" && strings.EqualFold(ins[j].Text, "</"+name+">") {
+				end = j
+				break
+			}
+		}
+		if end < 0 {
+			out = append(out, in)
+			continue
+		}
+		out = append(out, model.Inline{Kind: kind, Children: append([]model.Inline(nil), ins[i+1:end]...)})
+		i = end
+	}
 	return out
 }
 

@@ -402,12 +402,22 @@ Scribus SLA:
 [page]
 paper = "a4"
 
-[master.Default]
-frames = [
-  { name = "body",   x = "2.5cm", y = "2.5cm", w = "16cm", h = "24cm", flow = "main" },
-  { name = "footer", x = "2.5cm", y = "27.5cm", w = "16cm", h = "1cm",
-    text = "{{title}} — {{page}}/{{pages}}", style = "Footer" },
-]
+[[master.Default.frames]]
+name = "body"
+x = "2.5cm"
+y = "2.5cm"
+w = "16cm"
+h = "24cm"
+flow = "main"
+
+[[master.Default.frames]]
+name = "footer"
+x = "2.5cm"
+y = "27.5cm"
+w = "16cm"
+h = "1cm"
+text = "{{title}} — {{page}}/{{pages}}"
+style = "Footer"
 
 [master.TwoColumn]
 based-on = "Default"

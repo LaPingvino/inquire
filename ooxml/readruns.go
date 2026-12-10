@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/LaPingvino/inquire/images"
 	"github.com/LaPingvino/inquire/internal/office"
 	"github.com/LaPingvino/inquire/model"
 )
@@ -63,6 +64,15 @@ func (ps *pstate) skip(what string) { ps.opaque = append(ps.opaque, what) }
 //nolint:gocyclo // one case an element
 func (ps *pstate) walk(n *office.Node, marks []office.Mark) {
 	for _, k := range n.Elements() {
+		if k.Is(office.NSMath, "oMath") || k.Is(office.NSMath, "oMathPara") {
+			// Office Math: LaTeX for other formats; its bytes stay
+			ps.skip("m:" + k.Name.Local)
+			ps.content = true
+			if tex := office.OMML(k); tex != "" {
+				ps.leaf(model.Inline{Kind: model.RawInline, URL: "latex", Text: "$" + tex + "$"}, marks)
+			}
+			continue
+		}
 		if k.Name.Space != W {
 			ps.skip(k.Name.Local)
 			ps.content = true
@@ -88,6 +98,10 @@ func (ps *pstate) walk(n *office.Node, marks []office.Mark) {
 				ps.leaf(model.Inline{Kind: model.Field, Text: name}, marks)
 			} else {
 				ps.skip("field:" + strings.TrimSpace(k.Get(W, "instr")))
+				if url, _ := fieldTarget(k.Get(W, "instr")); url != "" && !hasLink(marks) && (url[0] != '#' || ps.r.isTarget(url[1:])) {
+					ps.walk(k, append(marks, office.Mark{Kind: model.Link, URL: url, Key: fmt.Sprint("fld", k.Start)}))
+					continue
+				}
 				ps.walk(k, marks)
 			}
 		case "bookmarkStart":
@@ -159,10 +173,10 @@ func (ps *pstate) bookmarkStart(k *office.Node, marks []office.Mark) {
 			ps.fieldText.Reset()
 			return
 		}
-	case !ps.sawText && ps.bm == "" && validID(name):
+	case !ps.sawText && ps.bm == "" && ps.r.validID(name):
 		ps.bm, ps.bmID = name, id
 		return
-	case validID(name):
+	case ps.r.validID(name):
 		ps.active = append(ps.active, office.Mark{Kind: model.Span, Key: "b" + id, Attr: model.Attr{ID: name}})
 		return
 	}
@@ -249,6 +263,14 @@ func (ps *pstate) run(k *office.Node, marks []office.Mark) {
 			ps.leaf(model.Inline{Kind: model.HardBreak}, marks)
 		case "drawing":
 			ps.drawing(c, marks)
+		case "ruby":
+			// the base text, the reading as the span's ruby attribute
+			ps.skip("w:ruby")
+			m := office.Mark{Kind: model.Span, Key: fmt.Sprint("ruby", c.Start)}
+			m.Attr.Set("ruby", strings.TrimSpace(wText(c.Child(W, "rt"))))
+			if base := c.Child(W, "rubyBase"); base != nil {
+				ps.walk(base, append(marks, m))
+			}
 		case "footnoteReference":
 			ps.leaf(model.Inline{Kind: model.NoteRef, Text: ps.r.noteLabel(c.Get(W, "id"))}, marks)
 		case "commentReference":
@@ -284,6 +306,9 @@ func (ps *pstate) fldChar(typ string, marks []office.Mark) {
 		if ps.fldDepth == 1 && !ps.fldResult {
 			ps.separate(marks)
 		}
+		if ps.fldDepth == 1 {
+			ps.end(fieldLinkKey)
+		}
 		ps.fldDepth = max(ps.fldDepth-1, 0)
 	}
 }
@@ -299,8 +324,89 @@ func (ps *pstate) separate(marks []office.Mark) {
 		ps.fldDepth = 1
 	} else {
 		ps.skip("field:" + instr)
+		if url, _ := fieldTarget(instr); url != "" && !hasLink(marks) && (url[0] != '#' || ps.r.isTarget(url[1:])) {
+			ps.active = append(ps.active, office.Mark{Kind: model.Link, URL: url, Key: fieldLinkKey})
+		}
 	}
 	ps.fldResult = true
+}
+
+// fieldLinkKey marks the link a HYPERLINK or REF \h field's result is.
+const fieldLinkKey = "fieldlink"
+
+func hasLink(marks []office.Mark) bool {
+	for _, m := range marks {
+		if m.Kind == model.Link {
+			return true
+		}
+	}
+	return false
+}
+
+// fieldTarget reads a field instruction that points somewhere: the link
+// its result is ("" when it is not one) and the bookmark it names.
+// HYPERLINK "url", HYPERLINK \l "name" and REF/PAGEREF/NOTEREF name (a
+// link with \h).
+func fieldTarget(instr string) (url, anchor string) {
+	args := fieldArgs(instr)
+	if len(args) < 2 {
+		return "", ""
+	}
+	switch strings.ToUpper(args[0]) {
+	case "HYPERLINK":
+		for i := 1; i < len(args); i++ {
+			switch {
+			case args[i] == `\l` && i+1 < len(args):
+				anchor = args[i+1]
+				i++
+			case strings.HasPrefix(args[i], `\`):
+				if i+1 < len(args) && !strings.HasPrefix(args[i+1], `\`) && args[i] != `\n` && args[i] != `\h` {
+					i++ // a switch with a value: \o "tip", \t "frame"
+				}
+			case url == "":
+				url = args[i]
+			}
+		}
+		if anchor != "" {
+			url += "#" + anchor
+		}
+		return url, anchor
+	case "REF", "PAGEREF", "NOTEREF":
+		anchor = args[1]
+		for _, a := range args[2:] {
+			if a == `\h` {
+				return "#" + anchor, anchor
+			}
+		}
+		return "", anchor
+	}
+	return "", ""
+}
+
+// fieldArgs splits a field instruction into words, a quoted one as one.
+func fieldArgs(instr string) []string {
+	var out []string
+	s := strings.TrimSpace(instr)
+	for s != "" {
+		if s[0] == '"' {
+			end := strings.IndexByte(s[1:], '"')
+			if end < 0 {
+				out = append(out, s[1:])
+				break
+			}
+			out = append(out, s[1:1+end])
+			s = strings.TrimSpace(s[end+2:])
+			continue
+		}
+		end := strings.IndexAny(s, " \t")
+		if end < 0 {
+			out = append(out, s)
+			break
+		}
+		out = append(out, s[:end])
+		s = strings.TrimSpace(s[end:])
+	}
+	return out
 }
 
 func (ps *pstate) comment(id string, marks []office.Mark) {
@@ -309,7 +415,7 @@ func (ps *pstate) comment(id string, marks []office.Mark) {
 	if n != nil {
 		var paras []string
 		for _, p := range n.Children(W, "p") {
-			paras = append(paras, p.InnerText())
+			paras = append(paras, wText(p))
 		}
 		in.Text = strings.Join(paras, "\n")
 		if a := n.Get(W, "author"); a != "" && a != "InQuire" {
@@ -362,13 +468,18 @@ func commentHash(in *model.Inline) string {
 func (ps *pstate) drawing(d *office.Node, marks []office.Mark) {
 	blip := d.Find(A, "blip")
 	pic := d.Find(PIC, "pic")
-	if blip == nil || pic == nil || blip.Get(R, "embed") == "" {
+	if blip == nil || pic == nil || blip.Get(R, "embed") == "" && blip.Get(R, "link") == "" {
 		ps.skip("w:drawing")
 		ps.content = true
 		return
 	}
-	target, _ := ps.r.rels.target(blip.Get(R, "embed"))
-	asset, ok := ps.r.asset(target)
+	asset, ok := "", false
+	if id := blip.Get(R, "embed"); id != "" {
+		target, _ := ps.r.rels.target(id)
+		asset, ok = ps.r.asset(target)
+	} else if target, external := ps.r.rels.target(blip.Get(R, "link")); external && images.IsRemote(target) {
+		asset, ok = target, true // a picture linked by its address
+	}
 	if !ok {
 		ps.skip("w:drawing")
 		ps.content = true
@@ -414,4 +525,30 @@ func trimLead(ins []model.Inline) []model.Inline {
 		}
 	}
 	return ins
+}
+
+// wText is the text of an element's runs: their w:t, tabs and breaks,
+// not the white space between the elements of pretty-printed XML.
+func wText(n *office.Node) string {
+	var sb strings.Builder
+	var walk func(n *office.Node)
+	walk = func(n *office.Node) {
+		for _, k := range n.Elements() {
+			switch {
+			case k.Is(W, "t"):
+				sb.WriteString(k.InnerText())
+			case k.Is(W, "tab"):
+				sb.WriteByte('\t')
+			case k.Is(W, "br"), k.Is(W, "cr"):
+				sb.WriteByte('\n')
+			case k.Is(W, "del"), k.Is(W, "rPr"), k.Is(W, "pPr"), k.Is(W, "instrText"):
+			default:
+				walk(k)
+			}
+		}
+	}
+	if n != nil {
+		walk(n)
+	}
+	return sb.String()
 }

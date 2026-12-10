@@ -107,9 +107,29 @@ func describe(p style.Props) string {
 // overflow); filled in by the renderer.
 var renderProblems = func(*bundle.Bundle) []check.Problem { return nil }
 
-// formatOptions are the registry's options for convert.
-func formatOptions(show bool) formats.Options {
-	return formats.Options{Passthrough: true, ShowChanges: show}
+// formatOptions are the registry's options for convert: its defaults,
+// with the office package kept (passthrough) only when out can use it.
+func formatOptions(in, out string, show bool) formats.Options {
+	return formats.Options{Passthrough: keepsPackage(in, out), ShowChanges: show}
+}
+
+// keepsPackage reports whether converting in to out should keep in's
+// office package for a patched export: out is the same format (a
+// .docx written back as .docx), or a bundle folder or .inq that keeps
+// it for a later export. Any other output gets the plain reading, with
+// no opaque blocks standing for what only the package could write.
+func keepsPackage(in, out string) bool {
+	fi, okIn := formats.ForPath(in)
+	if fo, ok := formats.ForPath(out); okIn && ok && fi.Name == fo.Name {
+		return true
+	}
+	switch strings.ToLower(filepath.Ext(out)) {
+	case ".inq":
+		return true
+	case "":
+		return true // a bundle folder
+	}
+	return false
 }
 
 func cmdConvert(e *Env, c *ctx) error {
@@ -119,7 +139,7 @@ func cmdConvert(e *Env, c *ctx) error {
 		return err
 	}
 	in, out := c.args[0], c.args[1]
-	opt := formatOptions(*show)
+	opt := formatOptions(in, out, *show)
 	b, err := formats.ReadFile(in, opt)
 	if err != nil {
 		return err

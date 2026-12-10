@@ -6,6 +6,9 @@ import (
 	"fmt"
 	"hash/crc32"
 	"io"
+	"path"
+	"regexp"
+	"strings"
 )
 
 // Package is a zip package (DOCX, ODT) read from bytes.
@@ -149,4 +152,79 @@ func addStored(z *zip.Writer, h *zip.FileHeader, data []byte) error {
 	}
 	_, err = fw.Write(data)
 	return err
+}
+
+// strictNS is an ISO Strict OOXML namespace: http://purl.oclc.org/ooxml/
+// area/rest is the transitional http://schemas.openxmlformats.org/area/
+// 2006/rest (relationship types included).
+var strictNS = regexp.MustCompile(`http://purl\.oclc\.org/ooxml/([A-Za-z]+)/`)
+
+// Transitional is a Strict OOXML package with its namespaces and
+// relationship types renamed to the transitional ones the readers know;
+// ok is false (and data returned as it is) when the package is not
+// Strict. Strict-only value forms (percentages, measures with units)
+// stay as they are, so it is for reading, not for patching.
+func Transitional(data []byte) (out []byte, ok bool, err error) {
+	p, err := OpenPackage(data)
+	if err != nil {
+		return data, false, err
+	}
+	changed := map[string][]byte{}
+	for _, f := range p.Files {
+		if !strings.HasSuffix(f.Name, ".xml") && !strings.HasSuffix(f.Name, ".rels") {
+			continue
+		}
+		d, err := p.Read(f.Name)
+		if err != nil || !strictNS.Match(d) {
+			continue
+		}
+		d = strictNS.ReplaceAll(d, []byte("http://schemas.openxmlformats.org/${1}/2006/"))
+		d = bytes.ReplaceAll(d, []byte("/relationships/extendedProperties"), []byte("/relationships/extended-properties"))
+		changed[f.Name] = d
+	}
+	if len(changed) == 0 {
+		return data, false, nil
+	}
+	var buf bytes.Buffer
+	if err := p.Rewrite(&buf, changed, nil); err != nil {
+		return data, false, err
+	}
+	return buf.Bytes(), true, nil
+}
+
+// AssetName is the file name a package picture gets in a bundle's
+// assets/: its part's base name without spaces, with an extension
+// sniffed from its bytes when it has none (ODF names an object's
+// replacement picture "ObjectReplacements/Object 1").
+func AssetName(part string, data []byte) string {
+	name := strings.ReplaceAll(path.Base(part), " ", "-")
+	if path.Ext(name) != "" {
+		return name
+	}
+	return name + sniffExt(data)
+}
+
+func sniffExt(d []byte) string {
+	head := d[:min(len(d), 512)]
+	switch {
+	case bytes.HasPrefix(d, []byte("\x89PNG")):
+		return ".png"
+	case bytes.HasPrefix(d, []byte("\xff\xd8")):
+		return ".jpg"
+	case bytes.HasPrefix(d, []byte("GIF8")):
+		return ".gif"
+	case bytes.HasPrefix(d, []byte("BM")):
+		return ".bmp"
+	case bytes.HasPrefix(d, []byte("II*\x00")), bytes.HasPrefix(d, []byte("MM\x00*")):
+		return ".tif"
+	case bytes.HasPrefix(d, []byte("\xd7\xcd\xc6\x9a")):
+		return ".wmf"
+	case len(d) > 44 && bytes.Equal(d[40:44], []byte(" EMF")):
+		return ".emf"
+	case bytes.HasPrefix(d, []byte("VCLMTF")):
+		return ".svm"
+	case bytes.Contains(head, []byte("<svg")):
+		return ".svg"
+	}
+	return ".bin"
 }

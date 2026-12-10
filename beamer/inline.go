@@ -2,6 +2,7 @@ package beamer
 
 import (
 	"strings"
+	"unicode/utf8"
 
 	"github.com/LaPingvino/inquire/latex"
 	"github.com/LaPingvino/inquire/model"
@@ -24,6 +25,13 @@ func (p *inl) text(s string) {
 }
 
 func (p *inl) add(in model.Inline) { p.out = append(p.out, in) }
+
+// endsInSpace reports whether the text so far ends in a space (or
+// nothing is there yet).
+func (p *inl) endsInSpace() bool {
+	n := len(p.out)
+	return n == 0 || p.out[n-1].Kind == model.Text && strings.HasSuffix(p.out[n-1].Text, " ")
+}
 
 func (p *inl) raw(s string) {
 	if n := len(p.out); n > 0 && p.out[n-1].Kind == model.RawInline && p.out[n-1].URL == "latex" {
@@ -99,8 +107,9 @@ func inlines(s string, r *reader) []model.Inline {
 			i = p.command(s, i)
 			continue
 		}
-		p.text(string(c))
-		i++
+		_, size := utf8.DecodeRuneInString(s[i:])
+		p.text(s[i : i+size])
+		i += size
 	}
 	return p.out
 }
@@ -131,6 +140,10 @@ func (p *inl) command(s string, i int) int {
 		if isLetter(name[0]) {
 			if _, m, ok := group(s, n); ok && m == n+2 { // \ldots{}
 				n = m
+			} else if name == "textbackslash" { // \textbackslash name: TeX eats the space
+				for n < len(s) && s[n] == ' ' {
+					n++
+				}
 			}
 		}
 		return n
@@ -156,7 +169,14 @@ func (p *inl) command(s string, i int) int {
 	}
 	if k, ok := wrapKinds[name]; ok {
 		if arg, next, ok := group(s, n); ok {
+			// space at the argument's edges is the text's: it stands outside
+			if t := strings.TrimLeft(arg, " \t\n"); len(t) < len(arg) && !p.endsInSpace() {
+				p.text(" ")
+			}
 			p.add(model.Inline{Kind: k, Children: inlines(arg, p.r)})
+			if t := strings.TrimRight(arg, " \t\n"); len(t) < len(arg) && strings.TrimSpace(arg) != "" {
+				p.text(" ")
+			}
 			return next
 		}
 	}
@@ -175,6 +195,14 @@ func (p *inl) command(s string, i int) int {
 			p.add(model.Inline{Kind: model.CodeSpan, Text: model.PlainText(inlines(arg, p.r))})
 			return next
 		}
+	case "LR", "RL", "textLR", "textRL":
+		// bidi's direction commands: the text, with its direction
+		if arg, next, ok := group(s, n); ok {
+			sp := model.Inline{Kind: model.Span, Children: inlines(arg, p.r)}
+			sp.Attr.Set("dir", map[bool]string{true: "ltr", false: "rtl"}[strings.HasSuffix(name, "LR")])
+			p.add(sp)
+			return next
+		}
 	case "alert":
 		if arg, next, ok := group(s, n); ok {
 			p.add(model.Inline{Kind: model.Span, Attr: model.Attr{Classes: []string{"alert"}}, Children: inlines(arg, p.r)})
@@ -184,6 +212,27 @@ func (p *inl) command(s string, i int) int {
 		if url, m, ok := group(s, n); ok {
 			if arg, next, ok := group(s, m); ok {
 				p.add(model.Inline{Kind: model.Link, URL: unescapeURL(url), Children: inlines(arg, p.r)})
+				return next
+			}
+		}
+	case "hyperref", "hyperlink":
+		// \hyperref[label]{text}, \hyperlink{target}{text}: a link in the document
+		target, m, ok := bracket(s, n, '[')
+		if name == "hyperlink" {
+			target, m, ok = group(s, n)
+		}
+		// a frame's target may name an overlay: algorithm<1>
+		if k := strings.IndexByte(target, '<'); k > 0 && strings.HasSuffix(target, ">") {
+			target = target[:k]
+		}
+		if arg, next, ok2 := group(s, m); ok && ok2 && strings.TrimSpace(target) != "" {
+			p.add(model.Inline{Kind: model.Link, URL: "#" + strings.TrimSpace(target), Children: inlines(arg, p.r)})
+			return next
+		}
+	case "hypertarget": // \hypertarget{name}{text}: a place links go to
+		if name, m, ok := group(s, n); ok && strings.TrimSpace(name) != "" {
+			if arg, next, ok := group(s, m); ok {
+				p.add(model.Inline{Kind: model.Span, Attr: model.Attr{ID: strings.TrimSpace(name)}, Children: inlines(arg, p.r)})
 				return next
 			}
 		}

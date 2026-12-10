@@ -32,6 +32,10 @@ func TestJoinSplit(t *testing.T) {
 			{ID: "s6", Master: ContentMaster, Title: []model.Inline{model.T("T6")}},
 			{ID: "s7", Master: TitleMaster, Body: []*model.Block{para("y")}, Notes: []*model.Block{para("n")}},
 		},
+		"empty then titled": { // an empty first slide does not take the next one's title
+			{ID: "s1", Master: TitleMaster},
+			{ID: "s2", Master: ContentMaster, Title: []model.Inline{model.T("MyTitle")}, Body: []*model.Block{para("z")}},
+		},
 		"section first": {
 			{ID: "s1", Master: SectionMaster, Title: []model.Inline{model.T("Intro")}},
 			{ID: "s2", Master: TitleMaster, Title: []model.Inline{model.T("Again a title")}},

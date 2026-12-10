@@ -3,7 +3,6 @@ package odp
 import (
 	"fmt"
 	"os"
-	"path"
 	"regexp"
 	"strconv"
 	"strings"
@@ -323,6 +322,10 @@ func (d *deck) readShapes(p *page) {
 			sh.kind = shPage // forms, animations, foreign elements
 		case n.Is(nsDraw, "frame"):
 			d.frame(p, sh)
+		case !n.Is(nsDraw, "g") && len(textEls(n)) > 0:
+			// a shape's own text (a custom shape, a rectangle, …) reads as
+			// a text box's
+			sh.kind, sh.box, sh.els = shText, n, textEls(n)
 		case strings.TrimSpace(n.InnerText()) != "":
 			sh.kind = shRaw // custom shapes, groups, … with text
 		default:
@@ -356,10 +359,10 @@ func (d *deck) frame(p *page, sh *shape) {
 		default:
 			sh.kind = shText
 		}
+	case n.Child(nsTable, "table") != nil: // before the picture: a table's is its preview
+		sh.kind = shTable
 	case n.Child(nsDraw, "image") != nil:
 		sh.kind = shPic
-	case n.Child(nsTable, "table") != nil:
-		sh.kind = shTable
 	case strings.TrimSpace(n.InnerText()) != "":
 		sh.kind = shRaw
 	default:
@@ -521,9 +524,10 @@ func (d *deck) asset(href string) string {
 	if err != nil {
 		return ""
 	}
-	a := "assets/" + path.Base(part)
+	name := office.AssetName(part, data)
+	a := "assets/" + name
 	for n := 2; d.files[a] != nil; n++ {
-		a = fmt.Sprintf("assets/%d-%s", n, path.Base(part))
+		a = fmt.Sprintf("assets/%d-%s", n, name)
 	}
 	d.files[a] = data
 	d.assetOf[part] = a

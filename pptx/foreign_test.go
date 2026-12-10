@@ -159,9 +159,10 @@ second line
 {#s2-2}
 A plain line, slide {{page}}
 
-{=pptx #s2-x5 kind=chart text="Chart 4"}
+{=pptx #s2-x5 kind=chart name="Chart 4"}
 
-{=pptx #s2-x6 kind=grpSp text="In a group"}
+{#s2-3}
+In a group
 
 ::: notes
 Mention the north.
@@ -201,7 +202,7 @@ Mention the north.
 		}
 	}
 	// deleting the chart's line removes the chart
-	edited(t, b, `{=pptx #s2-x5 kind=chart text="Chart 4"}`, "")
+	edited(t, b, `{=pptx #s2-x5 kind=chart name="Chart 4"}`, "")
 	x = string(unzip(t, export(t, b))["ppt/slides/slide1.xml"])
 	if strings.Contains(x, "Chart 4") || !strings.Contains(x, "Group 5") {
 		t.Error("chart not removed alone")
@@ -307,5 +308,34 @@ func TestForeignShapeKeys(t *testing.T) {
 		if !strings.Contains(x, keep) {
 			t.Errorf("lost %q", keep)
 		}
+	}
+}
+
+// A group's shapes are read as the slide's own; an edit to one keeps it
+// inside its group.
+func TestForeignGroupEdit(t *testing.T) {
+	b, err := Read(foreignDeck(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited(t, b, "In a group", "Edited in a group")
+	x := string(unzip(t, export(t, b))["ppt/slides/slide1.xml"])
+	if !strings.Contains(x, `<p:grpSp><p:nvGrpSpPr><p:cNvPr id="6" name="Group 5"/>`) || !strings.Contains(x, "Edited in a group</a:t></a:r></a:p></p:txBody></p:sp></p:grpSp>") {
+		t.Errorf("group:\n%s", x)
+	}
+}
+
+// Alternate content reads as the choice PowerPoint shows; its Office Math
+// as LaTeX.
+func TestForeignMathChoice(t *testing.T) {
+	b, err := Read(foreignDeckWith(t, `<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">`+
+		`<mc:Choice xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main" Requires="a14"><p:sp><p:nvSpPr><p:cNvPr id="9" name="Math"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/>`+
+		`<p:txBody><a:bodyPr/><a:p><a:r><a:t>So </a:t></a:r><a14:m><m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:r><m:t>E</m:t></m:r></m:oMath></a14:m></a:p></p:txBody></p:sp></mc:Choice>`+
+		`<mc:Fallback><p:sp><p:txBody><a:p><a:r><a:t>Picture of math</a:t></a:r></a:p></p:txBody></p:sp></mc:Fallback></mc:AlternateContent>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.Content, "So `$E$`{=latex}") || strings.Contains(b.Content, "Picture of math") {
+		t.Errorf("content:\n%s", b.Content)
 	}
 }

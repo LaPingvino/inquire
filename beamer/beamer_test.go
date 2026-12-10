@@ -109,3 +109,137 @@ func TestMathSymbolsBack(t *testing.T) {
 		t.Errorf("%s", b.Content)
 	}
 }
+
+// Non-ASCII text outside commands keeps its characters.
+func TestNonASCII(t *testing.T) {
+	b, err := Import("\\documentclass{beamer}\n\\begin{document}\n\\begin{frame}{Überblick}\n中文内容 café — ĉu?\n\\end{frame}\n\\end{document}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Überblick", "中文内容 café — ĉu?"} {
+		if !strings.Contains(b.Content, want) {
+			t.Errorf("missing %q in\n%s", want, b.Content)
+		}
+	}
+}
+
+// Space at the edge of a command's argument stays between the words.
+func TestArgumentEdgeSpace(t *testing.T) {
+	b, err := Import("\\documentclass{beamer}\n\\begin{document}\n\\begin{frame}{T}\nThe Toolkit\\sout{ further provides} a \\textbf{home }for tools.\n\\end{frame}\n\\end{document}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.Content, "The Toolkit {-further provides-} a *home* for tools.") {
+		t.Errorf("content:\n%s", b.Content)
+	}
+}
+
+// Math holding an environment stays one piece of the paragraph.
+func TestMathWithEnvironment(t *testing.T) {
+	m := `$y=\left\{\begin{matrix}0\\1\end{matrix}\right.$`
+	b, err := Import("\\documentclass{beamer}\n\\begin{document}\n\\begin{frame}\n" + m + "\n\\end{frame}\n\\end{document}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.Content, "`"+m+"`{=latex}") || strings.Contains(b.Content, "```") {
+		t.Errorf("content:\n%s", b.Content)
+	}
+}
+
+// bidi's \LR and \RL are text with a direction.
+func TestDirectionCommands(t *testing.T) {
+	b, err := Import("\\documentclass{beamer}\n\\begin{document}\n\\begin{frame}\nيدعم \\LR{Beamer} و\\RL{عربي}\n\n\\LR{bidi} \\LR{\\textbackslash newfontfamily}\n\\end{frame}\n\\end{document}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.Content, `[Beamer]{dir=ltr}`) || !strings.Contains(b.Content, `[عربي]{dir=rtl}`) ||
+		!strings.Contains(b.Content, "[bidi]{dir=ltr} [\\\\newfontfamily]{dir=ltr}") {
+		t.Errorf("content:\n%s", b.Content)
+	}
+}
+
+// Indented frames are frames.
+func TestIndentedFrames(t *testing.T) {
+	b, err := Import("\\documentclass{beamer}\n\\begin{document}\n\t% Intro\n\t\\begin{frame}{One}\n\t\tText\n\t\\end{frame}\n\\end{document}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.Content, "## One") || !strings.Contains(b.Content, "\nText\n") {
+		t.Errorf("content:\n%s", b.Content)
+	}
+}
+
+// \hyperref and \hyperlink are links in the document, also at a line's
+// start.
+func TestInternalLinks(t *testing.T) {
+	b, err := Import("\\documentclass{beamer}\n\\begin{document}\n\\begin{frame}\n\\hyperref[ln20]{Line 20.} Cf. \\hyperlink{sec}{there}.\n\\end{frame}\n\\end{document}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.Content, "[Line 20.](#ln20) Cf. [there](#sec).") {
+		t.Errorf("content:\n%s", b.Content)
+	}
+}
+
+// What a Beamer round trip used to lose: the first heading when the deck's
+// title is another, the body and notes of the title slide, internal
+// links' text, and footnotes no text cites.
+func TestRoundTripKeepsText(t *testing.T) {
+	b, err := bundle.Parse("+++\n[meta]\ntitle = \"Deck title\"\nkind = \"slides\"\n+++\n# First heading\n\nOpening words.\n\n" +
+		"::: notes\nSpeak slowly.\n:::\n\n# Second\n\nSee [the start](#first-heading) and a {--deleted[^2]--} note.\n\n" +
+		"[^1]: An endnote nobody cites.\n\n[^2]: A note only a deletion cites.\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := Write(b)
+	back, err := Import(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"First heading", "Opening words.", "Speak slowly.", "[the start](#first-heading)",
+		"An endnote nobody cites.", "A note only a deletion cites."} {
+		if !strings.Contains(back.Content, want) {
+			t.Errorf("lost %q:\n%s\n--- beamer\n%s", want, back.Content, out)
+		}
+	}
+	if n := strings.Count(back.Content, "Opening words."); n != 1 {
+		t.Errorf("the first slide's text %d times:\n%s", n, back.Content)
+	}
+	if back.Meta.Title != "Deck title" {
+		t.Errorf("title %q", back.Meta.Title)
+	}
+
+	// a title slide with more than its title: the title page alone in its
+	// frame, the rest after it; read back, the notes stay on the title
+	// slide
+	b, _ = bundle.Parse("+++\n[meta]\nkind = \"slides\"\n+++\n# Deck\n\nAna\n\nMore words.\n\n::: notes\nWelcome.\n:::\n\n# Next\n\nText.\n")
+	out = Write(b)
+	if !strings.Contains(out, "\\begin{frame}\n\\titlepage\n\\end{frame}\n\n\\begin{frame}\nMore words.\n\n\\note{Welcome.}\n\\end{frame}") {
+		t.Errorf("title frame:\n%s", out)
+	}
+	back, _ = Import(out)
+	for _, want := range []string{"# Deck {master=Title}", "More words.", "Welcome."} {
+		if !strings.Contains(back.Content, want) {
+			t.Errorf("lost %q:\n%s", want, back.Content)
+		}
+	}
+	back, _ = Import("\\begin{document}\n\\begin{frame}\n\\titlepage\n\\note{Hi.}\n\\end{frame}\n\\end{document}\n")
+	if !strings.Contains(back.Content, "{master=Title}") || !strings.Contains(back.Content, "::: notes\nHi.\n:::") {
+		t.Errorf("title page with a note:\n%s", back.Content)
+	}
+}
+
+// A frame's label and \hypertarget are what \hyperlink goes to, with or
+// without an overlay.
+func TestLinkTargets(t *testing.T) {
+	b, err := Import("\\documentclass{beamer}\n\\begin{document}\n\\begin{frame}{A}\n\\hypertarget{back}{}\\hyperlink{algo<1>}{Go}\n\\end{frame}\n" +
+		"\\begin{frame}[label=algo]{B}\n\\hyperlink{back}{Return}\n\\end{frame}\n\\end{document}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"[Go](#algo)", "[]{#back}", "## B {#algo", "[Return](#back)"} {
+		if !strings.Contains(b.Content, want) {
+			t.Errorf("missing %q in\n%s", want, b.Content)
+		}
+	}
+}
