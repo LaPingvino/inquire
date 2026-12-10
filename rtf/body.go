@@ -1,6 +1,7 @@
 package rtf
 
 import (
+	le "encoding/binary"
 	"encoding/hex"
 	"strconv"
 	"strings"
@@ -262,6 +263,10 @@ func (em *emitter) field(g *node, st *state) {
 	if result == nil {
 		return
 	}
+	if src := includePicture(inst); src != "" { // a picture linked by its address
+		em.special(model.Inline{Kind: model.Image, URL: src, Text: strings.TrimSpace(em.rd.plain(result))}, st)
+		return
+	}
 	url := hyperlink(inst)
 	if url == "" {
 		inner := *st
@@ -277,6 +282,16 @@ func (em *emitter) field(g *node, st *state) {
 	look.ul = true // a link's underline is the link's
 	kids := em.build(em.runs[mark:], look)
 	em.runs = append(em.runs[:mark], run{special: &model.Inline{Kind: model.Link, URL: url, Children: kids}})
+}
+
+// includePicture is an INCLUDEPICTURE field's address ("" for another
+// field).
+func includePicture(inst string) string {
+	args := fieldArgs(inst)
+	if len(args) < 2 || !strings.EqualFold(args[0], "INCLUDEPICTURE") || strings.HasPrefix(args[1], `\`) {
+		return ""
+	}
+	return args[1]
 }
 
 // hyperlink is a HYPERLINK field's target ("" for another field):
@@ -323,11 +338,13 @@ func fieldArgs(s string) []string {
 	return out
 }
 
-// picture reads a PNG or JPEG picture into the assets.
+// picture reads a PNG, JPEG, EMF or WMF picture into the assets (a WMF
+// with the placeable header RTF leaves out, sized as shown).
 func (em *emitter) picture(g *node) {
 	ext := ""
 	var hexData []byte
 	var bin []byte
+	wGoal, hGoal := 0, 0
 	for _, k := range g.kids {
 		switch k.kind {
 		case word:
@@ -336,6 +353,14 @@ func (em *emitter) picture(g *node) {
 				ext = ".png"
 			case "jpegblip":
 				ext = ".jpg"
+			case "emfblip":
+				ext = ".emf"
+			case "wmetafile":
+				ext = ".wmf"
+			case "picwgoal":
+				wGoal = k.param
+			case "pichgoal":
+				hGoal = k.param
 			}
 		case text:
 			hexData = append(hexData, k.data...)
@@ -362,10 +387,32 @@ func (em *emitter) picture(g *node) {
 	if len(data) == 0 {
 		return
 	}
+	if ext == ".wmf" {
+		data = placeable(data, wGoal, hGoal)
+	}
 	em.rd.pictures++
 	name := "assets/image" + strconv.Itoa(em.rd.pictures) + ext
 	em.rd.files[name] = data
 	em.special(model.Inline{Kind: model.Image, URL: name}, &state{})
+}
+
+// placeable is a WMF's records with the placeable header before them
+// that a .wmf file has: its bounds the size shown (twips, 1440 an inch).
+func placeable(records []byte, w, h int) []byte {
+	if w <= 0 || h <= 0 {
+		w, h = 1440, 1440
+	}
+	hdr := make([]byte, 22)
+	le.LittleEndian.PutUint32(hdr, 0x9AC6CDD7)
+	le.LittleEndian.PutUint16(hdr[10:], uint16(min(w, 0x7fff)))
+	le.LittleEndian.PutUint16(hdr[12:], uint16(min(h, 0x7fff)))
+	le.LittleEndian.PutUint16(hdr[14:], 1440)
+	var sum uint16
+	for i := 0; i < 20; i += 2 {
+		sum ^= le.LittleEndian.Uint16(hdr[i:])
+	}
+	le.LittleEndian.PutUint16(hdr[20:], sum)
+	return append(hdr, records...)
 }
 
 // pn reads an old-style paragraph numbering ({\*\pn …} or {\pn …}).

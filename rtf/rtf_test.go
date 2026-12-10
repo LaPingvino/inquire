@@ -2,8 +2,10 @@ package rtf
 
 import (
 	"bytes"
+	le "encoding/binary"
 	"image"
 	"image/color"
+	"image/gif"
 	"image/png"
 	"os/exec"
 	"strconv"
@@ -310,5 +312,44 @@ func TestClassName(t *testing.T) {
 		if got := className(in); got != want {
 			t.Errorf("%q: %q, want %q", in, got, want)
 		}
+	}
+}
+
+// Pictures RTF has no keyword for are carried: a GIF and an SVG drawn as
+// PNGs, an EMF and a placeable WMF as metafiles (the WMF read back with
+// its placeable header), one named by its address as an INCLUDEPICTURE
+// field; none comes back as its description in the text.
+func TestPictureKinds(t *testing.T) {
+	b, err := bundle.Parse("![g](assets/a.gif) ![s](assets/d.svg) ![e](assets/m.emf) ![w](assets/m.wmf) ![remote one](https://example.org/x.png)\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var gifBuf bytes.Buffer
+	if err := gif.Encode(&gifBuf, image.NewPaletted(image.Rect(0, 0, 4, 3), color.Palette{color.White, color.Black}), nil); err != nil {
+		t.Fatal(err)
+	}
+	b.Files["assets/a.gif"] = gifBuf.Bytes()
+	b.Files["assets/d.svg"] = []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect width="20" height="10" fill="red"/></svg>`)
+	emf := make([]byte, 108)
+	le.LittleEndian.PutUint32(emf, 1)
+	le.LittleEndian.PutUint32(emf[32:], 1000) // rclFrame: 10 × 5 mm
+	le.LittleEndian.PutUint32(emf[36:], 500)
+	copy(emf[40:], " EMF")
+	b.Files["assets/m.emf"] = emf
+	records := []byte{1, 0, 9, 0, 0, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0} // a header and EOF
+	b.Files["assets/m.wmf"] = placeable(records, 1440, 720)
+	src := write(t, b, Options{})
+	for _, want := range []string{`\pngblip\picw4\pich3`, `\pngblip\picw20\pich10`, `\emfblip\picw1000\pich500\picwgoal566\pichgoal283`,
+		`\wmetafile8\picw2540\pich1270\picwgoal1440\pichgoal720`, `{\field{\*\fldinst{INCLUDEPICTURE "https://example.org/x.png" \\d}}{\fldrslt{remote one}}}`} {
+		if !strings.Contains(src, want) {
+			t.Errorf("missing %s in\n%s", want, src)
+		}
+	}
+	back := read(t, src)
+	if want := "![](assets/image1.png) ![](assets/image2.png) ![](assets/image3.emf) ![](assets/image4.wmf) ![remote one](https://example.org/x.png)\n"; back.Content != want {
+		t.Errorf("back:\n%s\nwant\n%s", back.Content, want)
+	}
+	if !bytes.Equal(back.Files["assets/image3.emf"], emf) || !bytes.Equal(back.Files["assets/image4.wmf"], b.Files["assets/m.wmf"]) {
+		t.Error("metafiles changed")
 	}
 }
