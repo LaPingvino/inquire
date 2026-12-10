@@ -254,6 +254,9 @@ const fieldPrefix = "_InQ"
 func (w *writer) note(label string) string {
 	w.noteN++
 	bl := w.notes[label]
+	saved := w.openLists // a note in a list item starts outside any list
+	w.openLists = nil
+	defer func() { w.openLists = saved }()
 	var body strings.Builder
 	if bl != nil {
 		for _, c := range bl.Children {

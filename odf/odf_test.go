@@ -353,13 +353,22 @@ func TestEdgeImport(t *testing.T) {
 func TestListItemBlocks(t *testing.T) {
 	b, err := bundle.Parse("1. first item\n\n   > quoted in the item\n\n   ::: Note\n   a div in the item\n   :::\n\n" +
 		"   - nested\n\n     | a | b |\n     |---|---|\n     | cell1 | cell2 |\n\n     after the table\n\n" +
-		"   ```\n   code line\n   ```\n\n2. second item\n")
+		"   ```\n   code line\n   ```\n\n2. second item[^n]\n\n[^n]: - in a note\n\n        | x |\n        |---|\n        | notecell |\n")
 	if err != nil {
 		t.Fatal(err)
 	}
 	data := export(t, b)
 	_, parts := officetest.Parts(t, data)
 	content := string(parts["content.xml"])
+	// a note's body stands apart: its lists open and close inside it
+	noteBody := regexp.MustCompile(`<text:note-body>.*?</text:note-body>`)
+	for _, nb := range noteBody.FindAllString(content, -1) {
+		if strings.Count(nb, "<text:list-item>")+strings.Count(nb, "<text:list-header>") !=
+			strings.Count(nb, "</text:list-item>")+strings.Count(nb, "</text:list-header>") || !strings.Contains(nb, "notecell") {
+			t.Errorf("a note's body closes lists outside it: %s", nb)
+		}
+	}
+	content = noteBody.ReplaceAllString(content, "")
 	depth := 0
 	for _, m := range regexp.MustCompile(`<(/?)(text:list-item|text:list-header|table:table)[ >]`).FindAllStringSubmatch(content, -1) {
 		switch {

@@ -111,7 +111,7 @@ func (w *writer) preamble(ss []slides.Slide) string {
 	}
 	m := w.b.Meta
 	title, subtitle, author := m.Title, "", m.Author
-	if len(ss) > 0 && ss[0].Master == slides.TitleMaster {
+	if len(ss) > 0 && w.isTitleSlide(ss[0]) {
 		if title == "" {
 			title = ss[0].TitleText()
 		}
@@ -138,14 +138,9 @@ func (w *writer) slide(s slides.Slide, n, level int) {
 	w.raws(s.Before)
 	defer w.raws(s.After)
 	switch {
-	case n == 0 && s.Master == slides.TitleMaster && s.Heading != nil:
-		if t := w.b.Meta.Title; t == "" || t == s.TitleText() || w.b.Files[PreambleFile] != nil {
-			w.titleFrame(s)
-			return
-		}
-		// the deck's title is not the first heading: a title page of its
-		// own, and the first slide a frame, so its heading is kept
-		w.sb.WriteString("\\begin{frame}\n\\titlepage\n\\end{frame}\n\n")
+	case n == 0 && w.isTitleSlide(s):
+		w.titleFrame(s)
+		return
 	case s.Section && s.Heading != nil:
 		cmd := map[int]string{1: "section", 2: "subsection"}[s.Heading.Level]
 		if cmd == "" {
@@ -176,6 +171,19 @@ func rawLatex(bl *model.Block) string {
 		return bl.Text
 	}
 	return ""
+}
+
+// isTitleSlide reports whether the first slide is written as the title
+// page: a title slide whose heading is the deck's title (or the deck
+// has none, or its own preamble). Else the first slide is a frame with
+// its heading, and the deck's title is in \title only: a title page
+// would show text the document has only in its metadata.
+func (w *writer) isTitleSlide(s slides.Slide) bool {
+	if s.Master != slides.TitleMaster || s.Heading == nil {
+		return false
+	}
+	t := w.b.Meta.Title
+	return t == "" || t == s.TitleText() || w.b.Files[PreambleFile] != nil
 }
 
 // titleFrame is the title page; body blocks that are not the subtitle

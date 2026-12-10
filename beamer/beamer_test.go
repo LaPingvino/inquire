@@ -131,6 +131,9 @@ func TestRoundTripKeepsText(t *testing.T) {
 			t.Errorf("lost %q:\n%s\n--- beamer\n%s", want, back.Content, out)
 		}
 	}
+	if n := strings.Count(back.Content, "Opening words."); n != 1 {
+		t.Errorf("the first slide's text %d times:\n%s", n, back.Content)
+	}
 	if back.Meta.Title != "Deck title" {
 		t.Errorf("title %q", back.Meta.Title)
 	}
