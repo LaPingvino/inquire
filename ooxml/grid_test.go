@@ -1,10 +1,12 @@
 package ooxml
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 
 	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/internal/office/officetest"
 )
 
 // boardGrid is a colofon table as a grid: set columns, a title across
@@ -54,5 +56,33 @@ func TestGridFreshDOCX(t *testing.T) {
 	}
 	if !strings.Contains(b2.Content, strings.TrimSuffix(boardGrid, "\n")) {
 		t.Errorf("read back:\n%s\nwant:\n%s", b2.Content, boardGrid)
+	}
+}
+
+// A DOCX's grid unedited is its own bytes; a cell's text edited writes
+// the table anew (one unit) and leaves the paragraph after it.
+func TestGridPassthroughDOCX(t *testing.T) {
+	b, err := bundle.Parse(boardGrid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := export(t, b)
+	b2, err := Read(src, Options{Passthrough: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if err := Export(b2, &buf); err != nil {
+		t.Fatal(err)
+	}
+	officetest.SameParts(t, src, buf.Bytes())
+
+	removed, added, _ := edited(t, src, func(b *bundle.Bundle) {
+		b.Content = strings.Replace(b.Content, "Ben Example", "Cy Example", 1)
+		b.Reparse()
+	})
+	if len(removed) != 1 || len(added) != 1 || !strings.HasPrefix(removed[0], "<w:tbl>") ||
+		strings.Replace(removed[0], "Ben Example", "Cy Example", 1) != added[0] {
+		t.Errorf("the edit changed more than the cell's text:\nremoved %q\nadded %q", removed, added)
 	}
 }
