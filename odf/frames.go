@@ -152,7 +152,7 @@ func (r *reader) geometry(f *office.Node, name string) layout.Frame {
 		lf.Wrap = ""
 	}
 	lf.Z = atoi(f.Get(Draw, "z-index"))
-	if lf.Wrap == layout.WrapThrough && g(Style, "run-through") == "background" {
+	if g(Style, "run-through") == "background" {
 		lf.Z = -lf.Z - 1 // behind the text
 	}
 	look(&lf, g, lenOf)

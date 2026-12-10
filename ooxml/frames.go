@@ -127,8 +127,8 @@ func (r *reader) geometry(d *office.Node, name string) layout.Frame {
 		}
 	}
 	lf.Z, _ = strconv.Atoi(a.Get("", "relativeHeight"))
-	if a.Get("", "behindDoc") == "1" {
-		lf.Z = -lf.Z
+	if b := a.Get("", "behindDoc"); b == "1" || b == "true" {
+		lf.Z = -max(lf.Z, 1) // behind the text, even at height 0
 	}
 	var m []string
 	nonzero := false
@@ -329,12 +329,12 @@ func anchorXML(f layout.Frame, id int, g string) string {
 	}
 	wrap := map[string]string{layout.WrapNone: `<wp:wrapTopAndBottom/>`, layout.WrapLeft: `<wp:wrapSquare wrapText="left"/>`,
 		layout.WrapRight: `<wp:wrapSquare wrapText="right"/>`, layout.WrapAround: `<wp:wrapSquare wrapText="bothSides"/>`}[f.Wrap]
-	behind := "0"
 	if wrap == "" {
 		wrap = `<wp:wrapNone/>`
-		if f.Z < 0 {
-			behind = "1"
-		}
+	}
+	behind := "0"
+	if f.Z < 0 { // behind the text, whatever the wrapping: the sign of z kept
+		behind = "1"
 	}
 	d := [4]int64{}
 	if f.Margin != nil {

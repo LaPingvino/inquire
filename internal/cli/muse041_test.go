@@ -2,6 +2,10 @@ package cli
 
 import (
 	"archive/zip"
+	"bytes"
+	"fmt"
+	"image"
+	"image/png"
 	"io"
 	"os"
 	"path/filepath"
@@ -118,6 +122,68 @@ func TestMuseBundleMeta(t *testing.T) {
 				if !strings.Contains(dj, line) {
 					t.Errorf("%s %s: %q did not come back:\n%s", filepath.Base(src), ext, line, dj)
 				}
+			}
+		}
+	}
+}
+
+// pngFile writes a small picture.
+func pngFile(t *testing.T, p string) {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, 4, 4))
+	for i := range img.Pix {
+		img.Pix[i] = 0xc0
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, buf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A frame's z keeps its sign and order through DOCX (behindDoc) and ODT
+// (run-through background, z-index), whatever its wrapping: text frames
+// and a picture frame.
+func TestMuseFrameZ(t *testing.T) {
+	dir := t.TempDir()
+	pngFile(t, filepath.Join(dir, "assets", "p.png"))
+	frames := map[string]string{"Under": "none", "Deeper": "around", "Left": "left", "Through": "through", "Over": "none", "Pic": "through"}
+	z := map[string]int{"Under": -1, "Deeper": -2, "Left": -3, "Through": -4, "Over": 3, "Pic": -5}
+	var src strings.Builder
+	src.WriteString("+++\n")
+	names := []string{"Under", "Deeper", "Left", "Through", "Over", "Pic"}
+	for _, n := range names {
+		fmt.Fprintf(&src, "[[layout.frames]]\nname = %q\nanchor = \"page\"\npage = 1\nx = \"2cm\"\ny = \"3cm\"\nw = \"5cm\"\nh = \"2cm\"\nwrap = %q\nz = %d\n\n",
+			n, frames[n], z[n])
+	}
+	src.WriteString("+++\n")
+	for _, n := range names[:5] {
+		fmt.Fprintf(&src, "::: {frame=%s}\nIn %s.\n:::\n\n", n, n)
+	}
+	src.WriteString("{frame=Pic}\n![](assets/p.png){width=2cm height=2cm}\n\nBody.\n")
+	doc := filepath.Join(dir, "z.dj")
+	if err := os.WriteFile(doc, []byte(src.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, ext := range []string{".docx", ".odt"} {
+		dj, _ := officeTrip(t, doc, ext)
+		for _, n := range names {
+			i := strings.Index(dj, fmt.Sprintf("name = %q", n))
+			if i < 0 {
+				t.Errorf("%s: frame %s lost:\n%s", ext, n, dj)
+				continue
+			}
+			block := dj[i:]
+			if j := strings.Index(block, "[[layout.frames]]"); j > 0 {
+				block = block[:j]
+			}
+			if want := fmt.Sprintf("z = %d\n", z[n]); !strings.Contains(block, want) {
+				t.Errorf("%s: frame %s: want %q:\n%s", ext, n, want, block)
 			}
 		}
 	}
