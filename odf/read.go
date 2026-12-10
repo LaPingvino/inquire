@@ -261,9 +261,10 @@ func (r *reader) asset(href string) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	a := "assets/" + path.Base(part)
+	name := office.AssetName(part, data)
+	a := "assets/" + name
 	for n := 2; r.files[a] != nil; n++ {
-		a = fmt.Sprintf("assets/%d-%s", n, path.Base(part))
+		a = fmt.Sprintf("assets/%d-%s", n, name)
 	}
 	r.files[a] = data
 	r.assetOf[part] = a

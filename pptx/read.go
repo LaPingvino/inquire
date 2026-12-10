@@ -561,15 +561,34 @@ func (d *source) raw(s *slide, sh *rshape) *model.Block {
 		what = uri[strings.LastIndexByte(uri, '/')+1:]
 	}
 	bl.Attr.Set("kind", what)
-	preview := strings.Join(strings.Fields(sh.n.InnerText()), " ")
-	if preview == "" {
-		preview = cNvPr(sh.n).Get("", "name")
+	preview := strings.Join(strings.Fields(paraTexts(sh.n)), " ")
+	if preview == "" { // no text: its name says what it is, but is not the deck's text
+		if name := cNvPr(sh.n).Get("", "name"); name != "" {
+			bl.Attr.Set("name", name)
+		}
 	}
 	if len([]rune(preview)) > 60 {
 		preview = string([]rune(preview)[:60]) + "…"
 	}
 	bl.Text = preview
 	return bl
+}
+
+// paraTexts is the text under n, a space between paragraphs, so the
+// texts of a group's shapes do not run together.
+func paraTexts(n *office.Node) string {
+	if n.Is(nsA, "p") {
+		return n.InnerText() + " "
+	}
+	var b strings.Builder
+	for _, k := range n.Kids {
+		if k.IsText() {
+			b.WriteString(k.InnerText())
+			continue
+		}
+		b.WriteString(paraTexts(k))
+	}
+	return b.String()
 }
 
 // picture is a picture rshape as an image inline (its media in assets/).

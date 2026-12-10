@@ -72,6 +72,13 @@ const foreignMeta = `<?xml version="1.0" encoding="UTF-8"?>
 
 func foreignODP(t *testing.T) []byte {
 	t.Helper()
+	return foreignODPWith(t, foreignContent, nil)
+}
+
+// foreignODPWith is the foreign deck with another content.xml and more
+// parts.
+func foreignODPWith(t *testing.T, content string, extra map[string][]byte) []byte {
+	t.Helper()
 	man := `<?xml version="1.0" encoding="UTF-8"?>
 <manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3">` +
 		`<manifest:file-entry manifest:full-path="/" manifest:media-type="` + MimeType + `"/>` +
@@ -85,7 +92,7 @@ func foreignODP(t *testing.T) []byte {
 	for _, f := range []struct {
 		name string
 		data []byte
-	}{{"mimetype", []byte(MimeType)}, {"content.xml", []byte(foreignContent)}, {"styles.xml", []byte(foreignStyles)},
+	}{{"mimetype", []byte(MimeType)}, {"content.xml", []byte(content)}, {"styles.xml", []byte(foreignStyles)},
 		{"meta.xml", []byte(foreignMeta)}, {"Pictures/logo.png", pngBytes(t)}, {"META-INF/manifest.xml", []byte(man)}} {
 		m := zip.Deflate
 		if f.name == "mimetype" {
@@ -96,6 +103,15 @@ func foreignODP(t *testing.T) []byte {
 			t.Fatal(err)
 		}
 		if _, err := w.Write(f.data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, data := range extra {
+		w, err := z.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write(data); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -136,5 +152,25 @@ func TestReadForeign(t *testing.T) {
 	}
 	if b.Files["assets/logo.png"] == nil {
 		t.Error("picture not in assets")
+	}
+}
+
+// A table frame with a preview picture is a table; an object's
+// replacement picture gets a name with an extension.
+func TestReadTableAndObjectFrames(t *testing.T) {
+	content := strings.Replace(foreignContent, `<draw:custom-shape`,
+		`<draw:frame svg:width="8cm" svg:height="2cm" svg:x="1cm" svg:y="1cm"><table:table><table:table-column/><table:table-row><table:table-cell><text:p>Cell</text:p></table:table-cell></table:table-row></table:table>`+
+			`<draw:image xlink:href="Pictures/TablePreview1.svm"/></draw:frame>`+
+			`<draw:frame draw:name="Object 1" svg:width="8cm" svg:height="2cm" svg:x="1cm" svg:y="4cm"><draw:object xlink:href="./Object 1"/><draw:image xlink:href="./ObjectReplacements/Object 1"/></draw:frame>`+
+			`<draw:custom-shape`, 1)
+	b, err := Read(foreignODPWith(t, content, map[string][]byte{"ObjectReplacements/Object 1": []byte("VCLMTF\x01\x00")}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.Content, "| Cell |") || strings.Contains(b.Content, "![]()") {
+		t.Errorf("table frame:\n%s", b.Content)
+	}
+	if !strings.Contains(b.Content, "(assets/Object-1.svm)") || b.Files["assets/Object-1.svm"] == nil {
+		t.Errorf("object picture:\n%s", b.Content)
 	}
 }

@@ -159,7 +159,7 @@ second line
 {#s2-2}
 A plain line, slide {{page}}
 
-{=pptx #s2-x5 kind=chart text="Chart 4"}
+{=pptx #s2-x5 kind=chart name="Chart 4"}
 
 {=pptx #s2-x6 kind=grpSp text="In a group"}
 
@@ -201,7 +201,7 @@ Mention the north.
 		}
 	}
 	// deleting the chart's line removes the chart
-	edited(t, b, `{=pptx #s2-x5 kind=chart text="Chart 4"}`, "")
+	edited(t, b, `{=pptx #s2-x5 kind=chart name="Chart 4"}`, "")
 	x = string(unzip(t, export(t, b))["ppt/slides/slide1.xml"])
 	if strings.Contains(x, "Chart 4") || !strings.Contains(x, "Group 5") {
 		t.Error("chart not removed alone")

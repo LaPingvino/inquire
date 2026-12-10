@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"hash/crc32"
 	"io"
+	"path"
 	"regexp"
 	"strings"
 )
@@ -189,4 +190,41 @@ func Transitional(data []byte) (out []byte, ok bool, err error) {
 		return data, false, err
 	}
 	return buf.Bytes(), true, nil
+}
+
+// AssetName is the file name a package picture gets in a bundle's
+// assets/: its part's base name without spaces, with an extension
+// sniffed from its bytes when it has none (ODF names an object's
+// replacement picture "ObjectReplacements/Object 1").
+func AssetName(part string, data []byte) string {
+	name := strings.ReplaceAll(path.Base(part), " ", "-")
+	if path.Ext(name) != "" {
+		return name
+	}
+	return name + sniffExt(data)
+}
+
+func sniffExt(d []byte) string {
+	head := d[:min(len(d), 512)]
+	switch {
+	case bytes.HasPrefix(d, []byte("\x89PNG")):
+		return ".png"
+	case bytes.HasPrefix(d, []byte("\xff\xd8")):
+		return ".jpg"
+	case bytes.HasPrefix(d, []byte("GIF8")):
+		return ".gif"
+	case bytes.HasPrefix(d, []byte("BM")):
+		return ".bmp"
+	case bytes.HasPrefix(d, []byte("II*\x00")), bytes.HasPrefix(d, []byte("MM\x00*")):
+		return ".tif"
+	case bytes.HasPrefix(d, []byte("\xd7\xcd\xc6\x9a")):
+		return ".wmf"
+	case len(d) > 44 && bytes.Equal(d[40:44], []byte(" EMF")):
+		return ".emf"
+	case bytes.HasPrefix(d, []byte("VCLMTF")):
+		return ".svm"
+	case bytes.Contains(head, []byte("<svg")):
+		return ".svg"
+	}
+	return ".bin"
 }
