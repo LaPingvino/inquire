@@ -1,0 +1,572 @@
+package rtf
+
+import (
+	"bytes"
+	"encoding/hex"
+	"image"
+	"image/gif"
+	"image/png"
+	"io"
+	"strconv"
+	"strings"
+
+	_ "image/jpeg" // pictures' sizes
+
+	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/model"
+	"github.com/LaPingvino/inquire/style"
+)
+
+// Options change how a document is written.
+type Options struct {
+	// ShowChanges keeps tracked changes as RTF revisions (\revised,
+	// \deleted) and comments in brackets instead of accepting the
+	// changes and leaving comments out.
+	ShowChanges bool
+}
+
+// The fonts: the body's, and a fixed-width one for code.
+const (
+	monoFont = "Courier New"
+	textW    = 9360 // twips: a letter page's text width, for table columns
+)
+
+type listDef struct {
+	ordered [9]bool
+	start   int
+}
+
+type writer struct {
+	b     *bundle.Bundle
+	opt   Options
+	out   []byte
+	notes map[string]*model.Block
+	fonts []string
+
+	paraStyles []string // by number
+	charStyles []string // by number - 10
+	lists      []listDef
+}
+
+// Write writes the document as RTF.
+func Write(b *bundle.Bundle, w io.Writer, opt Options) error {
+	wr := &writer{b: b, opt: opt, notes: map[string]*model.Block{}, paraStyles: []string{"Normal"}}
+	wr.fonts = []string{wr.fontOf(style.Paragraph, "Normal"), monoFont}
+	model.Walk(b.Doc.Blocks, func(bl, _ *model.Block) bool {
+		if bl.Kind == model.Footnote {
+			wr.notes[bl.Label] = bl
+		}
+		return true
+	})
+	wr.blocks(b.Doc.Blocks, "")
+	body := wr.out
+	wr.out = nil
+	wr.header()
+	wr.out = append(wr.out, body...)
+	wr.out = append(wr.out, "}\n"...)
+	_, err := w.Write(wr.out)
+	return err
+}
+
+func (wr *writer) s(parts ...string) {
+	for _, p := range parts {
+		wr.out = append(wr.out, p...)
+	}
+}
+
+func (wr *writer) text(t string) { wr.out = appendText(wr.out, t) }
+
+func (wr *writer) fontOf(fam, name string) string {
+	if p := wr.b.Styles.Resolve(fam, name); p.Font != nil && *p.Font != "" {
+		return *p.Font
+	}
+	return "Noto Sans"
+}
+
+func (wr *writer) font(name string) int {
+	for i, f := range wr.fonts {
+		if strings.EqualFold(f, name) {
+			return i
+		}
+	}
+	wr.fonts = append(wr.fonts, name)
+	return len(wr.fonts) - 1
+}
+
+// header is everything before the text: the tables and the info.
+func (wr *writer) header() {
+	sheet := wr.stylesheet() // first: it may add fonts
+	wr.s(`{\rtf1\ansi\ansicpg1252\deff0\uc1`, "\n", `{\fonttbl`)
+	for i, f := range wr.fonts {
+		fam := `\fswiss`
+		if f == monoFont {
+			fam = `\fmodern`
+		}
+		wr.s(`{\f`, strconv.Itoa(i), fam, `\fcharset0 `)
+		wr.text(f)
+		wr.s(";}")
+	}
+	wr.s("}\n", `{\colortbl;\red0\green0\blue0;\red5\green99\blue193;}`, "\n")
+	wr.out = append(wr.out, sheet...)
+	wr.listTables()
+	m := wr.b.Meta
+	if m.Title != "" || m.Author != "" {
+		wr.s(`{\info`)
+		if m.Title != "" {
+			wr.s(`{\title `)
+			wr.text(m.Title)
+			wr.s("}")
+		}
+		if m.Author != "" {
+			wr.s(`{\author `)
+			wr.text(m.Author)
+			wr.s("}")
+		}
+		wr.s("}\n")
+	}
+	wr.s(`\paperw12240\paperh15840\margl1440\margr1440\margt1440\margb1440\widowctrl`, "\n")
+}
+
+// stylesheet is the styles the text uses.
+func (wr *writer) stylesheet() []byte {
+	saved := wr.out
+	wr.out = nil
+	wr.s(`{\stylesheet`, "\n")
+	for n, name := range wr.paraStyles {
+		wr.s(`{\s`, strconv.Itoa(n))
+		if n > 0 {
+			wr.s(`\sbasedon0\snext0`)
+		}
+		wr.s(wr.paraProps(name), wr.charProps(style.Paragraph, name), " ")
+		wr.text(styleTitle(name))
+		wr.s(";}\n")
+	}
+	for n, name := range wr.charStyles {
+		wr.s(`{\*\cs`, strconv.Itoa(n+10), `\additive`, wr.charProps(style.Character, name), " ")
+		wr.text(name)
+		wr.s(";}\n")
+	}
+	wr.s("}\n")
+	out := wr.out
+	wr.out = saved
+	return out
+}
+
+// styleTitle is a style's name in the file: Word's for headings.
+func styleTitle(name string) string {
+	if n, ok := strings.CutPrefix(name, "Heading"); ok && len(n) == 1 && n[0] >= '1' && n[0] <= '6' {
+		return "heading " + n
+	}
+	return name
+}
+
+func (wr *writer) listTables() {
+	if len(wr.lists) == 0 {
+		return
+	}
+	wr.s(`{\*\listtable`, "\n")
+	for i, l := range wr.lists {
+		id := strconv.Itoa(i + 1)
+		wr.s(`{\list\listtemplateid`, id, `\listsimple0`)
+		for d := 0; d < 9; d++ {
+			start := 1
+			if d == 0 {
+				start = l.start
+			}
+			wr.s(`{\listlevel\levelnfc`)
+			if l.ordered[d] {
+				wr.s(`0\levelnfcn0\leveljc0\levelfollow0\levelstartat`, strconv.Itoa(start),
+					`{\leveltext\'02\'0`, strconv.Itoa(d), `.;}{\levelnumbers\'01;}`)
+			} else {
+				wr.s(`23\levelnfcn23\leveljc0\levelfollow0\levelstartat1{\leveltext\'01\u8226 ?;}{\levelnumbers;}`)
+			}
+			wr.s(`\fi-360\li`, strconv.Itoa(360*(d+1)), "}")
+		}
+		wr.s(`{\listname ;}\listid`, id, "}\n")
+	}
+	wr.s("}\n", `{\*\listoverridetable`)
+	for i := range wr.lists {
+		id := strconv.Itoa(i + 1)
+		wr.s(`{\listoverride\listid`, id, `\listoverridecount0\ls`, id, "}")
+	}
+	wr.s("}\n")
+}
+
+func twips(pt float64) string { return strconv.Itoa(int(pt*20 + 0.5*sign(pt))) }
+
+func sign(v float64) float64 {
+	if v < 0 {
+		return -1
+	}
+	return 1
+}
+
+// paraProps are a paragraph style's paragraph properties.
+func (wr *writer) paraProps(name string) string {
+	p := wr.b.Styles.Resolve(style.Paragraph, name)
+	var sb strings.Builder
+	if n, ok := strings.CutPrefix(name, "Heading"); ok && len(n) == 1 && n[0] >= '1' && n[0] <= '6' {
+		sb.WriteString(`\outlinelevel` + strconv.Itoa(int(n[0]-'1')))
+	}
+	if p.Align != nil {
+		sb.WriteString(map[string]string{"center": `\qc`, "right": `\qr`, "justify": `\qj`}[*p.Align])
+	}
+	for _, l := range []struct {
+		word string
+		v    interface{ Pt() float64 }
+		set  bool
+	}{{`\sb`, p.SpaceBefore, p.SpaceBefore != nil}, {`\sa`, p.SpaceAfter, p.SpaceAfter != nil},
+		{`\li`, p.IndentLeft, p.IndentLeft != nil}, {`\ri`, p.IndentRight, p.IndentRight != nil},
+		{`\fi`, p.IndentFirst, p.IndentFirst != nil}} {
+		if l.set {
+			sb.WriteString(l.word + twips(l.v.Pt()))
+		}
+	}
+	if p.KeepWithNext != nil && *p.KeepWithNext {
+		sb.WriteString(`\keepn`)
+	}
+	if p.PageBreakBefore != nil && *p.PageBreakBefore {
+		sb.WriteString(`\pagebb`)
+	}
+	return sb.String()
+}
+
+// charProps are a style's character properties.
+func (wr *writer) charProps(fam, name string) string {
+	p := wr.b.Styles.Resolve(fam, name)
+	var sb strings.Builder
+	switch {
+	case p.Mono != nil && *p.Mono:
+		sb.WriteString(`\f1`)
+	case p.Font != nil && *p.Font != "":
+		sb.WriteString(`\f` + strconv.Itoa(wr.font(*p.Font)))
+	}
+	if p.Size != nil {
+		sb.WriteString(`\fs` + strconv.Itoa(int(p.Size.Pt()*2+0.5)))
+	}
+	for _, f := range []struct {
+		word string
+		v    *bool
+	}{{`\b`, p.Bold}, {`\i`, p.Italic}, {`\ul`, p.Underline}, {`\strike`, p.Strike}} {
+		if f.v != nil && *f.v {
+			sb.WriteString(f.word)
+		}
+	}
+	return sb.String()
+}
+
+// paraStyle is a paragraph style's number, added when new.
+func (wr *writer) paraStyle(name string) int {
+	for i, n := range wr.paraStyles {
+		if n == name {
+			return i
+		}
+	}
+	wr.paraStyles = append(wr.paraStyles, name)
+	return len(wr.paraStyles) - 1
+}
+
+func (wr *writer) charStyle(name string) int {
+	for i, n := range wr.charStyles {
+		if n == name {
+			return i + 10
+		}
+	}
+	wr.charStyles = append(wr.charStyles, name)
+	return len(wr.charStyles) - 1 + 10
+}
+
+// open starts a paragraph in a style, with more paragraph properties.
+func (wr *writer) open(name, extra string) {
+	n := wr.paraStyle(name)
+	wr.s(`{\pard\plain\s`, strconv.Itoa(n), wr.paraProps(name), extra, wr.charProps(style.Paragraph, name), " ")
+}
+
+func (wr *writer) para(name, extra string, ins []model.Inline) {
+	wr.open(name, extra)
+	wr.inlines(ins)
+	wr.s(`\par}`, "\n")
+}
+
+// blocks writes blocks; inQuote is the style quoted paragraphs take.
+//
+//nolint:gocyclo // one case a kind of block
+func (wr *writer) blocks(bs []*model.Block, quote string) {
+	for _, bl := range bs {
+		switch bl.Kind {
+		case model.Para:
+			name := bl.Attr.Style()
+			if name == "" {
+				name = "Normal"
+				if quote != "" {
+					name = quote
+				}
+			}
+			wr.para(name, "", bl.Inlines)
+		case model.Heading:
+			wr.para("Heading"+strconv.Itoa(min(max(bl.Level, 1), 6)), "", bl.Inlines)
+		case model.List:
+			wr.list(bl, len(wr.lists), 0)
+		case model.Quote:
+			wr.blocks(bl.Children, "Quote")
+		case model.Code:
+			if bl.Lang == "=rtf" {
+				wr.s(bl.Text, "\n")
+				continue
+			}
+			if strings.HasPrefix(bl.Lang, "=") {
+				continue
+			}
+			for _, line := range strings.Split(strings.TrimSuffix(bl.Text, "\n"), "\n") {
+				wr.open("Code", "")
+				wr.text(line)
+				wr.s(`\par}`, "\n")
+			}
+		case model.Raw:
+			if bl.Lang == "rtf" {
+				wr.s(bl.Text, "\n")
+			}
+		case model.Table:
+			wr.table(bl)
+		case model.Break:
+			wr.para("Normal", `\qc`, []model.Inline{model.T("* * *")})
+		case model.Div:
+			wr.blocks(bl.Children, quote)
+		case model.Footnote, model.Pause, model.Item:
+		}
+	}
+}
+
+// list writes a list as \ls n (one a top-level list), its items'
+// further paragraphs joined to their first by line breaks.
+func (wr *writer) list(bl *model.Block, n, depth int) {
+	if depth == 0 {
+		var def listDef
+		def.start = max(bl.Start, 1)
+		set := [9]bool{}
+		var walk func(l *model.Block, d int)
+		walk = func(l *model.Block, d int) {
+			if d < 9 && !set[d] {
+				set[d], def.ordered[d] = true, l.Ordered
+			}
+			for _, it := range l.Children {
+				for _, c := range it.Children {
+					if c.Kind == model.List {
+						walk(c, d+1)
+					}
+				}
+			}
+		}
+		walk(bl, 0)
+		wr.lists = append(wr.lists, def)
+	}
+	d := min(depth, 8)
+	num := max(bl.Start, 1)
+	for i, it := range bl.Children {
+		mark := `\u8226 ?`
+		if bl.Ordered {
+			mark = strconv.Itoa(num+i) + "."
+		}
+		extra := `\ls` + strconv.Itoa(n+1) + `\ilvl` + strconv.Itoa(d) + `\li` + strconv.Itoa(360*(d+1)) + `\fi-360`
+		var ins []model.Inline
+		var rest []*model.Block
+		for _, c := range it.Children {
+			switch {
+			case c.Kind == model.List:
+				rest = append(rest, c)
+			case len(rest) == 0 && (c.Kind == model.Para || c.Kind == model.Heading):
+				if len(ins) > 0 {
+					ins = append(ins, model.Inline{Kind: model.HardBreak})
+				}
+				ins = append(ins, c.Inlines...)
+			default:
+				rest = append(rest, c)
+			}
+		}
+		wr.open("Normal", extra)
+		wr.s(`{\listtext\pard\plain `, mark, `\tab}`)
+		wr.inlines(ins)
+		wr.s(`\par}`, "\n")
+		for _, c := range rest {
+			if c.Kind == model.List {
+				wr.list(c, n, depth+1)
+			} else {
+				wr.blocks([]*model.Block{c}, "")
+			}
+		}
+	}
+}
+
+func (wr *writer) table(bl *model.Block) {
+	cols := 0
+	for _, r := range bl.Rows {
+		cols = max(cols, len(r))
+	}
+	if cols == 0 {
+		return
+	}
+	for ri, r := range bl.Rows {
+		wr.s(`\trowd\trgaph108\trleft0`)
+		if ri == 0 && bl.Header {
+			wr.s(`\trhdr`)
+		}
+		for c := 1; c <= cols; c++ {
+			wr.s(`\cellx`, strconv.Itoa(textW*c/cols))
+		}
+		wr.s("\n")
+		for c := 0; c < cols; c++ {
+			align := ""
+			if c < len(bl.Align) {
+				align = map[string]string{"center": `\qc`, "right": `\qr`}[bl.Align[c]]
+			}
+			wr.s(`\pard\plain\intbl`, align, " ")
+			if c < len(r) {
+				wr.inlines(r[c])
+			}
+			wr.s(`\cell`, "\n")
+		}
+		wr.s(`\row`, "\n")
+	}
+	wr.s(`\pard`, "\n")
+}
+
+// group writes inlines in a group that starts with control words.
+func (wr *writer) group(words string, ins []model.Inline) {
+	wr.s("{", words, " ")
+	wr.inlines(ins)
+	wr.s("}")
+}
+
+// inlines writes inlines.
+//
+//nolint:gocyclo,funlen // one case a kind of inline
+func (wr *writer) inlines(ins []model.Inline) {
+	for _, in := range ins {
+		switch in.Kind {
+		case model.Text:
+			wr.text(in.Text)
+		case model.SoftBreak:
+			wr.s(" ")
+		case model.HardBreak:
+			wr.s(`\line `)
+		case model.Emph:
+			wr.group(`\i`, in.Children)
+		case model.Strong:
+			wr.group(`\b`, in.Children)
+		case model.Strike:
+			wr.group(`\strike`, in.Children)
+		case model.Sub:
+			wr.group(`\sub`, in.Children)
+		case model.Sup:
+			wr.group(`\super`, in.Children)
+		case model.CodeSpan:
+			wr.s(`{\f1 `)
+			wr.text(in.Text)
+			wr.s("}")
+		case model.Span:
+			switch c := in.Attr.Style(); {
+			case c == "underline" || c == "ul":
+				wr.group(`\ul`, in.Children)
+			case c != "":
+				wr.group(`\cs`+strconv.Itoa(wr.charStyle(c))+wr.charProps(style.Character, c), in.Children)
+			default:
+				wr.inlines(in.Children)
+			}
+		case model.Link:
+			wr.link(in)
+		case model.Image:
+			wr.picture(in)
+		case model.NoteRef:
+			wr.note(in.Text)
+		case model.Field:
+			if v, ok := wr.b.Field(in.Text); ok {
+				wr.text(v)
+			} else {
+				wr.text("{{" + in.Text + "}}")
+			}
+		case model.RawInline:
+			if in.URL == "rtf" {
+				wr.s(in.Text)
+			}
+		case model.Insert:
+			if wr.opt.ShowChanges {
+				wr.group(`\revised`, in.Children)
+			} else {
+				wr.inlines(in.Children)
+			}
+		case model.Delete:
+			if wr.opt.ShowChanges {
+				wr.group(`\deleted`, in.Children)
+			}
+		case model.Mark:
+			wr.inlines(in.Children)
+		case model.Comment:
+			if wr.opt.ShowChanges {
+				who := in.Attr.Get("author")
+				if who != "" {
+					who += ": "
+				}
+				wr.group(`\i`, []model.Inline{model.T("[" + who + in.Text + "]")})
+			}
+		}
+	}
+}
+
+func (wr *writer) link(in model.Inline) {
+	wr.s(`{\field{\*\fldinst{HYPERLINK `)
+	if anchor, ok := strings.CutPrefix(in.URL, "#"); ok {
+		wr.s(`\\l "`)
+		wr.text(anchor)
+	} else {
+		wr.s(`"`)
+		wr.text(in.URL)
+	}
+	wr.s(`"}}{\fldrslt{\ul\cf2 `)
+	wr.inlines(in.Children)
+	wr.s("}}}")
+}
+
+func (wr *writer) note(label string) {
+	def := wr.notes[label]
+	if def == nil {
+		return
+	}
+	wr.s(`{\super\chftn}{\footnote\pard\plain{\super\chftn} `)
+	saved := wr.out
+	wr.out = nil
+	wr.blocks(def.Children, "")
+	body := bytes.TrimSuffix(wr.out, []byte("\n"))
+	if b, ok := bytes.CutSuffix(body, []byte(`\par}`)); ok {
+		body = append(b, '}') // no empty paragraph after the note's last
+	}
+	wr.out = append(saved, body...)
+	wr.s("}")
+}
+
+// picture writes a PNG or JPEG picture (a GIF as PNG); another kind
+// becomes its description.
+func (wr *writer) picture(in model.Inline) {
+	data := wr.b.Files[in.URL]
+	cfg, kind, err := image.DecodeConfig(bytes.NewReader(data))
+	if err == nil && kind == "gif" {
+		if img, gerr := gif.Decode(bytes.NewReader(data)); gerr == nil {
+			var buf bytes.Buffer
+			if png.Encode(&buf, img) == nil {
+				data, kind = buf.Bytes(), "png"
+			}
+		}
+	}
+	blip := map[string]string{"png": `\pngblip`, "jpeg": `\jpegblip`}[kind]
+	if err != nil || blip == "" {
+		wr.text(model.PlainText(in.Children) + in.Text)
+		return
+	}
+	wr.s(`{\*\shppict{\pict`, blip, `\picw`, strconv.Itoa(cfg.Width), `\pich`, strconv.Itoa(cfg.Height),
+		`\picwgoal`, strconv.Itoa(cfg.Width*15), `\pichgoal`, strconv.Itoa(cfg.Height*15), "\n")
+	h := hex.EncodeToString(data)
+	for len(h) > 128 {
+		wr.s(h[:128], "\n")
+		h = h[128:]
+	}
+	wr.s(h, "}}")
+}
