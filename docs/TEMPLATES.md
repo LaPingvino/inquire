@@ -67,7 +67,22 @@ A sample may mark where the text goes and what fills in around it:
   In Word these are fields or content controls; in ODF fields or
   user fields; in a sample made by hand, the literal text `{{title}}`.
 
-That makes mail merge (`inquire merge`) the same machinery with many rows.
+### One merge, three inputs
+
+Pouring and mail merge are one operation — a smart merge of up to three
+inputs, each giving the half it is good at:
+
+```
+inquire merge CONTENT --like SAMPLE [--data ROWS] -o OUT
+```
+
+- CONTENT gives the structure (any readable format; may be left out when
+  the sample's own text is the letter);
+- SAMPLE gives the look (`--like`; may be left out to keep CONTENT's own);
+- ROWS give the values (`--data`: CSV/TSV/TOML/JSON or `-`; one output per
+  row, or one combined output with a page break per row).
+
+`convert IN OUT --like SAMPLE` is the same merge with no rows.
 
 ### Slides
 
