@@ -15,7 +15,7 @@ import (
 // Values: the bundle's layers (styles, layout, data) are TOML tables,
 // written as their values without a convention of their own:
 //
-//	(table :key value …)  a table, its keys sorted
+//	(map :key value …)    a table, its keys sorted
 //	(array value …)       an array
 //	"text" 12 1.5 true    a string, an integer, a float, a boolean
 //	(datetime "2024-05-01T10:00:00Z")  and datetime-local, date-local,
@@ -77,7 +77,7 @@ func Value(v any) Node {
 		}
 		return n
 	case reflect.Map:
-		n := L(Sym("table"))
+		n := L(Sym("map"))
 		keys := make([]string, 0, rv.Len())
 		byKey := map[string]reflect.Value{}
 		for _, k := range rv.MapKeys() {
@@ -146,7 +146,7 @@ func ReadValue(n Node) (any, error) {
 		return nil, errAt(n, ":%s without a table", n.Text)
 	}
 	switch h := n.Head(); h {
-	case "table":
+	case "map":
 		return ReadTable(n)
 	case "array":
 		out := []any{}

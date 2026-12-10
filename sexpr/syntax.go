@@ -287,7 +287,8 @@ type Layout struct {
 	// paragraph: its text is one line, as a paragraph's is)
 	Flat func(n Node) bool
 	// Break: the list is written over lines whenever it has a list
-	// child, however short (the document, a list of items)
+	// child or more than one, however short (the document, a list of
+	// items, a file's lines of base64)
 	Break func(n Node) bool
 }
 
@@ -306,7 +307,7 @@ func (lay Layout) write(b *strings.Builder, n Node, indent int) {
 		return
 	}
 	b.WriteByte('(')
-	lead := leading(n.Items)
+	lead := leading(n.Items, lay.Break != nil && lay.Break(n))
 	for i := 0; i < lead; i++ {
 		if i > 0 {
 			b.WriteByte(' ')
@@ -331,7 +332,7 @@ func (lay Layout) write(b *strings.Builder, n Node, indent int) {
 // leading is how many items go on a broken list's first line: the head,
 // and the atoms, :key value pairs and (@ …) attributes before its first
 // child list.
-func leading(items []Node) int {
+func leading(items []Node, brk bool) int {
 	i := 0
 	for i < len(items) {
 		it := items[i]
@@ -345,6 +346,8 @@ func leading(items []Node) int {
 			i += 2
 		case it.Kind == Keyword && i+1 < len(items):
 			i += 2
+		case brk && it.Kind != List && it.Kind != Symbol:
+			return i // a breaking list's strings go a line each (base64)
 		case it.Kind != List || it.Head() == "@": // atoms and the attributes
 			i++
 		default:
@@ -379,7 +382,7 @@ func (lay Layout) flat(n Node, indent int) bool {
 			}
 		}
 	}
-	if hasList && lay.Break != nil && lay.Break(n) {
+	if (hasList || len(n.Items) > 2) && lay.Break != nil && lay.Break(n) {
 		return false
 	}
 	return indent+len(Flat(n)) <= Width
