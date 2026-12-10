@@ -10,7 +10,6 @@ import (
 	"unicode"
 
 	"github.com/LaPingvino/inquire/syntax"
-	"github.com/LaPingvino/inquire/typeset"
 )
 
 // Accolade's own citation style, for what it renders itself (the Live
@@ -28,8 +27,10 @@ import (
 // year, each entry a paragraph set with a hanging indent.
 
 // EntryMark starts each bibliography entry's paragraph in the Markdown
-// Render makes: prose sets such a paragraph with a hanging indent.
-const EntryMark = typeset.HangingMark
+// Render makes (an invisible separator, U+2063): imported, such a
+// paragraph is in the Bibliography style, with a hanging indent
+// (package markdown).
+const EntryMark = "\u2063"
 
 // Skipped: citations in a line of this kind are none (code, comments,
 // the front matter).

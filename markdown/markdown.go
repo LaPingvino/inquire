@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/cite"
 	"github.com/LaPingvino/inquire/djot"
 	"github.com/LaPingvino/inquire/internal/assets"
 	"github.com/LaPingvino/inquire/mdtext"
@@ -67,9 +68,28 @@ func importText(src string, asset assets.ReadFunc) (*bundle.Bundle, error) {
 		bs = append(titleSlide(b.Meta), bs...)
 	}
 	assets.Gather(bs, asset, b.Files)
+	entries(bs)
 	b.Content = djot.Write(bs)
 	b.Reparse()
 	return b, nil
+}
+
+// entries puts the paragraphs that start with cite.EntryMark (the
+// bibliography cite.Render writes) in the Bibliography style, their
+// hanging indent's (biblio.BibliographyStyle), the mark taken off.
+func entries(bs []*model.Block) {
+	model.Walk(bs, func(b, _ *model.Block) bool {
+		if b.Kind != model.Para || len(b.Inlines) == 0 || b.Inlines[0].Kind != model.Text ||
+			!strings.HasPrefix(b.Inlines[0].Text, cite.EntryMark) {
+			return true
+		}
+		b.Inlines[0].Text = strings.TrimPrefix(b.Inlines[0].Text, cite.EntryMark)
+		if b.Inlines[0].Text == "" {
+			b.Inlines = b.Inlines[1:]
+		}
+		b.Attr.Classes = append([]string{"Bibliography"}, b.Attr.Classes...)
+		return false
+	})
 }
 
 // Blocks reads Markdown (without front matter) into blocks; slides makes

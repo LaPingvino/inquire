@@ -288,7 +288,7 @@ func (d *Doc) WritePDF(w io.Writer, f PDFFonts) (canvas.Drawing, error) {
 	if d.Title != "" {
 		rec.SetTitle(d.Title, true)
 	}
-	if len(d.TitlePage) > 0 && d.Layout == nil {
+	if len(d.TitlePage) > 0 {
 		p.titlePage(d.TitlePage)
 	}
 	p.newPage()
@@ -312,7 +312,9 @@ func (d *Doc) WritePDF(w io.Writer, f PDFFonts) (canvas.Drawing, error) {
 	p.finishPage()
 	if d.Layout == nil {
 		p.pageNumbers(len(d.TitlePage) > 0)
-		p.pageLabels(len(d.TitlePage) > 0)
+	}
+	if d.Layout == nil || p.skip > 0 {
+		p.pageLabels(p.skip > 0)
 	}
 	p.overPages()
 	var b bytes.Buffer
@@ -336,6 +338,9 @@ type pdfWriter struct {
 	left, right, top, bottom float64
 	y                        float64
 	atTop                    bool // nothing printed on the page yet
+	// skip is the pages before the text's first (its title page): the
+	// Layout's pages are counted from the text's (textPage)
+	skip int
 
 	// the notes, numbered in the order they are referred to (a note
 	// referred to again keeps its number), by their first block's place
@@ -740,7 +745,7 @@ func (p *pdfWriter) noteAt(s *Span) *note {
 }
 
 func (p *pdfWriter) newPage() {
-	if p.d.PageNo() > 0 && p.doc.Layout != nil {
+	if p.textPage() > 0 && p.doc.Layout != nil {
 		p.filled() // (before its notes go: the room left is above them)
 	}
 	p.finishPage()
@@ -859,10 +864,10 @@ func (p *pdfWriter) emit(h float64, refs []*note, draw func(y float64)) {
 	if l := p.doc.Layout; l != nil {
 		if p.fixed && p.y+h > p.bottom+0.01 && l.Cut != nil && p.cutTold != p.d.PageNo() {
 			p.cutTold = p.d.PageNo()
-			l.Cut(p.cutTold)
+			l.Cut(p.cutTold - p.skip)
 		}
 		if p.mark != "" && !p.fixed && l.Started != nil {
-			l.Started(p.mark, p.d.PageNo(), p.atTop && p.frame == 0)
+			l.Started(p.mark, p.textPage(), p.atTop && p.frame == 0)
 			p.mark = ""
 		}
 	}
@@ -905,7 +910,7 @@ func (p *pdfWriter) makeRoom(h float64, news []*note) {
 // told yet (its block had no lines) is told on the page it is on.
 func (p *pdfWriter) markStart(m string) {
 	if l := p.doc.Layout; p.mark != "" && l != nil && l.Started != nil {
-		l.Started(p.mark, p.d.PageNo(), p.pageFresh)
+		l.Started(p.mark, p.textPage(), p.pageFresh)
 	}
 	p.mark = m
 }
@@ -1075,7 +1080,12 @@ func (p *pdfWriter) endnotes(chapter int) {
 }
 
 func (p *pdfWriter) titlePage(lines []string) {
-	p.newPage()
+	if p.doc.Layout != nil {
+		p.d.AddPage() // a page of its own, without the Layout's frames
+	} else {
+		p.newPage()
+	}
+	p.skip = p.d.PageNo()
 	y := p.pageH * 0.3
 	for i, l := range lines {
 		st := style{size: 14}

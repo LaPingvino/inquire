@@ -87,7 +87,24 @@ type Page struct {
 	// SpaceAtTop: a paragraph's space before it is kept at the top of a
 	// page or column too, as office suites keep it
 	SpaceAtTop bool `toml:"space-at-top,omitempty"`
+	// TitlePage: a page of its own before the text, the title and the
+	// author (meta's) centred on it, not numbered
+	TitlePage bool `toml:"title-page,omitempty"`
+	// Notes is where a PDF prints the footnotes: NotesFoot ("", at the
+	// foot of the page that refers to them), NotesChapter (after each
+	// chapter: its top-level heading's), NotesEnd (after the text).
+	// Word and OpenDocument keep theirs as footnotes.
+	Notes string `toml:"notes,omitempty"`
+	// NotesPerChapter: the notes' numbers start again in each chapter
+	NotesPerChapter bool `toml:"notes-per-chapter,omitempty"`
 }
+
+// Where the notes print (Page.Notes).
+const (
+	NotesFoot    = "foot"
+	NotesChapter = "chapter"
+	NotesEnd     = "end"
+)
 
 // Layout is layout.toml.
 type Layout struct {

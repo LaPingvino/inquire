@@ -113,7 +113,8 @@ type Placed struct {
 
 // Layout lays a document out on pages of its own size, its text flowing
 // through frames (InQuire's master pages): set, the PDF has no page
-// numbers of its own and no title page.
+// numbers of its own (Over draws them). Its pages are counted from the
+// text's first: a title page (Doc.TitlePage) before it is none of them.
 type Layout struct {
 	// W and H are the pages' size, in points.
 	W, H float64
@@ -158,7 +159,7 @@ func (p *pdfWriter) filled() {
 	if !p.atTop {
 		used += p.y - p.top
 	}
-	l.Filled(p.d.PageNo(), used, max(p.limit()-p.y, 0))
+	l.Filled(p.textPage(), used, max(p.limit()-p.y, 0))
 	p.usedPage = 0
 }
 
@@ -169,7 +170,7 @@ func (p *pdfWriter) startPage() {
 	if l == nil {
 		return
 	}
-	n := p.d.PageNo()
+	n := p.textPage()
 	p.frames = nil
 	if l.Frames != nil {
 		p.frames = l.Frames(n)
@@ -214,7 +215,7 @@ func (p *pdfWriter) advance(asked bool) {
 		return
 	}
 	if !asked && p.doc.Layout.Overflow != nil {
-		p.doc.Layout.Overflow(p.d.PageNo())
+		p.doc.Layout.Overflow(p.textPage())
 	}
 	p.newPage()
 }
@@ -269,11 +270,15 @@ func (p *pdfWriter) overPages() {
 		return
 	}
 	n := p.d.PageCount()
-	for i := 1; i <= n; i++ {
+	for i := p.skip + 1; i <= n; i++ {
 		p.d.SetPage(i)
-		p.place(l.Over(i, n))
+		p.place(l.Over(i-p.skip, n-p.skip))
 	}
 }
+
+// textPage is the page's number counted from the text's first (after a
+// title page): the Layout's.
+func (p *pdfWriter) textPage() int { return p.d.PageNo() - p.skip }
 
 // looked is the base style with a block's look over it, its face
 // found.

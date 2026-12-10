@@ -33,6 +33,9 @@ type Options struct {
 	// otherwise insertions are underlined, deletions struck through and
 	// comments shown in brackets.
 	Final bool
+	// Fonts are the faces the text prints in (nil: Noto Sans, the PDF's
+	// own); Family, when they have none, is the computer's (Family)
+	Fonts *typeset.PDFFonts
 }
 
 // Result is a rendered document: its PDF's drawing, and what laying it
@@ -105,16 +108,25 @@ func PDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
 	}
 	doc.Layout.Cut = func(n int) { res.Cut = append(res.Cut, n) }
 	fonts := notosans.Fonts()
-	fonts.Family = Family
+	if o.Fonts != nil {
+		fonts = *o.Fonts
+	}
+	if fonts.Family == nil {
+		fonts.Family = Family
+	}
 	d, err := doc.WritePDF(w, fonts)
 	if err != nil {
 		return nil, err
 	}
 	res.Drawing = d
-	if len(res.Pages) > len(d.Pages) {
-		res.Pages = res.Pages[:len(d.Pages)]
+	pages := len(d.Pages) // the text's: a title page is none of them
+	if len(doc.TitlePage) > 0 {
+		pages--
 	}
-	for len(res.Pages) < len(d.Pages) {
+	if len(res.Pages) > pages {
+		res.Pages = res.Pages[:pages]
+	}
+	for len(res.Pages) < pages {
 		page(len(res.Pages) + 1)
 	}
 	return res, nil
@@ -278,7 +290,32 @@ func (r *renderer) document() *typeset.Doc {
 		return fs
 	}
 	doc.Layout = lay
+	if b.Layout.Page.TitlePage {
+		doc.TitlePage = titleLines(b)
+	}
+	doc.NotesAt = map[string]typeset.NotesPlace{layout.NotesChapter: typeset.NotesAtChapterEnd,
+		layout.NotesEnd: typeset.NotesAtEnd}[b.Layout.Page.Notes]
+	doc.NotesPerChapter = b.Layout.Page.NotesPerChapter
 	return doc
+}
+
+// titleLines are a title page's lines: the title (the document's first
+// heading's text without one), then who wrote it.
+func titleLines(b *bundle.Bundle) []string {
+	title := b.Meta.Title
+	for _, bl := range b.Doc.Blocks {
+		if title != "" {
+			break
+		}
+		if bl.Kind == model.Heading {
+			title = strings.TrimSpace(model.PlainText(bl.Inlines))
+		}
+	}
+	lines := []string{title}
+	if b.Meta.Author != "" {
+		lines = append(lines, b.Meta.Author)
+	}
+	return lines
 }
 
 func frameOf(f layout.Frame) typeset.Frame {

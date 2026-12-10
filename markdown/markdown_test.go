@@ -7,7 +7,9 @@ import (
 	"testing"
 
 	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/cite"
 	"github.com/LaPingvino/inquire/djot"
+	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/slides"
 )
 
@@ -201,5 +203,21 @@ func TestTitleSlideOnce(t *testing.T) {
 	}
 	if n := strings.Count(b.Content, "# Deck"); n != 1 {
 		t.Errorf("%d title slides:\n%s", n, b.Content)
+	}
+}
+
+// A paragraph cite.Render marks as a bibliography's entry is in the
+// Bibliography style (its hanging indent), the mark gone.
+func TestBibliographyEntries(t *testing.T) {
+	b, err := Import("# Sources\n\n" + cite.EntryMark + "Knuth, D. (1984). *The TeXbook*.\n\nPlain.\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bs := b.Doc.Blocks
+	if len(bs) != 3 || bs[1].Attr.Style() != "Bibliography" || bs[2].Attr.Style() != "" {
+		t.Fatalf("blocks: %+v", bs)
+	}
+	if txt := model.PlainText(bs[1].Inlines); txt != "Knuth, D. (1984). The TeXbook." {
+		t.Errorf("entry %q", txt)
 	}
 }

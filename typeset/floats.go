@@ -494,7 +494,7 @@ func (p *pdfWriter) drawFloat(f *Float, x, y, w, h float64) {
 		p.d = d
 		if ly > y+h+0.5 && p.doc.Layout.Cut != nil && p.cutTold != p.d.PageNo() {
 			p.cutTold = p.d.PageNo()
-			p.doc.Layout.Cut(p.cutTold)
+			p.doc.Layout.Cut(p.cutTold - p.skip)
 		}
 	}
 	if f.Border > 0 {
