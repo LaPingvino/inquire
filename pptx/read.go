@@ -272,7 +272,7 @@ func layoutName(root *office.Node) string {
 	}
 	var b strings.Builder
 	for _, w := range strings.FieldsFunc(name, func(r rune) bool {
-		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9')
+		return (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9')
 	}) {
 		b.WriteString(strings.ToUpper(w[:1]) + w[1:])
 	}
@@ -313,7 +313,8 @@ func (d *source) frames(lp, mp *part) []layout.Frame {
 		}
 		box := xfrmBox(x)
 		have[name] = true
-		out = append(out, layout.Frame{Name: name, X: units.Length(box.X), Y: units.Length(box.Y), W: units.Length(box.W), H: units.Length(box.H)})
+		out = append(out, layout.Frame{Name: name, X: units.Length(box.X), Y: units.Length(box.Y),
+			W: units.Length(box.W), H: units.Length(box.H)})
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Name > out[j].Name }) // title first
 	return out
