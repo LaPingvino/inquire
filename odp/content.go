@@ -18,6 +18,7 @@ import (
 // autoStyles are content.xml's automatic text and paragraph styles,
 // made as runs and paragraphs need them.
 type autoStyles struct {
+	pre   string // before every name made (patching: a fresh prefix)
 	names map[string]string
 	xml   []string
 }
@@ -29,7 +30,7 @@ func (a *autoStyles) get(prefix, family, props string) string {
 	if n, ok := a.names[key]; ok {
 		return n
 	}
-	n := fmt.Sprintf("%s%d", prefix, len(a.xml)+1)
+	n := fmt.Sprintf("%s%s%d", a.pre, prefix, len(a.xml)+1)
 	a.names[key] = n
 	a.xml = append(a.xml, fmt.Sprintf(`<style:style style:name="%s" style:family="%s">%s</style:style>`, n, family, props))
 	return n
@@ -73,11 +74,15 @@ func (w *writer) paraStyle(algn string, margin float64) string {
 // indent is a list level's indent in points.
 const indent = 27
 
-// listStyles are the bullet, number and plain list styles.
-func listStyles() string {
+// listStyles are the bullet, number and plain list styles (their names
+// after pre), those used only when used is not nil.
+func listStyles(pre string, used func(name string) bool) string {
 	var x strings.Builder
 	for _, kind := range []string{"L0", "L1", "L2"} {
-		x.WriteString(`<text:list-style style:name="` + kind + `">`)
+		if used != nil && !used(pre+kind) {
+			continue
+		}
+		x.WriteString(`<text:list-style style:name="` + pre + kind + `">`)
 		for l := 1; l <= 9; l++ {
 			props := fmt.Sprintf(`<style:list-level-properties text:space-before="%s" text:min-label-width="%s"/>`, cm(indent*float64(l-1)), cm(indent))
 			switch kind {
@@ -111,7 +116,7 @@ func (w *writer) content(ss []slides.Slide) string {
 	x.WriteString(`<office:font-face-decls><style:font-face style:name="` + esc(w.font) + `" svg:font-family="'` + esc(w.font) + `'"/></office:font-face-decls>`)
 	x.WriteString(`<office:automatic-styles><style:style style:name="dp1" style:family="drawing-page"/>`)
 	x.WriteString(`<style:style style:name="gr1" style:family="graphic"><style:graphic-properties draw:stroke="none" draw:fill="none" draw:textarea-vertical-align="top"/></style:style>`)
-	x.WriteString(listStyles())
+	x.WriteString(listStyles("", nil))
 	x.WriteString(strings.Join(w.auto.xml, ""))
 	x.WriteString(`</office:automatic-styles><office:body><office:presentation>`)
 	x.WriteString(pages.String())
@@ -125,9 +130,15 @@ type pageW struct {
 	n      int
 	ids    int
 	builds map[int][]string // step → xml:ids to show
+	// styleFor, when set, is the text:style-name a list at a level gets
+	// ("" none: it takes its outer list's); pOpen, when set, is the start
+	// tag of a paragraph that needs no attributes of its own (patching:
+	// the looks of the element a block replaces)
+	styleFor func(level int, pa slides.Para) string
+	pOpen    string
 }
 
-func (p *pageW) id() string { p.ids++; return fmt.Sprintf("s%de%d", p.n, p.ids) }
+func (p *pageW) id() string { p.ids++; return fmt.Sprintf("%ss%de%d", p.pre, p.n, p.ids) }
 
 func (p *pageW) build(step int, id string) {
 	if step > 0 {
@@ -139,12 +150,11 @@ func (p *pageW) page(s slides.Slide) string {
 	p.builds = map[int][]string{}
 	master := slides.MasterOf(p.l, s.Master)
 	var x strings.Builder
-	fmt.Fprintf(&x, `<draw:page draw:name="page%d" draw:style-name="dp1" draw:master-page-name="%s">`, p.n, p.masterName[master])
+	fmt.Fprintf(&x, `<draw:page draw:name="%s" draw:style-name="%sdp1" draw:master-page-name="%s">`, esc(p.pageName(p.n)), p.pre, p.masterName[master])
 	tb, _ := slides.FrameBox(p.l, master, "title", p.w, p.h)
 	bb, hasBody := slides.FrameBox(p.l, master, "body", p.w, p.h)
 	if len(s.Title) > 0 {
-		fmt.Fprintf(&x, `<draw:frame presentation:style-name="Slide-title" %s presentation:class="title" presentation:user-transformed="true"><draw:text-box><text:p>%s</text:p></draw:text-box></draw:frame>`,
-			geom(tb), p.runs(s.Title, 0, slides.Para{}))
+		x.WriteString(p.titleFrame(master, tb, p.runs(s.Title, 0, slides.Para{})))
 	}
 	usedPh := !hasBody
 	for _, rg := range slides.Arrange(s, bb, p.bodySize) {
@@ -155,14 +165,9 @@ func (p *pageW) page(s slides.Slide) string {
 			x.WriteString(p.table(rg))
 		case !usedPh:
 			usedPh = true
-			class, st := "outline", "Slide-outline1"
-			if master == slides.TitleMaster {
-				class, st = "subtitle", "Slide-subtitle"
-			}
-			fmt.Fprintf(&x, `<draw:frame presentation:style-name="%s" %s presentation:class="%s" presentation:user-transformed="true"><draw:text-box>%s</draw:text-box></draw:frame>`,
-				st, geom(rg.Box), class, p.paras(rg.Paras, class != "subtitle"))
+			x.WriteString(p.bodyFrame(master, rg.Box, rg.Paras))
 		default:
-			fmt.Fprintf(&x, `<draw:frame draw:style-name="gr1" %s><draw:text-box>%s</draw:text-box></draw:frame>`, geom(rg.Box), p.paras(rg.Paras, true))
+			fmt.Fprintf(&x, `<draw:frame draw:style-name="%sgr1" %s><draw:text-box>%s</draw:text-box></draw:frame>`, p.pre, geom(rg.Box), p.paras(rg.Paras, true))
 		}
 	}
 	x.WriteString(p.animation())
@@ -171,6 +176,23 @@ func (p *pageW) page(s slides.Slide) string {
 	}
 	x.WriteString(`</draw:page>`)
 	return x.String()
+}
+
+// titleFrame is a title placeholder holding the title's runs.
+func (p *pageW) titleFrame(master string, box slides.Box, runs string) string {
+	return fmt.Sprintf(`<draw:frame%s %s presentation:class="title" presentation:user-transformed="true"><draw:text-box><text:p>%s</text:p></draw:text-box></draw:frame>`,
+		p.styleAttr(master, "title"), geom(box), runs)
+}
+
+// bodyFrame is the master's body placeholder (outline; subtitle on the
+// Title master) holding paragraphs.
+func (p *pageW) bodyFrame(master string, box slides.Box, ps []slides.Para) string {
+	class := "outline"
+	if master == slides.TitleMaster {
+		class = "subtitle"
+	}
+	return fmt.Sprintf(`<draw:frame%s %s presentation:class="%s" presentation:user-transformed="true"><draw:text-box>%s</draw:text-box></draw:frame>`,
+		p.styleAttr(master, class), geom(box), class, p.paras(ps, class != "subtitle"))
 }
 
 // paras writes paragraphs; with lists, bullets and numbers as text:list
@@ -189,18 +211,26 @@ func (p *pageW) paras(ps []slides.Para, lists bool) string {
 	return x.String()
 }
 
-func listStyle(pa slides.Para) string {
-	return map[string]string{"": "L0", "bullet": "L1", "number": "L2"}[pa.Bullet]
+func (p *pageW) listStyle(pa slides.Para) string {
+	return p.pre + map[string]string{"": "L0", "bullet": "L1", "number": "L2"}[pa.Bullet]
 }
 
 // list writes the paragraphs from i at level and deeper as one text:list;
 // it returns where it stopped (a top-level paragraph of another kind
-// starts a new list).
+// starts a new list, and a plain top-level paragraph is a list of its
+// own, so that every block is one element of the text box).
 func (p *pageW) list(x *strings.Builder, ps []slides.Para, i, level int) int {
-	style := listStyle(ps[i])
-	fmt.Fprintf(x, `<text:list text:style-name="%s">`, style)
-	for i < len(ps) && ps[i].Level >= level {
-		if ps[i].Level == level && listStyle(ps[i]) != style {
+	style := p.listStyle(ps[i])
+	switch {
+	case p.styleFor == nil:
+		fmt.Fprintf(x, `<text:list text:style-name="%s">`, style)
+	case p.styleFor(level, ps[i]) == "":
+		x.WriteString(`<text:list>`)
+	default:
+		fmt.Fprintf(x, `<text:list text:style-name="%s">`, esc(p.styleFor(level, ps[i])))
+	}
+	for first := true; i < len(ps) && ps[i].Level >= level; first = false {
+		if ps[i].Level == level && (p.listStyle(ps[i]) != style || level == 0 && ps[i].Bullet == "" && !first) {
 			break
 		}
 		x.WriteString(`<text:list-item`)
@@ -243,7 +273,11 @@ func (p *pageW) para(pa slides.Para, algn string) string {
 	case pa.Code:
 		size = p.bodySize * 0.85
 	}
-	return `<text:p` + attrs + `>` + p.runs(pa.Inlines, size, pa) + `</text:p>`
+	open := `<text:p` + attrs + `>`
+	if attrs == "" && p.pOpen != "" {
+		open = p.pOpen
+	}
+	return open + p.runs(pa.Inlines, size, pa) + `</text:p>`
 }
 
 // runs writes inlines as spans and links.
@@ -287,12 +321,14 @@ func (p *pageW) picture(rg slides.Region) string {
 		if alt == "" {
 			alt = pic.URL
 		}
-		return fmt.Sprintf(`<draw:frame draw:style-name="gr1" %s xml:id="%s"><draw:text-box><text:p>%s</text:p></draw:text-box></draw:frame>`,
-			geom(rg.Box), id, textRun("["+alt+"]", nil))
+		return fmt.Sprintf(`<draw:frame draw:style-name="%sgr1" %s xml:id="%s"><draw:text-box><text:p>%s</text:p></draw:text-box></draw:frame>`,
+			p.pre, geom(rg.Box), id, textRun("["+alt+"]", nil))
 	}
 	name, ok := p.pictures[pic.URL]
 	if !ok {
-		name = fmt.Sprintf("Pictures/image%d.%s", len(p.pictures)+1, ext)
+		for k := len(p.pictures) + 1; name == "" || !p.freePart(name); k++ {
+			name = fmt.Sprintf("Pictures/image%d.%s", k, ext)
+		}
 		p.pictures[pic.URL] = name
 		p.picData[name] = data
 	}
@@ -306,8 +342,8 @@ func (p *pageW) picture(rg slides.Region) string {
 	if pic.Text != "" {
 		desc = `<svg:desc>` + esc(pic.Text) + `</svg:desc>`
 	}
-	return fmt.Sprintf(`<draw:frame draw:style-name="gr1" %s xml:id="%s"><draw:image xlink:href="%s" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"><text:p/></draw:image>%s</draw:frame>`,
-		geom(box), id, name, desc)
+	return fmt.Sprintf(`<draw:frame draw:style-name="%sgr1" %s xml:id="%s"><draw:image xlink:href="%s" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"><text:p/></draw:image>%s</draw:frame>`,
+		p.pre, geom(box), id, name, desc)
 }
 
 func (p *pageW) table(rg slides.Region) string {
@@ -326,7 +362,7 @@ func (p *pageW) table(rg slides.Region) string {
 	box := rg.Box
 	box.H = h
 	var x strings.Builder
-	fmt.Fprintf(&x, `<draw:frame draw:style-name="gr1" %s xml:id="%s"><table:table><table:table-column table:number-columns-repeated="%d"/>`, geom(box), id, cols)
+	fmt.Fprintf(&x, `<draw:frame draw:style-name="%sgr1" %s xml:id="%s"><table:table><table:table-column table:number-columns-repeated="%d"/>`, p.pre, geom(box), id, cols)
 	for n, row := range t.Rows {
 		if n == 0 && t.Header {
 			x.WriteString(`<table:table-header-rows>`)
@@ -394,15 +430,21 @@ func (p *pageW) notes(s slides.Slide) string {
 	const pw = 595.28
 	tw := pw - 2*56.7
 	th := tw * p.h / p.w
+	return fmt.Sprintf(`<presentation:notes draw:style-name="%sdp1"><draw:page-thumbnail draw:style-name="%sgr1" %s draw:page-number="%d" presentation:class="page"/>`+
+		`<draw:frame%s %s presentation:class="notes" presentation:placeholder="false"><draw:text-box>%s</draw:text-box></draw:frame></presentation:notes>`,
+		p.pre, p.pre, geom(slides.Box{X: 56.7, Y: 56.7, W: tw, H: th}), p.n, p.styleAttr(s.Master, "notes"),
+		geom(slides.Box{X: 56.7, Y: 56.7 + th + 28, W: tw, H: 841.89 - th - 56.7*2 - 28}), p.notesParas(s.Notes))
+}
+
+// notesParas are the notes' paragraphs (at 12pt, without builds).
+func (p *pageW) notesParas(notes []*model.Block) string {
 	var paras strings.Builder
 	saved := p.bodySize
 	p.bodySize = 12
-	for _, pa := range slides.Paras(s.Notes) {
+	for _, pa := range slides.Paras(notes) {
 		pa.Step = 0
 		paras.WriteString(p.para(pa, ""))
 	}
 	p.bodySize = saved
-	return fmt.Sprintf(`<presentation:notes draw:style-name="dp1"><draw:page-thumbnail draw:style-name="gr1" %s draw:page-number="%d" presentation:class="page"/>`+
-		`<draw:frame presentation:style-name="Slide-notes" %s presentation:class="notes" presentation:placeholder="false"><draw:text-box>%s</draw:text-box></draw:frame></presentation:notes>`,
-		geom(slides.Box{X: 56.7, Y: 56.7, W: tw, H: th}), p.n, geom(slides.Box{X: 56.7, Y: 56.7 + th + 28, W: tw, H: 841.89 - th - 56.7*2 - 28}), paras.String())
+	return paras.String()
 }

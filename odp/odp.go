@@ -64,24 +64,33 @@ type writer struct {
 	pictures            map[string]string // asset → Pictures/…
 	picData             map[string][]byte
 	auto                *autoStyles
+	// pre is before the automatic style names, xml:ids and the like the
+	// writer makes ("" fresh; a fresh prefix when patching a package)
+	pre string
+	// phStyle is the presentation style of a placeholder of a class on a
+	// master ("" none)
+	phStyle func(master, class string) string
+	// pageName is the n-th new page's draw:name; freePart reports
+	// whether a part name is free for a new picture
+	pageName func(n int) string
+	freePart func(name string) bool
+}
+
+// ownStyles are the presentation styles a fresh package has.
+var ownStyles = map[string]string{"title": "Slide-title", "outline": "Slide-outline1", "subtitle": "Slide-subtitle", "notes": "Slide-notes"}
+
+// styleAttr is the presentation:style-name of a placeholder (with a
+// space before it), "" when it has none.
+func (w *writer) styleAttr(master, class string) string {
+	if s := w.phStyle(master, class); s != "" {
+		return ` presentation:style-name="` + esc(s) + `"`
+	}
+	return ""
 }
 
 // Write is a bundle as an .odp package.
 func Write(b *bundle.Bundle) ([]byte, error) {
-	w := &writer{b: b, l: slides.Layout(b), masterName: map[string]string{}, pictures: map[string]string{}, picData: map[string][]byte{},
-		auto: newAutoStyles()}
-	w.w, w.h = slides.Size(b)
-	w.titleSize, w.bodySize, w.font = 32, 20, "Noto Sans"
-	if s := b.Styles.Resolve(style.Paragraph, "SlideTitle").Size; s != nil {
-		w.titleSize = s.Pt()
-	}
-	body := b.Styles.Resolve(style.Paragraph, "SlideBody")
-	if body.Size != nil {
-		w.bodySize = body.Size.Pt()
-	}
-	if body.Font != nil {
-		w.font = *body.Font
-	}
+	w := newWriter(b)
 	for _, m := range slides.Masters(w.l) {
 		w.masterName[m] = ncName(m)
 	}
@@ -94,6 +103,26 @@ func Write(b *bundle.Bundle) ([]byte, error) {
 		files[name] = w.picData[name]
 	}
 	return pack(files)
+}
+
+// newWriter is a writer for a bundle with InQuire's own names.
+func newWriter(b *bundle.Bundle) *writer {
+	w := &writer{b: b, l: slides.Layout(b), masterName: map[string]string{}, pictures: map[string]string{}, picData: map[string][]byte{},
+		auto: newAutoStyles(), phStyle: func(_, class string) string { return ownStyles[class] },
+		pageName: func(n int) string { return fmt.Sprintf("page%d", n) }, freePart: func(string) bool { return true }}
+	w.w, w.h = slides.Size(b)
+	w.titleSize, w.bodySize, w.font = 32, 20, "Noto Sans"
+	if s := b.Styles.Resolve(style.Paragraph, "SlideTitle").Size; s != nil {
+		w.titleSize = s.Pt()
+	}
+	body := b.Styles.Resolve(style.Paragraph, "SlideBody")
+	if body.Size != nil {
+		w.bodySize = body.Size.Pt()
+	}
+	if body.Font != nil {
+		w.font = *body.Font
+	}
+	return w
 }
 
 var nonName = regexp.MustCompile(`[^A-Za-z0-9_.-]`)
