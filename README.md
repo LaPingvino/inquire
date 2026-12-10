@@ -285,7 +285,7 @@ visible instead of accepting them):
 | `.tex` | Beamer | Beamer for slides, else an article |
 | `.md` | yes | yes (CommonMark with pandoc's extensions) |
 | `.rtf` | yes | yes |
-| `.doc` (Word 97–2003) | yes | — |
+| `.doc` (Word 97–2003) | yes | yes |
 | `.epub`, `.fb2`, `.html` | yes | yes |
 | `.pdf`, `.png` (render) | — | yes |
 

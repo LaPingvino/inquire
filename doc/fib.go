@@ -15,6 +15,9 @@ const (
 	fcPlcffndTxt  = 3
 	fcPlcfBteChpx = 12
 	fcPlcfBtePapx = 13
+	fcSttbfFfn    = 15
+	fcPlcfSed     = 6
+	fcPlcfHdd     = 11
 	fcClx         = 33
 	fcPlcfendRef  = 46
 	fcPlcfendTxt  = 47

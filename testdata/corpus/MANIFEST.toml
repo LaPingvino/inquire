@@ -715,6 +715,7 @@ stresses = ["cover", "nav", "images-svg", "images-png", "images-jpeg", "epub3", 
 sha256 = "ed6b1b9e99245ac7747ced1a2f90bad1acab558280cffc7daed3e54ee48e49bb"
 size = 687362
 notes = "fixed layout with SVG spine items and page-spread-* properties; licence: https://github.com/IDPF/epub3-samples/blob/main/README.md#licensing (CC-BY-SA 3.0 unless the sample table says otherwise; table checked http://idpf.github.io/epub3-samples/30/samples.html)"
+known.doc = "writer: .doc holds PNG and JPEG; these SVGs are ones the SVG rasterizer cannot draw, so they become their (empty) descriptions"
 known.rtf = "writer: RTF writer leaves out picture types RTF has no keyword for (GIF, SVG, …)"
 
 [[file]]
@@ -1352,6 +1353,7 @@ sha256 = "a13a456b2b0a8b6f4aac8e975ef0d748c009d92cd7cd87ef12d7d3db71d33268"
 size = 11829
 notes = "project-authored review file: revisions by several authors, 5 comments"
 known.epub = "a footnote whose reference sits in a tracked deletion: accepting the change drops it (expected); the harness counts the note's text"
+known.doc = "a footnote whose reference sits in a tracked deletion: accepting the change drops it (expected); the harness counts the note's text"
 known.fb2 = "a footnote whose reference sits in a tracked deletion: accepting the change drops it (expected); the harness counts the note's text"
 known.html = "a footnote whose reference sits in a tracked deletion: accepting the change drops it (expected); the harness counts the note's text"
 known.markdown = "a footnote whose reference sits in a tracked deletion: accepting the change drops it (expected); the harness counts the note's text"
@@ -1471,7 +1473,6 @@ stresses = ["math"]
 sha256 = "eccab1c32bf3ef27e36dfeb46b3ebfba4981666e0fe9364eef05fa55f6463980"
 size = 13824
 notes = "EMBED opendocument.MathDocument.1 OLE object holding an ODF formula"
-known.check = "the document is one embedded equation object: the .doc reader reads neither OLE objects nor pictures, so nothing is left"
 
 [[file]]
 name = "doc/poi-two-images.doc"
@@ -1494,7 +1495,6 @@ stresses = ["images-emf"]
 sha256 = "747eb4c44a9ff7ac646f267fad6d4006b596a8beaec211fe27cb67f018800850"
 size = 24064
 notes = "EMF BLIP record (0xF01A)"
-known.check = "the document is one EMF picture: the .doc reader leaves pictures out (lossy by design)"
 
 [[file]]
 name = "doc/poi-word95.doc"
