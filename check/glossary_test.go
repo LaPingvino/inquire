@@ -16,10 +16,10 @@ func TestGlossary(t *testing.T) {
 	}
 	pairs := []Pair{
 		{"p1", "The Spiritual Assembly met.", "De Geestelijke Raads vergadering."}, // prefix: ok
-		{"p2", "Junior youth groups and junior youth.", "Groepen tieners."},          // 2× in source, 1× in target
-		{"p3", "The spiritual assemblyman.", "x"},                                    // not a whole word: no term
-		{"p4", "A Spiritual Assembly.", "Een Plaatselijk Bestuur."},                  // wrong term
-		{"p5", "Spiritual Assembly", ""},                                             // not translated: not checked
+		{"p2", "Junior youth groups and junior youth.", "Groepen tieners."},        // 2× in source, 1× in target
+		{"p3", "The spiritual assemblyman.", "x"},                                  // not a whole word: no term
+		{"p4", "A Spiritual Assembly.", "Een Plaatselijk Bestuur."},                // wrong term
+		{"p5", "Spiritual Assembly", ""},                                           // not translated: not checked
 	}
 	ps := GlossaryProblems(g, "nl-BE", pairs)
 	var got []string

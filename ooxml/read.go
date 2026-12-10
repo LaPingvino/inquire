@@ -69,11 +69,11 @@ type reader struct {
 	// inBib: Word's bibliography field goes on into the next paragraph;
 	// bibSeen: the document has one (it lists every source)
 	inBib, bibSeen bool
-	linked  map[string]bool // bookmark names a link or reference field points to
-	sheet   *style.Sheet
-	idx     *office.Index
-	page    map[string]any
-	entries []entry
+	linked         map[string]bool // bookmark names a link or reference field points to
+	sheet          *style.Sheet
+	idx            *office.Index
+	page           map[string]any
+	entries        []entry
 	// glueNames are the bookmarks at body level that name a block
 	glueNames []string
 	// anchored frames (frames.go): their layout, the entries of each text
