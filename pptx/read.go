@@ -147,7 +147,7 @@ type slide struct {
 	shapes []*rshape
 	title  *rshape
 	notesS *rshape // the notes' body placeholder
-	nextID int    // block ids handed out
+	nextID int     // block ids handed out
 }
 
 // source is a presentation as read.

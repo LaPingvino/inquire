@@ -126,8 +126,23 @@ func (p *pkg) zip() ([]byte, error) {
 // rels is a part's relationships.
 type rels struct{ list [][4]string } // id, type, target, mode
 
+// nextID is the first rIdN from the number of relationships on that no
+// relationship has.
+func (r *rels) nextID() string {
+	for n := len(r.list) + 1; ; n++ {
+		id := fmt.Sprintf("rId%d", n)
+		taken := false
+		for _, x := range r.list {
+			taken = taken || x[0] == id
+		}
+		if !taken {
+			return id
+		}
+	}
+}
+
 func (r *rels) add(typ, target string) string {
-	id := fmt.Sprintf("rId%d", len(r.list)+1)
+	id := r.nextID()
 	r.list = append(r.list, [4]string{id, typ, target, ""})
 	return id
 }
@@ -138,7 +153,7 @@ func (r *rels) external(typ, target string) string {
 			return x[0]
 		}
 	}
-	id := fmt.Sprintf("rId%d", len(r.list)+1)
+	id := r.nextID()
 	r.list = append(r.list, [4]string{id, typ, target, "External"})
 	return id
 }

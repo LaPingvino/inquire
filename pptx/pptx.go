@@ -33,11 +33,13 @@ type writer struct {
 	masters             []string
 	layoutOf            map[string]int
 	media               map[string]string
+	mediaBase           string // new media parts are ppt/media/<mediaBase>N.ext
+	notesMaster         string // the notes master part
 }
 
-// Write is a bundle as a .pptx package.
-func Write(b *bundle.Bundle) ([]byte, error) {
-	w := &writer{b: b, p: newPkg(), l: slides.Layout(b), layoutOf: map[string]int{}, media: map[string]string{}}
+func newWriter(b *bundle.Bundle) *writer {
+	w := &writer{b: b, p: newPkg(), l: slides.Layout(b), layoutOf: map[string]int{}, media: map[string]string{},
+		mediaBase: "image", notesMaster: "ppt/notesMasters/notesMaster1.xml"}
 	w.w, w.h = slides.Size(b)
 	w.titleSize, w.bodySize, w.font = 32, 20, "Noto Sans"
 	if s := b.Styles.Resolve(style.Paragraph, "SlideTitle").Size; s != nil {
@@ -54,8 +56,16 @@ func Write(b *bundle.Bundle) ([]byte, error) {
 	if w.lang == "" {
 		w.lang = "en-US"
 	}
-	w.masters = slides.Masters(w.l)
+	return w
+}
+
+// Write is a bundle as a .pptx package (always a fresh one; Export
+// patches an imported package).
+func Write(b *bundle.Bundle) ([]byte, error) {
+	w := newWriter(b)
 	ss := slides.Split(b)
+
+	w.masters = slides.Masters(w.l)
 
 	var pres rels
 	pres.add(relMaster, "slideMasters/slideMaster1.xml")

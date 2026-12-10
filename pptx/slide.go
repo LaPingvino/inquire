@@ -59,9 +59,18 @@ func (s *slideW) next() int { s.id++; return s.id }
 
 // writeSlide writes slide n and its notes.
 func (w *writer) writeSlide(n int, s slides.Slide) error {
+	master := slides.MasterOf(w.l, s.Master)
+	w.writeSlidePart(fmt.Sprintf("ppt/slides/slide%d.xml", n), fmt.Sprintf("../slideLayouts/slideLayout%d.xml", w.layoutOf[master]),
+		fmt.Sprintf("ppt/notesSlides/notesSlide%d.xml", n), s)
+	return nil
+}
+
+// writeSlidePart writes a slide as part on the layout (a target
+// relative to the slide), its notes, if any, as notesPart.
+func (w *writer) writeSlidePart(part, layoutTarget, notesPart string, s slides.Slide) {
 	sw := &slideW{writer: w, id: 1, builds: map[int][]target{}}
 	master := slides.MasterOf(w.l, s.Master)
-	sw.r.add(relLayout, fmt.Sprintf("../slideLayouts/slideLayout%d.xml", w.layoutOf[master]))
+	sw.r.add(relLayout, layoutTarget)
 	_, hasTitle := w.l.Frame(master, "title")
 	tb, _ := slides.FrameBox(w.l, master, "title", w.w, w.h)
 	bb, hasBody := slides.FrameBox(w.l, master, "body", w.w, w.h)
@@ -109,13 +118,11 @@ func (w *writer) writeSlide(n int, s slides.Slide) error {
 	sw.x.WriteString(`</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>`)
 	sw.x.WriteString(sw.timing())
 	sw.x.WriteString(`</p:sld>`)
-	part := fmt.Sprintf("ppt/slides/slide%d.xml", n)
 	if len(s.Notes) > 0 {
-		w.writeNotes(n, s, &sw.r)
+		w.writeNotes(notesPart, part, s, &sw.r)
 	}
 	w.p.add(part, []byte(sw.x.String()), ctSlide)
 	w.p.add(relsName(part), sw.r.xml(), "")
-	return nil
 }
 
 // paras writes a text shape's paragraphs, noting their build steps.
@@ -256,7 +263,7 @@ func (s *slideW) picture(rg slides.Region) {
 	}
 	media, ok := s.media[pic.URL]
 	if !ok {
-		media = fmt.Sprintf("ppt/media/image%d.%s", len(s.media)+1, ext)
+		media = fmt.Sprintf("ppt/media/%s%d.%s", s.mediaBase, len(s.media)+1, ext)
 		s.media[pic.URL] = media
 		s.p.add(media, data, "")
 		s.p.defaults[ext] = ct
@@ -382,13 +389,12 @@ func (s *slideW) timing() string {
 		`</p:childTnLst></p:cTn></p:par></p:tnLst>` + bldLst + `</p:timing>`
 }
 
-// writeNotes writes slide n's notes slide.
-func (w *writer) writeNotes(n int, s slides.Slide, slideRels *rels) {
-	part := fmt.Sprintf("ppt/notesSlides/notesSlide%d.xml", n)
-	slideRels.add(relNotes, fmt.Sprintf("../notesSlides/notesSlide%d.xml", n))
+// writeNotes writes a slide's notes slide as part.
+func (w *writer) writeNotes(part, slidePart string, s slides.Slide, slideRels *rels) {
+	slideRels.add(relNotes, "../notesSlides/"+path.Base(part))
 	var r rels
-	r.add(relNotesM, "../notesMasters/notesMaster1.xml")
-	r.add(relSlide, fmt.Sprintf("../slides/slide%d.xml", n))
+	r.add(relNotesM, "../"+strings.TrimPrefix(w.notesMaster, "ppt/"))
+	r.add(relSlide, "../slides/"+path.Base(slidePart))
 	var paras strings.Builder
 	for _, p := range slides.Paras(s.Notes) {
 		paras.WriteString(w.para(p, &r, 12, ""))

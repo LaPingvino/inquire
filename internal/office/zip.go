@@ -80,6 +80,33 @@ func (p *Package) Rewrite(w io.Writer, changed map[string][]byte, added []Part) 
 	return z.Close()
 }
 
+// RewriteWithout is Rewrite leaving out the removed entries.
+func (p *Package) RewriteWithout(w io.Writer, changed map[string][]byte, removed map[string]bool, added []Part) error {
+	z := zip.NewWriter(w)
+	for _, f := range p.Files {
+		if removed[f.Name] {
+			continue
+		}
+		data, ok := changed[f.Name]
+		if !ok {
+			if err := z.Copy(f); err != nil {
+				return err
+			}
+			continue
+		}
+		h := f.FileHeader
+		if err := writeEntry(z, &h, data); err != nil {
+			return err
+		}
+	}
+	for _, a := range added {
+		if err := AddPart(z, a.Name, a.Data, false); err != nil {
+			return err
+		}
+	}
+	return z.Close()
+}
+
 // Part is a named part.
 type Part struct {
 	Name string
