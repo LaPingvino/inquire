@@ -60,7 +60,7 @@ func writeBlock(b *strings.Builder, bl *model.Block, indent, lead string) {
 		for i, l := range strings.Split(text, "\n") {
 			if i == 0 {
 				line(lead + escapeStart(l))
-			} else if startsBlock(l) || isAttrLine(l) { // it would end the paragraph
+			} else if startsBlock(l) || isAttrLine(l) || listRE.MatchString(l) { // it would end the paragraph (in a list item, any mark does)
 				line(indent + escapeStart(l))
 			} else {
 				line(indent + l)

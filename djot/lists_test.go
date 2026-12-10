@@ -100,3 +100,47 @@ func TestAdjacentListsStayApart(t *testing.T) {
 		t.Errorf("blank line between items: %d blocks", len(d.Blocks))
 	}
 }
+
+// A sublist that does not start at its first number still nests under
+// its item's text (a Word list continued at "e)").
+func TestSublistFromLaterNumber(t *testing.T) {
+	src := "1. top\n   e) sub\n   f) sub\n2. top\n   5. sub\n"
+	d := Parse(src)
+	if len(d.Blocks) != 1 || len(d.Blocks[0].Children) != 2 {
+		t.Fatalf("%q: %d blocks", src, len(d.Blocks))
+	}
+	sub := d.Blocks[0].Children[0].Children
+	if len(sub) != 2 || sub[1].Kind != model.List || sub[1].Start != 5 || sub[1].Number != model.LowerAlpha {
+		t.Errorf("c) under 1. did not nest: %+v", sub)
+	}
+	if got := Write(d.Blocks); got != src {
+		t.Errorf("written back as %q", got)
+	}
+	// and an item's wrapped line that looks like a mark stays text
+	p := &model.Block{Kind: model.Para, Inlines: []model.Inline{model.T("top"), {Kind: model.SoftBreak}, model.T("3. not a list")}}
+	l := &model.Block{Kind: model.List, Marker: "-", Children: []*model.Block{{Kind: model.Item, Children: []*model.Block{p}}}}
+	out := Write([]*model.Block{l})
+	back := Parse(out)
+	if got := back.Blocks[0].Children[0].Children; len(got) != 1 || got[0].Kind != model.Para {
+		t.Errorf("%q read back as %d blocks in the item", out, len(got))
+	}
+}
+
+// A lettered sublist whose marks all read as roman numerals says it is
+// lettered, and reads back so.
+func TestAmbiguousSublist(t *testing.T) {
+	sub := &model.Block{Kind: model.List, Ordered: true, Number: model.LowerAlpha, Start: 3, Marker: ")"}
+	for _, x := range []string{"c", "d"} {
+		sub.Children = append(sub.Children, &model.Block{Kind: model.Item, Children: []*model.Block{{Kind: model.Para, Inlines: []model.Inline{model.T(x)}}}})
+	}
+	top := &model.Block{Kind: model.List, Ordered: true, Marker: ".", Start: 1, Children: []*model.Block{{Kind: model.Item, Children: []*model.Block{
+		{Kind: model.Para, Inlines: []model.Inline{model.T("top")}}, sub}}}}
+	out := Write([]*model.Block{top})
+	back := Parse(out).Blocks[0].Children[0].Children
+	if len(back) != 2 || back[1].Number != model.LowerAlpha || back[1].Start != 3 || back[1].Attr.Has("number") {
+		t.Fatalf("%q read back wrong", out)
+	}
+	if again := Write(Parse(out).Blocks); again != out {
+		t.Errorf("not stable: %q then %q", out, again)
+	}
+}

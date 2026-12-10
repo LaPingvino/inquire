@@ -72,7 +72,7 @@ var (
 // Parse reads content text into blocks; top-level blocks keep their
 // byte ranges in src.
 func Parse(src string) *model.Doc {
-	d := &model.Doc{Blocks: parseBlocks(splitLines(src), true)}
+	d := &model.Doc{Blocks: parseBlocks(splitLines(src), true, false)}
 	AssignAutoIDs(d)
 	return d
 }
@@ -190,7 +190,10 @@ func markLabel(mark string) string {
 }
 
 //nolint:gocyclo,funlen // one case a kind of block
-func parseBlocks(ls []line, top bool) []*model.Block {
+// parseBlocks reads blocks; top: the document's own (they get their
+// source ranges), item: a list item's (where any list mark under the
+// item's first line starts a sublist).
+func parseBlocks(ls []line, top, item bool) []*model.Block {
 	var out []*model.Block
 	var pending model.Attr
 	hasPending, pendingStart := false, 0
@@ -311,7 +314,7 @@ func parseBlocks(ls []line, top bool) []*model.Block {
 					depth++
 				}
 			}
-			b.Children = parseBlocks(ls[i+1:min(j, len(ls))], false)
+			b.Children = parseBlocks(ls[i+1:min(j, len(ls))], false, false)
 			end := min(j+1, len(ls))
 			add(b, i, end)
 			i = end
@@ -339,7 +342,7 @@ func parseBlocks(ls []line, top bool) []*model.Block {
 				}
 				j++
 			}
-			b.Children = parseBlocks(body, false)
+			b.Children = parseBlocks(body, false, false)
 			add(b, i, j)
 			i = j
 		case strings.HasPrefix(lt, "|") && ind < 4:
@@ -366,7 +369,7 @@ func parseBlocks(ls []line, top bool) []*model.Block {
 				body = append(body, ls[j].strip(skip))
 				j++
 			}
-			add(&model.Block{Kind: model.Quote, Children: parseBlocks(body, false)}, i, j)
+			add(&model.Block{Kind: model.Quote, Children: parseBlocks(body, false, false)}, i, j)
 			i = j
 		case listRE.MatchString(t):
 			b, j := parseList(ls, i)
@@ -374,7 +377,8 @@ func parseBlocks(ls []line, top bool) []*model.Block {
 			i = j
 		default:
 			j := i + 1
-			for j < len(ls) && !blank(ls[j].text) && !startsBlock(ls[j].text) && !isAttrLine(ls[j].text) {
+			for j < len(ls) && !blank(ls[j].text) && !startsBlock(ls[j].text) && !isAttrLine(ls[j].text) &&
+				!(item && listRE.MatchString(ls[j].text)) {
 				j++
 			}
 			var parts []string
@@ -472,7 +476,7 @@ func parseList(ls []line, i int) (*model.Block, int) {
 			body = body[:len(body)-1]
 			trailing++
 		}
-		item := &model.Block{Kind: model.Item, Children: parseBlocks(body, false)}
+		item := &model.Block{Kind: model.Item, Children: parseBlocks(body, false, true)}
 		for x := 1; x < len(body); x++ {
 			if blank(body[x].text) && len(item.Children) > 1 {
 				b.Loose = true
