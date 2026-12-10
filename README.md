@@ -323,7 +323,7 @@ otherwise run pandoc or Calibre:
 
 ```go
 b, err := formats.ReadFile("client.doc", formats.Options{})
-err = formats.WriteFile(b, "client.md", formats.Options{}) // pictures beside it
+err = formats.WriteFile(b, "client.md", formats.Options{Portable: true}) // plain Markdown, pictures beside it (without Portable: the twin)
 
 f, _ := formats.Lookup("rtf") // by name, extension or MIME type
 err = f.Write(b, w, formats.Options{WriteAsset: save})
