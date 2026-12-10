@@ -25,6 +25,8 @@ import (
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/internal/metaview"
 	"github.com/LaPingvino/inquire/model"
+	"github.com/LaPingvino/inquire/style"
+	"github.com/LaPingvino/inquire/units"
 )
 
 // Options change how a document is written.
@@ -155,6 +157,56 @@ func Esc(s string) string {
 	return b.String()
 }
 
+// direct is a paragraph's own formatting (attributes named as
+// styles.toml's: align, space-before, indent-left, keep-with-next,
+// page-break-before…) as its style attribute, lengths in em of its
+// style's size; "" for none. The data- attributes keep them too.
+func (f *Fragment) direct(b *model.Block) string {
+	var p style.Props
+	a, set := b.Attr, false
+	if v := a.Get("align"); v != "" {
+		p.Align, set = &v, true
+	}
+	for _, l := range []struct {
+		key string
+		dst **units.Length
+	}{{"space-before", &p.SpaceBefore}, {"space-after", &p.SpaceAfter}, {"indent-left", &p.IndentLeft},
+		{"indent-right", &p.IndentRight}, {"indent-first", &p.IndentFirst}} {
+		if v := a.Get(l.key); v != "" {
+			if x, err := units.ParseLength(v); err == nil {
+				n := units.Length(x)
+				*l.dst, set = &n, true
+			}
+		}
+	}
+	for _, k := range []struct {
+		key string
+		dst **bool
+	}{{"keep-with-next", &p.KeepWithNext}, {"page-break-before", &p.PageBreakBefore}} {
+		if v, err := strconv.ParseBool(a.Get(k.key)); err == nil {
+			*k.dst, set = &v, true
+		}
+	}
+	if !set {
+		return ""
+	}
+	size := 12.0
+	if f.B != nil && f.B.Styles != nil {
+		name := a.Style()
+		if name == "" {
+			name = "Normal"
+		}
+		if r := f.B.Styles.Resolve(style.Paragraph, name); r.Size != nil && r.Size.Pt() > 0 {
+			size = r.Size.Pt()
+		}
+	}
+	d := decls(p, style.Props{}, size)
+	if len(d) == 0 {
+		return ""
+	}
+	return ` style="` + Esc(strings.Join(d, "; ")) + `"`
+}
+
 // attrs are an element's id, classes and key=value properties (as
 // data-key), with extra classes after the block's own.
 func attrs(a model.Attr, id string, extra ...string) string {
@@ -206,7 +258,7 @@ func (f *Fragment) Blocks(s *strings.Builder, bs []*model.Block) {
 func (f *Fragment) block(s *strings.Builder, b *model.Block) {
 	switch b.Kind {
 	case model.Para:
-		s.WriteString("<p" + attrs(b.Attr, "") + ">")
+		s.WriteString("<p" + attrs(b.Attr, "") + f.direct(b) + ">")
 		f.Inlines(s, b.Inlines)
 		s.WriteString("</p>\n")
 	case model.Heading:
@@ -215,7 +267,7 @@ func (f *Fragment) block(s *strings.Builder, b *model.Block) {
 		if id == "" {
 			id = model.Slug(model.PlainText(b.Inlines))
 		}
-		s.WriteString("<h" + lv + attrs(b.Attr, id) + ">")
+		s.WriteString("<h" + lv + attrs(b.Attr, id) + f.direct(b) + ">")
 		f.Inlines(s, b.Inlines)
 		s.WriteString("</h" + lv + ">\n")
 	case model.List:

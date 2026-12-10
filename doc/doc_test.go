@@ -80,7 +80,7 @@ next line.
 
 Unicode: ĉĝ شما 😀 [key]{.KeyWord}
 
-See [the site](https://example.org/) on page 3.
+See [the site](https://example.org/) on page {{page}}.
 
 A note[^1] here.
 

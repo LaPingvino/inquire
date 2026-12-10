@@ -31,7 +31,7 @@ func (d *reader) blocks(ps []para) []*model.Block {
 			out = append(out, ls...)
 			i = j
 		default:
-			if b := d.paragraph(ps[i], ""); b != nil {
+			if b := d.paragraph(ps[i], d.plain); b != nil {
 				out = append(out, b)
 			}
 			i++
@@ -155,6 +155,21 @@ func (d *reader) paragraph(p para, plain string) *model.Block {
 	return b
 }
 
+// unboldHeader: a header row all bold is bold as a header (as the
+// writer writes it), its cells' text without the bold.
+func unboldHeader(row [][]model.Inline) {
+	for _, c := range row {
+		if len(c) > 1 || len(c) == 1 && c[0].Kind != model.Strong {
+			return
+		}
+	}
+	for i, c := range row {
+		if len(c) == 1 {
+			row[i] = c[0].Children
+		}
+	}
+}
+
 // table makes the paragraphs of a table into one: cells end at a cell
 // mark, rows at a row mark; a nested table's text joins its cell.
 func (d *reader) tableOf(ps []para) *model.Block {
@@ -193,6 +208,9 @@ func (d *reader) tableOf(ps []para) *model.Block {
 	}
 	if cols == 0 {
 		return nil
+	}
+	if t.Header {
+		unboldHeader(t.Rows[0])
 	}
 	for i := range t.Rows {
 		for len(t.Rows[i]) < cols {

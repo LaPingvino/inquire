@@ -39,7 +39,7 @@ func TestRawForOtherFormatsLeftOut(t *testing.T) {
 	src := "Before.\n\n``` =html\n<div>HTMLSOURCE</div>\n```\n\n``` =latex\n\\begin{LATEXSOURCE}\n```\n\n" +
 		"- item\n\n  ``` =html\n  <p>LISTSOURCE</p>\n  ```\n\n> quoted\n>\n> ``` =latex\n> \\QUOTESOURCE\n> ```\n\n" +
 		"Inline `<b>INLINESOURCE</b>`{=html} here.\n\nAfter.\n"
-	for _, name := range []string{"docx", "odt", "rtf", "fb2"} {
+	for _, name := range []string{"docx", "odt", "rtf", "doc", "fb2"} {
 		t.Run(name, func(t *testing.T) {
 			back := viaFormat(t, src, name)
 			text := Text(back)
@@ -57,14 +57,13 @@ func TestRawForOtherFormatsLeftOut(t *testing.T) {
 	}
 }
 
-
 // A picture named by its address is never dropped: DOCX, ODT and RTF
-// link it (r:link, xlink:href, INCLUDEPICTURE) and read it back as that
+// link it (r:link, xlink:href, INCLUDEPICTURE; .doc too) and read it back as that
 // picture; FB2, whose pictures are binaries, links to it with its
 // description.
 func TestPictureByAddressKept(t *testing.T) {
 	src := "Before ![a remote picture](https://example.org/p.png) after.\n\n![alone](https://example.org/q.png)\n"
-	for _, name := range []string{"docx", "odt", "rtf", "fb2"} {
+	for _, name := range []string{"docx", "odt", "rtf", "doc", "fb2"} {
 		t.Run(name, func(t *testing.T) {
 			back := viaFormat(t, src, name)
 			want := "![a remote picture](https://example.org/p.png)"
