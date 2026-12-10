@@ -234,9 +234,13 @@ The [grant]{.Term #grant-word} runs until 2027.
   background="#e4f2f4" border="1pt #469fbe" border-bottom=none
   padding=0.1cm padding-left=… valign=middle}` holding the cell's
   blocks. ODT `table:table` and DOCX `w:tbl` read and write it (spans,
-  covered cells and vertical merges, row heights, cell borders, shading,
-  padding); the PDF lays its rows out as tall as their tallest cell (or
-  their height), a merged cell keeping its columns in the rows under it.
+  covered cells, horizontal and vertical merges, row heights, cell
+  borders, shading, padding, the table style: `::: TableGrid {table=grid}`,
+  whose border rules the cells that have none of their own); a table
+  nested in a cell is a grid in the cell's div; a table with a shaded
+  cell is a grid, not a pipe table. The PDF lays its rows out as tall as
+  their tallest cell (or their height), a merged cell keeping its
+  columns in the rows under it.
   For the passthrough a grid is one unit: unedited it keeps its bytes,
   edited the whole table is written anew. Formats without it get the
   cells' blocks in order.
