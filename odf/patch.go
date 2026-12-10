@@ -45,6 +45,9 @@ func patch(b *bundle.Bundle, src []byte, idx *office.Index, out io.Writer) error
 		hostXML: map[int]string{}, hostDone: map[int]bool{}}
 	p.picOf = r.pictureOf
 	p.keepRegions = true
+	if r.stdNormal {
+		p.stdNormal = true
+	}
 	if len(idx.Frames) > 0 {
 		r.opt.Passthrough = true
 		r.body(text) // which frames the import read, where
@@ -110,7 +113,7 @@ func (p *patcher) tmplFor(e *office.Node) *tmpl {
 	switch {
 	case e.Is(Text, "p"), e.Is(Text, "h"):
 		it := p.r.paragraph(e)
-		t.kind, t.level, t.class = it.block.Kind, it.block.Level, it.block.Attr.Style()
+		t.kind, t.level, t.class, t.direct = it.block.Kind, it.block.Level, it.block.Attr.Style(), directKey(it.block.Attr)
 	case e.Is(Text, "list"):
 		t.kind = model.List
 		t.paras = listParas(e)
@@ -209,21 +212,21 @@ func (p *patcher) patchStyles() []byte {
 	defined := map[string]bool{}
 	for _, el := range t.Root().Path(Office, "styles").Children(Style, "style") {
 		fam := map[string]string{"paragraph": style.Paragraph, "text": style.Character, "table": style.Table}[el.Get(Style, "family")]
-		name := office.StyleName(el.Get(Style, "name"))
+		name := p.r.styleName(fam, el.Get(Style, "name"))
 		defined[fam+"/"+name] = true
 		h, ok := p.idx.Styles[fam+"/"+name]
 		cur := p.sheet.Get(fam, name)
 		if !ok || cur == nil || propsHash(cur) == h {
 			continue
 		}
-		x := styleXML(fam, name, cur, el.Get(Style, "display-name"))
+		x := styleXML(fam, name, cur, el.Get(Style, "display-name"), p.xname)
 		s = strings.Replace(s, string(orig[el.Start:el.End]), x, 1)
 	}
 	var add strings.Builder
 	for _, k := range p.missingStyles(defined) {
 		fam, name, _ := strings.Cut(k, "/")
 		if pr := p.sheet.Get(fam, name); pr != nil {
-			add.WriteString(styleXML(fam, name, pr, displayNames[name]))
+			add.WriteString(styleXML(fam, name, pr, displayNames[name], p.xname))
 		}
 	}
 	if p.used["paragraph/HorizontalLine"] && !defined["paragraph/HorizontalLine"] {

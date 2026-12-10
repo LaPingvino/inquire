@@ -163,6 +163,9 @@ func (r *reader) element(e *office.Node) item {
 		if it, ok := r.table(e); ok {
 			return it
 		}
+		if it, ok := r.gridTable(e); ok {
+			return it
+		}
 	}
 	return rawItem(e)
 }
@@ -280,6 +283,9 @@ func (r *reader) paragraph(e *office.Node) item {
 		it := rawItem(e)
 		if pPr.Child(W, "sectPr") != nil {
 			it.block.Attr.Set("kind", "w:sectPr")
+		} else if it.block.Text == "" { // an empty paragraph: its look gives its line's height
+			it.block.Attr.Classes = classes(r.class(sid, "p", 0))
+			r.direct(it.block, pPr, sid, true)
 		}
 		return it
 	}
@@ -298,6 +304,8 @@ func (r *reader) paragraph(e *office.Node) item {
 		it.kind = "p"
 	}
 	it.block.Attr.Classes = classes(r.class(sid, it.kind, it.block.Level))
+	r.direct(it.block, pPr, sid, false)
+	liftDirect(it.block)
 	return it
 }
 

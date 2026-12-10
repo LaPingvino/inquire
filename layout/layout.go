@@ -44,8 +44,11 @@ type Frame struct {
 	// instead of the column and the paragraph, on the paragraph's page
 	HRel string `toml:"hrel,omitempty"`
 	VRel string `toml:"vrel,omitempty"`
-	// Grow: h is the least height, the frame grows with its text
-	Grow bool `toml:"grow,omitempty"`
+	// Grow: h is the least height, the frame grows with its text;
+	// FitWidth: w is the least width, the frame widens to its text's
+	// widest line, set without wrapping
+	Grow     bool `toml:"grow,omitempty"`
+	FitWidth bool `toml:"fit-width,omitempty"`
 	// Wrap is how the text goes around it (WrapNone, …); Z its place in
 	// the stack (higher over lower)
 	Wrap string `toml:"wrap,omitempty"`
@@ -78,6 +81,12 @@ type Page struct {
 	Margins   any          `toml:"margins,omitempty"`
 	Columns   int          `toml:"columns,omitempty"`
 	ColumnGap units.Length `toml:"column-gap,omitempty"`
+	// PageNumbers false: no page numbers of InQuire's own at the foot (an
+	// office document prints those its footer has)
+	PageNumbers *bool `toml:"page-numbers,omitempty"`
+	// SpaceAtTop: a paragraph's space before it is kept at the top of a
+	// page or column too, as office suites keep it
+	SpaceAtTop bool `toml:"space-at-top,omitempty"`
 }
 
 // Layout is layout.toml.

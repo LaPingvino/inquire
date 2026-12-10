@@ -154,8 +154,10 @@ inquire render program.dj --fit 1         # exit 1 if it takes more than one pag
 page: it takes 2; the 1 page past it holds 107pt ≈ 7.5 lines of text, the
 first 1 page has 43pt ≈ 3.0 lines free; cut about 5–8 lines to fit`.
 
-The PDF is laid out by the prose writer with Noto Sans: each
-paragraph in the look its style resolves to, footnotes at the page foot,
+The PDF is laid out by the prose writer in the document's fonts where
+the computer has them (or a metric-compatible stand-in: Liberation
+Sans/Arimo for Arial, Liberation Serif/Tinos for Times New Roman, …),
+else Noto Sans: each paragraph in the look its style resolves to, footnotes at the page foot,
 tracked insertions underlined and deletions struck through. With a
 `layout.toml`, text flows through the master pages' frames:
 
@@ -215,6 +217,36 @@ background = "#e4f2f4"
 ```djot
 ::: {#Sidebar frame=Sidebar}
 Councillors …
+:::
+```
+
+What an office document formats by hand over its styles — a paragraph's
+size, colour, line height or tab stops, a span's font — imports as
+attributes with the styles.toml keys, and goes back as the document's
+own automatic style (ODT) or properties (DOCX):
+
+```djot
+{.Header size=10pt color="#ffffff" line-height="at-least 12pt" tabs="8.5cm center; 17cm right"}
+Volume 3	Issue 2	May
+```
+
+Tables whose cells hold more than a line (several paragraphs, photos,
+merged cells, shaded or bordered cells) are grid tables, nested divs
+that ODT and DOCX read and write and the PDF lays out:
+
+```djot
+::: {table=grid columns="1.5cm 3.5cm"}
+::: {table=row height=1.65cm}
+::: {table=cell background="#e4f2f4" border-bottom="1pt #469fbe"}
+![](assets/ana.png){width=1.4cm}
+:::
+
+::: {table=cell}
+Ana Example
+
+(chair)
+:::
+:::
 :::
 ```
 

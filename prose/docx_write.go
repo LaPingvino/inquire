@@ -158,6 +158,8 @@ func (w *docxWriter) block(b *Block, c docxCtx) {
 		w.b.WriteString(`<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:t>* * *</w:t></w:r></w:p>`)
 	case Table:
 		w.table(b, c)
+	case CellTable:
+		w.blocks(cellBlocks(b), c)
 	}
 }
 

@@ -179,6 +179,7 @@ func (p *patcher) tmplFor(e *office.Node) *tmpl {
 	case e.Is(W, "p"):
 		it := p.r.paragraph(e)
 		t.kind, t.level, t.depth, t.class, t.item = it.block.Kind, it.block.Level, it.level, it.block.Attr.Style(), it.kind == "li"
+		t.direct = directKey(it.block.Attr)
 	case e.Is(W, "tbl"):
 		if it, ok := p.r.table(e); ok {
 			t.kind = model.Table

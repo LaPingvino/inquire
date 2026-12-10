@@ -49,6 +49,8 @@ func (w *writer) graphicStyle(f layout.Frame, picture bool) string {
 			vp = "from-top"
 		}
 		fmt.Fprintf(&a, ` style:horizontal-pos="%s" style:horizontal-rel="%s" style:vertical-pos="%s" style:vertical-rel="%s"`, hp, rel, vp, rel)
+	} else if f.Y != 0 {
+		a.WriteString(` style:vertical-pos="from-top" style:vertical-rel="baseline"`) // raised (lowered) by its y
 	}
 	if f.Background != "" {
 		a.WriteString(` fo:background-color="` + office.Attr(f.Background) + `"`)
@@ -80,7 +82,7 @@ func (w *writer) freshFrame(b *model.Block) string {
 	f := w.frameOf(b)
 	picture := b.Kind == model.Para
 	var s strings.Builder
-	anchor := map[string]string{layout.AnchorPage: "page", layout.AnchorChar: "char"}[f.Anchor]
+	anchor := map[string]string{layout.AnchorPage: "page", layout.AnchorChar: "as-char"}[f.Anchor]
 	if anchor == "" {
 		anchor = "paragraph"
 	}
@@ -96,7 +98,11 @@ func (w *writer) freshFrame(b *model.Block) string {
 	if f.VPos == "" {
 		s.WriteString(` svg:y="` + l(f.Y) + `"`)
 	}
-	s.WriteString(` svg:width="` + l(f.W) + `"`)
+	if f.FitWidth && !picture {
+		s.WriteString(` fo:min-width="` + l(f.W) + `"`) // as wide as its text
+	} else {
+		s.WriteString(` svg:width="` + l(f.W) + `"`)
+	}
 	if !f.Grow && f.H > 0 {
 		s.WriteString(` svg:height="` + l(f.H) + `"`)
 	}
@@ -121,9 +127,9 @@ func (w *writer) freshFrame(b *model.Block) string {
 	}
 	s.WriteString(">")
 	n := 0
-	hold := w.holdFrames
-	w.holdFrames = false // a frame in a frame stands in a paragraph of its own
-	defer func() { w.holdFrames = hold }()
+	hold, waiting := w.holdFrames, w.pending
+	w.holdFrames, w.pending = false, nil                       // a frame in a frame stands in a paragraph of its own;
+	defer func() { w.holdFrames, w.pending = hold, waiting }() // those waiting wait for one after it
 	for _, c := range b.Children {
 		for _, u := range unitsOf(c) {
 			s.WriteString(w.unitXML(u, nil))
@@ -149,7 +155,7 @@ func (w *writer) frameUnit(b *model.Block) string {
 		w.pending = append(w.pending, x)
 		return ""
 	}
-	return `<text:p text:style-name="Normal">` + x + `</text:p>`
+	return `<text:p text:style-name="` + office.Attr(w.xname("paragraph", "Normal")) + `">` + x + `</text:p>`
 }
 
 // withPending puts the frames waiting for a paragraph at its start.
@@ -169,7 +175,7 @@ func (w *writer) flushPending() string {
 		return ""
 	}
 	w.useStyle("paragraph", "Normal")
-	x := `<text:p text:style-name="Normal">` + strings.Join(w.pending, "") + `</text:p>`
+	x := `<text:p text:style-name="` + office.Attr(w.xname("paragraph", "Normal")) + `">` + strings.Join(w.pending, "") + `</text:p>`
 	w.pending = nil
 	return x
 }

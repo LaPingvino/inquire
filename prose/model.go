@@ -34,14 +34,15 @@ var Generator = "InQuire"
 type Kind int
 
 const (
-	Para    Kind = iota
-	Heading      // Level 1–6
-	Quote        // Children: the quoted blocks
-	List         // Children: Items; Ordered, Start
-	Item         // Children: the item's blocks
-	Code         // Text: the lines, as they are
-	Rule         // a break: * * *
-	Table        // Rows: cells of spans, the first the header
+	Para      Kind = iota
+	Heading        // Level 1–6
+	Quote          // Children: the quoted blocks
+	List           // Children: Items; Ordered, Start
+	Item           // Children: the item's blocks
+	Code           // Text: the lines, as they are
+	Rule           // a break: * * *
+	Table          // Rows: cells of spans, the first the header
+	CellTable      // Grid: a table whose cells hold blocks
 )
 
 // Block is a paragraph, a heading, a quote, a list or one of its items, a
@@ -55,6 +56,8 @@ type Block struct {
 	Start    int // an ordered list's first number
 	Text     string
 	Rows     [][][]Span
+	// Headless: a table whose first row is no header
+	Headless bool
 	// Hanging: a paragraph whose lines after the first are indented (a
 	// bibliography's entry): Markdown's starts with HangingMark.
 	Hanging bool
@@ -73,6 +76,8 @@ type Block struct {
 	// Float makes the block a frame anchored where it stands (floats.go):
 	// placed in its column from where the text has got to, not flowed
 	Float *Float
+	// Grid is a CellTable block's table (grid.go)
+	Grid *Grid
 }
 
 // Span is text in one format, a line break, a footnote or a comment.
@@ -91,6 +96,9 @@ type Span struct {
 	// Look is how the span prints in a PDF over its paragraph (nil: as
 	// the paragraph)
 	Look *SpanLook
+	// Box, when set, makes the span a frame set as a character in the
+	// line (its Y from the baseline: negative, its top above it)
+	Box *Float
 }
 
 // Image is a picture in the text: Src as the document names it (a path
@@ -104,6 +112,14 @@ type Image struct {
 	// W and H are its size in points when the document gives it (0: the
 	// picture's own)
 	W, H float64
+	// Anchored: drawn X, Y from its paragraph's left edge and top (a
+	// picture anchored to the paragraph in a frame's text). The
+	// paragraph's text goes on under it, unless Through (the text runs
+	// over it); a paragraph with no text keeps its line under the
+	// picture's top.
+	Anchored bool
+	Through  bool
+	X, Y     float64
 }
 
 func (s Span) sameFormat(o Span) bool {
@@ -121,9 +137,9 @@ func (b *Block) Picture() *Image {
 	var img *Image
 	for _, s := range b.Spans {
 		switch {
-		case s.Image != nil && img == nil:
+		case s.Image != nil && img == nil && !s.Image.Anchored:
 			img = s.Image
-		case s.Image != nil, s.Note != nil, s.Comment != "", !s.Break && strings.TrimSpace(s.Text) != "":
+		case s.Image != nil, s.Box != nil, s.Note != nil, s.Comment != "", !s.Break && strings.TrimSpace(s.Text) != "":
 			return nil
 		}
 	}
@@ -247,6 +263,8 @@ func (m *mdWriter) block(b *Block, indent, lead string) {
 	case Heading:
 		text := strings.ReplaceAll(m.inline(b.Spans, indent), "\\\n"+indent, " ")
 		m.b.WriteString(lead + strings.Repeat("#", min(max(b.Level, 1), 6)) + " " + text + "\n")
+	case CellTable:
+		m.blocks(cellBlocks(b), indent, lead)
 	case Quote:
 		m.blocks(b.Children, indent+"> ", lead+"> ")
 	case List:
@@ -528,6 +546,8 @@ func (d *Doc) text(shown bool) string {
 				line(strings.TrimRight(bl.Text, "\n"))
 			case Rule:
 				line("* * *")
+			case CellTable:
+				walk(b, cellBlocks(bl), indent)
 			case Table:
 				for _, row := range bl.Rows {
 					var cells []string

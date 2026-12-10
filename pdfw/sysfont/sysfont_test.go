@@ -250,3 +250,17 @@ func TestPrefetchAsksOnceAScript(t *testing.T) {
 		t.Errorf("groups %q", g)
 	}
 }
+
+func TestSubStyleAndStandIns(t *testing.T) {
+	for sub, want := range map[string][2]bool{"Regular": {}, "Bold": {true, false}, "Italic": {false, true}, "Bold Italic": {true, true}, "Oblique": {false, true}} {
+		if b, i := subStyle(sub); b != want[0] || i != want[1] {
+			t.Errorf("%q: bold %v italic %v", sub, b, i)
+		}
+	}
+	if s := StandIns(" Arial "); len(s) == 0 || s[0] != "Liberation Sans" {
+		t.Errorf("Arial's stand-ins: %v", s)
+	}
+	if Family("No Such Family Anywhere", false, false) != "" {
+		t.Error("a family the computer lacks has a face")
+	}
+}

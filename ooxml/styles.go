@@ -82,6 +82,7 @@ var props = []prop{
 	flagProp(false, "pageBreakBefore", func(p *style.Props) **bool { return &p.PageBreakBefore }),
 	{false, "shd", func(p *style.Props) string { return shd(p.Background) },
 		func(n *office.Node, p *style.Props) { p.Background = getShd(n) }},
+	{false, "tabs", putTabs, getTabs},
 	{false, "spacing", putSpacing, getSpacing},
 	{false, "ind", putInd, getInd},
 	{false, "jc", putJc, getJc},
@@ -168,6 +169,8 @@ func putSpacing(p *style.Props) string {
 	}
 	if p.Leading != nil {
 		a = append(a, fmt.Sprintf(`w:line="%d" w:lineRule="auto"`, int(math.Round(*p.Leading*240))))
+	} else if l := lineSpacing(p); l != "" {
+		a = append(a, l)
 	}
 	if len(a) == 0 {
 		return ""
@@ -186,6 +189,7 @@ func getSpacing(n *office.Node, p *style.Props) {
 	if v := s.Get(W, "after"); v != "" {
 		p.SpaceAfter = fromTwips(v)
 	}
+	readLineHeight(s, p)
 	if v := s.Get(W, "line"); v != "" && (s.Get(W, "lineRule") == "auto" || s.Get(W, "lineRule") == "") {
 		if f, err := strconv.ParseFloat(v, 64); err == nil {
 			l := math.Round(f/240*1000) / 1000

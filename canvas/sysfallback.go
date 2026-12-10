@@ -48,3 +48,19 @@ func SystemSansFont(r rune, bold bool, lang string) *pdfw.FontFile {
 // out: SystemFallback then finds them known instead of asking the system
 // a character at a time.
 func PrefetchSystemFonts(runes []rune, lang string) { sysfont.Prefetch(runes, lang) }
+
+// SystemFamily is the computer's face of a family in a style (a
+// metric-compatible stand-in's when it lacks the family: Liberation Sans
+// for Arial), as a font file of its own; nil if it has none.
+func SystemFamily(name string, bold, italic bool) []byte {
+	face := sysfont.Family(name, bold, italic)
+	if face == "" {
+		return nil
+	}
+	path, index := sysfont.SplitFace(face)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	return CollectionFace(data, index)
+}

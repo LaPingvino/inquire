@@ -195,7 +195,7 @@ func TestOneEditOneParagraph(t *testing.T) {
 
 // Pandoc's harder output (edge.md: code, lists in quotes, definition
 // lists, a picture, tables with and without header, cells of two
-// paragraphs) reads; what does not map is raw.
+// paragraphs: a grid) reads; what does not map is raw.
 func TestEdgeImport(t *testing.T) {
 	data, err := os.ReadFile("../internal/office/testdata/edge.docx")
 	if err != nil {
@@ -206,7 +206,7 @@ func TestEdgeImport(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"```\nline one\nline two\nline three\n```", "- list in quote", "Definition here", "](assets/",
-		"kind=w:tbl text=\"cell one"} {
+		"::: {table=cell}\ncell one\n\ntwo paras\n:::"} {
 		if !strings.Contains(b.Content, want) {
 			t.Errorf("lacks %q:\n%s", want, b.Content)
 		}

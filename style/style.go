@@ -39,6 +39,15 @@ type Props struct {
 	OutlineLevel    *int          `toml:"outline-level,omitempty"`
 	Border          *string       `toml:"border,omitempty"`
 	HeaderBold      *bool         `toml:"header-bold,omitempty"`
+	// LineHeight is an office line height: "150%" of the font's own
+	// single line, "12pt" exactly, "at-least 12pt"; set, it is used
+	// instead of Leading
+	LineHeight *string `toml:"line-height,omitempty"`
+	// Tabs are the tab stops: "8.5cm center; 17cm right ." (a position
+	// from the text's left edge, left, center, right or decimal, and a
+	// leader character); TabDistance the default stops' distance after them
+	Tabs        *string       `toml:"tabs,omitempty"`
+	TabDistance *units.Length `toml:"tab-distance,omitempty"`
 }
 
 // Families of style.
@@ -185,8 +194,11 @@ func Over(base, top Props) Props {
 	o.Next = top.Next
 	setS(&o.Font, top.Font)
 	set(&o.Size, top.Size)
-	if top.Leading != nil {
+	if top.Leading != nil { // InQuire's own leading over an office line height it inherits
 		o.Leading = top.Leading
+		if top.LineHeight == nil {
+			o.LineHeight = nil
+		}
 	}
 	setB(&o.Bold, top.Bold)
 	setB(&o.Italic, top.Italic)
@@ -208,6 +220,9 @@ func Over(base, top Props) Props {
 	}
 	setS(&o.Border, top.Border)
 	setB(&o.HeaderBold, top.HeaderBold)
+	setS(&o.LineHeight, top.LineHeight)
+	setS(&o.Tabs, top.Tabs)
+	set(&o.TabDistance, top.TabDistance)
 	return o
 }
 

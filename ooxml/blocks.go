@@ -22,6 +22,8 @@ type tmpl struct {
 	depth int        // a list item's depth
 	class string     // the style class the import gave it
 	item  bool       // a numbered list paragraph
+	// direct is the paragraph's direct formatting as imported (directKey)
+	direct string
 	// rows are a table's rows as imported (their cells' text), to keep
 	// the rows that did not change.
 	rows [][]string
@@ -40,10 +42,10 @@ func (w *writer) unitXML(u unit, t *tmpl) string {
 		if w.hostedNames[layout.FrameOf(u.b)] {
 			return "" // its host paragraph has it
 		}
-		hold := w.holdFrames
-		w.holdFrames = false // a frame in a frame stands in a paragraph of its own
-		x := w.freshFrame(u.b)
-		w.holdFrames = hold
+		hold, waiting := w.holdFrames, w.pending
+		w.holdFrames, w.pending = false, nil // a frame in a frame stands in a paragraph of its own;
+		x := w.freshFrame(u.b)               // those waiting wait for a paragraph after it
+		w.holdFrames, w.pending = hold, waiting
 		if hold {
 			w.pending = append(w.pending, x)
 			return ""
@@ -53,11 +55,14 @@ func (w *writer) unitXML(u unit, t *tmpl) string {
 		}
 		return "<w:p><w:r>" + x + "</w:r></w:p>"
 	}
+	if isGrid(u.b) {
+		return w.gridXML(u.b)
+	}
 	switch u.b.Kind {
 	case model.Table:
 		return w.table(u, t)
 	case model.Raw:
-		return ""
+		return w.emptyPara(u, t)
 	case model.Code:
 		if f, ok := strings.CutPrefix(u.b.Lang, "="); ok {
 			if f == "openxml" || f == "docx" {
@@ -77,8 +82,19 @@ func (w *writer) unitXML(u unit, t *tmpl) string {
 		w.tmplRun = runLook(t)
 	} else {
 		pPr = w.freshPPr(u)
+		w.tmplRun = paraRunLook(u.b.Attr)
 	}
 	return w.para(u, pPr, "")
+}
+
+// emptyPara is an empty paragraph the import kept, written anew (with
+// its look: its line's height) where there is no source element for it;
+// other raw blocks are their source's or nothing.
+func (w *writer) emptyPara(u unit, t *tmpl) string {
+	if k := u.b.Attr.Get("kind"); (k == "w:p" || k == "text:p") && u.b.Attr.Get("text") == "" && t == nil {
+		return "<w:p>" + w.freshPPr(u) + "</w:p>"
+	}
+	return ""
 }
 
 // para is a w:p with its properties, the unit's bookmark and content.
@@ -129,16 +145,16 @@ func styleOf(u unit) string {
 }
 
 func (w *writer) freshPPr(u unit) string {
-	var b strings.Builder
+	els := directElements(u.b.Attr)
 	if s := styleOf(u); s != "" {
 		w.useStyle(style.Paragraph, s)
-		b.WriteString(`<w:pStyle w:val="` + office.Attr(s) + `"/>`)
+		els["pStyle"] = `<w:pStyle w:val="` + office.Attr(s) + `"/>`
 	}
 	if u.b.Attr.Get("keep-with-next") == "true" {
-		b.WriteString("<w:keepNext/>")
+		els["keepNext"] = "<w:keepNext/>"
 	}
 	if u.b.Attr.Get("page-break-before") == "true" {
-		b.WriteString("<w:pageBreakBefore/>")
+		els["pageBreakBefore"] = "<w:pageBreakBefore/>"
 	}
 	if u.level >= 0 && !u.cont {
 		id, ok := w.listNum[u.list]
@@ -146,18 +162,15 @@ func (w *writer) freshPPr(u unit) string {
 			id = w.num.add(u.list)
 			w.listNum[u.list] = id
 		}
-		fmt.Fprintf(&b, `<w:numPr><w:ilvl w:val="%d"/><w:numId w:val="%d"/></w:numPr>`, min(u.level, 8), id)
+		els["numPr"] = fmt.Sprintf(`<w:numPr><w:ilvl w:val="%d"/><w:numId w:val="%d"/></w:numPr>`, min(u.level, 8), id)
 	}
 	if u.b.Kind == model.Break {
-		b.WriteString(`<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="auto"/></w:pBdr>`)
+		els["pBdr"] = `<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="auto"/></w:pBdr>`
 	}
-	if u.cont {
-		fmt.Fprintf(&b, `<w:ind w:left="%d"/>`, 720*(min(u.level, 8)+1))
+	if u.cont && els["ind"] == "" {
+		els["ind"] = fmt.Sprintf(`<w:ind w:left="%d"/>`, 720*(min(u.level, 8)+1))
 	}
-	if b.Len() == 0 {
-		return ""
-	}
-	return "<w:pPr>" + b.String() + "</w:pPr>"
+	return sortedPPr(els)
 }
 
 var ilvlRE = regexp.MustCompile(`(<w:ilvl w:val=")\d+(")`)
@@ -192,6 +205,16 @@ func (w *writer) keptPPr(u unit, t *tmpl) string {
 	}
 	if t.item && t.depth != u.level {
 		s = ilvlRE.ReplaceAllString(s, fmt.Sprintf("${1}%d${2}", min(u.level, 8)))
+	}
+	if directKey(u.b.Attr) != t.direct { // its direct formatting changed: those properties anew
+		els := pPrElements(s)
+		for n := range directPPr {
+			delete(els, n)
+		}
+		for n, x := range directElements(u.b.Attr) {
+			els[n] = x
+		}
+		s = sortedPPr(els)
 	}
 	return s
 }

@@ -30,7 +30,7 @@ func unitsOf(top *model.Block) []unit {
 	var out []unit
 	var walk func(b *model.Block, u unit)
 	walk = func(b *model.Block, u unit) {
-		if isFrame(b) { // a frame: one unit, its drawing
+		if isFrame(b) || isGrid(b) { // a frame (its drawing) or a grid (its table): one unit
 			u.b = b
 			out = append(out, u)
 			return

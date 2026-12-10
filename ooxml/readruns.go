@@ -9,11 +9,13 @@ import (
 	"github.com/LaPingvino/inquire/images"
 	"github.com/LaPingvino/inquire/internal/office"
 	"github.com/LaPingvino/inquire/model"
+	"github.com/LaPingvino/inquire/style"
 )
 
 // pstate is one paragraph being read.
 type pstate struct {
 	r       *reader
+	base    style.Props // the paragraph's style's look: runs' direct formatting is over it
 	runs    []office.Run
 	active  []office.Mark // bookmark spans and comment ranges open
 	bm      string        // the paragraph's own bookmark
@@ -34,7 +36,7 @@ type pstate struct {
 }
 
 func (r *reader) inlinesOf(p *office.Node) *pstate {
-	ps := &pstate{r: r}
+	ps := &pstate{r: r, base: r.paraBase(r.paraStyle(p.Child(W, "pPr")))}
 	ps.walk(p, nil)
 	return ps
 }
@@ -233,6 +235,7 @@ func runMarks(rPr *office.Node) ([]office.Mark, bool) {
 //nolint:gocyclo // one case a run element
 func (ps *pstate) run(k *office.Node, marks []office.Mark) {
 	rm, code := runMarks(k.Child(W, "rPr"))
+	rm = append(rm, ps.runDirect(k.Child(W, "rPr"))...)
 	marks = append(append([]office.Mark{}, marks...), rm...)
 	text := func(s string) {
 		kind := model.Text

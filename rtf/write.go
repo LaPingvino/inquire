@@ -19,7 +19,6 @@ import (
 	mf "github.com/LaPingvino/inquire/metafile"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
-	"github.com/LaPingvino/inquire/units"
 )
 
 // Options change how a document is written.
@@ -220,28 +219,7 @@ func (wr *writer) paraProps(name string) string {
 // attributes named as styles.toml's (align, space-before, indent-left,
 // keep-with-next, page-break-before…), after its style's.
 func direct(a model.Attr) string {
-	var p style.Props
-	if v := a.Get("align"); v != "" {
-		p.Align = &v
-	}
-	for _, l := range []struct {
-		key string
-		dst **units.Length
-	}{{"space-before", &p.SpaceBefore}, {"space-after", &p.SpaceAfter}, {"indent-left", &p.IndentLeft},
-		{"indent-right", &p.IndentRight}, {"indent-first", &p.IndentFirst}} {
-		if f, err := units.ParseLength(a.Get(l.key)); err == nil && a.Get(l.key) != "" {
-			x := units.Length(f)
-			*l.dst = &x
-		}
-	}
-	for _, f := range []struct {
-		key string
-		dst **bool
-	}{{"keep-with-next", &p.KeepWithNext}, {"page-break-before", &p.PageBreakBefore}} {
-		if v, err := strconv.ParseBool(a.Get(f.key)); err == nil {
-			*f.dst = &v
-		}
-	}
+	p, _ := style.Direct(a, false)
 	return paraWords(p)
 }
 

@@ -36,9 +36,12 @@ type Float struct {
 	HRel, VRel string
 	// Inline: set as a character, in a float's text it takes its place
 	Inline bool
-	// Grow makes H the least height: it grows with its blocks
-	Grow bool
-	Wrap Wrap
+	// Grow makes H the least height: it grows with its blocks;
+	// FitWidth makes W the least width: it widens to its blocks' widest
+	// line, set without wrapping
+	Grow     bool
+	FitWidth bool
+	Wrap     Wrap
 	// Z orders a page's floats: lower first, under higher
 	Z int
 	// Gap is the room kept between it and the text around it: top,
@@ -176,7 +179,7 @@ func (p *pdfWriter) pageFloats(n int) {
 	page := Frame{W: l.W, H: l.H}
 	for _, f := range fs {
 		x, y := f.X, f.Y
-		w, h := f.W, p.floatHeight(f)
+		w, h := p.floatWidth(f), p.floatHeight(f)
 		across, along := page, page
 		if f.HRel == "margin" {
 			across = p.textArea()
@@ -232,7 +235,7 @@ func (p *pdfWriter) blockFloat(f *Float) {
 	if p.collect != nil || p.fixed || p.doc.Layout == nil {
 		return // in a note or a fixed frame: not placed
 	}
-	w, h := f.W, p.floatHeight(f)
+	w, h := p.floatWidth(f), p.floatHeight(f)
 	if p.y+f.Y+h+f.Gap[0]+f.Gap[2] > p.limit()+0.01 && !p.atTop {
 		p.advance(false)
 	}
@@ -256,7 +259,7 @@ func (p *pdfWriter) blockFloat(f *Float) {
 		y0 = along.Y + f.Y
 	}
 	x, y := aligned(f, x0, y0, w, h, across, along)
-	if f.Wrap == WrapNone && f.VPos == "" && f.Y >= 0 { // the gap over it from where its block starts
+	if f.Wrap == WrapNone && f.VPos == "" && f.Y == 0 { // the gap over it from where its block starts (a Y places its edge)
 		y += f.Gap[0]
 	}
 	p.drawFloat(f, x, y, w, h)
@@ -273,7 +276,7 @@ func (p *pdfWriter) blockFloat(f *Float) {
 // line is as high as they reach. One anchored to a paragraph is drawn
 // where it says over the text, which does not go round it.
 func (p *pdfWriter) innerFloat(f *Float) {
-	w, h := f.W, p.floatHeight(f)
+	w, h := p.floatWidth(f), p.floatHeight(f)
 	width := p.right - p.left
 	if f.Inline {
 		lines := *p.collect
@@ -347,6 +350,55 @@ func (p *pdfWriter) columnOf() Frame {
 	return Frame{X: p.left, Y: p.top, W: p.right - p.left, H: p.bottom - p.top}
 }
 
+// floatWidth is a float's width: W, or its blocks' widest line,
+// unwrapped, when it fits its width to them (and that is wider).
+func (p *pdfWriter) floatWidth(f *Float) float64 {
+	if !f.FitWidth || len(f.Blocks) == 0 {
+		return f.W
+	}
+	if w, ok := p.fitW[f]; ok {
+		return w
+	}
+	_, nat := p.naturalWidth(f.Blocks)
+	w := max(f.W, nat+2*f.Padding+2*f.Border)
+	if p.fitW == nil {
+		p.fitW = map[*Float]float64{}
+	}
+	p.fitW[f] = w
+	return w
+}
+
+// naturalWidth is the widest line blocks set unwrapped have.
+func (p *pdfWriter) naturalWidth(bs []*Block) (lines int, w float64) {
+	for _, b := range bs {
+		switch {
+		case b.Float != nil && b.Float.Inline:
+			w = max(w, p.floatWidth(b.Float))
+		case b.Kind == Para || b.Kind == Heading:
+			st := p.looked(style{size: textSize}, b.Look)
+			if b.Kind == Heading {
+				st = p.looked(style{size: headingSizes[min(max(b.Level, 1), 6)], bold: true}, b.Look)
+			}
+			ps := p.pieces(b.Spans, st)
+			lw := 0.0
+			for _, pc := range ps {
+				if pc.brk {
+					w, lw = max(w, lw), 0
+					continue
+				}
+				lw += pc.w
+			}
+			l, r, first := indents(b.Look, 0, 0)
+			w = max(w, lw+l-r+max(first, 0))
+		case len(b.Children) > 0:
+			_, cw := p.naturalWidth(b.Children)
+			w = max(w, cw)
+		}
+		lines++
+	}
+	return lines, w
+}
+
 // floatHeight is a float's height: H, or what its blocks take when it
 // grows.
 func (p *pdfWriter) floatHeight(f *Float) float64 {
@@ -362,7 +414,7 @@ func (p *pdfWriter) floatLines(f *Float) ([]footLine, float64) {
 	if l, ok := p.floatLaid[f]; ok {
 		return l.lines, l.h
 	}
-	lines, h := p.laidIn(f.Blocks, f.W-2*f.Padding-2*f.Border)
+	lines, h := p.laidIn(f.Blocks, p.floatWidth(f)-2*f.Padding-2*f.Border)
 	if p.floatLaid == nil {
 		p.floatLaid = map[*Float]laidLines{}
 	}
@@ -387,20 +439,27 @@ func (p *pdfWriter) laidIn(bs []*Block, width float64) ([]footLine, float64) {
 	defer func() { p.lastRow = savedRow }()
 	p.collect, p.collected, p.gapNext, p.fixed = &lines, &refs, 0, true
 	p.blocks(bs, 0, false)
+	tail := 0.0
+	if p.doc.Layout != nil && p.doc.Layout.SpaceAtTop {
+		tail = p.gapNext // the last block's space after it, in the box (an office document's)
+	}
 	p.left, p.right, p.top, p.bottom = saved[0], saved[1], saved[2], saved[3]
 	p.collect, p.collected, p.gapNext, p.fixed, p.y = savedCollect, savedRefs, savedGap, savedFixed, savedY
-	h := 0.0
+	h, reach := 0.0, 0.0
 	for i, l := range lines {
 		if i > 0 {
 			h += l.gap
 		}
+		reach = max(reach, h+l.reach)
 		h += l.h
 	}
-	return lines, h
+	return lines, max(h+tail, reach)
 }
 
 // drawFloat draws a float at x, y: its fill, picture, blocks, border.
 func (p *pdfWriter) drawFloat(f *Float, x, y, w, h float64) {
+	defer func(was float64) { p.baseline = was }(p.baseline)
+	p.baseline = 0 // (its lines set their own)
 	if f.Fill != nil {
 		p.d.SetFillColor(f.Fill[0], f.Fill[1], f.Fill[2])
 		p.d.Rect(x, y, w, h, "F")

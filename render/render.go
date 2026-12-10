@@ -104,7 +104,9 @@ func PDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
 		}
 	}
 	doc.Layout.Cut = func(n int) { res.Cut = append(res.Cut, n) }
-	d, err := doc.WritePDF(w, notosans.Fonts())
+	fonts := notosans.Fonts()
+	fonts.Family = Family
+	d, err := doc.WritePDF(w, fonts)
 	if err != nil {
 		return nil, err
 	}
@@ -186,6 +188,10 @@ type renderer struct {
 	pageFloats map[int][]*prose.Float
 	// everyFloats are those on every page from a page on (headers)
 	everyFloats []pageFloat
+	// frameBlocks are the frames' blocks by name; inlineFrames the frames
+	// set as characters that a paragraph has a place for
+	frameBlocks  map[string]*model.Block
+	inlineFrames map[string]bool
 }
 
 // PageSize is the document's paper, in points: layout.toml's, styles'
@@ -231,16 +237,18 @@ func margins(b *bundle.Bundle, w float64) units.Box {
 func (r *renderer) document() *prose.Doc {
 	b := r.b
 	r.collectNotes(b.Doc.Blocks)
+	r.collectFrames(b.Doc.Blocks)
 	w, h := PageSize(b)
 	doc := &prose.Doc{Title: b.Meta.Title, Lang: b.Meta.Lang, Blocks: r.topBlocks(b.Doc.Blocks), AltCaptions: false}
 	lay := &prose.Layout{W: w, H: h}
 	m := margins(b, w)
 	area := prose.Frame{X: m[3], Y: m[0], W: w - m[1] - m[3], H: h - m[0] - m[2]}
 	plain := columns(b.Layout.Page.Columns, b.Layout.Page.ColumnGap.Pt(), area)
+	lay.SpaceAtTop = b.Layout.Page.SpaceAtTop
 	if len(b.Layout.Masters) == 0 {
 		lay.Frames = func(int) []prose.Frame { return plain }
 		lay.Over = func(n, pages int) []prose.Placed {
-			if pages < 2 {
+			if pages < 2 || b.Layout.Page.PageNumbers != nil && !*b.Layout.Page.PageNumbers {
 				return nil
 			}
 			return []prose.Placed{r.fixed(layout.Frame{X: units.Length(m[3]), Y: units.Length(h - m[2] + m[2]/2 - 10),
@@ -350,10 +358,43 @@ func (r *renderer) collectNotes(bs []*model.Block) {
 	})
 }
 
+// Family is the face a family prints in, the computer's (or its
+// metric-compatible stand-in's); nil for Noto Sans, the PDF's own face,
+// and for a family the computer has not got. (A variable: the tests set
+// their own.)
+var Family = func(name string, bold, italic bool) []byte {
+	if strings.EqualFold(name, "Noto Sans") {
+		return nil
+	}
+	return canvas.SystemFamily(name, bold, italic)
+}
+
 // Look is the PDF look a paragraph style resolves to.
 func Look(sheet *style.Sheet, name string) *prose.Look {
-	p := sheet.Resolve(style.Paragraph, name)
+	return LookOf(sheet.Resolve(style.Paragraph, name))
+}
+
+// LookOf is the PDF look of a paragraph's properties.
+//
+//nolint:gocyclo,funlen // one property after another
+func LookOf(p style.Props) *prose.Look {
 	l := &prose.Look{Bold: p.Bold, Italic: p.Italic}
+	if p.Font != nil {
+		l.Font = *p.Font
+	}
+	if p.LineHeight != nil {
+		if lh, ok := style.ParseLineHeight(*p.LineHeight); ok {
+			l.LineHeight = prose.LineSpacing{Pct: lh.Pct, Exact: lh.Exact, AtLeast: lh.AtLeast}
+		}
+	}
+	if p.Tabs != nil {
+		for _, t := range style.ParseTabs(*p.Tabs) {
+			l.Tabs = append(l.Tabs, prose.TabStop{Pos: t.Pos, Align: t.Align, Char: t.Char, Leader: t.Leader})
+		}
+	}
+	if p.TabDistance != nil {
+		l.TabDistance = p.TabDistance.Pt()
+	}
 	if p.Size != nil {
 		l.Size = p.Size.Pt()
 	}
@@ -409,7 +450,11 @@ func (r *renderer) styleOf(b *model.Block, def string) string {
 }
 
 func (r *renderer) look(b *model.Block, def string) *prose.Look {
-	l := Look(r.b.Styles, r.styleOf(b, def))
+	p := r.b.Styles.Resolve(style.Paragraph, r.styleOf(b, def))
+	if d, ok := style.Direct(b.Attr, false); ok { // its direct formatting over its style
+		p = style.Over(p, d)
+	}
+	l := LookOf(p)
 	if b.Attr.HasClass("PageBreak") || b.Attr.Get("page-break-before") == "true" {
 		l.Break = prose.BreakPage
 	}
@@ -428,6 +473,9 @@ func (r *renderer) topBlocks(bs []*model.Block) []*prose.Block {
 	addrs := edit.Addresses(&model.Doc{Blocks: bs})
 	var out []*prose.Block
 	for i, b := range bs {
+		if r.inLine(b) {
+			continue
+		}
 		pbs, isFrame := r.framed(b)
 		if !isFrame {
 			pbs = r.block(b, "")
@@ -512,6 +560,9 @@ func (r *renderer) lowered(b *model.Block, def string) []*prose.Block {
 		if b.Attr.Style() == "notes" {
 			return nil // speaker notes are not printed
 		}
+		if b.Attr.Get("table") == "grid" {
+			return []*prose.Block{r.grid(b, def)}
+		}
 		return r.blocks(b.Children, r.styleOf(b, def))
 	case model.Code:
 		if strings.HasPrefix(b.Lang, "=") {
@@ -527,9 +578,7 @@ func (r *renderer) lowered(b *model.Block, def string) []*prose.Block {
 			}
 			t.Rows = append(t.Rows, cells)
 		}
-		if !b.Header && len(t.Rows) > 0 { // prose's tables have a header row: an empty one
-			t.Rows = append([][][]prose.Span{make([][]prose.Span, len(t.Rows[0]))}, t.Rows...)
-		}
+		t.Headless = !b.Header
 		return []*prose.Block{t}
 	case model.Break:
 		return []*prose.Block{{Kind: prose.Rule}}

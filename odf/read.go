@@ -12,6 +12,7 @@ import (
 	"github.com/LaPingvino/inquire/layout"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
+	"github.com/LaPingvino/inquire/units"
 )
 
 // Options are how an ODT is read.
@@ -42,18 +43,23 @@ type reader struct {
 	pkg     *office.Package
 	content []byte
 	named   map[string]*office.Node // named styles by "family/name"
-	autos   map[string]*office.Node // automatic styles by "family/name"
-	lists   map[string]*office.Node // list styles by name
-	regions map[string]region
-	notes   []*model.Block // footnotes in order
-	data    map[string]string
-	files   map[string][]byte
-	assetOf map[string]string
-	used    map[string]bool
-	sheet   *style.Sheet
-	idx     *office.Index
-	page    map[string]any
-	entries []entry
+	autos   map[string]*office.Node // content.xml's automatic styles by "family/name"
+	mautos  map[string]*office.Node // styles.xml's (headers' and footers')
+	fonts   map[string]string       // font faces' families by their declared name
+	// stdNormal: the document's default paragraph style "Standard" is
+	// InQuire's Normal (it has no "Normal" of its own)
+	stdNormal bool
+	lists     map[string]*office.Node // list styles by name
+	regions   map[string]region
+	notes     []*model.Block // footnotes in order
+	data      map[string]string
+	files     map[string][]byte
+	assetOf   map[string]string
+	used      map[string]bool
+	sheet     *style.Sheet
+	idx       *office.Index
+	page      map[string]any
+	entries   []entry
 	// anchored frames: their layout, the entries of the blocks in each
 	// text frame, whether a frame's text is being read and the prefix of
 	// the ids made there
@@ -62,7 +68,7 @@ type reader struct {
 	inFrame      bool
 	prefix       string
 	frameN       int
-	hosted       map[*office.Node]bool // the frames read as blocks of their own
+	hosted       map[*office.Node]string // the frames read as blocks of their own, their names
 	frameNodes   map[string]*office.Node
 	// headers and footers (masters.go): styles.xml's master pages and
 	// page layouts; region is set while one is read
@@ -96,10 +102,11 @@ func Read(data []byte, opt Options) (*bundle.Bundle, error) {
 
 func newReader(pkg *office.Package, opt Options) *reader {
 	return &reader{opt: opt, pkg: pkg, named: map[string]*office.Node{}, autos: map[string]*office.Node{},
+		mautos: map[string]*office.Node{}, fonts: map[string]string{},
 		lists: map[string]*office.Node{}, regions: map[string]region{}, data: map[string]string{}, files: map[string][]byte{},
 		assetOf: map[string]string{}, used: map[string]bool{}, page: map[string]any{},
 		layout: &layout.Layout{Masters: map[string]*layout.Master{}}, frameEntries: map[string][]entry{},
-		hosted: map[*office.Node]bool{}, frameNodes: map[string]*office.Node{}, pageLayouts: map[string]*office.Node{},
+		hosted: map[*office.Node]string{}, frameNodes: map[string]*office.Node{}, pageLayouts: map[string]*office.Node{},
 		idx: &office.Index{Format: "odt", Styles: map[string]string{}, Notes: map[string]office.Note{}, Data: map[string]string{}}}
 }
 
@@ -120,12 +127,20 @@ func (r *reader) load() (*office.Node, error) {
 		}
 	}
 	root := doc.Root()
+	r.fontDecls(root)
 	r.collect(root.Child(Office, "automatic-styles"), r.autos)
 	text := root.Path(Office, "body", "text")
 	if text == nil {
 		return nil, fmt.Errorf("odt: no office:text")
 	}
 	r.readRegions(text.Child(Text, "tracked-changes"))
+	no := false
+	r.layout.Page.PageNumbers = &no // its footers have its page numbers
+	r.layout.Page.SpaceAtTop = true
+	const noSpaceAtTop = `"AddParaTableSpacingAtStart" config:type="boolean">false<`
+	if st, err := r.pkg.Read("settings.xml"); err == nil && strings.Contains(string(st), noSpaceAtTop) {
+		r.layout.Page.SpaceAtTop = false
+	}
 	return text, nil
 }
 
@@ -145,8 +160,9 @@ func (r *reader) collect(n *office.Node, into map[string]*office.Node) {
 }
 
 func (r *reader) styles(root *office.Node) {
+	r.fontDecls(root)
 	r.collect(root.Child(Office, "styles"), r.named)
-	r.collect(root.Child(Office, "automatic-styles"), r.autos)
+	r.collect(root.Child(Office, "automatic-styles"), r.mautos)
 	for i, k := range root.Path(Office, "automatic-styles").Children(Style, "page-layout") {
 		if i == 0 {
 			r.readPage(k.Child(Style, "page-layout-properties"))
@@ -154,17 +170,31 @@ func (r *reader) styles(root *office.Node) {
 		r.pageLayouts[k.Get(Style, "name")] = k
 	}
 	r.masterStyles = root.Child(Office, "master-styles")
+	r.stdNormal = r.named["paragraph/Standard"] != nil && r.named["paragraph/Normal"] == nil
+	base := officeBase()
+	for _, d := range root.Path(Office, "styles").Children(Style, "default-style") {
+		if d.Get(Style, "family") == "paragraph" {
+			readProps(d, &base)
+			r.family(&base)
+		}
+	}
 	for _, k := range sortedKeys(r.named) {
 		s := r.named[k]
 		fam := map[string]string{"paragraph": style.Paragraph, "text": style.Character}[s.Get(Style, "family")]
-		name := office.StyleName(s.Get(Style, "name"))
+		name := r.styleName(fam, s.Get(Style, "name"))
 		if fam == "" || plumbing[name] {
 			continue
 		}
 		var p style.Props
 		readProps(s, &p)
-		p.BasedOn = office.StyleName(s.Get(Style, "parent-style-name"))
-		p.Next = office.StyleName(s.Get(Style, "next-style-name"))
+		r.family(&p)
+		p.BasedOn = r.styleName(fam, s.Get(Style, "parent-style-name"))
+		p.Next = r.styleName(fam, s.Get(Style, "next-style-name"))
+		if fam == style.Paragraph && p.BasedOn == "" { // a root style: over the document's defaults
+			b, next := p.BasedOn, p.Next
+			p = style.Over(base, p)
+			p.BasedOn, p.Next = b, next
+		}
 		if p.Next == name {
 			p.Next = ""
 		}
@@ -174,6 +204,57 @@ func (r *reader) styles(root *office.Node) {
 		}
 		r.sheet.Set(fam, name, &p)
 	}
+}
+
+// officeBase is what an office document's paragraphs have unless its
+// styles say otherwise: no gaps or indents, a single line.
+func officeBase() style.Props {
+	zero := units.Length(0)
+	single := "100%"
+	black := "#000000"
+	return style.Props{SpaceBefore: &zero, SpaceAfter: &zero, IndentLeft: &zero, IndentRight: &zero, IndentFirst: &zero,
+		LineHeight: &single, Color: &black}
+}
+
+// styleName is a style's name as styles.toml has it: the default
+// paragraph style "Standard" is Normal.
+func (r *reader) styleName(fam, name string) string {
+	name = office.StyleName(name)
+	if r.stdNormal && fam == style.Paragraph && name == "Standard" {
+		return "Normal"
+	}
+	return name
+}
+
+// fontDecls reads the font faces a part declares.
+func (r *reader) fontDecls(root *office.Node) {
+	for _, f := range root.Path(Office, "font-face-decls").Children(Style, "font-face") {
+		if fam := strings.Trim(f.Get(SVG, "font-family"), "'\""); fam != "" {
+			r.fonts[f.Get(Style, "name")] = fam
+		}
+	}
+}
+
+// family sets a font named by its declaration to its family.
+func (r *reader) family(p *style.Props) {
+	if p.Font != nil {
+		if fam, ok := r.fonts[*p.Font]; ok {
+			p.Font = &fam
+		}
+	}
+}
+
+// auto is an automatic style ("family/name"): a header's or footer's
+// from styles.xml, the body's from content.xml.
+func (r *reader) auto(key string) *office.Node {
+	first, second := r.autos, r.mautos
+	if r.region {
+		first, second = second, first
+	}
+	if a := first[key]; a != nil {
+		return a
+	}
+	return second[key]
 }
 
 // plumbing styles: what the writer adds that styles.toml has no word for

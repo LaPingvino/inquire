@@ -9,6 +9,7 @@ import (
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/djot"
 	"github.com/LaPingvino/inquire/internal/office"
+	"github.com/LaPingvino/inquire/layout"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
 	"github.com/LaPingvino/inquire/units"
@@ -36,6 +37,7 @@ type writer struct {
 	newMedia []office.Part
 	used     map[string]bool // styles used, "family/name"
 	quietIDs map[string]bool
+	grids    int // grid tables written without a name
 	existing map[string]bool
 	// openLists are the lists being written, outermost first
 	openLists []*openList
@@ -49,10 +51,25 @@ type writer struct {
 	holdFrames  bool
 	pending     []string
 	hostedNames map[string]bool
-	frameOver   func(b *model.Block, n *office.Node) string
-	picOf       func(f *office.Node) (model.Inline, bool) // a picture frame as the import read it
+	// inLine are the frames, in a fresh document, a paragraph sets as
+	// characters where its []{frame=Name} marks them, by name
+	inLine    map[string]*model.Block
+	frameOver func(b *model.Block, n *office.Node) string
+	picOf     func(f *office.Node) (model.Inline, bool) // a picture frame as the import read it
 	// keepRegions: a patched package keeps its headers and footers
 	keepRegions bool
+	// stdNormal: the package's default paragraph style "Standard" is
+	// styles.toml's Normal
+	stdNormal bool
+}
+
+// xname is a style's name in the package: Normal is "Standard" where
+// the package has that for it.
+func (w *writer) xname(fam, name string) string {
+	if w.stdNormal && fam == style.Paragraph && name == "Normal" {
+		return "Standard"
+	}
+	return name
 }
 
 func newWriter(b *bundle.Bundle) *writer {
@@ -107,13 +124,39 @@ func (w *writer) autoStyle(family, attrs, inner string) string {
 	return n
 }
 
+// markedFrames are the frames a paragraph marks with []{frame=Name}, by
+// name: written there, as characters.
+func markedFrames(bs []*model.Block) map[string]*model.Block {
+	names := map[string]bool{}
+	model.WalkInlines(bs, func(in *model.Inline) {
+		if in.Kind == model.Span && len(in.Children) == 0 && in.Attr.Get("frame") != "" {
+			names[in.Attr.Get("frame")] = true
+		}
+	})
+	out := map[string]*model.Block{}
+	model.Walk(bs, func(b, _ *model.Block) bool {
+		if n := layout.FrameOf(b); n != "" && names[n] {
+			out[n] = b
+		}
+		return true
+	})
+	return out
+}
+
+// body is the fresh document's body. Frames anchored to a page come
+// first, before its first paragraph, where office:text holds them
+// (LibreOffice drops one that stands after the paragraphs).
 func (w *writer) body() string {
-	var s strings.Builder
+	var s, pages strings.Builder
 	for _, top := range w.b.Doc.Blocks {
 		if top.Kind == model.Footnote {
 			continue
 		}
 		for _, u := range unitsOf(top) {
+			if isFrame(u.b) && w.frameOf(u.b).Anchor == layout.AnchorPage {
+				pages.WriteString(w.unitXML(u, nil))
+				continue
+			}
 			if !isFrame(u.b) && u.b.Kind != model.Para && u.b.Kind != model.Heading {
 				s.WriteString(w.flushPending())
 			}
@@ -121,12 +164,13 @@ func (w *writer) body() string {
 		}
 	}
 	s.WriteString(w.flushPending())
-	return s.String()
+	return pages.String() + s.String()
 }
 
 func fresh(b *bundle.Bundle, out io.Writer) error {
 	w := newWriter(b)
 	w.holdFrames = true
+	w.inLine = markedFrames(b.Doc.Blocks)
 	body := w.body()
 	var c strings.Builder
 	c.WriteString(xmlHeader + `<office:document-content ` + rootNS + `><office:automatic-styles>`)
@@ -204,7 +248,7 @@ func unitsOf(top *model.Block) []unit {
 	var walk func(b *model.Block, quote bool)
 	walk = func(b *model.Block, quote bool) {
 		switch {
-		case isFrame(b):
+		case isFrame(b), isGrid(b):
 			out = append(out, unit{b: b, top: top, quote: quote, id: b.Attr.ID})
 			return
 		}

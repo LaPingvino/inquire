@@ -7,7 +7,9 @@ import (
 
 	"github.com/LaPingvino/inquire/djot"
 	"github.com/LaPingvino/inquire/internal/office"
+	"github.com/LaPingvino/inquire/layout"
 	"github.com/LaPingvino/inquire/model"
+	"github.com/LaPingvino/inquire/style"
 )
 
 // item is one body element as read.
@@ -74,7 +76,7 @@ func (r *reader) hostParagraph(e *office.Node) item {
 		}
 		if it, ok := r.frameItem(f, -1, 0, len(frames)); ok {
 			it.el = f
-			r.hosted[f] = true
+			r.hosted[f] = layout.FrameOf(it.block)
 			frames = append(frames, it)
 		}
 	}
@@ -108,6 +110,9 @@ func (r *reader) element(e *office.Node) item {
 		if it, ok := r.table(e); ok {
 			return it
 		}
+		if it, ok := r.gridTable(e); ok {
+			return it
+		}
 	}
 	return rawItem(e)
 }
@@ -131,17 +136,40 @@ func preview(s string) string {
 // paraStyle is the named style a paragraph's style is (an automatic
 // style stands for its parent).
 func (r *reader) paraStyle(name string) string {
-	if a := r.autos["paragraph/"+name]; a != nil {
-		return a.Get(Style, "parent-style-name")
+	if a := r.auto("paragraph/" + name); a != nil {
+		name = a.Get(Style, "parent-style-name")
 	}
-	return name
+	return r.styleName(style.Paragraph, name)
+}
+
+// direct is the direct formatting a paragraph's automatic style sets
+// over its named style, as the block's attributes (docs/DESIGN.md §4.2).
+func (r *reader) direct(b *model.Block, styleName string) {
+	a := r.auto("paragraph/" + styleName)
+	if a == nil {
+		return
+	}
+	var p style.Props
+	readProps(a, &p)
+	r.family(&p)
+	named := r.paraStyle(styleName)
+	if named == "" {
+		named = "Normal"
+	}
+	base := r.sheet.Resolve(style.Paragraph, named)
+	style.SetDirect(&b.Attr, style.DirectOnly(p, base), false)
+	if p.PageBreakBefore != nil && *p.PageBreakBefore {
+		b.Attr.Set("page-break-before", "true")
+	}
+	if p.KeepWithNext != nil && *p.KeepWithNext && (base.KeepWithNext == nil || !*base.KeepWithNext) {
+		b.Attr.Set("keep-with-next", "true")
+	}
 }
 
 var (
 	codeStyles  = map[string]bool{"Code": true, "Preformatted_20_Text": true, "Source_20_Code": true}
 	quoteStyles = map[string]bool{"Quote": true, "Quotations": true}
-	plainStyles = map[string]bool{"Normal": true, "Standard": true, "Text_20_body": true, "First_20_paragraph": true,
-		"Body_20_Text": true, "Default_20_Paragraph_20_Style": true, "": true}
+	plainStyles = map[string]bool{"Normal": true, "Default_20_Paragraph_20_Style": true, "": true}
 	breakStyles = map[string]bool{"HorizontalLine": true, "Horizontal_20_Line": true}
 )
 
@@ -167,7 +195,8 @@ func classes(c string) []string {
 }
 
 func (r *reader) paragraph(e *office.Node) item {
-	sid := r.paraStyle(e.Get(Text, "style-name"))
+	sn := e.Get(Text, "style-name")
+	sid := r.paraStyle(sn)
 	ps := r.inlinesOf(e)
 	if codeStyles[sid] && e.Is(Text, "p") {
 		b := &model.Block{Kind: model.Code, Text: codeText(e)}
@@ -179,7 +208,13 @@ func (r *reader) paragraph(e *office.Node) item {
 		if breakStyles[sid] && !ps.content {
 			return item{kind: "break", block: &model.Block{Kind: model.Break}}
 		}
-		return rawItem(e)
+		it := rawItem(e)
+		if e.Is(Text, "p") || e.Is(Text, "h") { // an empty paragraph: a line in its style
+			it.block.Attr.Classes = classes(class(sid, "p", 0))
+			r.direct(it.block, sn)
+			r.emptySpans(it.block, e)
+		}
+		return it
 	}
 	it := item{kind: "p", block: &model.Block{Kind: model.Para, Inlines: ins}, bm: ps.bm, opaque: ps.opaque}
 	switch {
@@ -193,7 +228,31 @@ func (r *reader) paragraph(e *office.Node) item {
 		it.kind = "quote"
 	}
 	it.block.Attr.Classes = classes(class(sid, it.kind, it.block.Level))
+	r.direct(it.block, sn)
 	return it
+}
+
+// emptySpans sets on an empty paragraph the font of the empty spans in
+// it: the line it takes is as high as their letters would be (an office
+// suite keeps the font chosen there for what is typed next).
+func (r *reader) emptySpans(b *model.Block, e *office.Node) {
+	var walk func(n *office.Node)
+	walk = func(n *office.Node) {
+		for _, k := range n.Elements() {
+			if k.Is(Text, "span") {
+				if a := r.auto("text/" + k.Get(Text, "style-name")); a != nil {
+					var p style.Props
+					readProps(a, &p)
+					r.family(&p)
+					style.SetDirect(&b.Attr, p, true)
+				}
+			}
+			if k.Is(Text, "span") || k.Is(Text, "a") {
+				walk(k)
+			}
+		}
+	}
+	walk(e)
 }
 
 func atoi(s string) int {
@@ -344,7 +403,7 @@ func rowsOf(e *office.Node) (rows []*office.Node, header bool, ok bool) {
 // table reads a table that maps: one paragraph a cell, nothing spanned.
 func (r *reader) table(e *office.Node) (item, bool) {
 	rows, header, ok := rowsOf(e)
-	if !ok {
+	if !ok || !header { // a table with no header row is a grid: a pipe table has one
 		return item{}, false
 	}
 	tb := &model.Block{Kind: model.Table, Header: true}
@@ -352,9 +411,6 @@ func (r *reader) table(e *office.Node) (item, bool) {
 		tb.Attr.Classes = []string{office.StyleName(s)}
 	}
 	it := item{kind: "table", block: tb}
-	if !header {
-		it.opaque = append(it.opaque, "table without header row")
-	}
 	for _, tr := range rows {
 		var row [][]model.Inline
 		for _, tc := range tr.Elements() {
@@ -396,7 +452,7 @@ func (r *reader) cellAlign(tb *model.Block, c int, tc *office.Node) {
 	}
 	p := tc.Child(Text, "p")
 	for _, fam := range []string{"paragraph/"} {
-		s := r.autos[fam+p.Get(Text, "style-name")]
+		s := r.auto(fam + p.Get(Text, "style-name"))
 		if s == nil {
 			continue
 		}
