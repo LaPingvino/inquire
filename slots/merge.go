@@ -77,6 +77,7 @@ type Placement struct {
 	Words    int      `json:"words"`
 	Capacity int      `json:"capacity,omitempty"` // a fixed slot's words
 	Over     bool     `json:"over,omitempty"`     // more words than the slot holds
+	Appended bool     `json:"appended,omitempty"` // content with no slot of its own went on here
 	// SampleWords and SampleLines are what an elastic slot's Lorem Ipsum
 	// took; Lines what the text takes at the slot's words a line;
 	// Longer: noticeably more than the sample's (Longer)
@@ -84,7 +85,6 @@ type Placement struct {
 	SampleLines int  `json:"sample_lines,omitempty"`
 	Lines       int  `json:"lines,omitempty"`
 	Longer      bool `json:"longer,omitempty"`
-	Appended bool     `json:"appended,omitempty"` // content with no slot of its own went on here
 }
 
 // FieldUse is a placeholder filled (or left: no value).
