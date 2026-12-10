@@ -191,6 +191,14 @@ func (p *inl) command(s string, i int) int {
 			p.add(model.Inline{Kind: model.CodeSpan, Text: model.PlainText(inlines(arg, p.r))})
 			return next
 		}
+	case "LR", "RL", "textLR", "textRL":
+		// bidi's direction commands: the text, with its direction
+		if arg, next, ok := group(s, n); ok {
+			sp := model.Inline{Kind: model.Span, Children: inlines(arg, p.r)}
+			sp.Attr.Set("dir", map[bool]string{true: "ltr", false: "rtl"}[strings.HasSuffix(name, "LR")])
+			p.add(sp)
+			return next
+		}
 	case "alert":
 		if arg, next, ok := group(s, n); ok {
 			p.add(model.Inline{Kind: model.Span, Attr: model.Attr{Classes: []string{"alert"}}, Children: inlines(arg, p.r)})

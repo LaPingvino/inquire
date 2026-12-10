@@ -145,3 +145,14 @@ func TestMathWithEnvironment(t *testing.T) {
 		t.Errorf("content:\n%s", b.Content)
 	}
 }
+
+// bidi's \LR and \RL are text with a direction.
+func TestDirectionCommands(t *testing.T) {
+	b, err := Import("\\documentclass{beamer}\n\\begin{document}\n\\begin{frame}\nيدعم \\LR{Beamer} و\\RL{عربي}\n\\end{frame}\n\\end{document}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.Content, `[Beamer]{dir=ltr}`) || !strings.Contains(b.Content, `[عربي]{dir=rtl}`) {
+		t.Errorf("content:\n%s", b.Content)
+	}
+}
