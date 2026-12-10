@@ -303,7 +303,11 @@ sample's layout gives, a slot left empty, a line left over. Exact
 coordinates are never needed, so a PDF from another program, with other
 fonts and line and page breaks, fills the same slots. Within a slot,
 lines join into paragraphs where the gap over a line is wide, a line is
-indented or its look changes; a list's marks start its items and are
+indented or its look changes; a paragraph goes on over a page break
+unless the new page's first line starts one (indented, in another look,
+or the line before it ended short of the measure: the first word would
+have fitted on it), so the paragraphs follow the source, not where the
+reference's pages break; a list's marks start its items and are
 left out; a hyphen at a line's end is left out before a lower-case word
 (a compound's own kept, a soft hyphen dropped); text bolder or more
 slanted than its paragraph is strong or emphasis; a fill-in label's

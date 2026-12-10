@@ -37,6 +37,8 @@ type RefLine struct {
 	X0, Y0, X1, Y1 float64
 	Runs           []RefRun
 	Artifact       bool
+	// page is the line's page's number (0: not known)
+	page int
 }
 
 // RefRun is text printed in one go, in one look.
@@ -193,6 +195,7 @@ func (p *placer) flat() {
 			if strings.TrimSpace(l.Text()) == "" {
 				continue
 			}
+			l.page = pi + 1
 			p.lines = append(p.lines, l)
 			p.at = append(p.at, [2]int{pi, li})
 		}
@@ -839,16 +842,24 @@ func paraOf(ins []model.Inline) *model.Block { return &model.Block{Kind: model.P
 
 // paragraphs cuts lines into paragraphs where the gap over a line is
 // wider than a line's usual, or a line starts further in than the
-// others (a first line's indent).
+// others (a first line's indent), or its look changes. A new page goes
+// on with the paragraph before it unless its first line starts one: a
+// line indented or in another look, or the line before it ended short
+// of the measure (the new line's first word would have fitted on it).
+// A new column (a line above the one before it on the same page) starts
+// a paragraph.
 func paragraphs(ls []RefLine, look lookSum) []*model.Block {
 	if len(ls) == 0 {
 		return nil
 	}
 	var pitches []float64
-	left := math.Inf(1)
+	left, right := map[int]float64{}, map[int]float64{}
 	for k, l := range ls {
-		left = math.Min(left, l.X0)
-		if k > 0 {
+		if x, ok := left[l.page]; !ok || l.X0 < x {
+			left[l.page] = l.X0
+		}
+		right[l.page] = math.Max(right[l.page], l.X1)
+		if k > 0 && l.page == ls[k-1].page && l.Y0 > ls[k-1].Y0 { // not across a page or a column
 			pitches = append(pitches, l.Y0-ls[k-1].Y0)
 		}
 	}
@@ -856,20 +867,46 @@ func paragraphs(ls []RefLine, look lookSum) []*model.Block {
 	var out []*model.Block
 	start := 0
 	for k := 1; k <= len(ls); k++ {
-		if k < len(ls) {
-			d := ls[k].Y0 - ls[k-1].Y0
-			wider := pitch > 0 && d > 1.4*pitch
-			indented := ls[k].X0 > left+6 && ls[k-1].X0 <= left+6 && !hyphenated(ls[k-1].Text())
-			page := d < 0 // a new page or column
-			looks := ls[k].bold() != ls[k-1].bold() || math.Abs(ls[k].size()-ls[k-1].size()) > 0.5
-			if !wider && !indented && !page && !looks {
-				continue
-			}
+		if k < len(ls) && !startsPara(ls[k-1], ls[k], left, right, pitch) {
+			continue
 		}
 		out = append(out, paraOf(lineInlines(ls[start:k], look)))
 		start = k
 	}
 	return out
+}
+
+// startsPara reports whether a line starts a paragraph after prev (see
+// paragraphs); left and right are the lines' edges by page.
+func startsPara(prev, l RefLine, left, right map[int]float64, pitch float64) bool {
+	d := l.Y0 - prev.Y0
+	indented := l.X0 > left[l.page]+6 && prev.X0 <= left[prev.page]+6 && !hyphenated(prev.Text())
+	looks := l.bold() != prev.bold() || math.Abs(l.size()-prev.size()) > 0.5
+	switch {
+	case l.page != prev.page: // a new page
+		return indented || looks || !hyphenated(prev.Text()) && endsShort(prev, l, right[prev.page])
+	case d < 0: // a new column
+		return true
+	}
+	return pitch > 0 && d > 1.4*pitch || indented || looks
+}
+
+// endsShort reports whether a line ended short of the measure (right,
+// its column's right edge): the next line's first word, and a space,
+// would have fitted after it.
+func endsShort(prev, next RefLine, right float64) bool {
+	if len(next.Runs) == 0 {
+		return false
+	}
+	r := next.Runs[0]
+	text := strings.TrimSpace(r.Text)
+	n := utf8.RuneCountInString(text)
+	if n == 0 || r.X1 <= r.X0 {
+		return false
+	}
+	char := (r.X1 - r.X0) / float64(n)
+	first, _, _ := strings.Cut(text, " ")
+	return right-prev.X1 > char*float64(utf8.RuneCountInString(first)+1)
 }
 
 var markerRE = regexp.MustCompile(`^\s*(\d{1,3}[.)]|[a-z][.)]|[•‣◦▪●■–\-*])\s+`)

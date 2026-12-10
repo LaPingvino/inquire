@@ -130,3 +130,49 @@ func TestMergeByPlaceDropped(t *testing.T) {
 		t.Errorf("dropped text said as the sample's own:\n%s", rep)
 	}
 }
+
+// A source paragraph the reference PDF breaks over a page comes back
+// as one paragraph; the paragraphs around it stay apart.
+func TestMergeByPlaceOverPages(t *testing.T) {
+	dir := t.TempDir()
+	sample := filepath.Join(dir, "sample.docx")
+	bodyDocx(t, sample, [2]string{"Heading1", "A long story"},
+		[2]string{"", "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore."})
+	words := strings.Fields("the river runs down from the hills through fields and towns where people build bridges " +
+		"and boats and mills while rain gathers in streams that join together on their way to the wide sea")
+	var paras []string
+	for i := range 14 {
+		var p []string
+		for j := range 60 + 7*(i%5) {
+			p = append(p, words[(i*7+j)%len(words)])
+		}
+		p[0] = "Part" + string(rune('A'+i))
+		paras = append(paras, strings.Join(p, " ")+".")
+	}
+	filled := filepath.Join(dir, "filled.dj")
+	if err := os.WriteFile(filled, []byte("# A long story\n\n"+strings.Join(paras, "\n\n")+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	pdf := filepath.Join(dir, "filled.pdf")
+	if _, e, code := run(t, "", "convert", filled, pdf); code != 0 {
+		t.Fatal(e)
+	}
+	out := filepath.Join(dir, "out.docx")
+	rep, e, code := run(t, "", "merge", pdf, "--like", sample, "--by", "place", "-o", out)
+	if code != 0 {
+		t.Fatal(e)
+	}
+	if !strings.Contains(rep, "page 1,2") {
+		t.Fatalf("the reference is not two pages:\n%s", rep)
+	}
+	txt := filepath.Join(dir, "out.txt")
+	if _, e, code := run(t, "", "convert", out, txt); code != 0 {
+		t.Fatal(e)
+	}
+	got, _ := os.ReadFile(txt)
+	for _, p := range paras {
+		if !strings.Contains(string(got), p) {
+			t.Errorf("not one paragraph: %q\n%s", p[:30], got)
+		}
+	}
+}
