@@ -111,6 +111,7 @@ func (b *Bundle) SetDialect(d Dialect) {
 		}
 		b.FrontYAML = false
 		b.kindGuessed = false
+		b.metaRead = b.Meta
 	}
 	b.Reparse()
 }
@@ -312,7 +313,7 @@ func (b *Bundle) TextIn(d Dialect) string {
 		return c.joinedFront() + c.Content
 	}
 	if d == Djot && c.FrontYAML || c.kindGuessed && c.Front == "" {
-		c.Front, c.FrontYAML = c.encodedFront(), false
+		c.Front, c.FrontYAML, c.metaRead = c.encodedFront(), false, c.Meta
 	}
 	return c.Text()
 }

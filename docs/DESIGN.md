@@ -111,6 +111,15 @@ changed (meta's `kind` after `convert --to slides`) is the one encoded
 again. Front matter the move cannot follow (keys outside any table, a
 table of no layer) falls back to encoding the values.
 
+A single file's front matter (and a `content.dj`'s own) is written back
+byte for byte while the metadata is what it said when read. When the
+model's metadata changed (a merged translation's title and `lang`), only
+the changed keys' lines are written again where they stand, a trailing
+comment kept; a key it lacked is added at the end of `[meta]` (made when
+there is none, or the whole front matter when there was none); in `---`
+YAML the top-level key's line. A value that spans lines is the one case
+that falls back to encoding the values **[done]**.
+
 `meta` (in front matter, or `[meta]` at the top of `data.toml` in a
 bundle) holds `title`, `author`, `date`, `lang`, `kind` (`document` or
 `slides`), `paper` (`a4`, `letter`, `a5`, or `W×H` with units:

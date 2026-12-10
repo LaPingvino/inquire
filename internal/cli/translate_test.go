@@ -102,3 +102,82 @@ func TestTranslateRoundTrip(t *testing.T) {
 		t.Errorf("the title uses the term:\n%s", o)
 	}
 }
+
+// river is a small document to translate: a title, a paragraph using a
+// glossary term, a quotation from a published source, and a paragraph
+// left untranslated.
+const river = `+++
+[meta]
+title = "A Walk by the River"
+lang = "en"
++++
+# A Walk by the River
+
+The river is calm today.
+
+{source="João, Mills, p. 12"}
+> We walked along the river.
+
+Left alone by the river.
+`
+
+// riverPT are the Portuguese targets for river's texts (the paragraph
+// using "ribeiro", against the glossary's "rio").
+var riverPT = map[string]string{
+	"A Walk by the River":      "Um passeio junto ao rio",
+	"The river is calm today.": "O ribeiro está calmo hoje.",
+}
+
+// translateInto writes like out to XLIFF for pt, puts in the targets for
+// the units whose source text they name, and merges the file back into
+// like as out; it gives merge's report and exit code.
+func translateInto(t *testing.T, like, out string, targets map[string]string) (string, int) {
+	t.Helper()
+	xlf := filepath.Join(t.TempDir(), "t.xlf")
+	if _, e, code := run(t, "", "convert", like, xlf, "--target-lang", "pt"); code != 0 {
+		t.Fatalf("convert: %s", e)
+	}
+	data, err := os.ReadFile(xlf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	x := string(data)
+	for s, tr := range targets {
+		src := `<source xml:space="preserve">` + s + `</source>`
+		if !strings.Contains(x, src) {
+			t.Fatalf("no unit for %q:\n%s", s, x)
+		}
+		x = strings.ReplaceAll(x, src, src+`<target xml:space="preserve">`+tr+`</target>`)
+	}
+	if err := os.WriteFile(xlf, []byte(x), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	o, e, code := run(t, "", "merge", xlf, "--like", like, "-o", out)
+	return o + e, code
+}
+
+// TestTranslateDjotTitle: on the .dj path the translated title and the
+// target language reach the front matter, so the glossary check reads
+// the merged file as Portuguese.
+func TestTranslateDjotTitle(t *testing.T) {
+	dir := t.TempDir()
+	doc, out := filepath.Join(dir, "doc.dj"), filepath.Join(dir, "doc-pt.dj")
+	if err := os.WriteFile(doc, []byte(river), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if o, code := translateInto(t, doc, out, riverPT); code != 0 {
+		t.Fatalf("merge: %s", o)
+	}
+	got, _ := os.ReadFile(out)
+	if !strings.HasPrefix(string(got), "+++\n[meta]\ntitle = \"Um passeio junto ao rio\"\nlang = \"pt\"\n+++\n") {
+		t.Errorf("front matter:\n%s", got)
+	}
+	gl := filepath.Join(dir, "terms.toml")
+	if err := os.WriteFile(gl, []byte("[pt]\n\"river\" = \"rio\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	o, e, _ := run(t, "", "check", out, "--glossary", gl, "--source", doc)
+	if !strings.Contains(o, "glossary #b2") || strings.Contains(o+e, "no terms") {
+		t.Errorf("check --glossary:\n%s%s", o, e)
+	}
+}

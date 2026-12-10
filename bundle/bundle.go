@@ -117,6 +117,9 @@ type Bundle struct {
 	// kindGuessed: a Markdown file's slide conventions made it a deck,
 	// its front matter does not say so
 	kindGuessed bool
+	// metaRead is Meta as the front matter said it when read: while
+	// Meta is the same, Front is written back as it was
+	metaRead Meta
 
 	Meta   Meta
 	Data   map[string]any
@@ -418,7 +421,10 @@ func (b *Bundle) loadSingle(text string) error {
 
 // parseLayers reads the TOML layers (front matter's, or the files').
 func (b *Bundle) parseLayers() error {
-	defer b.guessKind()
+	defer func() {
+		b.guessKind()
+		b.metaRead = b.Meta
+	}()
 	if (b.Form == Single || b.contentFront) && b.Front != "" && b.FrontYAML {
 		if err := b.parseYAMLFront(); err != nil {
 			return err
@@ -512,13 +518,20 @@ func (b *Bundle) Text() string {
 	if b.Form != Single {
 		return b.joinedFront() + b.Content
 	}
-	if b.Front == "" {
-		return b.Content
+	return b.fenced() + b.Content
+}
+
+// fenced is the single file's front matter between its fences ("" none):
+// as written, its changed metadata written again (frontOut).
+func (b *Bundle) fenced() string {
+	front, isYAML := b.frontOut()
+	switch {
+	case front == "":
+		return ""
+	case isYAML:
+		return "---\n" + front + "---\n"
 	}
-	if b.FrontYAML {
-		return "---\n" + b.Front + "---\n" + b.Content
-	}
-	return "+++\n" + b.Front + "+++\n" + b.Content
+	return "+++\n" + front + "+++\n"
 }
 
 // joinedFront is the front matter a bundle has when it becomes a single
@@ -591,11 +604,7 @@ func (b *Bundle) dataTOML() string {
 // files are the bundle's files as a folder holds them.
 func (b *Bundle) files() map[string][]byte {
 	if b.contentFront { // the tables stay where they were written
-		fence := "+++\n"
-		if b.FrontYAML {
-			fence = "---\n"
-		}
-		out := map[string][]byte{b.ContentName(): []byte(fence + b.Front + fence + b.Content)}
+		out := map[string][]byte{b.ContentName(): []byte(b.fenced() + b.Content)}
 		for k, v := range b.Files {
 			out[k] = v
 		}
@@ -667,6 +676,10 @@ func (b *Bundle) SaveAs(path string, form Form) error {
 				return err
 			}
 		}
+	}
+	if b.Form == Single && form == Single || b.contentFront && form != Single {
+		b.Front, b.FrontYAML = b.frontOut() // as written now
+		b.metaRead = b.Meta
 	}
 	b.Path, b.Form, b.original = path, form, b.Content
 	return nil
