@@ -13,7 +13,7 @@ import (
 // file; one set changes only the slide that holds the block.
 func TestConvertDeck(t *testing.T) {
 	deck := "+++\n[meta]\nkind = \"slides\"\n+++\n# Talk\n\nBy someone\n\n## One\n\n- a\n- b\n\n## Two\n\nText.\n"
-	for _, c := range []struct{ ext, part string }{{".pptx", "ppt/slides/slide3.xml"}} {
+	for _, c := range []struct{ ext, part string }{{".pptx", "ppt/slides/slide3.xml"}, {".odp", "content.xml"}} {
 		dir := t.TempDir()
 		dj := filepath.Join(dir, "talk.dj")
 		if err := os.WriteFile(dj, []byte(deck), 0o644); err != nil {

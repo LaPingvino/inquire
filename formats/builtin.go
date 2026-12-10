@@ -37,7 +37,7 @@ func init() {
 	Register(Format{Name: "docx", Title: "Word (OOXML)", Extensions: []string{".docx"}, MIME: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", Read: readDOCX, Write: writeDOCX})
 	Register(Format{Name: "odt", Title: "OpenDocument text", Extensions: []string{".odt"}, MIME: "application/vnd.oasis.opendocument.text", Read: readODT, Write: writeODT})
 	Register(Format{Name: "pptx", Title: "PowerPoint (OOXML)", Extensions: []string{".pptx"}, MIME: "application/vnd.openxmlformats-officedocument.presentationml.presentation", Read: readPPTX, Write: writePPTX})
-	Register(Format{Name: "odp", Title: "OpenDocument presentation", Extensions: []string{".odp"}, MIME: "application/vnd.oasis.opendocument.presentation", Write: writeODP})
+	Register(Format{Name: "odp", Title: "OpenDocument presentation", Extensions: []string{".odp"}, MIME: "application/vnd.oasis.opendocument.presentation", Read: readODP, Write: writeODP})
 	Register(Format{Name: "latex", Title: "LaTeX (Beamer for slides)", Extensions: []string{".tex", ".latex"}, MIME: "application/x-tex", Read: readLaTeX, Write: writeLaTeX})
 	Register(Format{Name: "beamer", Title: "Beamer slides (LaTeX)", Read: readBeamer, Write: writeBeamer})
 	Register(Format{Name: "rtf", Title: "Rich Text Format", Extensions: []string{".rtf"}, MIME: "application/rtf", Read: readRTF, Write: writeRTF, Lossy: lossyRTF})
@@ -160,10 +160,20 @@ func dropPassthrough(b *bundle.Bundle) {
 // writePPTX patches the imported package when the bundle came from one.
 func writePPTX(b *bundle.Bundle, w io.Writer, _ Options) error { return pptx.Export(b, w) }
 
-func writeODP(b *bundle.Bundle, w io.Writer, _ Options) error {
-	data, err := odp.Write(b)
-	return writeBytes(data, err, w)
+func readODP(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
+	data, err := all(r, size)
+	if err != nil {
+		return nil, err
+	}
+	b, err := odp.Read(data)
+	if err == nil && !opt.Passthrough {
+		dropPassthrough(b)
+	}
+	return b, err
 }
+
+// writeODP patches the imported package when the bundle came from one.
+func writeODP(b *bundle.Bundle, w io.Writer, _ Options) error { return odp.Export(b, w) }
 
 func readBeamer(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
 	data, err := all(r, size)
