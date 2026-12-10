@@ -81,7 +81,7 @@ func Get(b *bundle.Bundle, addr string) (string, error) {
 	if t.Block == t.Top {
 		return b.Content[t.Top.Src.Start:t.Top.Src.End], nil
 	}
-	return djot.WriteBlock(t.Block), nil
+	return b.WriteBlock(t.Block), nil
 }
 
 // splice replaces the top-level block i's bytes with text.
@@ -95,9 +95,9 @@ func splice(b *bundle.Bundle, i int, text string) {
 // none (its style and id stay), and the block's id when it gives
 // attributes without one; an automatic heading id is pinned, so the
 // address stays.
-func keepID(old *model.Block, text string) string {
+func keepID(b *bundle.Bundle, old *model.Block, text string) string {
 	id := old.ID()
-	nd := djot.Parse(text)
+	nd := b.ParseText(text)
 	if len(nd.Blocks) == 0 {
 		return text
 	}
@@ -114,6 +114,9 @@ func keepID(old *model.Block, text string) string {
 			return text // the same heading text: the same automatic id
 		}
 		r := first.Src
+		if nl := strings.IndexByte(text[r.Start:r.End], '\n'); nl >= 0 {
+			r.End = r.Start + nl // a Markdown setext heading: its text's line
+		}
 		line := text[r.Start:r.End]
 		if !first.Attr.Empty() {
 			keep = model.Attr{ID: id}
@@ -151,14 +154,14 @@ func Set(b *bundle.Bundle, addr, text string) error {
 	if strings.TrimSpace(text) == "" {
 		return Delete(b, addr)
 	}
-	text = keepID(t.Block, text)
+	text = keepID(b, t.Block, text)
 	if t.Block == t.Top {
 		splice(b, t.Index, text)
 		return nil
 	}
-	nb := djot.Parse(text).Blocks
+	nb := b.ParseText(text).Blocks
 	replaceIn(t.Top, t.Block, nb)
-	splice(b, t.Index, djot.WriteBlock(t.Top))
+	splice(b, t.Index, b.WriteBlock(t.Top))
 	return nil
 }
 
@@ -193,14 +196,14 @@ func Insert(b *bundle.Bundle, addr, text string, after bool) error {
 		b.Reparse()
 		return nil
 	}
-	nb := djot.Parse(text).Blocks
+	nb := b.ParseText(text).Blocks
 	if after {
 		nb = append([]*model.Block{t.Block}, nb...)
 	} else {
 		nb = append(nb, t.Block)
 	}
 	replaceIn(t.Top, t.Block, nb)
-	splice(b, t.Index, djot.WriteBlock(t.Top))
+	splice(b, t.Index, b.WriteBlock(t.Top))
 	return nil
 }
 
@@ -224,10 +227,20 @@ func Delete(b *bundle.Bundle, addr string) error {
 	}
 	if t.Block == t.Top {
 		r := t.Top.Src
-		var end int
+		end := r.End // and the blank lines after it (not text a block does not hold: a link definition)
+		for end < len(b.Content) {
+			nl := strings.IndexByte(b.Content[end:], '\n')
+			if nl < 0 {
+				nl = len(b.Content) - end - 1
+			}
+			if strings.TrimSpace(b.Content[end:end+nl+1]) != "" && end > r.End {
+				break
+			}
+			end += nl + 1
+		}
 		if t.Index+1 < len(b.Doc.Blocks) {
-			end = b.Doc.Blocks[t.Index+1].Src.Start
-		} else {
+			end = min(end, b.Doc.Blocks[t.Index+1].Src.Start)
+		} else if strings.TrimSpace(b.Content[end:]) == "" {
 			end = len(b.Content)
 			for r.Start > 0 && b.Content[r.Start-1] == '\n' { // the blank lines before the last block
 				r.Start--
@@ -241,7 +254,7 @@ func Delete(b *bundle.Bundle, addr string) error {
 		return nil
 	}
 	replaceIn(t.Top, t.Block, nil)
-	splice(b, t.Index, djot.WriteBlock(t.Top))
+	splice(b, t.Index, b.WriteBlock(t.Top))
 	return nil
 }
 
@@ -256,7 +269,7 @@ func Pin(b *bundle.Bundle, addr, id string) error {
 	}
 	t.Block.Attr.ID = id
 	if t.Block == t.Top {
-		src, _ := Get(b, addr)
+		src := b.Content[t.Top.Src.Start:t.Top.Src.End] // by place: addr may be the automatic id just replaced
 		if !t.Block.Attr.Empty() && t.Block.Kind != model.Heading && strings.HasPrefix(src, "{") {
 			nl := strings.IndexByte(src, '\n')
 			if a, _, n, ok := djot.ParseAttr(src[:nl]); ok && n == nl && a.ID == "" {
@@ -268,6 +281,9 @@ func Pin(b *bundle.Bundle, addr, id string) error {
 			if nl := strings.IndexByte(src, '\n'); nl < 0 && !strings.HasSuffix(src, "}") {
 				splice(b, t.Index, src+" {#"+id+"}")
 				return nil
+			} else if nl >= 0 && !strings.HasSuffix(src[:nl], "}") && !strings.HasPrefix(src, "{") { // a setext heading's text line
+				splice(b, t.Index, src[:nl]+" {#"+id+"}"+src[nl:])
+				return nil
 			}
 		}
 		if !strings.HasPrefix(src, "{") {
@@ -275,6 +291,6 @@ func Pin(b *bundle.Bundle, addr, id string) error {
 			return nil
 		}
 	}
-	splice(b, t.Index, djot.WriteBlock(t.Top))
+	splice(b, t.Index, b.WriteBlock(t.Top))
 	return nil
 }

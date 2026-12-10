@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -135,11 +136,22 @@ func keepsPackage(in, out string) bool {
 func cmdConvert(e *Env, c *ctx) error {
 	to := c.flags.String("to", "", "slides or doc: re-group the content (DESIGN.md §10)")
 	show := c.flags.Bool("show-changes", false, "show tracked changes and comments instead of accepting them")
-	if err := c.parse(2, 2); err != nil {
+	portable := c.flags.Bool("portable", false, "Markdown for other tools (GitHub, pandoc), not the twin of .dj")
+	if err := c.parse(1, 2); err != nil {
 		return err
 	}
-	in, out := c.args[0], c.args[1]
+	in := c.args[0]
+	var out string
+	if len(c.args) == 2 {
+		out = c.args[1]
+	} else { // the twin beside it: a.md → a.dj, a.dj → a.md
+		var err error
+		if out, err = twinPath(in); err != nil {
+			return err
+		}
+	}
 	opt := formatOptions(in, out, *show)
+	opt.Portable = *portable
 	b, err := formats.ReadFile(in, opt)
 	if err != nil {
 		return err
@@ -179,4 +191,28 @@ func addresses(b *bundle.Bundle) []string {
 	a := edit.Addresses(b.Doc)
 	addressCache[b] = a
 	return a
+}
+
+// twinPath is the .dj beside a .md or the .md beside a .dj; a twin newer
+// than the file (edited since) is not overwritten.
+func twinPath(in string) (string, error) {
+	ext := strings.ToLower(filepath.Ext(in))
+	var to string
+	switch ext {
+	case ".md", ".markdown":
+		to = ".dj"
+	case ".dj":
+		to = ".md"
+	default:
+		return "", usage("give OUT: only a .md or .dj has a twin")
+	}
+	out := strings.TrimSuffix(in, filepath.Ext(in)) + to
+	si, err := os.Stat(in)
+	if err != nil {
+		return "", err
+	}
+	if so, err := os.Stat(out); err == nil && so.ModTime().After(si.ModTime()) {
+		return "", fmt.Errorf("%s is newer than %s (edited since?): give it as OUT to overwrite it", out, in)
+	}
+	return out, nil
 }

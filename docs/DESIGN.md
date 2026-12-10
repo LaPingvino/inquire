@@ -319,6 +319,68 @@ We propose a pilot of _six weeks_ with *two* teams.[^cost]
 [^cost]: Costs are in the appendix.
 ```
 
+### 3.7 The Markdown twin (`.md`) **[done]**
+
+Everything a `.dj` says, a `.md` says too: the same blocks, spelled with
+CommonMark and pandoc's extensions plus InQuire's own. A single `.md`
+file, or `content.md` in a folder or zip, is a document like a `.dj`:
+every command reads it, and the edits (`set`, `insert`, `delete`, `id`,
+`apply`, `accept`, `reject`) splice only the touched block's bytes, so
+any text editor plus InQuire is a working setup. The extension decides
+the dialect, because the two read a lone `*x*` differently.
+
+| Djot (`.dj`) | Markdown twin (`.md`) | Notes |
+|---|---|---|
+| `_x_`, `{_x_}` inside a word | `*x*` | `_x_` reads as emphasis in both |
+| `*x*` | `**x**` | `**x**` reads as strong in both; `__x__` only in `.md` |
+| `{-x-}` | `~~x~~` | both read both |
+| `{_x_}`, `{*x*}`, `{-x-}` | the same | in `.md` only where CommonMark's flanking rules keep `*`, `**`, `~~` from opening or closing (`~~l[i]{.U}~~c`) |
+| `` `$x$`{=latex} `` | `$x$`, `$$x$$` | math is raw LaTeX in the model, as the office readers keep it |
+| `` `<b>`{=html} ``, ```` ```=html ```` | `<b>`, ```` ```{=html} ```` | an HTML block written elsewhere reads as raw HTML |
+| autolinks are text | `<https://…>` is a link | the twin writes `[url](url)` |
+| — | setext headings, indented code, `[text][ref]` with `[ref]: url` | read; written the canonical way |
+| `+++` TOML front matter | the same, or `---` YAML | YAML: pandoc's keys (`title`, `author`…), `meta`, `data`, `styles`, `layout`; other keys are data |
+
+The same in both: `{#id .Style key=val}` on headings, on the line over a
+block and after an inline; `::: Name` divs; `[^n]` footnotes; pipe
+tables (a table without a header row has an empty one in `.md`);
+`^sup^`/`~sub~`; `[text]{.Style}`; CriticMarkup with ids; `{{fields}}`;
+`{=fmt …}` passthrough lines; `. . .` pauses. `check` warns of a mark
+spelled in the other dialect (`dialect_spelling`): Djot's `{-x-}`,
+`{_x_}` or `{*x*}` in a `.md` where Markdown's marks would do; `**x**`, `__x__` or `~~x~~` in a `.dj`, and there a lone `*x*`
+when the file spells bold the Markdown way (likely meant as italic). A
+Markdown file with slide conventions and no `kind` is a deck, as pandoc
+reads it.
+
+`.md` → `.dj` → `.md` and `.dj` → `.md` → `.dj` give the same blocks
+(tested over the fixtures and the corpus Markdown), and the same bytes
+when the first text was in the canonical spelling. pandoc reads the twin
+as intended except the attribute lines over paragraphs (pandoc has
+none; it shows them as text) and `+++` front matter; `inquire convert
+--portable` writes Markdown for GitHub and pandoc instead (changes
+accepted, styles and ids left out, fields filled in, YAML metadata).
+
+Markdown is read by goldmark (CommonMark, GFM tables, strikethrough,
+footnotes) with inline parsers for CriticMarkup, fields, `{-x-}` and
+math, and a line pre-pass for fenced divs and pauses that keeps a map
+back to the source, so each top-level block knows its bytes.
+
+**For an editor in front of InQuire** (Accolade), package `twin` is the
+whole API, text in and text or bytes out, wasm-safe:
+
+```go
+md, err := twin.ToMarkdown(djText)     // and twin.ToDjot(mdText), twin.Convert(text, from, to)
+d := twin.DialectOf("notes.md")        // twin.Markdown
+err = twin.Render(mdText, d, "pdf", w, twin.Options{ReadAsset: read}) // any registry format: "html", ".docx"…
+problems, err := twin.Check(mdText, d)
+b, err := twin.Open(mdText, d)         // the bundle, to go further
+```
+
+On the command line the same idea is `inquire watch FILE [-o out.pdf|.html]
+[--png N]` (renders on every save, a line of report each time) and
+`inquire preview FILE` (an HTML preview on localhost that reloads itself
+on save); both poll the file, so they need no cgo and work on Windows.
+
 ## 4. Layer 2: styles (`styles.toml`)
 
 Styles map close to 1:1 onto `styles.xml` in both ODF and OOXML. Three
@@ -810,8 +872,11 @@ Pandoc and Marp conventions: `---` slide separators, front matter
 are not notes and stay as raw HTML), pandoc `::: notes`, `. . .` pauses,
 `::: incremental` and `{.incremental}`, `::: columns`, Djot attribute
 lines, `{=fmt}` raw code and `` `x`{=latex} `` raw inlines,
-`![a](p.png){width=50%}`. A pandoc deck with a front-matter title gets
-pandoc's title slide; a Marp deck gets `slide-level = -1`. Markdown
+`![a](p.png){width=50%}`. A Marp deck gets `slide-level = -1`. A `.md`
+is read as the Markdown twin (§3.7): what is in the file is what the
+deck holds, so a pandoc deck's front-matter title no longer makes a
+title slide of its own (the `markdown.Import` API still does, for a
+deck converted into a Djot bundle). Markdown
 emphasis is converted to Djot's (`*x*`/`_x_` emphasis, `**x**` strong)
 by reading CommonMark with goldmark (tables, strikethrough, footnotes);
 a line pre-pass turns what goldmark does not know (fenced divs, pauses,
@@ -1068,7 +1133,8 @@ are the saved deck's.
 
 ## 11. Commands
 
-All commands read a bundle folder, a `.inq` zip or a `.dj` single file.
+All commands read a bundle folder, a `.inq` zip, or a `.dj` or `.md`
+single file (§3.7).
 Output goes to stdout unless `-o`. `--dryrun` on any command that writes
 prints a unified diff of what would change and exits 0 without writing.
 `--json` gives machine-readable output where it makes sense.
@@ -1091,7 +1157,10 @@ prints a unified diff of what would change and exits 0 without writing.
 | `inquire diff A B` | block-level diff keyed by id: moved, changed, added, removed |
 | `inquire render DOC [-o out.pdf] [--report] [--fit N]` | PDF; the pages and words, `--report` what each page holds, `--fit N` a page budget (§5.3) |
 | `inquire render DOC --png N [-o page.png] [--scale 1.5]` | one page (or slide) as a picture, so a model can see the layout |
-| `inquire convert IN OUT [--show-changes]` | by extension, through the format registry (§14.1; `inquire help formats` lists them) |
+| `inquire convert IN OUT [--show-changes] [--portable]` | by extension, through the format registry (§14.1; `inquire help formats` lists them); `--portable`: Markdown for GitHub/pandoc, not the twin |
+| `inquire convert FILE.md` / `FILE.dj` | the twin beside it (§3.7), not over one edited since |
+| `inquire watch DOC [-o out.pdf\|out.html] [--png N]` | renders again on every save, a line of report each time: pages, words, check's problems |
+| `inquire preview DOC [--addr 127.0.0.1:0]` | an HTML preview on localhost that reloads itself on save (server-sent events) |
 | `inquire convert --to slides\|doc IN OUT [--dryrun]` | §10 |
 
 Exit status: 0 ok, 1 problems found (`check`) or failure, 2 usage.

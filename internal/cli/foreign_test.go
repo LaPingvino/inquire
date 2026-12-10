@@ -77,17 +77,17 @@ func TestCommandsOnOfficeFiles(t *testing.T) {
 // An edit is not saved back into a format that would lose what InQuire
 // does not model; the message says how to convert first.
 func TestNoWriteBackIntoLossyFormats(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "notes.md")
-	if err := os.WriteFile(file, []byte("# Title\n\nText.\n"), 0o644); err != nil {
+	file := filepath.Join(t.TempDir(), "notes.html")
+	if err := os.WriteFile(file, []byte("<h1>Title</h1>\n<p>Text.</p>\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if out, _, code := run(t, "", "outline", file); code != 0 || !strings.Contains(out, "Title") {
-		t.Fatalf("outline .md: %s", out)
+		t.Fatalf("outline .html: %s", out)
 	}
 	before, _ := os.ReadFile(file)
 	_, errOut, code := run(t, "New.", "set", file, "#title")
 	after, _ := os.ReadFile(file)
 	if code == 0 || !strings.Contains(errOut, "convert") || !bytes.Equal(before, after) {
-		t.Errorf("set on .md: code %d, %q; file changed: %v", code, errOut, !bytes.Equal(before, after))
+		t.Errorf("set on .html: code %d, %q; file changed: %v", code, errOut, !bytes.Equal(before, after))
 	}
 }

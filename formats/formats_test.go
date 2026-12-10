@@ -128,7 +128,7 @@ func TestAssets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(b.Files["assets/img/a.png"]) != "png" {
+	if string(b.Files["img/a.png"]) != "png" {
 		t.Errorf("not gathered: %v", b.Files)
 	}
 	for name, data := range b.Files {
@@ -143,7 +143,7 @@ func TestAssets(t *testing.T) {
 	if err := f.Write(b, &buf, opt); err != nil {
 		t.Fatal(err)
 	}
-	if got["assets/img/a.png"] != "png" {
+	if got["img/a.png"] != "png" {
 		t.Errorf("asset not handed out: %v", got)
 	}
 }
@@ -166,7 +166,7 @@ func TestOfficeToMarkdown(t *testing.T) {
 	var buf bytes.Buffer
 	f, _ := Lookup("markdown")
 	files := map[string]bool{}
-	if err := f.Write(b, &buf, Options{WriteAsset: func(name string, _ []byte) (string, error) { files[name] = true; return "", nil }}); err != nil {
+	if err := f.Write(b, &buf, Options{Portable: true, WriteAsset: func(name string, _ []byte) (string, error) { files[name] = true; return "", nil }}); err != nil {
 		t.Fatal(err)
 	}
 	md := buf.String()

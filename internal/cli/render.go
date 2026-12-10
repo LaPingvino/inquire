@@ -21,21 +21,27 @@ func init() {
 		if err != nil {
 			return []check.Problem{{Severity: check.Error, Code: "render_failed", Message: err.Error()}}
 		}
-		var ps []check.Problem
-		for _, n := range res.Overflow { // slides only: a document flows on
-			ps = append(ps, check.Problem{Severity: check.Warning, Code: "overflow",
-				Message: "slide " + strconv.Itoa(slideOf(res.Slides, n)) + ": the text does not fit the body frame and runs onto a page of its own"})
-		}
-		for _, n := range res.Cut {
-			what := "page " + strconv.Itoa(n)
-			if len(res.Slides) > 0 {
-				what = "slide " + strconv.Itoa(slideOf(res.Slides, n))
-			}
-			ps = append(ps, check.Problem{Severity: check.Warning, Code: "overflow",
-				Message: what + ": the text of a fixed frame (a running head or foot) is longer than the frame and runs past its foot"})
-		}
-		return ps
+		return layoutProblems(res)
 	}
+}
+
+// layoutProblems are what laying the document out found: slides that
+// overflow, fixed frames whose text runs past them.
+func layoutProblems(res *render.Result) []check.Problem {
+	var ps []check.Problem
+	for _, n := range res.Overflow { // slides only: a document flows on
+		ps = append(ps, check.Problem{Severity: check.Warning, Code: "overflow",
+			Message: "slide " + strconv.Itoa(slideOf(res.Slides, n)) + ": the text does not fit the body frame and runs onto a page of its own"})
+	}
+	for _, n := range res.Cut {
+		what := "page " + strconv.Itoa(n)
+		if len(res.Slides) > 0 {
+			what = "slide " + strconv.Itoa(slideOf(res.Slides, n))
+		}
+		ps = append(ps, check.Problem{Severity: check.Warning, Code: "overflow",
+			Message: what + ": the text of a fixed frame (a running head or foot) is longer than the frame and runs past its foot"})
+	}
+	return ps
 }
 
 // slideOf is the slide page n is part of.
