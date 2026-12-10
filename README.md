@@ -189,6 +189,35 @@ text = "{{title}} — {{page}}/{{pages}}"
 style = "Footer"
 ```
 
+Frames a word processor anchors — an ODT `draw:frame`, a DOCX text box
+or anchored picture — import as `[[frames]]` (place, size, anchor, wrap,
+z-order, fill, border) with their content as a block named `frame=…`,
+and the PDF/PNG puts them on the page with the text wrapping around
+them; `[page] columns = 3` sets text in columns:
+
+```toml
+[page]
+columns = 3
+column-gap = "0.2cm"
+
+[[frames]]
+name = "Sidebar"
+anchor = "page"
+page = 1
+x = "13.5cm"
+y = "6.9cm"
+w = "5.5cm"
+h = "19.3cm"
+wrap = "left"
+background = "#e4f2f4"
+```
+
+```djot
+::: {#Sidebar frame=Sidebar}
+Councillors …
+:::
+```
+
 ## Citations, sources, languages
 
 ```
@@ -275,7 +304,8 @@ A DOCX or ODT imported and exported again without edits comes back with
 every part byte for byte the same; an edited paragraph changes that
 paragraph only, keeping its paragraph and first run's formatting, and
 the rest of the client's file (headers, numbering, content controls, its
-styles.xml) stays. Fields, bookmarks or drawings *inside* an edited
+styles.xml) stays; a frame's text edited changes only the text inside
+that frame (in a DOCX text box both its copies). Fields, bookmarks or drawings *inside* an edited
 paragraph are not kept yet: `inquire check` warns (`passthrough_lost`)
 before you export.
 
