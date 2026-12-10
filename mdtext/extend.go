@@ -213,7 +213,10 @@ func (n *braceNode) Kind() ast.NodeKind { return kindBrace }
 
 func (n *braceNode) Dump(src []byte, level int) { ast.DumpHelper(n, src, level, nil, nil) }
 
-var braceClose = map[string]string{"{{": "}}", "{++": "++}", "{--": "--}", "{~~": "~~}", "{==": "==}", "{>>": "<<}", "{-": "-}", "{_": "_}", "{*": "*}"}
+var braceClose = map[string]string{
+	"{{": "}}", "{++": "++}", "{--": "--}", "{~~": "~~}", "{==": "==}", "{>>": "<<}",
+	"{-": "-}", "{_": "_}", "{*": "*}",
+}
 
 // braceParser reads the brace openers; one runs on within its paragraph
 // across lines (a field stays on one line), before emphasis and GFM's
