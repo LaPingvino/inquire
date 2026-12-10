@@ -16,7 +16,7 @@ func init() { Slides = slidesPDF }
 
 // slidesPDF lays a presentation out a slide a page: each slide's title in
 // its master's title frame, its body in the body frame (in the frame's
-// style), the master's background and fixed text around them. Speaker
+// style; blocks with frame=body2 in that frame, a second column), the master's background and fixed text around them. Speaker
 // notes are not printed; pauses and builds show the slide whole. A slide
 // whose body does not fit goes on to a page of its own, told as
 // overflow.
@@ -42,16 +42,7 @@ func slidesPDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
 			title.Spans = r.spans(s.Title)
 		}
 		blocks = append(blocks, title)
-		r.listStyle = bodyStyle
-		body := r.blocks(s.Body, bodyStyle)
-		r.listStyle = ""
-		if len(body) > 0 && hasTitle {
-			if body[0].Look == nil {
-				body[0].Look = &typeset.Look{}
-			}
-			body[0].Look.Break = typeset.BreakFrame
-		}
-		blocks = append(blocks, body...)
+		blocks = append(blocks, r.slideBodies(lay, master, s, bodyStyle, hasTitle)...)
 	}
 
 	res := &Result{}
@@ -86,6 +77,47 @@ func slidesPDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
 	return res, nil
 }
 
+// slideBodies are a slide's body blocks frame by frame: the first body
+// frame's after the title's, a second column's (frame=body2) in its own
+// frame, an empty frame before a filled one passed over.
+func (r *renderer) slideBodies(lay *layout.Layout, master string, s slides.Slide, bodyStyle string, hasTitle bool) []*typeset.Block {
+	var blocks []*typeset.Block
+	byName := map[string][]*model.Block{}
+	for _, p := range slides.ByFrame(lay, master, s) {
+		byName[p.Name] = p.Slide.Body
+	}
+	names := slides.BodyFrames(lay, master)
+	if len(names) == 0 {
+		names = []string{"body"}
+	}
+	last := 0
+	for i, name := range names {
+		if len(byName[name]) > 0 {
+			last = i
+		}
+	}
+	for i, name := range names[:last+1] {
+		st := bodyStyle
+		if f, ok := lay.Frame(master, name); ok && i > 0 {
+			st = orStyle(f.Style, bodyStyle)
+		}
+		r.listStyle = st
+		body := r.blocks(byName[name], st)
+		r.listStyle = ""
+		if len(body) == 0 && last > 0 { // an empty frame before a filled one
+			body = []*typeset.Block{{Kind: typeset.Para, Look: Look(r.b.Styles, st)}}
+		}
+		if len(body) > 0 && (hasTitle || i > 0) {
+			if body[0].Look == nil {
+				body[0].Look = &typeset.Look{}
+			}
+			body[0].Look.Break = typeset.BreakFrame
+		}
+		blocks = append(blocks, body...)
+	}
+	return blocks
+}
+
 func orStyle(s, def string) string {
 	if s == "" {
 		return def
@@ -93,11 +125,11 @@ func orStyle(s, def string) string {
 	return s
 }
 
-// slideFrames are a master's title and body frames, in that order (the
-// whole slide inside a margin when it has neither).
+// slideFrames are a master's title and body frames (body, body2, …), in
+// that order (the whole slide inside a margin when it has neither).
 func slideFrames(lay *layout.Layout, master string, w, h float64) []typeset.Frame {
 	var fs []typeset.Frame
-	for _, name := range []string{"title", "body"} {
+	for _, name := range append([]string{"title"}, slides.BodyFrames(lay, master)...) {
 		if f, ok := lay.Frame(master, name); ok {
 			fs = append(fs, frameOf(f))
 		}
