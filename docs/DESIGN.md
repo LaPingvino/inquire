@@ -440,7 +440,10 @@ designed: keeping them in the edited paragraph. PPTX and ODP: §9.5]**
 | PPTX | in/out **[done]** | slide per slide, layouts from masters, notes slides; in with passthrough (§9.5) |
 | ODP | out **[done]**, in **[designed]** | `draw:page` per slide, `presentation:notes` |
 | Beamer `.tex` | in/out **[done]** (common subset) | §9.3 |
-| Markdown | in **[done]** | pandoc/Marp conventions, documents and slides; goldmark plus a line pre-pass |
+| Markdown | in/out **[done]** | in: pandoc/Marp conventions, documents and slides; goldmark plus a line pre-pass. Out (`markdown.Write`): CommonMark with pandoc's extensions — YAML front matter, footnotes, pipe tables, fenced divs, heading and picture attributes, `~sub~`/`^sup^`, `{=fmt}` raw blocks, `[@key]` citations kept; portable by default (paragraph and span styles left out), `WriteOptions.Attributes` keeps every attribute and reads back to the same content |
+| LaTeX `.tex` | out **[done]** | `latex.Write`: article or report, sections with `\label` ids, figures with captions, footnotes, tables, listings, `[@key]` as `\cite`; the blocks and inlines are `latex.Writer`, which Beamer shares |
+| RTF | in/out **[done]** | `rtf`: style sheet (paragraph and character styles, headings by name or `\outlinelevel`), emphasis, lists (`\listtable`, old `\pn`), tables, PNG/JPEG pictures, footnotes, HYPERLINK fields, `\revised`/`\deleted` changes, `\u` Unicode with `\uc` and code pages; no colours, headers or comments |
+| Word `.doc` | in **[done]** | `doc` (on `internal/cfb`): Word 97–2003 binary — text in 8- and 16-bit pieces, footnotes and endnotes, field results (HYPERLINK as links), paragraph and character style names (built-in ones by number, so a localized "Heading 1" is a heading), styles.toml from the styles used, bold/italic/underline/strike/sub/super, lists, tables, title and author; no pictures, headers, comments, text boxes or tracked changes; Word 6/95 and encrypted files refused. An RTF or DOCX file named `.doc` is read as what it is |
 | EPUB 3 | in/out **[done]** | `epub`: a chapter a file (split at the highest heading level), nav.xhtml + toc.ncx, CSS from the styles, pictures from the bundle (`assets/cover.*` is the cover), EPUB footnotes; reads EPUB 2 and 3 through the HTML reader |
 | FB2 | in/out **[done]** | `fb2`: nested sections from headings, notes body, base64 binaries, tables; lists as marked paragraphs (FB2 has none), read back as lists; any XML encoding in |
 | HTML | in/out **[done]** | `html`: one polyglot XHTML5 file, styles as CSS classes from the resolved styles, footnotes as an end list with back links, pictures as data: URIs; read via `x/net/html` (CSS classes back to styles) |
@@ -530,8 +533,10 @@ emphasis is converted to Djot's (`*x*`/`_x_` emphasis, `**x**` strong)
 by reading CommonMark with goldmark (tables, strikethrough, footnotes);
 a line pre-pass turns what goldmark does not know (fenced divs, pauses,
 attribute lines) into markers, so references and footnotes resolve
-across divs. Markdown with none of the slide conventions imports as a
-document; pictures beside the file go into `assets/`. **[done]**
+across divs. pandoc's `~sub~`, `^super^` and bracketed spans
+(`[text]{.Style}`) are read too. Markdown with none of the slide
+conventions imports as a document; pictures beside the file go into
+`assets/`. **[done]**
 
 ### 9.3 Beamer
 
@@ -753,7 +758,7 @@ prints a unified diff of what would change and exits 0 without writing.
 | `inquire diff A B` | block-level diff keyed by id: moved, changed, added, removed |
 | `inquire render DOC [-o out.pdf]` | PDF |
 | `inquire render DOC --png N [-o page.png] [--scale 1.5]` | one page (or slide) as a picture, so a model can see the layout |
-| `inquire convert IN OUT` | by extension: `.docx .odt .pptx .odp .pdf .tex .md .dj .inq` or a folder |
+| `inquire convert IN OUT [--show-changes]` | by extension, through the format registry (§14.1; `inquire help formats` lists them) |
 | `inquire convert --to slides\|doc IN OUT [--dryrun]` | §10 |
 
 Exit status: 0 ok, 1 problems found (`check`) or failure, 2 usage.
@@ -840,43 +845,75 @@ InQuire should be good enough to stand in for pandoc and Calibre
 (`ebook-convert`) for common documents, as a Go library, with no external
 program. It need not be perfect.
 
-### 14.1 The registry **[designed]**
+### 14.1 The registry **[done]**
+
+Package `formats` is one table of every reader and writer, one line a
+format (`formats/builtin.go`), and a small API (`formats/formats.go`):
 
 ```go
 package formats
 
-type Reader interface {
-    Read(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error)
+type Options struct {
+    Passthrough bool // keep an office file's package (DOCX, ODT; §7)
+    ShowChanges bool // show tracked changes and comments, not accept them
+    ReadAsset  func(name string) ([]byte, bool)    // files the input names (pictures); nil: none
+    WriteAsset func(name string, data []byte) (string, error) // files the output names (assets/…) → the address to name them by ("" keeps it); nil: dropped
 }
-type Writer interface {
-    Write(b *bundle.Bundle, w io.Writer, opt Options) error
-}
+type ReadFunc func(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error)
+type WriteFunc func(b *bundle.Bundle, w io.Writer, opt Options) error
 type Format struct {
-    Name       string   // "epub", "fb2", "docx", …
-    Extensions []string // ".epub"
+    Name       string   // "rtf", "docx", "markdown", …
+    Title      string   // "Rich Text Format"
+    Extensions []string // ".rtf"; the first the usual one
     MIME       string
-    Reader     Reader   // nil: write only
-    Writer     Writer   // nil: read only
-    Lossy      []string // what the format cannot carry, for check/--dryrun
+    Read       ReadFunc  // nil: write only
+    Write      WriteFunc // nil: read only
+    Lossy      []string  // what the format cannot carry
 }
+func (f Format) CanRead() bool
+func (f Format) CanWrite() bool
 
-func Register(f Format)
-func ByExtension(ext string) (Format, bool)
-func Convert(in, out string, opt Options) error // read by in's extension, write by out's
+func Register(f Format)                         // same name: replaces
+func All() []Format                             // by name
+func Lookup(name string) (Format, bool)          // name, else extension, else MIME
+func ByExtension(ext string) (Format, bool)      // ".rtf" or "rtf"
+func ByMIME(mime string) (Format, bool)          // parameters ignored
+func ForPath(path string) (Format, bool)
+func ReadFile(path string, opt Options) (*bundle.Bundle, error)
+func WriteFile(b *bundle.Bundle, path string, opt Options) error
+func Convert(in, out string, opt Options) error
+func CanWritePath(path string) bool
 ```
 
 Every reader produces the same model (with passthrough where the format
-has a package to patch, §7); every writer takes it. `inquire convert`
-is this registry; other programs call `formats.Convert` instead of
-running pandoc or ebook-convert. The current `converters`/`importers`
-maps in the CLI become this package.
+has a package to patch, §7); every writer takes it. Streams carry the
+main file; the files beside it (a Markdown or HTML file's pictures, the
+`assets/` a Markdown or LaTeX file names) go through `ReadAsset` and
+`WriteAsset`, so a program without a file system (WebAssembly) or with
+its own storage (Accolade) decides where they live; `WriteAsset` returns
+the address the output names a picture by (a `data:` URI, another
+folder), and the document written is then a copy, the caller's left
+as it was. `ReadFile` and
+`WriteFile` fill them in from the path: pictures are read from the
+input's folder and never from outside it (a downloaded page cannot pull
+other files into the document), and written beside the output. A
+folder, `.inq` or `.dj` path is a bundle (`bundle.Load`/`SaveAs`);
+`.inq` and `.dj` are also registered for streams (`bundle.ReadZip`,
+`WriteZip`, `Text`). `.tex` is one extension with two writers: Beamer
+for slides, an article for documents; reading it takes Beamer and
+refuses other classes rather than make slides of an article.
+
+`inquire convert` is this registry (`--show-changes`; `inquire help
+formats` prints the table); other programs call `formats.ReadFile`,
+`formats.Convert`, or `Lookup(name).Read/Write` on bytes, instead of
+running pandoc or ebook-convert. No format package imports `formats`.
 
 ### 14.2 Matrix and priorities
 
 | Format | Read | Write | Priority | Notes |
 |---|---|---|---|---|
 | InQuire (.dj, folder, .inq) | done | done | — | |
-| Markdown | done | designed | — | pandoc/Marp slides too |
+| Markdown | done | done | — | pandoc/Marp slides too; out: CommonMark + pandoc's extensions |
 | PDF | — | done | — | prose layout; PNG pages |
 | DOCX, ODT | done | done | — | with passthrough |
 | PPTX, ODP | done | done | — | with passthrough (§9.5) |
@@ -884,9 +921,9 @@ maps in the CLI become this package.
 | **EPUB 3** | done | done | first | XHTML + nav + OPF; EPUB 2 read; covers, pictures, notes as EPUB footnotes (`epub:type`) |
 | **FB2** | done | done | first | FictionBook XML: sections, emphasis, notes, binary pictures |
 | **HTML** | done | done | first | one file, styles as CSS classes; reading via `x/net/html` |
-| **RTF** | 2 | 2 | then | the common control words: styles, emphasis, tables, pictures |
-| **LaTeX** | — | 2 | then | article/report classes; Beamer exists |
-| **Word .doc** | 2 | — | then | legacy binary (CFB + Word 97 piece table): text, paragraph/character styles' names, basic emphasis; no write |
+| **RTF** | done | done | then | the common control words: styles, emphasis, lists, tables, pictures, footnotes, Unicode |
+| **LaTeX** | — | done | then | article/report; shares its writer with Beamer |
+| **Word .doc** | done | — | then | legacy binary (CFB + Word 97 piece table): text, paragraph/character styles' names, basic emphasis; no write |
 | **AZW3 (KF8)** | — | 3 | later | PalmDB container + KF8 (EPUB-like XHTML, FDST/skeleton/fragments) |
 | **MOBI** | — | 3 | later | the MOBI 6 part of the same container, for old readers |
 | PDB (eReader/PalmDoc) | — | 4 | maybe | PalmDoc text is a few lines more on the MOBI container; eReader dropped |
@@ -896,7 +933,7 @@ maps in the CLI become this package.
 Order of work after the milestones of this first version: the registry
 (moving the CLI's maps into it), then EPUB 3 and FB2 (both XML in a
 zip or alone, small, and the formats most asked for), HTML, then RTF,
-LaTeX out and `.doc` in, then AZW3/MOBI.
+LaTeX out and `.doc` in (all done), then AZW3/MOBI.
 
 ## 15. Later
 

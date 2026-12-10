@@ -1,0 +1,64 @@
+# Every kind {#top}
+
+A paragraph with _emph_, *strong*, `code`, H~2~O, x^2^, {-struck-},
+a [link](https://example.org "Ex"), <https://example.org>, a [styled
+span]{.Keyword} and a note.[^n1] Specials: 5 * 3 \_ [x] #1 $5 ~ ^ < & &amp; @x [@doe99, p. 3].\
+After a hard break.
+
+{.Lead #intro}
+A styled paragraph with an ![alt text](assets/pic.png){width=50%}.
+
+## Lists
+
+- one
+- two
+  1. nested a
+  2. nested b
+- three
+
+3. three
+4. four
+
+- loose one
+
+- loose two
+
+  with a second paragraph
+
+> A quote
+>
+> - with a list
+
+```go
+func main() {}
+```
+
+``` =html
+<div>raw</div>
+```
+
+``` =latex
+\newpage
+```
+
+| Name | Value |
+|:--|--:|
+| a \| b | `x|y` |
+| *c* | 2 |
+
+* * *
+
+::: Note
+Inside a div.
+
+::: Inner
+Nested.
+:::
+:::
+
+1. Start
+2. Next
+
+[^n1]: The note text.
+
+    Its second paragraph.

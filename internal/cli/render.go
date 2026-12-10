@@ -14,13 +14,6 @@ import (
 )
 
 func init() {
-	converters[".pdf"] = func(b *bundle.Bundle, out string) error {
-		var buf bytes.Buffer
-		if _, err := render.PDF(b, &buf, render.Options{}); err != nil {
-			return err
-		}
-		return os.WriteFile(out, buf.Bytes(), 0o644)
-	}
 	renderProblems = func(b *bundle.Bundle) []check.Problem {
 		var buf bytes.Buffer
 		res, err := render.PDF(b, &buf, render.Options{})

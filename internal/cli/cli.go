@@ -14,6 +14,7 @@ import (
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/check"
 	"github.com/LaPingvino/inquire/edit"
+	"github.com/LaPingvino/inquire/formats"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
 )
@@ -57,7 +58,7 @@ func init() {
 		{"check", "DOC", "problems: ids, styles, assets, fields, links, notes, overflow", cmdCheck},
 		{"diff", "A B", "block-level differences, keyed by id", cmdDiff},
 		{"render", "DOC [-o out.pdf] [--png N] [--scale S]", "PDF, or one page as PNG", cmdRender},
-		{"convert", "IN OUT [--to slides|doc]", "between formats, by extension", cmdConvert},
+		{"convert", "IN OUT [--to slides|doc]", "between formats, by extension (inquire help formats)", cmdConvert},
 	}
 }
 
@@ -73,6 +74,9 @@ type ctx struct {
 // Main runs the command line; it returns the exit status.
 func Main(args []string, e *Env) int {
 	if len(args) == 0 || args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
+		if len(args) > 1 {
+			return printTopic(e, args[1])
+		}
 		printUsage(e.Stdout)
 		return 0
 	}
@@ -143,6 +147,36 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "the # may be left out (a shell takes an unquoted # for a comment).")
 	fmt.Fprintln(w, "Every command takes --json; commands that write take --dryrun (a diff, nothing written).")
 	fmt.Fprint(w, applyHelp)
+	fmt.Fprintln(w, "\nHelp topics: inquire help formats (what convert reads and writes).")
+}
+
+// printTopic prints a help topic.
+func printTopic(e *Env, topic string) int {
+	switch topic {
+	case "formats", "format", "convert":
+		printFormats(e.Stdout)
+		return 0
+	}
+	fmt.Fprintf(e.Stderr, "inquire: no help topic %q (topics: formats)\n", topic)
+	return 2
+}
+
+// printFormats is the format registry as a table.
+func printFormats(w io.Writer) {
+	fmt.Fprintln(w, "inquire convert IN OUT picks the formats by extension; a folder, .inq or .dj is a bundle.")
+	fmt.Fprintln(w)
+	fmt.Fprintf(w, "  %-9s %-4s %-5s %-24s %s\n", "FORMAT", "IN", "OUT", "EXTENSIONS", "")
+	for _, f := range formats.All() {
+		in, out := "-", "-"
+		if f.CanRead() {
+			in = "yes"
+		}
+		if f.CanWrite() {
+			out = "yes"
+		}
+		fmt.Fprintf(w, "  %-9s %-4s %-5s %-24s %s\n", f.Name, in, out, strings.Join(f.Extensions, " "), f.Title)
+	}
+	fmt.Fprintln(w, "\nconvert --show-changes shows tracked changes and comments instead of accepting them.")
 }
 
 // withArgs parses flags wherever they stand among the arguments.

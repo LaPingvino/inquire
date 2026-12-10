@@ -64,3 +64,15 @@ func TestCommands(t *testing.T) {
 		t.Error("unknown command")
 	}
 }
+
+func TestHelpFormats(t *testing.T) {
+	out, _, code := run(t, "", "help", "formats")
+	for _, want := range []string{"markdown  yes  yes", "rtf       yes  yes   .rtf", "latex", ".docx"} {
+		if code != 0 || !strings.Contains(out, want) {
+			t.Errorf("%d: lacks %q:\n%s", code, want, out)
+		}
+	}
+	if _, _, code := run(t, "", "help", "nonsense"); code != 2 {
+		t.Errorf("unknown topic: %d", code)
+	}
+}
