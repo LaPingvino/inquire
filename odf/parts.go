@@ -59,7 +59,8 @@ func mediaType(p string) string {
 		return "text/xml"
 	}
 	m := map[string]string{"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "gif": "image/gif",
-		"svg": "image/svg+xml", "bmp": "image/bmp", "webp": "image/webp", "wmf": "image/x-wmf", "emf": "image/x-emf"}[strings.ToLower(strings.TrimPrefix(path.Ext(p), "."))]
+		"svg": "image/svg+xml", "bmp": "image/bmp", "webp": "image/webp",
+		"wmf": "image/x-wmf", "emf": "image/x-emf"}[strings.ToLower(strings.TrimPrefix(path.Ext(p), "."))]
 	if m == "" {
 		m = "application/octet-stream"
 	}
