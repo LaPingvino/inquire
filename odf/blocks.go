@@ -94,6 +94,9 @@ func (w *writer) unitXML(u unit, t *tmpl) string {
 			return "" // its host paragraph has it
 		case w.keepRegions && w.frameOf(u.b).Region != "":
 			return "" // a header or footer: styles.xml keeps it as it was
+		case w.regions != nil && w.frameOf(u.b).Region != "" && w.frameOf(u.b).Anchor == layout.AnchorPage:
+			w.regions = append(w.regions, u.b) // the master page's
+			return ""
 		case t != nil && t.n.Is(Draw, "frame") && w.frameOver != nil:
 			return w.frameOver(u.b, t.n)
 		}

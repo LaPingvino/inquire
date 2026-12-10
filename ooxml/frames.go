@@ -35,7 +35,7 @@ func frameDrawing(c *office.Node) *office.Node {
 	if isVMLBox(d) {
 		return d
 	}
-	if d == nil || !d.Is(W, "drawing") {
+	if d == nil || !d.Is(W, "drawing") || isMasterDrawing(d) {
 		return nil
 	}
 	switch drawingKind(d) {

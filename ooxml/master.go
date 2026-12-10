@@ -21,8 +21,6 @@ import (
 // picture.
 const masterPrefix = "inquire:master:"
 
-const relHeader = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/header"
-
 // firstMaster is the master page 1 uses when it has a background.
 func firstMaster(lay *layout.Layout) (string, *layout.Master) {
 	if lay == nil {
@@ -38,40 +36,33 @@ func firstMaster(lay *layout.Layout) (string, *layout.Master) {
 
 var picExt = regexp.MustCompile(`<a:ext cx="\d+" cy="\d+"/>`)
 
-// masterHeader is the default header holding the master's picture, and
-// its w:headerReference ("" when the master has no picture).
-func (w *writer) masterHeader(pw, ph float64) (ref string, parts []office.Part) {
+// masterPara is a paragraph holding the master's picture over the
+// whole page behind the text, for a header ("" when the master has no
+// picture); its relationship goes to the part being written (w.cur).
+func (w *writer) masterPara(pw, ph float64) string {
 	name, m := firstMaster(w.b.Layout)
 	if m == nil || m.Image == "" {
-		return "", nil
+		return ""
 	}
 	if _, ok := w.b.Files[m.Image]; !ok {
-		return "", nil
+		return ""
 	}
-	hdrRels := newRels("rId")
-	saved := w.cur
-	w.cur = hdrRels
 	x := w.picture(&model.Inline{Kind: model.Image, URL: m.Image})
-	w.cur = saved
 	i, j := strings.Index(x, "<a:graphic>"), strings.Index(x, "</wp:inline>")
 	if i < 0 || j < i {
-		return "", nil
+		return ""
 	}
 	cx, cy := int64(pw*emuPerPt), int64(ph*emuPerPt)
 	graphic := picExt.ReplaceAllString(x[i:j], fmt.Sprintf(`<a:ext cx="%d" cy="%d"/>`, cx, cy))
 	id := w.docPr
 	w.docPr++
-	hdr := xmlHeader + `<w:hdr ` + docNS + `><w:p><w:r><w:drawing>` +
+	return `<w:p><w:r><w:drawing>` +
 		`<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="0" behindDoc="1" locked="1" layoutInCell="1" allowOverlap="1">` +
 		`<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionH>` +
 		`<wp:positionV relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionV>` +
 		fmt.Sprintf(`<wp:extent cx="%d" cy="%d"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/>`, cx, cy) +
 		fmt.Sprintf(`<wp:docPr id="%d" name="%s"/><wp:cNvGraphicFramePr/>`, id, office.Attr(masterPrefix+name)) +
-		graphic + `</wp:anchor></w:drawing></w:r></w:p></w:hdr>`
-	rid := w.docRels.id(relHeader, "header1.xml", false)
-	parts = append(parts, office.Part{Name: "word/header1.xml", Data: []byte(hdr)},
-		office.Part{Name: "word/_rels/header1.xml.rels", Data: hdrRels.xml()})
-	return `<w:headerReference w:type="default" r:id="` + rid + `"/>`, parts
+		graphic + `</wp:anchor></w:drawing></w:r></w:p>`
 }
 
 // masterBackground is the document's w:background for the master's

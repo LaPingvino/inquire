@@ -1,0 +1,218 @@
+package ooxml
+
+import (
+	"fmt"
+	"path"
+	"strings"
+
+	"github.com/LaPingvino/inquire/internal/office"
+	"github.com/LaPingvino/inquire/layout"
+	"github.com/LaPingvino/inquire/model"
+	"github.com/LaPingvino/inquire/units"
+)
+
+// Headers and footers (docs/DESIGN.md §5.0): a DOCX's are page frames in
+// the header or footer region, as an ODT's are: the last section's
+// default ones on every page, or its first-page ones on page 1 and the
+// default ones after (w:titlePg). A fresh DOCX writes such frames as
+// its header and footer parts again; a patched one keeps its own parts
+// as they were (an edit to them is not exported).
+
+const relFooter = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer"
+
+// headerFooters reads the section's headers and footers as region frames.
+func (r *reader) headerFooters(sect *office.Node) []*model.Block {
+	tp := onOff(sect.Child(W, "titlePg"))
+	first := tp != nil && *tp
+	pt := func(n *office.Node, k string) units.Length { f, _ := twipsPt(n.Get(W, k)); return units.Length(f) }
+	pw := pt(sect.Child(W, "pgSz"), "w")
+	m := sect.Child(W, "pgMar")
+	var out []*model.Block
+	for _, region := range []string{layout.RegionHeader, layout.RegionFooter} {
+		refs := map[string]string{}
+		for _, ref := range sect.Children(W, region+"Reference") {
+			refs[cmpOr(ref.Get(W, "type"), "default")] = ref.Get(R, "id")
+		}
+		type use struct {
+			typ   string
+			page  int
+			pages string
+		}
+		uses := []use{{"default", 1, "all"}}
+		if first { // page 1 has its own (none when the section gives none)
+			uses = []use{{"first", 1, ""}, {"default", 1, "after"}}
+		}
+		for _, u := range uses {
+			els, rels, ok := r.hfPart(refs[u.typ])
+			if !ok {
+				continue
+			}
+			name := r.uniqueName(layout.FrameName(strings.ToUpper(region[:1]) + region[1:] + map[string]string{"first": " First", "default": ""}[u.typ]))
+			lf := layout.Frame{Name: name, Anchor: layout.AnchorPage, Page: u.page, Pages: u.pages, Region: region,
+				X: pt(m, "left"), W: pw - pt(m, "left") - pt(m, "right"), Grow: true, Wrap: layout.WrapNone}
+			if region == layout.RegionHeader {
+				lf.Y = pt(m, "header")
+			} else {
+				lf.VPos, lf.VRel = "bottom", "page"
+				lf.Margin = "0cm 0cm " + layout.Cm(pt(m, "footer")) + " 0cm"
+			}
+			saved := r.rels
+			r.rels = rels
+			b := &model.Block{Kind: model.Div, Children: r.frameBody(els, name)}
+			r.rels = saved
+			b.Attr.ID = name
+			b.Attr.Set("frame", name)
+			r.layout.AnchoredFrames = append(r.layout.AnchoredFrames, lf)
+			out = append(out, r.top([]item{{kind: "frame", block: b, slot: -1,
+				opaque: []string{"w:" + region + " (kept in its own part: an edit is not exported)"}}}))
+		}
+	}
+	return out
+}
+
+// hfPart is a header or footer part's body elements and relationships;
+// false when it is missing or holds nothing but a master's background.
+func (r *reader) hfPart(rid string) ([]*office.Node, *rels, bool) {
+	target, external := r.rels.target(rid)
+	if rid == "" || target == "" || external {
+		return nil, nil, false
+	}
+	part := path.Clean(path.Join("word", target))
+	data, err := r.pkg.Read(part)
+	if err != nil {
+		return nil, nil, false
+	}
+	t, err := office.Parse(data)
+	if err != nil || t.Root() == nil {
+		return nil, nil, false
+	}
+	hrels := newRels("rId")
+	if d, err := r.pkg.Read(path.Join(path.Dir(part), "_rels", path.Base(part)+".rels")); err == nil {
+		hrels = readRels(d, "rId")
+	}
+	// targets relative to word/, as the reader takes them
+	dir := path.Dir(target)
+	for i := range hrels.items {
+		if !hrels.items[i].External && dir != "." {
+			hrels.items[i].Target = path.Join(dir, hrels.items[i].Target)
+		}
+	}
+	els := majors(t.Root())
+	empty := true
+	for _, e := range els {
+		if strings.TrimSpace(wText(e)) != "" || hasOwnDrawing(e) {
+			empty = false
+		}
+	}
+	return els, hrels, !empty
+}
+
+// hasOwnDrawing reports whether an element holds a drawing that is not a
+// master's background.
+func hasOwnDrawing(e *office.Node) bool {
+	for _, k := range e.Elements() {
+		if k.Is(W, "drawing") || k.Is(W, "pict") || k.Is(W, "object") {
+			if !isMasterDrawing(k) {
+				return true
+			}
+			continue
+		}
+		if hasOwnDrawing(k) {
+			return true
+		}
+	}
+	return false
+}
+
+// isMasterDrawing reports whether a drawing is a layout master's
+// background (masterHeader's): not a frame or picture of the text.
+func isMasterDrawing(d *office.Node) bool {
+	return strings.HasPrefix(d.Find(WP, "docPr").Get("", "name"), masterPrefix)
+}
+
+func cmpOr(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
+const relHeader = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/header"
+
+// regionParts writes the region frames a fresh document has (w.regions)
+// as header and footer parts, the master's picture in the headers: the
+// sectPr references, whether page 1 has its own (w:titlePg), the parts.
+func (w *writer) regionParts(pw, ph float64) (refs string, titlePg bool, parts []office.Part) {
+	type key struct{ region, typ string }
+	frames := map[key]*model.Block{}
+	for _, b := range w.regions {
+		f := w.frameOf(b)
+		typ := "default"
+		if f.Pages == "" && f.Page <= 1 {
+			typ = "first"
+		}
+		if frames[key{f.Region, typ}] == nil {
+			frames[key{f.Region, typ}] = b
+		}
+	}
+	titlePg = frames[key{layout.RegionHeader, "first"}] != nil || frames[key{layout.RegionFooter, "first"}] != nil
+	_, m := firstMaster(w.b.Layout)
+	hasMaster := m != nil && m.Image != ""
+	n := 0
+	for _, region := range []string{layout.RegionHeader, layout.RegionFooter} {
+		for _, typ := range []string{"default", "first"} {
+			b := frames[key{region, typ}]
+			master := region == layout.RegionHeader && hasMaster && (typ == "default" || titlePg)
+			if b == nil && !master && !(titlePg && typ == "first") {
+				continue
+			}
+			if typ == "first" && !titlePg {
+				continue
+			}
+			n++
+			rl := newRels("rId")
+			saved, hold := w.cur, w.holdFrames
+			w.cur, w.holdFrames = rl, true
+			var body strings.Builder
+			if master {
+				body.WriteString(w.masterPara(pw, ph))
+			}
+			if b != nil {
+				for _, c := range b.Children {
+					for _, u := range unitsOf(c) {
+						if !isFrame(u.b) && u.b.Kind != model.Para && u.b.Kind != model.Heading {
+							body.WriteString(w.flushPending())
+						}
+						body.WriteString(w.unitXML(u, nil))
+					}
+				}
+				body.WriteString(w.flushPending())
+			}
+			w.cur, w.holdFrames = saved, hold
+			if body.Len() == 0 {
+				body.WriteString("<w:p/>")
+			}
+			el, rel := "w:hdr", relHeader
+			if region == layout.RegionFooter {
+				el, rel = "w:ftr", relFooter
+			}
+			name := fmt.Sprintf("%s%d.xml", region, n)
+			rid := w.docRels.id(rel, name, false)
+			refs += fmt.Sprintf(`<w:%sReference w:type="%s" r:id="%s"/>`, region, typ, rid)
+			parts = append(parts, office.Part{Name: "word/" + name, Data: []byte(xmlHeader + `<` + el + ` ` + docNS + `>` + body.String() + `</` + el + `>`)})
+			if len(rl.added) > 0 {
+				parts = append(parts, office.Part{Name: "word/_rels/" + name + ".rels", Data: rl.xml()})
+			}
+		}
+	}
+	return refs, titlePg, parts
+}
+
+// uniqueName is a name no block has taken yet.
+func (r *reader) uniqueName(name string) string {
+	for r.used[name] {
+		name += "x"
+	}
+	r.used[name] = true
+	return name
+}

@@ -300,7 +300,7 @@ func TestMuseColourCase(t *testing.T) {
 }
 
 // minimalDocx is a DOCX around a body.
-func minimalDocx(t *testing.T, body string) []byte {
+func minimalDocx(t *testing.T, body string, extra ...[2]string) []byte {
 	t.Helper()
 	const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 	doc := `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` + "\n" + `<w:document xmlns:w="` + w +
@@ -312,7 +312,7 @@ func minimalDocx(t *testing.T, body string) []byte {
 		`<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`
 	var buf bytes.Buffer
 	z := zip.NewWriter(&buf)
-	for _, p := range [][2]string{{"[Content_Types].xml", ct}, {"_rels/.rels", rels}, {"word/document.xml", doc}} {
+	for _, p := range append([][2]string{{"[Content_Types].xml", ct}, {"_rels/.rels", rels}, {"word/document.xml", doc}}, extra...) {
 		f, err := z.Create(p[0])
 		if err != nil {
 			t.Fatal(err)
@@ -362,5 +362,58 @@ func TestMuseNothingDroppedSilently(t *testing.T) {
 	chk, _, _ = run(t, "", "check", in)
 	if !strings.Contains(chk, "raw_text") {
 		t.Errorf("check of the .docx: %s", chk)
+	}
+}
+
+// A Word file's headers and footers (page 1's own too, with a page
+// field) read as header and footer frames, and a fresh DOCX or ODT
+// writes those as its headers and footers again.
+func TestMuseHeadersFooters(t *testing.T) {
+	const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+	xmlPart := func(el, body string) string {
+		return `<?xml version="1.0" encoding="UTF-8"?><w:` + el + ` xmlns:w="` + w + `">` + body + `</w:` + el + `>`
+	}
+	page := `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> PAGE </w:instrText></w:r>` +
+		`<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>`
+	rel := func(id, typ, target string) string {
+		return `<Relationship Id="` + id + `" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/` + typ + `" Target="` + target + `"/>`
+	}
+	docRels := `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+		rel("rId2", "header", "header1.xml") + rel("rId3", "header", "header2.xml") + rel("rId4", "footer", "footer1.xml") + `</Relationships>`
+	body := `<w:p><w:r><w:t>Body text.</w:t></w:r></w:p><w:sectPr><w:headerReference w:type="default" r:id="rId2"/>` +
+		`<w:headerReference w:type="first" r:id="rId3"/><w:footerReference w:type="default" r:id="rId4"/>` +
+		`<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="708" w:footer="708" w:gutter="0"/><w:titlePg/></w:sectPr>`
+	data := minimalDocx(t, body, [2]string{"word/_rels/document.xml.rels", docRels},
+		[2]string{"word/header1.xml", xmlPart("hdr", `<w:p><w:r><w:t xml:space="preserve">Report header, page </w:t></w:r>`+page+`</w:p>`)},
+		[2]string{"word/header2.xml", xmlPart("hdr", `<w:p><w:r><w:t>Cover header</w:t></w:r></w:p>`)},
+		[2]string{"word/footer1.xml", xmlPart("ftr", `<w:p><w:r><w:t>Footer text</w:t></w:r></w:p>`)})
+	dir := t.TempDir()
+	in := filepath.Join(dir, "hf.docx")
+	if err := os.WriteFile(in, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dj := filepath.Join(dir, "hf.dj")
+	if _, e, code := run(t, "", "convert", in, dj); code != 0 {
+		t.Fatal(e)
+	}
+	got, _ := os.ReadFile(dj)
+	check := func(what, text string) {
+		t.Helper()
+		for _, want := range []string{"Report header, page {{page}}", "Cover header", "Footer text", `region = "header"`, `region = "footer"`} {
+			if !strings.Contains(text, want) {
+				t.Errorf("%s: no %q:\n%s", what, want, text)
+			}
+		}
+		if strings.Count(text, `pages = "after"`) != 2 { // page 1: its own header, no footer
+			t.Errorf("%s: page 1's own header and footer:\n%s", what, text)
+		}
+	}
+	check("docx → dj", string(got))
+	for _, ext := range []string{".docx", ".odt"} {
+		back, pkg := officeTrip(t, dj, ext)
+		check(ext, back)
+		if ext == ".docx" && !strings.Contains(part(t, pkg, "word/document.xml"), "<w:titlePg/>") {
+			t.Error("docx: no titlePg")
+		}
 	}
 }

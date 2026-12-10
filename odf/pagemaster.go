@@ -5,6 +5,7 @@ import (
 
 	"github.com/LaPingvino/inquire/internal/office"
 	"github.com/LaPingvino/inquire/layout"
+	"github.com/LaPingvino/inquire/model"
 )
 
 // A layout master's background (docs/DESIGN.md §5: [master.X] image and
@@ -78,4 +79,55 @@ func (r *reader) readPageBackground(pp *office.Node) {
 		m.Background = c
 	}
 	m.Image = img
+}
+
+// regionsXML is the master page's headers and footers from a fresh
+// document's region frames (w.regions): style:header, style:footer, and
+// style:header-first/footer-first for page 1's own; their automatic
+// styles and pictures, which go into styles.xml and the package.
+func (w *writer) regionsXML() (xml, autos string, media []office.Part) {
+	if len(w.regions) == 0 {
+		return "", "", nil
+	}
+	hw := newWriter(w.b)
+	hw.prefix = "M"
+	hw.media = w.media
+	for _, p := range w.newMedia {
+		hw.existing[p.Name] = true
+	}
+	hw.holdFrames, hw.inLine = true, w.inLine
+	type key struct{ region, first string }
+	frames := map[key]*model.Block{}
+	for _, b := range w.regions {
+		f := w.frameOf(b)
+		first := ""
+		if f.Pages == "" && f.Page <= 1 {
+			first = "-first"
+		}
+		if frames[key{f.Region, first}] == nil {
+			frames[key{f.Region, first}] = b
+		}
+	}
+	var s strings.Builder
+	for _, k := range []key{{layout.RegionHeader, ""}, {layout.RegionHeader, "-first"}, {layout.RegionFooter, ""}, {layout.RegionFooter, "-first"}} {
+		b := frames[k]
+		if b == nil {
+			if d := frames[key{k.region, ""}]; k.first != "" && d != nil && w.frameOf(d).Pages == "after" {
+				s.WriteString("<style:" + k.region + "-first/>") // page 1 without one
+			}
+			continue
+		}
+		var body strings.Builder
+		for _, c := range b.Children {
+			for _, u := range unitsOf(c) {
+				if !isFrame(u.b) && u.b.Kind != model.Para && u.b.Kind != model.Heading {
+					body.WriteString(hw.flushPending())
+				}
+				body.WriteString(hw.unitXML(u, nil))
+			}
+		}
+		body.WriteString(hw.flushPending())
+		s.WriteString("<style:" + k.region + k.first + ">" + body.String() + "</style:" + k.region + k.first + ">")
+	}
+	return s.String(), strings.Join(hw.autoXML, ""), hw.newMedia
 }

@@ -485,6 +485,10 @@ func commentHash(in *model.Inline) string {
 
 // drawing reads a picture; anything else drawn is kept opaque.
 func (ps *pstate) drawing(d *office.Node, marks []office.Mark) {
+	if isMasterDrawing(d) { // a layout master's background: the master has it
+		ps.skip("w:drawing")
+		return
+	}
 	in, ok := ps.r.pictureOf(d)
 	if !ok {
 		ps.skip("w:drawing")

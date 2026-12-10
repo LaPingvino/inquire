@@ -161,7 +161,6 @@ func contentTypes(parts []string) []byte {
 		"/word/footnotes.xml":  "application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml",
 		"/word/comments.xml":   "application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml",
 		"/word/settings.xml":   "application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml",
-		"/word/header1.xml":    "application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml",
 		"/docProps/core.xml":   "application/vnd.openxmlformats-package.core-properties+xml",
 		"/docProps/app.xml":    "application/vnd.openxmlformats-officedocument.extended-properties+xml",
 		"/docProps/custom.xml": "application/vnd.openxmlformats-officedocument.custom-properties+xml",
@@ -189,6 +188,12 @@ func contentTypes(parts []string) []byte {
 		fmt.Fprintf(&b, `<Default Extension="%s" ContentType="%s"/>`, e, ct)
 	}
 	for _, p := range parts {
+		switch {
+		case strings.HasPrefix(p, "word/header") && strings.HasSuffix(p, ".xml"):
+			over["/"+p] = "application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"
+		case strings.HasPrefix(p, "word/footer") && strings.HasSuffix(p, ".xml"):
+			over["/"+p] = "application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"
+		}
 		if ct, ok := over["/"+p]; ok {
 			fmt.Fprintf(&b, `<Override PartName="/%s" ContentType="%s"/>`, p, ct)
 		}

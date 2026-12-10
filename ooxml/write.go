@@ -55,6 +55,9 @@ type writer struct {
 	holdFrames  bool
 	pending     []string
 	hostedNames map[string]bool
+	// regions: a fresh document's header and footer frames, written as
+	// its header and footer parts (nil: patching, the package keeps its own)
+	regions []*model.Block
 }
 
 func newWriter(b *bundle.Bundle) *writer {
@@ -111,9 +114,13 @@ func (w *writer) body() string {
 func fresh(b *bundle.Bundle, out io.Writer) error {
 	w := newWriter(b)
 	w.holdFrames = true
+	w.regions = []*model.Block{}
 	body := w.body()
 	pw, ph, _ := office.Page(w.b, w.sheet)
-	hdrRef, hdrParts := w.masterHeader(pw, ph)
+	hdrRef, titlePg, hdrParts := w.regionParts(pw, ph)
+	if titlePg {
+		hdrRef += "<w:titlePg/>"
+	}
 	bg := w.masterBackground()
 	doc := xmlHeader + `<w:document ` + docNS + `>` + bg + `<w:body>` + body + w.sectPr(hdrRef) + `</w:body></w:document>`
 	parts := []office.Part{{Name: "word/document.xml", Data: []byte(doc)}}

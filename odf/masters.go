@@ -91,8 +91,18 @@ func (r *reader) masterRegions(m *office.Node, page int, pages string) []*model.
 	}
 	pw, ml, mr := l(pp, "page-width"), l(pp, "margin-left"), l(pp, "margin-right")
 	var out []*model.Block
+	type part struct{ region, el, pages string }
+	var parts []part
 	for _, region := range []string{layout.RegionHeader, layout.RegionFooter} {
-		n := m.Child(Style, region)
+		if f := m.Child(Style, region+"-first"); pages == "all" && f != nil && f.Get(Style, "display") != "false" {
+			parts = append(parts, part{region, region + "-first", ""}, part{region, region, "after"}) // page 1 has its own
+			continue
+		}
+		parts = append(parts, part{region, region, pages})
+	}
+	for _, pt := range parts {
+		region, pages := pt.region, pt.pages
+		n := m.Child(Style, pt.el)
 		if n == nil || n.Get(Style, "display") == "false" || len(majors(n)) == 0 {
 			continue
 		}
@@ -101,7 +111,11 @@ func (r *reader) masterRegions(m *office.Node, page int, pages string) []*model.
 		if mn == "" {
 			mn = m.Get(Style, "name")
 		}
-		name := r.uniqueName(layout.FrameName(strings.ToUpper(region[:1]) + region[1:] + " " + mn))
+		label := strings.ToUpper(region[:1]) + region[1:] + " " + mn
+		if pt.el != region {
+			label += " First"
+		}
+		name := r.uniqueName(layout.FrameName(label))
 		lf := layout.Frame{Name: name, Anchor: layout.AnchorPage, Page: page, Pages: pages, Region: region,
 			X: ml + l(hf, "margin-left"), W: pw - ml - mr - l(hf, "margin-left") - l(hf, "margin-right"),
 			H: l(hf, "min-height"), Grow: true, Wrap: layout.WrapNone}

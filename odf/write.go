@@ -58,6 +58,9 @@ type writer struct {
 	picOf     func(f *office.Node) (model.Inline, bool) // a picture frame as the import read it
 	// keepRegions: a patched package keeps its headers and footers
 	keepRegions bool
+	// regions: a fresh document's header and footer frames, written into
+	// its master page (regionsXML)
+	regions []*model.Block
 	// stdNormal: the package's default paragraph style "Standard" is
 	// styles.toml's Normal
 	stdNormal bool
@@ -171,7 +174,9 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 	w := newWriter(b)
 	w.holdFrames = true
 	w.inLine = markedFrames(b.Doc.Blocks)
+	w.regions = []*model.Block{}
 	body := w.body()
+	regions, regionAutos, regionMedia := w.regionsXML()
 	var c strings.Builder
 	c.WriteString(xmlHeader + `<office:document-content ` + rootNS + `><office:automatic-styles>`)
 	c.WriteString(strings.Join(w.autoXML, ""))
@@ -182,10 +187,11 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 	c.WriteString(body + `</office:text></office:body></office:document-content>`)
 	parts := []office.Part{
 		{Name: "content.xml", Data: []byte(c.String())},
-		{Name: "styles.xml", Data: stylesXML(w.sheet, w.pageLayout(), w.b.Meta.Lang)},
+		{Name: "styles.xml", Data: stylesXML(w.sheet, w.pageLayout()+regionAutos, w.b.Meta.Lang, regions)},
 		{Name: "meta.xml", Data: metaXML(b.Meta, office.Props(b))},
 	}
 	parts = append(parts, w.newMedia...)
+	parts = append(parts, regionMedia...)
 	var names []string
 	for _, p := range parts {
 		names = append(names, p.Name)

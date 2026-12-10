@@ -103,10 +103,15 @@ func Read(data []byte, opt Options) (*bundle.Bundle, error) {
 	if body == nil {
 		return nil, fmt.Errorf("docx: no body")
 	}
+	var sect *office.Node
 	if s := body.Elements(); len(s) > 0 && s[len(s)-1].Is(W, "sectPr") {
-		r.readMaster(doc.Root(), s[len(s)-1])
+		sect = s[len(s)-1]
+		r.readMaster(doc.Root(), sect)
 	}
 	blocks := r.body(body)
+	if sect != nil {
+		blocks = append(blocks, r.headerFooters(sect)...) // after the body, as an ODT's
+	}
 	return r.finish(blocks, data)
 }
 
