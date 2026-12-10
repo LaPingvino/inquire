@@ -426,7 +426,7 @@ DOCX and ODT: points 1–3 and 5 (the preview is the raw block's `text`
 attribute), byte-equal parts, pPr and first-run look kept on edit, table
 rows spliced; point 4: the opaque pieces are recorded in the index and
 `check` warns (`passthrough_lost`) when a block holding them was edited —
-designed: keeping them in the edited paragraph; PPTX/ODP import]**
+designed: keeping them in the edited paragraph. PPTX and ODP: §9.5]**
 
 ## 8. Output formats
 
@@ -437,7 +437,7 @@ designed: keeping them in the edited paragraph; PPTX/ODP import]**
 | PNG | out **[done]** | the PDF's `pdf.Drawing` rasterised (`render --png N`) |
 | DOCX | in/out **[done]** | own OOXML reader/writer (styles, tracked changes, comments, notes, tables, pictures) |
 | ODT | in/out **[done]** | own ODF reader/writer, same coverage |
-| PPTX | out **[done]**, in **[designed]** | slide per slide, layouts from masters, notes slides |
+| PPTX | in/out **[done]** | slide per slide, layouts from masters, notes slides; in with passthrough (§9.5) |
 | ODP | out **[done]**, in **[designed]** | `draw:page` per slide, `presentation:notes` |
 | Beamer `.tex` | in/out **[done]** (common subset) | §9.3 |
 | Markdown | in **[done]** | pandoc/Marp conventions, documents and slides; goldmark plus a line pre-pass |
@@ -459,7 +459,8 @@ A document with `kind = "slides"` breaks into slides (`slides.Split`,
 the one structure every slide writer lays out: per slide a master, a
 title, body blocks and notes blocks) **[done]**:
 
-* a thematic break `---` (or `* * *`) ends a slide;
+* a thematic break `---` (or `* * *`) ends a slide; one with an id
+  starts a slide that is kept even when empty (§9.5);
 * a heading at the **slide level** starts a slide. The slide level is
   meta's `slide-level`, else pandoc's rule: the highest heading level
   that is followed directly by content. A heading with an explicit
@@ -582,6 +583,82 @@ JPEG, GIF; others show their alt text). **[done]** Checked structurally
 (well-formed parts, every relationship target and `r:id`, content
 types or manifest, ODP `mimetype` first and stored); no PPTX/ODP reader
 is available here to open them.
+
+### 9.5 PPTX and ODP in
+
+A deck is read into the same content as §9.1, by the inverse of the
+split (`slides.Join`), at `slide-level = 2` (written in meta):
+
+* every slide starts at an **anchor**: its title as a level-2 heading
+  `## Results {#s3}` (level 1 on a Section layout), or, untitled, a
+  break with the id, `{#s3}` + `* * *`. A break with an id always starts
+  a slide and keeps it even when empty (a blank slide stays);
+* `master=…` names the slide's layout where Split's default (Title
+  first, Section for level 1, Content after) would differ;
+* the body is the slide's shapes in their tree order, each top-level
+  block with an id `s3-1`, `s3-2`, …: text shapes (the body
+  placeholder, subtitles, text boxes) as paragraphs and lists, a run of
+  bulleted paragraphs a list nested by level, numbered ones ordered;
+  whether a paragraph has a bullet comes from the paragraph or, when it
+  says nothing, from its placeholder (a body placeholder's paragraphs
+  do; a title's, subtitle's or text box's do not); runs give emphasis,
+  strong, strike, sub/superscript, links, code (a monospaced font), line
+  breaks and the slide-number field `{{page}}`;
+* pictures become figures with their media in `assets/` (the
+  description is the alt text), tables tables (the first row a header
+  when the table says so, merged cells empty);
+* charts, SmartArt, groups, media and OLE objects become passthrough
+  blocks, `{=pptx #s3-x5 kind=chart text="Chart 4"}`; empty
+  placeholders, date, footer and slide-number placeholders, connectors
+  and shapes without text are not in the text and stay where they are;
+* the notes page's body placeholder is `::: notes`;
+* the layouts (ODP: master pages) become `layout.toml` masters with
+  their title and body frames (a placeholder without a position takes
+  its master's): a layout named with a plain word keeps its name
+  (InQuire's own Title, Section and Content come back as such),
+  otherwise its type names it (PPTX `title` Title, `secHead` Section,
+  `obj` Content) or its words run together (`Two Content` →
+  `TwoContent`). The slide size is the page.
+
+Passthrough (§7) is kept per slide and per shape: the index records a
+slide's anchor, its place in the package and its content hash, and for
+each block the shape it came from (`body = "s3/4"`) with the hashes of
+its paragraphs. On export to the same format:
+
+* a slide whose content is unchanged is copied with its notes, byte for
+  byte; slides follow content.dj's order (the slide list is rewritten
+  only when the order or the set changed); a deleted slide's parts,
+  relationships and content types go;
+* in a changed slide the text shapes are reassembled paragraph by
+  paragraph, as DOCX bodies are: unchanged paragraphs keep their bytes;
+  a new or edited one takes the paragraph properties of the one it
+  replaces when level and bullet agree, and its first run's look. A
+  changed picture or table is written again in its place; a shape whose
+  blocks were all deleted goes (an emptied placeholder stays, empty).
+  Passthrough blocks are kept on their own slide only (moved to another
+  slide they are dropped);
+* new text on a slide joins the text shape before it (else the body
+  placeholder); new pictures and tables go into the layout's body frame;
+  a new slide is written on the source's layout of its master's name;
+  new notes get a notes page (PPTX: and a notes master if the deck had
+  none).
+
+Tested for PPTX: InQuire's own decks read back as the same slides
+(master, title, body, notes); an unedited round trip gives the same
+parts; one `set` changes one `a:p` of one slide; slides deleted, moved
+and added, notes edited; a PowerPoint-shaped sample (a slide order other
+than the part names, inherited bullets, split runs, fields, a chart, a
+group, a connector, notes with slide-image and number placeholders); a
+deck pandoc writes (when pandoc is installed). **[done for PPTX]**
+
+What a deck keeps that the text does not show: positions and sizes,
+fonts and colours of runs (kept on unchanged paragraphs and as the
+template of edited ones), animations and transitions (kept on unchanged
+slides). What InQuire's own slide writers flatten, so that reading their
+output cannot give it back: `::: columns` (read back as the pieces in
+order), quotes, headings inside a slide (bold paragraphs), footnotes
+(small text at the foot), incremental builds and pauses, code blocks
+(monospaced runs), tracked changes (shown settled).
 
 ## 10. Documents ↔ slides
 
@@ -800,7 +877,7 @@ maps in the CLI become this package.
 | Markdown | done | designed | — | pandoc/Marp slides too |
 | PDF | — | done | — | prose layout; PNG pages |
 | DOCX, ODT | done | done | — | with passthrough |
-| PPTX, ODP | designed | done | — | |
+| PPTX, ODP | done | done | — | with passthrough (§9.5) |
 | Beamer .tex | done | done | — | |
 | **EPUB 3** | done | done | first | XHTML + nav + OPF; EPUB 2 read; covers, pictures, notes as EPUB footnotes (`epub:type`) |
 | **FB2** | done | done | first | FictionBook XML: sections, emphasis, notes, binary pictures |
