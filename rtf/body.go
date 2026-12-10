@@ -1,6 +1,7 @@
 package rtf
 
 import (
+	le "encoding/binary"
 	"encoding/hex"
 	"strconv"
 	"strings"
@@ -336,9 +337,10 @@ func fieldArgs(s string) []string {
 	return out
 }
 
-// picture reads a PNG or JPEG picture into the assets.
+// picture reads a PNG, JPEG, EMF or WMF picture into the assets.
 func (em *emitter) picture(g *node) {
 	ext := ""
+	wGoal, hGoal := 0, 0
 	var hexData []byte
 	var bin []byte
 	for _, k := range g.kids {
@@ -349,6 +351,14 @@ func (em *emitter) picture(g *node) {
 				ext = ".png"
 			case "jpegblip":
 				ext = ".jpg"
+			case "emfblip":
+				ext = ".emf"
+			case "wmetafile":
+				ext = ".wmf"
+			case "picwgoal":
+				wGoal = k.param
+			case "pichgoal":
+				hGoal = k.param
 			}
 		case text:
 			hexData = append(hexData, k.data...)
@@ -375,6 +385,9 @@ func (em *emitter) picture(g *node) {
 	if len(data) == 0 {
 		return
 	}
+	if ext == ".wmf" {
+		data = placeable(data, wGoal, hGoal)
+	}
 	em.rd.pictures++
 	name := "assets/image" + strconv.Itoa(em.rd.pictures) + ext
 	em.rd.files[name] = data
@@ -399,4 +412,24 @@ func (em *emitter) pn(g *node, st *state) {
 			st.p.pnStart = k.param
 		}
 	}
+}
+
+// placeable is a Windows metafile as a .wmf file: RTF holds the bare
+// metafile, a file starts with the placeable header giving its size
+// (here in twips, from \picwgoal and \pichgoal).
+func placeable(data []byte, w, h int) []byte {
+	if len(data) >= 4 && le.LittleEndian.Uint32(data) == 0x9AC6CDD7 {
+		return data // it has one
+	}
+	hdr := make([]byte, 22)
+	le.LittleEndian.PutUint32(hdr[0:], 0x9AC6CDD7)
+	le.LittleEndian.PutUint16(hdr[10:], uint16(min(max(w, 0), 0x7fff)))
+	le.LittleEndian.PutUint16(hdr[12:], uint16(min(max(h, 0), 0x7fff)))
+	le.LittleEndian.PutUint16(hdr[14:], 1440)
+	var sum uint16
+	for i := 0; i < 20; i += 2 {
+		sum ^= le.LittleEndian.Uint16(hdr[i:])
+	}
+	le.LittleEndian.PutUint16(hdr[20:], sum)
+	return append(hdr, data...)
 }

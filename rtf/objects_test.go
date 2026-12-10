@@ -22,3 +22,16 @@ func TestReadObjects(t *testing.T) {
 		t.Errorf("the text box's text twice:\n%s", b.Content)
 	}
 }
+
+// EMF and WMF pictures are read; a WMF gets the placeable header a .wmf
+// file starts with.
+func TestReadMetafiles(t *testing.T) {
+	b := read(t, `{\rtf1 {\pict\emfblip 0100000020454d46}{\pict\wmetafile8\picwgoal1440\pichgoal720 01000900}\par}`)
+	if !strings.Contains(b.Content, "![](assets/image1.emf)![](assets/image2.wmf)") {
+		t.Errorf("content: %q", b.Content)
+	}
+	w := b.Files["assets/image2.wmf"]
+	if len(w) != 26 || w[0] != 0xD7 || w[10] != 0xA0 || w[11] != 0x05 || w[22] != 0x01 {
+		t.Errorf("wmf % x", w)
+	}
+}
