@@ -50,16 +50,20 @@ type reader struct {
 	// InQuire's Normal (it has no "Normal" of its own)
 	stdNormal bool
 	lists     map[string]*office.Node // list styles by name
-	regions   map[string]region
-	notes     []*model.Block // footnotes in order
-	data      map[string]string
-	files     map[string][]byte
-	assetOf   map[string]string
-	used      map[string]bool
-	sheet     *style.Sheet
-	idx       *office.Index
-	page      map[string]any
-	entries   []entry
+	// lists' item counts so far, by list style and by xml:id (what a
+	// continuing list goes on from), and each item's number
+	listCounts, listIDs map[string]*[10]int
+	listNo              map[*office.Node]int
+	regions             map[string]region
+	notes               []*model.Block // footnotes in order
+	data                map[string]string
+	files               map[string][]byte
+	assetOf             map[string]string
+	used                map[string]bool
+	sheet               *style.Sheet
+	idx                 *office.Index
+	page                map[string]any
+	entries             []entry
 	// anchored frames: their layout, the entries of the blocks in each
 	// text frame, whether a frame's text is being read and the prefix of
 	// the ids made there

@@ -435,24 +435,38 @@ func (w *writer) listStyle(l *model.Block) string {
 			`<style:list-level-label-alignment text:label-followed-by="listtab" text:list-tab-stop-position="%.2fcm" `+
 			`fo:text-indent="-0.635cm" fo:margin-left="%.2fcm"/></style:list-level-properties>`, 1.27*float64(d+1), 1.27*float64(d+1))
 		if lv.ordered {
-			suffix := "."
-			if lv.paren {
+			prefix, suffix := "", "."
+			switch lv.marker {
+			case ")":
 				suffix = ")"
+			case "()":
+				prefix, suffix = ` style:num-prefix="("`, ")"
 			}
-			fmt.Fprintf(&b, `<text:list-level-style-number text:level="%d" style:num-suffix="%s" style:num-format="1" text:start-value="%d">%s`+
-				`</text:list-level-style-number>`, d+1, suffix, lv.start, indent)
+			fmt.Fprintf(&b, `<text:list-level-style-number text:level="%d"%s style:num-suffix="%s" style:num-format="%s" text:start-value="%d">%s`+
+				`</text:list-level-style-number>`, d+1, prefix, suffix, cmp.Or(lv.number, "1"), lv.start, indent)
 		} else {
-			fmt.Fprintf(&b, `<text:list-level-style-bullet text:level="%d" text:bullet-char="%s">%s</text:list-level-style-bullet>`,
-				d+1, bullets[d%len(bullets)], indent)
+			char, font := bullets[d%len(bullets)], ""
+			if lv.bullet != "" {
+				char = lv.bullet
+				if lv.font != "" {
+					font = `<style:text-properties fo:font-family="` + office.Attr(lv.font) + `"/>`
+				}
+			}
+			fmt.Fprintf(&b, `<text:list-level-style-bullet text:level="%d" text:bullet-char="%s">%s%s</text:list-level-style-bullet>`,
+				d+1, office.Attr(char), indent, font)
 		}
 	}
 	return w.autoStyle("list", "", b.String())
 }
 
+// listLevel is a list level's look: numbered or not, first number,
+// numbering (model.Block.Number) and marker, a bullet other than the usual
+// ones and the font it needs.
 type listLevel struct {
-	ordered bool
-	start   int
-	paren   bool
+	ordered        bool
+	start          int
+	number, marker string
+	bullet, font   string
 }
 
 func levelsOf(l *model.Block) [10]listLevel {
@@ -465,7 +479,8 @@ func levelsOf(l *model.Block) [10]listLevel {
 		}
 		if !seen[d] {
 			seen[d] = true
-			lv[d] = listLevel{b.Ordered, max(b.Start, 1), b.Marker == ")"}
+			lv[d] = listLevel{ordered: b.Ordered, start: max(b.Start, 1), number: b.Number, marker: b.Marker,
+				bullet: b.Attr.Get("bullet"), font: b.Attr.Get("bullet-font")}
 		}
 		for _, it := range b.Children {
 			for _, c := range it.Children {

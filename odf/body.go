@@ -1,6 +1,7 @@
 package odf
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 	"unicode/utf8"
@@ -295,29 +296,76 @@ func codeText(e *office.Node) string {
 	return strings.NewReplacer("\uE000", " ", "\uE001", "\t", "\uE002", "\n").Replace(s)
 }
 
-// listLevel is what a list style says of a level.
-func (r *reader) listLevel(styleName string, depth int) (ordered bool, start int, paren bool) {
+// listLevel is what a list style says of a level: numbered or not, its
+// first number, numbering and marker, its bullet if not a usual one.
+func (r *reader) listLevel(styleName string, depth int) listLevel {
+	plain := listLevel{start: 1}
 	ls := r.lists[styleName]
 	if ls == nil {
-		return false, 1, false
+		return plain
 	}
 	for _, l := range ls.Elements() {
 		if atoi(l.Get(Text, "level")) != depth+1 {
 			continue
 		}
 		if l.Is(Text, "list-level-style-number") {
-			start = max(atoi(l.Get(Text, "start-value")), 1)
-			return l.Get(Style, "num-format") != "", start, l.Get(Style, "num-suffix") == ")"
+			f := l.Get(Style, "num-format")
+			lv := listLevel{ordered: f != "", start: max(atoi(l.Get(Text, "start-value")), 1), number: odfNumbers[f], marker: "."}
+			switch suffix := l.Get(Style, "num-suffix"); {
+			case l.Get(Style, "num-prefix") == "(" && suffix == ")":
+				lv.marker = "()"
+			case suffix == ")":
+				lv.marker = ")"
+			}
+			return lv
 		}
-		return false, 1, false
+		if l.Is(Text, "list-level-style-bullet") {
+			tp := l.Child(Style, "text-properties")
+			font := tp.Get(FO, "font-family")
+			if n := tp.Get(Style, "font-name"); n != "" {
+				font = cmp.Or(r.fonts[n], n)
+			}
+			if b, plain := office.BulletChar(strings.Trim(font, "'\""), l.Get(Text, "bullet-char")); !plainBullets[b] {
+				lv := listLevel{start: 1, bullet: b}
+				if !plain {
+					lv.font = strings.Trim(font, "'\"")
+				}
+				return lv
+			}
+		}
+		return plain
 	}
-	return false, 1, false
+	return plain
 }
 
-// list reads a text:list that maps: items of paragraphs and lists.
+// odfNumbers are style:num-format's values as a list's numbering; other
+// values (none, other scripts' numbers) read as decimal.
+var odfNumbers = map[string]string{"a": model.LowerAlpha, "A": model.UpperAlpha, "i": model.LowerRoman, "I": model.UpperRoman}
+
+// plainBullets are the bullets lists get anyway (Word's three among them).
+var plainBullets = map[string]bool{"•": true, "◦": true, "▪": true, "o": true, "\uf0a7": true, "": true}
+
+// list reads a text:list that maps: items of paragraphs and lists. Its
+// numbers go on from the list it continues (text:continue-list, or
+// text:continue-numbering: the last list of its style), else start anew.
 func (r *reader) list(e *office.Node) (item, bool) {
 	it := item{kind: "list"}
-	l, ok := r.listOf(e, e.Get(Text, "style-name"), 0, &it)
+	st := e.Get(Text, "style-name")
+	if r.listCounts == nil {
+		r.listCounts, r.listIDs, r.listNo = map[string]*[10]int{}, map[string]*[10]int{}, map[*office.Node]int{}
+	}
+	c := r.listIDs[e.Get(Text, "continue-list")]
+	if c == nil && e.Get(Text, "continue-numbering") == "true" {
+		c = r.listCounts[st]
+	}
+	if c == nil {
+		c = &[10]int{}
+	}
+	r.listCounts[st] = c
+	if id := cmp.Or(e.Get(xmlNS, "id"), e.Get("xml", "id")); id != "" {
+		r.listIDs[id] = c
+	}
+	l, ok := r.listOf(e, st, 0, &it, c)
 	if !ok {
 		return item{}, false
 	}
@@ -325,18 +373,23 @@ func (r *reader) list(e *office.Node) (item, bool) {
 	return it, true
 }
 
-func (r *reader) listOf(e *office.Node, styleName string, depth int, it *item) (*model.Block, bool) {
+const xmlNS = "http://www.w3.org/XML/1998/namespace"
+
+func (r *reader) listOf(e *office.Node, styleName string, depth int, it *item, count *[10]int) (*model.Block, bool) {
 	if s := e.Get(Text, "style-name"); s != "" {
 		styleName = s
 	}
-	ordered, start, paren := r.listLevel(styleName, depth)
-	l := &model.Block{Kind: model.List, Ordered: ordered, Marker: "-"}
-	if ordered {
-		l.Start, l.Marker = start, "."
-		if paren {
-			l.Marker = ")"
+	lv := r.listLevel(styleName, depth)
+	l := &model.Block{Kind: model.List, Ordered: lv.ordered, Marker: "-"}
+	if lv.ordered {
+		l.Marker, l.Number = lv.marker, lv.number
+	} else if lv.bullet != "" {
+		l.Attr.Set("bullet", lv.bullet)
+		if lv.font != "" {
+			l.Attr.Set("bullet-font", lv.font)
 		}
 	}
+	d := min(depth, len(count)-1)
 	for _, li := range e.Elements() {
 		if !li.Is(Text, "list-item") && !li.Is(Text, "list-header") {
 			if li.Is(Text, "soft-page-break") {
@@ -344,8 +397,20 @@ func (r *reader) listOf(e *office.Node, styleName string, depth int, it *item) (
 			}
 			return nil, false
 		}
-		if v := li.Get(Text, "start-value"); v != "" && len(l.Children) == 0 && ordered {
-			l.Start = max(atoi(v), 1)
+		n, seen := r.listNo[li]
+		if !seen { // count the item: its level's count, the levels under it anew
+			if v := li.Get(Text, "start-value"); v != "" {
+				count[d] = max(atoi(v), 1) - lv.start
+			}
+			count[d]++
+			for k := d + 1; k < len(count); k++ {
+				count[k] = 0
+			}
+			n = lv.start + count[d] - 1
+			r.listNo[li] = n
+		}
+		if len(l.Children) == 0 && lv.ordered {
+			l.Start = n
 		}
 		bi := &model.Block{Kind: model.Item}
 		for _, c := range li.Elements() {
@@ -365,7 +430,7 @@ func (r *reader) listOf(e *office.Node, styleName string, depth int, it *item) (
 				p.block.Attr.Classes = classes(class(r.paraStyle(c.Get(Text, "style-name")), "li", 0))
 				bi.Children = append(bi.Children, p.block)
 			case c.Is(Text, "list"):
-				nl, ok := r.listOf(c, styleName, depth+1, it)
+				nl, ok := r.listOf(c, styleName, depth+1, it, count)
 				if !ok {
 					return nil, false
 				}
