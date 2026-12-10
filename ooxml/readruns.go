@@ -257,7 +257,7 @@ func (ps *pstate) run(k *office.Node, marks []office.Mark) {
 			// the base text, the reading as the span's ruby attribute
 			ps.skip("w:ruby")
 			m := office.Mark{Kind: model.Span, Key: fmt.Sprint("ruby", c.Start)}
-			m.Attr.Set("ruby", strings.TrimSpace(c.Child(W, "rt").InnerText()))
+			m.Attr.Set("ruby", strings.TrimSpace(wText(c.Child(W, "rt"))))
 			if base := c.Child(W, "rubyBase"); base != nil {
 				ps.walk(base, append(marks, m))
 			}
@@ -405,7 +405,7 @@ func (ps *pstate) comment(id string, marks []office.Mark) {
 	if n != nil {
 		var paras []string
 		for _, p := range n.Children(W, "p") {
-			paras = append(paras, p.InnerText())
+			paras = append(paras, wText(p))
 		}
 		in.Text = strings.Join(paras, "\n")
 		if a := n.Get(W, "author"); a != "" && a != "InQuire" {
@@ -510,4 +510,30 @@ func trimLead(ins []model.Inline) []model.Inline {
 		}
 	}
 	return ins
+}
+
+// wText is the text of an element's runs: their w:t, tabs and breaks,
+// not the white space between the elements of pretty-printed XML.
+func wText(n *office.Node) string {
+	var sb strings.Builder
+	var walk func(n *office.Node)
+	walk = func(n *office.Node) {
+		for _, k := range n.Elements() {
+			switch {
+			case k.Is(W, "t"):
+				sb.WriteString(k.InnerText())
+			case k.Is(W, "tab"):
+				sb.WriteByte('\t')
+			case k.Is(W, "br"), k.Is(W, "cr"):
+				sb.WriteByte('\n')
+			case k.Is(W, "del"), k.Is(W, "rPr"), k.Is(W, "pPr"), k.Is(W, "instrText"):
+			default:
+				walk(k)
+			}
+		}
+	}
+	if n != nil {
+		walk(n)
+	}
+	return sb.String()
 }

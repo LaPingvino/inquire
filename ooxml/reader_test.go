@@ -10,7 +10,7 @@ import (
 
 // docxOf is a minimal DOCX around a body; ns is the main namespace
 // (transitional or Strict) and rels the relationships namespace.
-func docxOf(t *testing.T, body, ns, rels string) []byte {
+func docxOf(t *testing.T, body, ns, rels string, extra ...office.Part) []byte {
 	t.Helper()
 	doc := `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="` + ns + `" xmlns:r="` + rels + `"><w:body>` + body + `</w:body></w:document>`
@@ -22,10 +22,10 @@ func docxOf(t *testing.T, body, ns, rels string) []byte {
 <Types xmlns="` + CT + `"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`
 	rootRels := `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="` + PR + `"><Relationship Id="rId1" Type="` + relType + `" Target="word/document.xml"/></Relationships>`
-	return officetest.Zip(t, false,
-		office.Part{Name: "[Content_Types].xml", Data: []byte(ct)},
-		office.Part{Name: "_rels/.rels", Data: []byte(rootRels)},
-		office.Part{Name: "word/document.xml", Data: []byte(doc)})
+	return officetest.Zip(t, false, append([]office.Part{
+		{Name: "[Content_Types].xml", Data: []byte(ct)},
+		{Name: "_rels/.rels", Data: []byte(rootRels)},
+		{Name: "word/document.xml", Data: []byte(doc)}}, extra...)...)
 }
 
 func readBody(t *testing.T, body string) string {
@@ -77,5 +77,37 @@ func TestStrict(t *testing.T) {
 	}
 	if p := b.Styles.Page; p["paper"] != "a4" || p["margins"] != "36pt" {
 		t.Errorf("page %v", p)
+	}
+}
+
+// A comment's text is its runs' text, not the white space of
+// pretty-printed XML; with it, a commented paragraph reads back and stays
+// a paragraph in passthrough, not an opaque raw block.
+func TestCommentText(t *testing.T) {
+	comments := `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:comments xmlns:w="` + W + `">
+  <w:comment w:id="0" w:author="Ana">
+    <w:p>
+      <w:r>
+        <w:t xml:space="preserve">Text with </w:t>
+      </w:r>
+      <w:r>
+        <w:t>a link</w:t>
+      </w:r>
+    </w:p>
+  </w:comment>
+</w:comments>`
+	data := docxOf(t, `<w:p>
+  <w:commentRangeStart w:id="0"/>
+  <w:r><w:t>Worthy of note.</w:t></w:r>
+  <w:commentRangeEnd w:id="0"/>
+  <w:r><w:commentReference w:id="0"/></w:r>
+</w:p>`, W, R, office.Part{Name: "word/comments.xml", Data: []byte(comments)})
+	b, err := Read(data, Options{Passthrough: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.Content, "{==Worthy of note.==}{>>Text with a link<<}{author=Ana}") || strings.Contains(b.Content, "=raw") {
+		t.Errorf("content:\n%s", b.Content)
 	}
 }
