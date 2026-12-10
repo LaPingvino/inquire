@@ -57,3 +57,23 @@ func TestRawForOtherFormatsLeftOut(t *testing.T) {
 	}
 }
 
+
+// A picture named by its address is never dropped: DOCX, ODT and RTF
+// link it (r:link, xlink:href, INCLUDEPICTURE) and read it back as that
+// picture; FB2, whose pictures are binaries, links to it with its
+// description.
+func TestPictureByAddressKept(t *testing.T) {
+	src := "Before ![a remote picture](https://example.org/p.png) after.\n"
+	for _, name := range []string{"docx", "odt", "rtf", "fb2"} {
+		t.Run(name, func(t *testing.T) {
+			back := viaFormat(t, src, name)
+			want := "![a remote picture](https://example.org/p.png)"
+			if name == "fb2" {
+				want = "[a remote picture](https://example.org/p.png)"
+			}
+			if !strings.Contains(back.Content, want) {
+				t.Errorf("%s:\n%s", name, back.Content)
+			}
+		})
+	}
+}

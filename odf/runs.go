@@ -10,6 +10,7 @@ import (
 	"path"
 	"strings"
 
+	"github.com/LaPingvino/inquire/images"
 	"github.com/LaPingvino/inquire/internal/office"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
@@ -280,21 +281,27 @@ func (w *writer) note(label string) string {
 // picture is a picture from the bundle's assets, anchored as a character.
 func (w *writer) picture(in *model.Inline) string {
 	data, ok := w.b.Files[in.URL]
-	if !ok {
+	var href string
+	switch {
+	case ok:
+		part, ok := w.media[in.URL]
+		if !ok {
+			part = w.mediaName(in.URL)
+			w.media[in.URL] = part
+			w.newMedia = append(w.newMedia, office.Part{Name: part, Data: data})
+		}
+		href = part
+	case images.IsRemote(in.URL): // linked by its address, not in the package
+		href = in.URL
+	default:
 		return textXML(in.Text, false)
-	}
-	part, ok := w.media[in.URL]
-	if !ok {
-		part = w.mediaName(in.URL)
-		w.media[in.URL] = part
-		w.newMedia = append(w.newMedia, office.Part{Name: part, Data: data})
 	}
 	cw, ch := pictureSize(data, in.Attr.Get("width"))
 	w.picN++
 	var b strings.Builder
 	fmt.Fprintf(&b, `<draw:frame draw:name="%sPicture%d" text:anchor-type="as-char" svg:width="%s" svg:height="%s" draw:z-index="0">`+
 		`<draw:image xlink:href="%s" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>`,
-		w.prefix, w.picN, ptLen(&cw), ptLen(&ch), office.Attr(part))
+		w.prefix, w.picN, ptLen(&cw), ptLen(&ch), office.Attr(href))
 	if in.Title != "" {
 		b.WriteString("<svg:title>" + office.Esc(in.Title) + "</svg:title>")
 	}
