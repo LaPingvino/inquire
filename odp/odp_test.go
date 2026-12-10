@@ -15,7 +15,7 @@ import (
 	"github.com/LaPingvino/inquire/bundle"
 )
 
-const deck = `+++
+const testDeck = `+++
 [meta]
 title = "Pilot plan"
 kind = "slides"
@@ -53,7 +53,7 @@ Stress the *review*.
 
 func build(t *testing.T) []byte {
 	t.Helper()
-	b, err := bundle.Parse(deck)
+	b, err := bundle.Parse(testDeck)
 	if err != nil {
 		t.Fatal(err)
 	}

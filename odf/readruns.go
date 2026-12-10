@@ -164,7 +164,7 @@ func (r *reader) spanMarks(name string) []office.Mark {
 	var ms []office.Mark
 	named := name
 	if a := r.autos["text/"+name]; a != nil {
-		ms = append(ms, propMarks(a.Child(Style, "text-properties"))...)
+		ms = append(ms, office.ODFPropMarks(a.Child(Style, "text-properties"))...)
 		named = a.Get(Style, "parent-style-name")
 	}
 	switch {
@@ -173,35 +173,6 @@ func (r *reader) spanMarks(name string) []office.Mark {
 		ms = append(ms, office.Mark{Kind: namedMarks[named]})
 	default:
 		ms = append(ms, office.Mark{Kind: model.Span, Key: "s" + named, Attr: model.Attr{Classes: []string{office.StyleName(named)}}})
-	}
-	return ms
-}
-
-func propMarks(tp *office.Node) []office.Mark {
-	var ms []office.Mark
-	if tp == nil {
-		return nil
-	}
-	if w := tp.Get(FO, "font-weight"); w == "bold" || w == "700" || w == "800" || w == "900" {
-		ms = append(ms, office.Mark{Kind: model.Strong})
-	}
-	if s := tp.Get(FO, "font-style"); s == "italic" || s == "oblique" {
-		ms = append(ms, office.Mark{Kind: model.Emph})
-	}
-	if s := tp.Get(Style, "text-line-through-style"); s != "" && s != "none" {
-		ms = append(ms, office.Mark{Kind: model.Strike})
-	}
-	pos := strings.Fields(tp.Get(Style, "text-position"))
-	if len(pos) > 0 {
-		switch {
-		case pos[0] == "super" || strings.HasSuffix(pos[0], "%") && !strings.HasPrefix(pos[0], "-") && pos[0] != "0%":
-			ms = append(ms, office.Mark{Kind: model.Sup})
-		case pos[0] == "sub" || strings.HasPrefix(pos[0], "-"):
-			ms = append(ms, office.Mark{Kind: model.Sub})
-		}
-	}
-	if f := strings.Trim(tp.Get(FO, "font-family"), "'\""); monoFonts[f] || monoFonts[tp.Get(Style, "font-name")] {
-		ms = append(ms, office.Mark{Kind: model.CodeSpan})
 	}
 	return ms
 }

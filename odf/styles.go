@@ -93,8 +93,7 @@ func prefix(space string) string {
 	return map[string]string{FO: "fo", Style: "style"}[space]
 }
 
-var monoFonts = map[string]bool{"Courier New": true, "Consolas": true, "Courier": true, "Liberation Mono": true,
-	"DejaVu Sans Mono": true, "Noto Sans Mono": true, "Menlo": true, "Monaco": true}
+var monoFonts = office.MonoFonts
 
 const monoFont = "Courier New"
 
