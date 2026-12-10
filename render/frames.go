@@ -1,0 +1,121 @@
+package render
+
+import (
+	"strings"
+
+	"github.com/LaPingvino/inquire/layout"
+	"github.com/LaPingvino/inquire/model"
+	"github.com/LaPingvino/inquire/prose"
+	"github.com/LaPingvino/inquire/units"
+)
+
+// Anchored frames (docs/DESIGN.md §5): a block with frame=name whose
+// frame layout.toml places is a float: one anchored to the page is put
+// on its page before the text flows; one anchored to a paragraph where
+// it stands in the text (before the paragraph that anchors it), the
+// text going around it as its wrap says.
+
+var wraps = map[string]prose.Wrap{layout.WrapNone: prose.WrapNone, layout.WrapLeft: prose.WrapLeft,
+	layout.WrapRight: prose.WrapRight, layout.WrapAround: prose.WrapAround, layout.WrapThrough: prose.WrapThrough}
+
+// float is a frame's block as a float, with its frame's layout (ok false
+// when layout.toml does not place it: it flows with the text).
+func (r *renderer) float(b *model.Block) (*prose.Float, layout.Frame, bool) {
+	name := layout.FrameOf(b)
+	if name == "" || r.b.Layout == nil {
+		return nil, layout.Frame{}, false
+	}
+	lf, ok := r.b.Layout.Anchored(name)
+	if !ok {
+		return nil, layout.Frame{}, false
+	}
+	f := &prose.Float{Frame: prose.Frame{X: lf.X.Pt(), Y: lf.Y.Pt(), W: lf.W.Pt(), H: lf.H.Pt()},
+		HPos: lf.HPos, VPos: lf.VPos, HRel: lf.HRel, VRel: lf.VRel, Grow: lf.Grow, Wrap: wraps[lf.Wrap], Z: lf.Z, Fill: rgb(lf.Background),
+		Padding: lf.Padding.Pt()}
+	if lf.Anchor == layout.AnchorChar {
+		f.Wrap = prose.WrapNone
+	}
+	if lf.Margin != nil {
+		if box, err := units.ParseBox(lf.Margin); err == nil {
+			f.Gap = [4]float64(box)
+		}
+	}
+	if lf.Border != "" {
+		f.Border, f.BorderColor = border(lf.Border)
+	}
+	if img := pictureOnly(b); img != nil {
+		f.Image = r.image(img.URL)
+		f.Image.Alt, f.Image.Title = img.Text, img.Title
+		return f, lf, true
+	}
+	inner := b.Children
+	if b.Kind != model.Div {
+		c := *b
+		c.Attr.Delete("frame")
+		inner = []*model.Block{&c}
+	}
+	f.Blocks = r.blocks(inner, "")
+	return f, lf, true
+}
+
+// pictureOnly is the picture a frame's paragraph holds alone.
+func pictureOnly(b *model.Block) *model.Inline {
+	if b.Kind != model.Para {
+		return nil
+	}
+	var img *model.Inline
+	for i, in := range b.Inlines {
+		switch {
+		case in.Kind == model.Image && img == nil:
+			img = &b.Inlines[i]
+		case in.Kind == model.Text && strings.TrimSpace(in.Text) == "", in.Kind == model.SoftBreak:
+		default:
+			return nil
+		}
+	}
+	return img
+}
+
+// border reads "0.5pt #469fbe" (a width, a colour; black by default).
+func border(s string) (float64, [3]int) {
+	w, c := 0.5, [3]int{}
+	for _, f := range strings.Fields(s) {
+		if rgb := rgb(f); rgb != nil {
+			c = *rgb
+		} else if l, err := units.ParseLength(f); err == nil {
+			w = l
+		}
+	}
+	return w, c
+}
+
+// framed lowers a top-level block that is an anchored frame: a page's
+// float is kept for its page (nil), a paragraph's is a block in the flow.
+func (r *renderer) framed(b *model.Block) ([]*prose.Block, bool) {
+	f, lf, ok := r.float(b)
+	if !ok {
+		return nil, false
+	}
+	if lf.Anchor == layout.AnchorPage {
+		if r.pageFloats == nil {
+			r.pageFloats = map[int][]*prose.Float{}
+		}
+		n := max(lf.Page, 1)
+		r.pageFloats[n] = append(r.pageFloats[n], f)
+		return nil, true
+	}
+	return []*prose.Block{{Kind: prose.Para, Float: f}}, true
+}
+
+// columns are the text area cut into n columns gap apart.
+func columns(n int, gap float64, area prose.Frame) []prose.Frame {
+	if n < 2 {
+		return []prose.Frame{area}
+	}
+	w := (area.W - gap*float64(n-1)) / float64(n)
+	var out []prose.Frame
+	for i := range n {
+		out = append(out, prose.Frame{X: area.X + float64(i)*(w+gap), Y: area.Y, W: w, H: area.H})
+	}
+	return out
+}

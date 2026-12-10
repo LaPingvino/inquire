@@ -1,0 +1,167 @@
+package layout
+
+import (
+	"fmt"
+	"math"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/LaPingvino/inquire/model"
+	"github.com/LaPingvino/inquire/units"
+)
+
+// The anchors of a frame the content places (Layout.Frames).
+const (
+	AnchorPage      = "page"      // x and y from the page's top left, on page Page
+	AnchorParagraph = "paragraph" // x from the column's left, y from the top of the block after it
+	AnchorChar      = "char"      // in its line, as a character: only its size counts
+)
+
+// The ways text wraps around an anchored frame.
+const (
+	WrapNone    = "none"    // no text beside it: above and below only
+	WrapLeft    = "left"    // text on its left only
+	WrapRight   = "right"   // text on its right only
+	WrapAround  = "around"  // text on the wider side of it
+	WrapThrough = "through" // text runs over (or under) it
+)
+
+// Anchored is the anchored frame of that name.
+func (l *Layout) Anchored(name string) (Frame, bool) {
+	for _, f := range l.AnchoredFrames {
+		if f.Name == name {
+			return f, true
+		}
+	}
+	return Frame{}, false
+}
+
+// FrameName is a frame's name made fit for an id and a TOML key: what
+// an office suite named it, its spaces and other odd bytes as "_".
+func FrameName(s string) string {
+	b := []byte(strings.TrimSpace(s))
+	for i, c := range b {
+		ok := c == '-' || c == '_' || c == '.' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= 0x80
+		if !ok {
+			b[i] = '_'
+		}
+	}
+	return string(b)
+}
+
+// FrameOf is the frame a block is in: its frame= attribute ("" for the
+// main flow).
+func FrameOf(b *model.Block) string { return b.Attr.Get("frame") }
+
+// Empty reports whether the layout says nothing: no file is written.
+func (l *Layout) Empty() bool {
+	return l == nil || l.Page.empty() && len(l.Masters) == 0 && len(l.Sequence) == 0 && len(l.AnchoredFrames) == 0
+}
+
+// Encode writes the layout as layout.toml: lengths in cm.
+func (l *Layout) Encode() string {
+	var b strings.Builder
+	if !l.Page.empty() {
+		b.WriteString("[page]\n")
+		kv(&b, "paper", l.Page.Paper)
+		if l.Page.Margins != nil {
+			if s, ok := l.Page.Margins.(string); ok {
+				kv(&b, "margins", s)
+			}
+		}
+		if l.Page.Columns > 1 {
+			fmt.Fprintf(&b, "columns = %d\n", l.Page.Columns)
+			if l.Page.ColumnGap > 0 {
+				kv(&b, "column-gap", Cm(l.Page.ColumnGap))
+			}
+		}
+	}
+	for _, name := range sortedMasters(l.Masters) {
+		m := l.Masters[name]
+		fmt.Fprintf(&b, "\n[master.%s]\n", strconv.Quote(name))
+		kv(&b, "based-on", m.BasedOn)
+		kv(&b, "background", m.Background)
+		kv(&b, "image", m.Image)
+		for _, f := range m.Frames {
+			fmt.Fprintf(&b, "\n[[master.%s.frames]]\n", strconv.Quote(name))
+			writeFrame(&b, f)
+		}
+	}
+	for _, s := range l.Sequence {
+		b.WriteString("\n[[sequence]]\n")
+		kv(&b, "master", s.Master)
+		if s.Pages > 0 {
+			fmt.Fprintf(&b, "pages = %d\n", s.Pages)
+		}
+	}
+	for _, f := range l.AnchoredFrames {
+		b.WriteString("\n[[frames]]\n")
+		writeFrame(&b, f)
+	}
+	return strings.TrimLeft(b.String(), "\n")
+}
+
+func (p Page) empty() bool {
+	return p.Paper == "" && p.Margins == nil && p.Columns == 0 && p.ColumnGap == 0
+}
+
+func sortedMasters(m map[string]*Master) []string {
+	var out []string
+	for k := range m {
+		out = append(out, k)
+	}
+	slices.Sort(out)
+	return out
+}
+
+func writeFrame(b *strings.Builder, f Frame) {
+	kv(b, "name", f.Name)
+	kv(b, "anchor", f.Anchor)
+	if f.Page > 0 {
+		fmt.Fprintf(b, "page = %d\n", f.Page)
+	}
+	for _, l := range []struct {
+		k string
+		v units.Length
+	}{{"x", f.X}, {"y", f.Y}, {"w", f.W}, {"h", f.H}} {
+		if l.v != 0 || l.k == "w" {
+			kv(b, l.k, Cm(l.v))
+		}
+	}
+	if f.Grow {
+		b.WriteString("grow = true\n")
+	}
+	kv(b, "hpos", f.HPos)
+	kv(b, "vpos", f.VPos)
+	kv(b, "hrel", f.HRel)
+	kv(b, "vrel", f.VRel)
+	kv(b, "wrap", f.Wrap)
+	if f.Z != 0 {
+		fmt.Fprintf(b, "z = %d\n", f.Z)
+	}
+	kv(b, "flow", f.Flow)
+	kv(b, "text", f.Text)
+	kv(b, "style", f.Style)
+	kv(b, "background", f.Background)
+	kv(b, "border", f.Border)
+	if f.Padding != 0 {
+		kv(b, "padding", Cm(f.Padding))
+	}
+	if s, ok := f.Margin.(string); ok {
+		kv(b, "margin", s)
+	}
+	kv(b, "image", f.Image)
+}
+
+func kv(b *strings.Builder, k, v string) {
+	if v != "" {
+		fmt.Fprintf(b, "%s = %s\n", k, strconv.Quote(v))
+	}
+}
+
+// Cm writes a length in centimetres, to a hundredth of a millimetre.
+func Cm(l units.Length) string {
+	v := math.Round(l.Pt()/72*2.54*1000) / 1000
+	return strconv.FormatFloat(v, 'f', -1, 64) + "cm"
+}

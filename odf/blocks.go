@@ -8,6 +8,7 @@ import (
 
 	"github.com/LaPingvino/inquire/djot"
 	"github.com/LaPingvino/inquire/internal/office"
+	"github.com/LaPingvino/inquire/layout"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
 )
@@ -86,6 +87,15 @@ func styleOf(u unit) string {
 }
 
 func (w *writer) unitXML(u unit, t *tmpl) string {
+	if isFrame(u.b) {
+		switch name := layout.FrameOf(u.b); {
+		case w.hostedNames[name]:
+			return "" // its host paragraph has it
+		case t != nil && t.n.Is(Draw, "frame") && w.frameOver != nil:
+			return w.frameOver(u.b, t.n)
+		}
+		return w.frameUnit(u.b)
+	}
 	switch u.b.Kind {
 	case model.Table:
 		return w.table(u, t)
@@ -131,6 +141,17 @@ func (w *writer) para(u unit, t *tmpl) string {
 			open += fmt.Sprintf(` text:outline-level="%d"`, level)
 		}
 		open += ">"
+	}
+	open = w.withPending(open)
+	if t != nil && w.picOf != nil {
+		w.keepPics = map[string][]string{}
+		for _, f := range picFrames(t.n) {
+			if in, ok := w.picOf(f); ok {
+				k := in.URL + "\x00" + in.Attr.String()
+				w.keepPics[k] = append(w.keepPics[k], t.bytes(f))
+			}
+		}
+		defer func() { w.keepPics = nil }()
 	}
 	if u.code != nil {
 		bm := w.bookmark(u.id)

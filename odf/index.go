@@ -22,12 +22,28 @@ func (r *reader) index(b *bundle.Bundle) error {
 			tops = append(tops, bl)
 		}
 	}
-	if len(tops) != len(r.entries) {
-		return fmt.Errorf("odt: %d blocks read back from %d elements", len(tops), len(r.entries))
+	if err := r.indexBody(tops, r.entries, "", b, notes); err != nil {
+		return err
+	}
+	for _, top := range tops {
+		if top.Kind == model.Div && isFrame(top) {
+			name := top.Attr.Get("frame")
+			if err := r.indexBody(top.Children, r.frameEntries[name], office.FrameBody(name), b, notes); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// indexBody records a body's blocks with the elements they came from.
+func (r *reader) indexBody(tops []*model.Block, entries []entry, body string, b *bundle.Bundle, notes map[string]*model.Block) error {
+	if len(tops) != len(entries) {
+		return fmt.Errorf("odt: %d blocks read back from %d elements", len(tops), len(entries))
 	}
 	for i, top := range tops {
-		e := r.entries[i]
-		ent := office.Entry{ID: top.ID(), Kind: top.Kind.String(), Slots: e.slots, Opaque: dedupe(e.opaque), Made: e.made}
+		e := entries[i]
+		ent := office.Entry{ID: top.ID(), Kind: top.Kind.String(), Slots: e.slots, Opaque: dedupe(e.opaque), Made: e.made, Body: body}
 		if len(ent.Opaque) > 0 {
 			ent.Source = office.Key(djot.WriteBlock(top))
 		}

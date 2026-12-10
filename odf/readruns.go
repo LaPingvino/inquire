@@ -116,6 +116,7 @@ func (ps *pstate) walk(n *office.Node, marks []office.Mark) {
 				ps.end("a" + name)
 				ps.leaf(c, marks)
 			}
+		case k.Is(Draw, "frame") && ps.r.hosted[k]: // a block of its own, before the paragraph's
 		case k.Is(Draw, "frame"):
 			ps.frame(k, marks)
 		case k.Is(Text, "page-number"):
@@ -283,14 +284,24 @@ func (ps *pstate) note(k *office.Node, marks []office.Mark) {
 
 // frame reads a picture; other frames are kept opaque.
 func (ps *pstate) frame(k *office.Node, marks []office.Mark) {
-	img := k.Child(Draw, "image")
-	if img == nil || len(k.Children(Draw, "image")) != 1 {
+	in, ok := ps.r.pictureOf(k)
+	if !ok {
 		ps.skip("draw:frame")
 		ps.content = true
 		return
 	}
+	ps.leaf(in, marks) // (anchored to the paragraph, in a frame's text: an edit keeps its frame)
+}
+
+// pictureOf is a frame's picture as an inline: its size when it is not
+// the picture's own (width, and height when the proportions differ).
+func (r *reader) pictureOf(k *office.Node) (model.Inline, bool) {
+	img := k.Child(Draw, "image")
+	if img == nil || len(k.Children(Draw, "image")) != 1 {
+		return model.Inline{}, false
+	}
 	href := img.Get(XLink, "href")
-	asset, ok := ps.r.asset(href)
+	asset, ok := r.asset(href)
 	if !ok && images.IsRemote(href) {
 		asset, ok = href, true // a picture linked by its address
 	}
@@ -298,22 +309,25 @@ func (ps *pstate) frame(k *office.Node, marks []office.Mark) {
 		asset, ok = rel, true // a picture linked beside the document
 	}
 	if !ok {
-		ps.skip("draw:frame")
-		ps.content = true
-		return
+		return model.Inline{}, false
 	}
 	in := model.Inline{Kind: model.Image, URL: asset, Text: k.Child(SVG, "desc").InnerText(), Title: k.Child(SVG, "title").InnerText()}
 	if in.Text == "" {
 		in.Text = k.Get(SVG, "title")
 	}
 	if w := readLen(k.Get(SVG, "width")); w != nil {
-		nw, _ := naturalSize(ps.r.files[asset])
+		nw, nh := naturalSize(r.files[asset])
 		if math.Abs(w.Pt()-nw.Pt()) > nw.Pt()/100 {
-			in.Attr.Set("width", strconv.FormatFloat(math.Round(w.Pt()/72*2.54*100)/100, 'f', -1, 64)+"cm")
+			in.Attr.Set("width", cmLen(w.Pt()))
+		}
+		if h := readLen(k.Get(SVG, "height")); h != nil && nw > 0 && math.Abs(h.Pt()-w.Pt()*nh.Pt()/nw.Pt()) > h.Pt()/50 {
+			in.Attr.Set("height", cmLen(h.Pt()))
 		}
 	}
-	if k.Get(Text, "anchor-type") != "as-char" {
-		ps.skip("draw:frame anchor")
-	}
-	ps.leaf(in, marks)
+	return in, true
+}
+
+// cmLen is a length in points written in centimetres.
+func cmLen(pt float64) string {
+	return strconv.FormatFloat(math.Round(pt/72*2.54*100)/100, 'f', -1, 64) + "cm"
 }

@@ -280,6 +280,11 @@ func (w *writer) note(label string) string {
 
 // picture is a picture from the bundle's assets, anchored as a character.
 func (w *writer) picture(in *model.Inline) string {
+	if k := in.URL + "\x00" + in.Attr.String(); len(w.keepPics[k]) > 0 { // the paragraph's own frame, as it was
+		q := w.keepPics[k]
+		w.keepPics[k] = q[1:]
+		return q[0]
+	}
 	data, ok := w.b.Files[in.URL]
 	var href string
 	switch {

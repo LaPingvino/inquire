@@ -39,6 +39,18 @@ type writer struct {
 	existing map[string]bool
 	// openLists are the lists being written, outermost first
 	openLists []*openList
+	// frames: in a fresh document, those anchored to a paragraph wait
+	// for the next one (holdFrames, pending); when patching, the frames
+	// that stand in a host paragraph are written with it (hostedNames),
+	// and a frame of its own is patched over its original (frameOver)
+	// keepPics are the picture frames of the paragraph written over its
+	// original, by asset: a picture still there keeps its frame
+	keepPics    map[string][]string
+	holdFrames  bool
+	pending     []string
+	hostedNames map[string]bool
+	frameOver   func(b *model.Block, n *office.Node) string
+	picOf       func(f *office.Node) (model.Inline, bool) // a picture frame as the import read it
 }
 
 func newWriter(b *bundle.Bundle) *writer {
@@ -82,7 +94,7 @@ func (w *writer) autoStyle(family, attrs, inner string) string {
 	if n, ok := w.auto[k]; ok {
 		return n
 	}
-	letter := map[string]string{"text": "T", "paragraph": "P", "table-cell": "TC", "list": "L"}[family]
+	letter := map[string]string{"text": "T", "paragraph": "P", "table-cell": "TC", "list": "L", "graphic": "fr"}[family]
 	n := fmt.Sprintf("%s%s%d", w.prefix, letter, len(w.autoXML)+1)
 	w.auto[k] = n
 	if family == "list" {
@@ -100,14 +112,19 @@ func (w *writer) body() string {
 			continue
 		}
 		for _, u := range unitsOf(top) {
+			if !isFrame(u.b) && u.b.Kind != model.Para && u.b.Kind != model.Heading {
+				s.WriteString(w.flushPending())
+			}
 			s.WriteString(w.unitXML(u, nil))
 		}
 	}
+	s.WriteString(w.flushPending())
 	return s.String()
 }
 
 func fresh(b *bundle.Bundle, out io.Writer) error {
 	w := newWriter(b)
+	w.holdFrames = true
 	body := w.body()
 	var c strings.Builder
 	c.WriteString(xmlHeader + `<office:document-content ` + rootNS + `><office:automatic-styles>`)
@@ -158,9 +175,15 @@ func (w *writer) pageLayout() string {
 		}
 	}
 	l := func(f float64) string { x := units.Length(f); return ptLen(&x) }
+	cols := "/>"
+	if lay := w.b.Layout; lay != nil && lay.Page.Columns > 1 {
+		gap := lay.Page.ColumnGap
+		cols = fmt.Sprintf(`><style:columns fo:column-count="%d" fo:column-gap="%s"/></style:page-layout-properties>`,
+			lay.Page.Columns, ptLen(&gap))
+	}
 	return fmt.Sprintf(`<style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="%s" fo:page-height="%s" `+
-		`fo:margin-top="%s" fo:margin-right="%s" fo:margin-bottom="%s" fo:margin-left="%s"/></style:page-layout>`,
-		l(pw), l(ph), l(m[0]), l(m[1]), l(m[2]), l(m[3]))
+		`fo:margin-top="%s" fo:margin-right="%s" fo:margin-bottom="%s" fo:margin-left="%s"%s</style:page-layout>`,
+		l(pw), l(ph), l(m[0]), l(m[1]), l(m[2]), l(m[3]), cols)
 }
 
 // unit is what one body element holds: a paragraph, heading, code
@@ -178,6 +201,11 @@ func unitsOf(top *model.Block) []unit {
 	var out []unit
 	var walk func(b *model.Block, quote bool)
 	walk = func(b *model.Block, quote bool) {
+		switch {
+		case isFrame(b):
+			out = append(out, unit{b: b, top: top, quote: quote, id: b.Attr.ID})
+			return
+		}
 		switch b.Kind {
 		case model.Quote, model.Div:
 			for _, c := range b.Children {

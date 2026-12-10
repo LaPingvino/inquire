@@ -9,6 +9,7 @@ import (
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/djot"
 	"github.com/LaPingvino/inquire/internal/office"
+	"github.com/LaPingvino/inquire/layout"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
 )
@@ -53,6 +54,16 @@ type reader struct {
 	idx     *office.Index
 	page    map[string]any
 	entries []entry
+	// anchored frames: their layout, the entries of the blocks in each
+	// text frame, whether a frame's text is being read and the prefix of
+	// the ids made there
+	layout       *layout.Layout
+	frameEntries map[string][]entry
+	inFrame      bool
+	prefix       string
+	frameN       int
+	hosted       map[*office.Node]bool // the frames read as blocks of their own
+	frameNodes   map[string]*office.Node
 }
 
 // entry is a top-level block read and the body elements it came from.
@@ -81,6 +92,8 @@ func newReader(pkg *office.Package, opt Options) *reader {
 	return &reader{opt: opt, pkg: pkg, named: map[string]*office.Node{}, autos: map[string]*office.Node{},
 		lists: map[string]*office.Node{}, regions: map[string]region{}, data: map[string]string{}, files: map[string][]byte{},
 		assetOf: map[string]string{}, used: map[string]bool{}, page: map[string]any{},
+		layout: &layout.Layout{Masters: map[string]*layout.Master{}}, frameEntries: map[string][]entry{},
+		hosted: map[*office.Node]bool{}, frameNodes: map[string]*office.Node{},
 		idx: &office.Index{Format: "odt", Styles: map[string]string{}, Notes: map[string]office.Note{}, Data: map[string]string{}}}
 }
 
@@ -175,6 +188,12 @@ func (r *reader) readPage(pp *office.Node) {
 	if len(box) == 4 {
 		r.page["margins"] = office.Margins(box[0], box[1], box[2], box[3])
 	}
+	if c := pp.Child(Style, "columns"); c != nil && atoi(c.Get(FO, "column-count")) > 1 {
+		r.layout.Page.Columns = atoi(c.Get(FO, "column-count"))
+		if g := readLen(c.Get(FO, "column-gap")); g != nil {
+			r.layout.Page.ColumnGap = *g
+		}
+	}
 }
 
 func (r *reader) readRegions(tc *office.Node) {
@@ -219,6 +238,12 @@ func (r *reader) finish(blocks []*model.Block, src []byte) (*bundle.Bundle, erro
 	}
 	for k, v := range r.files {
 		b.Files[k] = v
+	}
+	if !r.layout.Empty() {
+		b.LayoutTOML = r.layout.Encode()
+		if b.Layout, err = layout.Parse(b.LayoutTOML); err != nil {
+			return nil, err
+		}
 	}
 	if r.opt.Passthrough {
 		if err := r.index(b); err != nil {

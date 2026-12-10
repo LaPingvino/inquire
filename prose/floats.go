@@ -1,0 +1,421 @@
+// SPDX-License-Identifier: MIT OR GPL-3.0-or-later
+
+package prose
+
+import (
+	"slices"
+
+	"github.com/LaPingvino/inquire/canvas"
+)
+
+// Wrap is how the flowing text goes around a float.
+type Wrap int
+
+// The wraps.
+const (
+	WrapNone    Wrap = iota // no text beside it: above and below
+	WrapLeft                // text on its left only
+	WrapRight               // text on its right only
+	WrapAround              // text on its wider side
+	WrapThrough             // text runs over it (it is under the text)
+)
+
+// Float is a frame placed beside the flowing text (an anchored frame:
+// a text frame, a picture): a fill, a border, a picture stretched over
+// it and blocks laid out in it, the text wrapping around it.
+type Float struct {
+	// Frame is where it is: on the page for a page's float (Layout.Floats);
+	// for a block's, X from the left of the column the block is in and Y
+	// from where the block starts
+	Frame
+	// HPos and VPos ("left", "center", "right"; "top", "middle",
+	// "bottom") align it in the column or on the page instead of X or Y
+	HPos, VPos string
+	// HRel and VRel, for a block's float: X and Y (and HPos, VPos) are
+	// from the page ("page") or its text area ("margin") instead
+	HRel, VRel string
+	// Grow makes H the least height: it grows with its blocks
+	Grow bool
+	Wrap Wrap
+	// Z orders a page's floats: lower first, under higher
+	Z int
+	// Gap is the room kept between it and the text around it: top,
+	// right, bottom, left
+	Gap [4]float64
+	// Fill, Border (its width; 0: none) in BorderColor, Padding inside it
+	Fill        *[3]int
+	Border      float64
+	BorderColor [3]int
+	Padding     float64
+	Image       *Image
+	Blocks      []*Block
+}
+
+// exclusion is a float's place on the page that text keeps out of.
+type exclusion struct {
+	Frame
+	wrap Wrap
+}
+
+// minBand is the narrowest a band of text beside a float may be.
+const minBand = 18
+
+// bands are the page's frames, each cut into the bands the text flows
+// in beside its exclusions, top to bottom: a band ends where an
+// exclusion starts or stops; a band narrower than minBand is left out.
+// base gives each band's frame.
+func bands(frames []Frame, ex []exclusion) (out []Frame, base []int) {
+	for fi, f := range frames {
+		ys := []float64{f.Y, f.Y + f.H}
+		var hit []exclusion
+		for _, e := range ex {
+			if e.wrap == WrapThrough || e.X >= f.X+f.W || e.X+e.W <= f.X || e.Y >= f.Y+f.H || e.Y+e.H <= f.Y {
+				continue
+			}
+			hit = append(hit, e)
+			ys = append(ys, max(e.Y, f.Y), min(e.Y+e.H, f.Y+f.H))
+		}
+		slices.Sort(ys)
+		ys = slices.Compact(ys)
+		for i := 0; i+1 < len(ys); i++ {
+			a, b := ys[i], ys[i+1]
+			l, r := span(f, hit, a, b)
+			if r-l < minBand {
+				continue
+			}
+			if n := len(out); n > 0 && base[n-1] == fi && out[n-1].X == l && out[n-1].W == r-l && out[n-1].Y+out[n-1].H == a {
+				out[n-1].H += b - a
+				continue
+			}
+			out = append(out, Frame{X: l, Y: a, W: r - l, H: b - a})
+			base = append(base, fi)
+		}
+	}
+	return out, base
+}
+
+// span is what the exclusions leave of a frame's width between heights a
+// and b: the side of each a float lets text on.
+func span(f Frame, hit []exclusion, a, b float64) (l, r float64) {
+	l, r = f.X, f.X+f.W
+	for _, e := range hit {
+		if e.Y >= b || e.Y+e.H <= a {
+			continue
+		}
+		switch e.wrap {
+		case WrapNone:
+			r = l
+		case WrapLeft:
+			r = min(r, e.X)
+		case WrapRight:
+			l = max(l, e.X+e.W)
+		default:
+			if e.X-l >= r-(e.X+e.W) {
+				r = min(r, e.X)
+			} else {
+				l = max(l, e.X+e.W)
+			}
+		}
+	}
+	return l, r
+}
+
+// rebanded cuts the page's frames again around its exclusions and goes
+// on where the text is: in the band of its frame it is in, else the next
+// band below, else the next frame's.
+func (p *pdfWriter) rebanded() {
+	if len(p.baseFrames) == 0 {
+		return
+	}
+	cur := 0
+	if p.frame < len(p.frameBase) {
+		cur = p.frameBase[p.frame]
+	}
+	fs, base := bands(p.baseFrames, p.excl)
+	if len(fs) == 0 { // nothing left for text on this page: a sliver at the foot
+		last := p.baseFrames[len(p.baseFrames)-1]
+		fs, base = []Frame{{X: last.X, Y: last.Y + last.H, W: last.W, H: 0}}, []int{len(p.baseFrames) - 1}
+	}
+	p.frames, p.frameBase = fs, base
+	at := -1
+	for i, f := range fs {
+		if base[i] < cur {
+			continue
+		}
+		if base[i] > cur || p.y < f.Y+f.H-0.01 {
+			at = i
+			break
+		}
+	}
+	if at < 0 {
+		at = len(fs) - 1
+		p.frame = at
+		p.left, p.right, p.top, p.bottom = fs[at].X, fs[at].X+fs[at].W, fs[at].Y, fs[at].Y+fs[at].H
+		p.y = p.bottom
+		return
+	}
+	f := fs[at]
+	p.frame = at
+	p.left, p.right, p.top, p.bottom = f.X, f.X+f.W, f.Y, f.Y+f.H
+	if base[at] != cur || p.y < f.Y {
+		p.y, p.atTop = f.Y, true
+	}
+}
+
+// pageFloats places the page's floats, lowest first, and cuts its frames
+// around them.
+func (p *pdfWriter) pageFloats(n int) {
+	l := p.doc.Layout
+	if l == nil || l.Floats == nil {
+		return
+	}
+	fs := slices.Clone(l.Floats(n))
+	slices.SortStableFunc(fs, func(a, b *Float) int { return a.Z - b.Z })
+	page := Frame{W: l.W, H: l.H}
+	for _, f := range fs {
+		x, y := f.X, f.Y
+		w, h := f.W, p.floatHeight(f)
+		x, y = aligned(f, x, y, w, h, page, page)
+		p.drawFloat(f, x, y, w, h)
+		p.exclude(f, x, y, w, h)
+	}
+	p.rebanded()
+}
+
+// aligned is a float's place: X and Y, or where HPos and VPos put it in
+// the area (across) and the column (along, for HPos in a column).
+func aligned(f *Float, x, y, w, h float64, across, area Frame) (float64, float64) {
+	switch f.HPos {
+	case "left":
+		x = across.X
+	case "center":
+		x = across.X + (across.W-w)/2
+	case "right":
+		x = across.X + across.W - w
+	}
+	switch f.VPos {
+	case "top":
+		y = area.Y
+	case "middle":
+		y = area.Y + (area.H-h)/2
+	case "bottom":
+		y = area.Y + area.H - h
+	}
+	return x, y
+}
+
+func (p *pdfWriter) exclude(f *Float, x, y, w, h float64) {
+	if f.Wrap == WrapThrough {
+		return
+	}
+	p.excl = append(p.excl, exclusion{Frame{X: x - f.Gap[3], Y: y - f.Gap[0], W: w + f.Gap[1] + f.Gap[3], H: h + f.Gap[0] + f.Gap[2]}, f.Wrap})
+}
+
+// blockFloat places a block's float where the text has got to: X in the
+// column, Y from the block's top (on the next frame, with its block,
+// when it is not room for it here); the text then goes on beside or
+// under it.
+func (p *pdfWriter) blockFloat(f *Float) {
+	if p.collect != nil || p.fixed || p.doc.Layout == nil {
+		return // in a note or a fixed frame: not placed
+	}
+	w, h := f.W, p.floatHeight(f)
+	if p.y+f.Y+h+f.Gap[0]+f.Gap[2] > p.limit()+0.01 && !p.atTop {
+		p.advance(false)
+	}
+	col := p.columnOf()
+	top := p.y
+	across, along := col, Frame{X: col.X, Y: top, W: col.W, H: p.limit() - top}
+	switch f.HRel {
+	case "page":
+		across = Frame{W: p.doc.Layout.W, H: p.doc.Layout.H}
+	case "margin":
+		across = p.textArea()
+	}
+	switch f.VRel {
+	case "page":
+		along = Frame{W: p.doc.Layout.W, H: p.doc.Layout.H}
+	case "margin":
+		along = p.textArea()
+	}
+	x0, y0 := across.X+f.X, top+f.Y
+	if f.VRel != "" {
+		y0 = along.Y + f.Y
+	}
+	x, y := aligned(f, x0, y0, w, h, across, along)
+	if f.Wrap == WrapNone && f.VPos == "" && f.Y >= 0 { // the gap over it from where its block starts
+		y += f.Gap[0]
+	}
+	p.drawFloat(f, x, y, w, h)
+	p.exclude(f, x, y, w, h)
+	if f.Wrap == WrapNone && f.VRel == "" && y-f.Gap[0]-top < 2*textSize*leading { // no line over it: its block's text goes on under it
+		p.y = y + h + f.Gap[2]
+	}
+	p.rebanded()
+}
+
+// textArea is the page's frames together: its text's area.
+func (p *pdfWriter) textArea() Frame {
+	if len(p.baseFrames) == 0 {
+		return Frame{X: p.left, Y: p.top, W: p.right - p.left, H: p.bottom - p.top}
+	}
+	a := p.baseFrames[0]
+	for _, f := range p.baseFrames[1:] {
+		r, b := max(a.X+a.W, f.X+f.W), max(a.Y+a.H, f.Y+f.H)
+		a.X, a.Y = min(a.X, f.X), min(a.Y, f.Y)
+		a.W, a.H = r-a.X, b-a.Y
+	}
+	return a
+}
+
+// columnOf is the frame (before any float cut it) the text is in.
+func (p *pdfWriter) columnOf() Frame {
+	if p.frame < len(p.frameBase) && p.frameBase[p.frame] < len(p.baseFrames) {
+		return p.baseFrames[p.frameBase[p.frame]]
+	}
+	return Frame{X: p.left, Y: p.top, W: p.right - p.left, H: p.bottom - p.top}
+}
+
+// floatHeight is a float's height: H, or what its blocks take when it
+// grows.
+func (p *pdfWriter) floatHeight(f *Float) float64 {
+	if !f.Grow || len(f.Blocks) == 0 {
+		return f.H
+	}
+	_, used := p.floatLines(f)
+	return max(f.H, used+2*f.Padding+2*f.Border)
+}
+
+// floatLines are a float's blocks laid out in its width, once.
+func (p *pdfWriter) floatLines(f *Float) ([]footLine, float64) {
+	if l, ok := p.floatLaid[f]; ok {
+		return l.lines, l.h
+	}
+	lines, h := p.laidIn(f.Blocks, f.W-2*f.Padding-2*f.Border)
+	if p.floatLaid == nil {
+		p.floatLaid = map[*Float]laidLines{}
+	}
+	p.floatLaid[f] = laidLines{lines, h}
+	return lines, h
+}
+
+type laidLines struct {
+	lines []footLine
+	h     float64
+}
+
+// laidIn lays blocks out in lines width wide (from x 0), not drawn yet:
+// the lines and the height they take.
+func (p *pdfWriter) laidIn(bs []*Block, width float64) ([]footLine, float64) {
+	var lines []footLine
+	var refs []*note
+	saved := [4]float64{p.left, p.right, p.top, p.bottom}
+	savedCollect, savedRefs, savedGap, savedFixed, savedY := p.collect, p.collected, p.gapNext, p.fixed, p.y
+	p.left, p.right = 0, width
+	p.collect, p.collected, p.gapNext, p.fixed = &lines, &refs, 0, true
+	p.blocks(bs, 0, false)
+	p.left, p.right, p.top, p.bottom = saved[0], saved[1], saved[2], saved[3]
+	p.collect, p.collected, p.gapNext, p.fixed, p.y = savedCollect, savedRefs, savedGap, savedFixed, savedY
+	h := 0.0
+	for i, l := range lines {
+		if i > 0 {
+			h += l.gap
+		}
+		h += l.h
+	}
+	return lines, h
+}
+
+// drawFloat draws a float at x, y: its fill, picture, blocks, border.
+func (p *pdfWriter) drawFloat(f *Float, x, y, w, h float64) {
+	if f.Fill != nil {
+		p.d.SetFillColor(f.Fill[0], f.Fill[1], f.Fill[2])
+		p.d.Rect(x, y, w, h, "F")
+	}
+	if f.Image != nil {
+		if pc := p.pic(f.Image); pc.err == nil {
+			fig := p.tag.OpenStruct("Figure")
+			if fig != nil {
+				fig.Alt = pc.alt
+			}
+			canvas.DrawImage(p.d, pc.name, x, y, w, h)
+			p.tag.CloseStruct()
+		} else {
+			p.d.SetDrawColor(190, 190, 190)
+			p.d.SetLineWidth(0.5)
+			p.d.Rect(x, y, w, h, "D")
+		}
+	}
+	if len(f.Blocks) > 0 {
+		in := f.Padding + f.Border
+		lines, _ := p.floatLines(f)
+		ly := y + in
+		d := p.d
+		p.d = shifted{d, x + in}
+		for i, l := range lines {
+			if i > 0 {
+				ly += l.gap
+			}
+			l.draw(ly)
+			ly += l.h
+		}
+		p.d = d
+		if ly > y+h+0.5 && p.doc.Layout.Cut != nil && p.cutTold != p.d.PageNo() {
+			p.cutTold = p.d.PageNo()
+			p.doc.Layout.Cut(p.cutTold)
+		}
+	}
+	if f.Border > 0 {
+		p.d.SetDrawColor(f.BorderColor[0], f.BorderColor[1], f.BorderColor[2])
+		p.d.SetLineWidth(f.Border)
+		p.d.Rect(x+f.Border/2, y+f.Border/2, w-f.Border, h-f.Border, "D")
+	}
+}
+
+// widthPlan is how much wider (or narrower) than the frame the text is
+// in now each line of a paragraph's will be, its lines lh high: going
+// down the page's bands, as emit will (a band beside a float is
+// narrower).
+func (p *pdfWriter) widthPlan(lh float64) func(i int) float64 {
+	if p.doc.Layout == nil || p.fixed || p.collect != nil || len(p.excl) == 0 {
+		return func(int) float64 { return 0 }
+	}
+	now := p.right - p.left
+	frame, y, atTop := p.frame, p.y, p.atTop
+	var out []float64
+	return func(i int) float64 {
+		for len(out) <= i {
+			for frame < len(p.frames) {
+				f := p.frames[frame]
+				short := atTop && f.H < lh && frame+1 < len(p.frames)
+				if y+lh <= f.Y+f.H+0.01 && !short || atTop && !short {
+					break
+				}
+				frame++
+				if frame < len(p.frames) {
+					y, atTop = p.frames[frame].Y, true
+				}
+			}
+			if frame >= len(p.frames) { // on the next page: its frames are not cut yet
+				out = append(out, 0)
+				continue
+			}
+			out = append(out, p.frames[frame].W-now)
+			y += lh
+			atTop = false
+		}
+		return out[i]
+	}
+}
+
+// lineHeight is a line's height: lh, or more for a picture taller than
+// the letters (on the line's baseline, the line as high as it).
+func lineHeight(line []piece, lh float64) float64 {
+	h := lh
+	for _, pc := range line {
+		if pc.pic != nil && pc.ph > pc.st.size*1.2 {
+			h = max(h, pc.ph+lh/2-0.45*pc.st.size)
+		}
+	}
+	return h
+}

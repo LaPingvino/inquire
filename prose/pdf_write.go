@@ -375,6 +375,13 @@ type pdfWriter struct {
 	// started: a line that moved on to a frame further left or right is
 	// drawn shifted by the difference
 	origin float64
+	// the page's floats: its frames before they were cut around them
+	// (baseFrames), the frame each of frames is a band of (frameBase),
+	// the places the text keeps out of, the floats' blocks laid out
+	baseFrames []Frame
+	frameBase  []int
+	excl       []exclusion
+	floatLaid  map[*Float]laidLines
 }
 
 // pic is a picture in the PDF: its name there and its size in pixels, or
@@ -663,8 +670,8 @@ func (p *pdfWriter) room(h float64) {
 	if p.fixed {
 		return
 	}
-	if p.y+h > p.limit()+0.01 && !p.atTop {
-		p.advance(false)
+	if p.y+h > p.limit()+0.01 && (!p.atTop || p.doc.Layout != nil && p.frame+1 < len(p.frames) && p.bottom-p.top < h) {
+		p.advance(false) // (a band beside a float too short for the line: the next)
 	}
 }
 
@@ -1067,8 +1074,17 @@ func (p *pdfWriter) pieces(spans []Span, base style) []piece {
 		}
 		if s.Image != nil {
 			if pc := p.pic(s.Image); pc.err == nil {
-				h := st.size * 1.15 // as high as the line's letters
-				out = append(out, piece{pic: pc, st: st, ph: h, w: h * float64(pc.w) / float64(pc.h)})
+				h := st.size * 1.15 // as high as the line's letters, or as the document sizes it
+				w := h * float64(pc.w) / float64(pc.h)
+				switch img := s.Image; {
+				case img.W > 0 && img.H > 0:
+					w, h = img.W, img.H
+				case img.W > 0:
+					w, h = img.W, img.W*float64(pc.h)/float64(pc.w)
+				case img.H > 0:
+					w, h = img.H*float64(pc.w)/float64(pc.h), img.H
+				}
+				out = append(out, piece{pic: pc, st: st, ph: h, w: w})
 				continue
 			}
 			// its alt text in grey, [in brackets]
@@ -1353,9 +1369,19 @@ const fits = 1e-6
 
 // hangingLines are lines of ps, the first width wide, the others rest:
 // wrapped in logical order, each shown in visual order (visual).
+func (p *pdfWriter) hangingLines(ps []piece, first, rest float64) [][]piece {
+	return p.linesAt(ps, func(i int) float64 {
+		if i == 0 {
+			return first
+		}
+		return rest
+	})
+}
+
+// linesAt are lines of ps, line i widthAt(i) wide.
 //
 //nolint:gocyclo,funlen // one walk filling the lines, piece by piece
-func (p *pdfWriter) hangingLines(ps []piece, first, rest float64) [][]piece {
+func (p *pdfWriter) linesAt(ps []piece, widthAt func(i int) float64) [][]piece {
 	ps = slices.Clone(ps)
 	text := paraText(ps)
 	var lv []canvas.Level
@@ -1365,7 +1391,7 @@ func (p *pdfWriter) hangingLines(ps []piece, first, rest float64) [][]piece {
 	var lines [][]piece
 	var line []piece
 	w := 0.0
-	width := first
+	width := widthAt(0)
 	end := func() {
 		for len(line) > 0 && line[len(line)-1].space {
 			line = line[:len(line)-1]
@@ -1375,7 +1401,7 @@ func (p *pdfWriter) hangingLines(ps []piece, first, rest float64) [][]piece {
 		}
 		lines = append(lines, line)
 		line, w = nil, 0
-		width = rest
+		width = widthAt(len(lines))
 	}
 	for i := 0; i < len(ps); {
 		if ps[i].brk {
@@ -1581,7 +1607,13 @@ func (p *pdfWriter) flowHanging(spans []Span, base style, left, right, hang floa
 		left, right = p.left+p.right-right, p.left+p.right-left
 	}
 	defer func(was bool) { p.lineRTL = was }(p.lineRTL)
-	lines := p.hangingLines(ps, right-left, right-left-hang)
+	plan := p.widthPlan(lh)
+	lines := p.linesAt(ps, func(i int) float64 {
+		if i == 0 {
+			return right - left + plan(0)
+		}
+		return right - left - hang + plan(i)
+	})
 	tail := p.tailKeep
 	p.tailKeep = 0
 	for i, line := range lines {
@@ -1595,27 +1627,29 @@ func (p *pdfWriter) flowHanging(spans []Span, base style, left, right, hang floa
 		if i > 0 && !rtl {
 			x += hang
 		}
+		wide := right + plan(i) // the line's right edge in the band it is planned in
 		switch {
 		case a == alignCenter:
-			x += p.centred(line, right-left)
+			x += p.centred(line, wide-left)
 		case a == alignRight && !rtl:
-			x = right - lineWidth(line)
+			x = wide - lineWidth(line)
 		case rtl:
-			x = right - lineWidth(line)
+			x = wide - lineWidth(line)
 			if i > 0 {
 				x -= hang
 			}
 		}
 		p.lineRTL = rtl // (set again: a note laid out by the line before sets its own)
-		p.emit(lh, refs(line), func(y float64) {
+		tall := lineHeight(line, lh)
+		p.emit(tall, refs(line), func(y float64) {
 			if i == 0 && first != nil {
 				first(y)
 			}
 			if base.hasBg {
 				p.d.SetFillColor(base.bg[0], base.bg[1], base.bg[2])
-				p.d.Rect(min(left, left+hang), y, right-min(left, left+hang), lh, "F")
+				p.d.Rect(min(left, left+hang), y, wide-min(left, left+hang), tall, "F")
 			}
-			p.drawLine(line, x, y, lh)
+			p.drawLine(line, x, y+tall-lh, lh)
 		})
 	}
 }
@@ -1823,6 +1857,10 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 		p.markStart(b.Mark)
 		defer p.markStart("") // a block without lines (a picture) starts where it was
 	}
+	if b.Float != nil {
+		p.blockFloat(b.Float)
+		return
+	}
 	left := p.left + indent // (after the break: it may move it)
 	defer func(was float64) { p.origin = was }(p.origin)
 	p.origin = p.left
@@ -2028,7 +2066,13 @@ func (p *pdfWriter) picture(img *Image, spans []Span, left float64) {
 		return
 	}
 	w := math.Min(width, float64(pc.w)*0.75)
+	if img.W > 0 {
+		w = math.Min(width, img.W)
+	}
 	h := w * float64(pc.h) / float64(pc.w)
+	if img.H > 0 && img.W > 0 {
+		h = img.H * w / img.W
+	}
 	capLines := [][]piece(nil)
 	if caption != "" {
 		capLines = p.lines(p.pieces([]Span{{Text: caption}}, capSt), width)
