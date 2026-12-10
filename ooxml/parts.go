@@ -221,8 +221,11 @@ func coreXML(title, author, date string) []byte {
 	return []byte(b.String())
 }
 
-const appXML = xmlHeader + `<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties">` +
-	`<Application>InQuire</Application></Properties>`
+// appXML is docProps/app.xml: the program that wrote the file.
+func appXML() string {
+	return xmlHeader + `<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties">` +
+		`<Application>` + office.Esc(office.Generator) + `</Application></Properties>`
+}
 
 // dateTime is a date as xsd:dateTime ("2026-12-09" → midnight UTC).
 func dateTime(d string) string {

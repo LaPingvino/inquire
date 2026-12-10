@@ -142,7 +142,7 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 	pkgRels.id(relApp, "docProps/app.xml", false)
 	parts = append(parts, office.Part{Name: "_rels/.rels", Data: pkgRels.xml()},
 		office.Part{Name: "docProps/core.xml", Data: coreXML(b.Meta.Title, b.Meta.Author, b.Meta.Date)},
-		office.Part{Name: "docProps/app.xml", Data: []byte(appXML)})
+		office.Part{Name: "docProps/app.xml", Data: []byte(appXML())})
 	var names []string
 	for _, p := range parts {
 		names = append(names, p.Name)

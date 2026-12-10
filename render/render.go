@@ -291,31 +291,12 @@ func (r *renderer) document() *typeset.Doc {
 	}
 	doc.Layout = lay
 	if b.Layout.Page.TitlePage {
-		doc.TitlePage = titleLines(b)
+		doc.TitlePage = b.TitleLines()
 	}
 	doc.NotesAt = map[string]typeset.NotesPlace{layout.NotesChapter: typeset.NotesAtChapterEnd,
 		layout.NotesEnd: typeset.NotesAtEnd}[b.Layout.Page.Notes]
 	doc.NotesPerChapter = b.Layout.Page.NotesPerChapter
 	return doc
-}
-
-// titleLines are a title page's lines: the title (the document's first
-// heading's text without one), then who wrote it.
-func titleLines(b *bundle.Bundle) []string {
-	title := b.Meta.Title
-	for _, bl := range b.Doc.Blocks {
-		if title != "" {
-			break
-		}
-		if bl.Kind == model.Heading {
-			title = strings.TrimSpace(model.PlainText(bl.Inlines))
-		}
-	}
-	lines := []string{title}
-	if b.Meta.Author != "" {
-		lines = append(lines, b.Meta.Author)
-	}
-	return lines
 }
 
 func frameOf(f layout.Frame) typeset.Frame {

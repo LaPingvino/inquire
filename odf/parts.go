@@ -69,7 +69,7 @@ func mediaType(p string) string {
 
 func metaXML(title, author, date string) []byte {
 	var b strings.Builder
-	b.WriteString(xmlHeader + `<office:document-meta ` + rootNS + `><office:meta><meta:generator>InQuire</meta:generator>`)
+	b.WriteString(xmlHeader + `<office:document-meta ` + rootNS + `><office:meta><meta:generator>` + office.Esc(office.Generator) + `</meta:generator>`)
 	if title != "" {
 		b.WriteString("<dc:title>" + office.Esc(title) + "</dc:title>")
 	}
