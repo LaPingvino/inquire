@@ -129,8 +129,8 @@ plain text.
 |---|---|---|
 | `# Title` … `###### Title` | heading 1–6 | gets an automatic id (§3.4) |
 | text lines | paragraph | ends at a blank line |
-| `- item`, `* item`, `+ item` | bullet list | nested by indentation |
-| `1. item`, `1) item` | numbered list | the first number is kept |
+| `- item`, `* item`, `+ item` | bullet list | nested by indentation; `{bullet="➢"}` over it keeps a bullet of its own (`bullet-font=` when the glyph needs a symbol font) |
+| `1. item`, `1) item`, `(1) item` | numbered list | the first number is kept; as in Djot, `a.` `A)` `i.` `(I)` are lettered and roman lists (an ambiguous mark reads roman unless the next marks say letters; `{number=a}` settles it), a change of mark starts a new list, a blank line between items does not (two lists side by side are written with `{% a new list %}` between them); lettered and roman marks never interrupt a paragraph, and in a list item any mark starts a sublist |
 | `> text` | quote | holds blocks |
 | ```` ``` lang ```` … ```` ``` ```` | code block | text as is |
 | `\| a \| b \|` + `\|---\|---\|` | table | first row the header; `:--:` aligns |
