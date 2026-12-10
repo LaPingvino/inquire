@@ -9,11 +9,11 @@ import (
 type kind uint8
 
 const (
-	group kind = iota
-	word       // a control word (\b0) or symbol (\~, \*, \-)
-	text       // literal bytes
-	hexByte        // \'hh: one byte in the current code page
-	binary     // \binN's data
+	group   kind = iota
+	word         // a control word (\b0) or symbol (\~, \*, \-)
+	text         // literal bytes
+	hexByte      // \'hh: one byte in the current code page
+	binary       // \binN's data
 )
 
 // node is a group, a control word or a run of bytes.
