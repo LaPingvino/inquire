@@ -259,7 +259,7 @@ func (p *pdfWriter) blockFloat(f *Float) {
 		y0 = along.Y + f.Y
 	}
 	x, y := aligned(f, x0, y0, w, h, across, along)
-	if f.Wrap == WrapNone && f.VPos == "" && f.Y >= 0 { // the gap over it from where its block starts
+	if f.Wrap == WrapNone && f.VPos == "" && f.Y == 0 { // the gap over it from where its block starts (a Y places its edge)
 		y += f.Gap[0]
 	}
 	p.drawFloat(f, x, y, w, h)
@@ -439,16 +439,21 @@ func (p *pdfWriter) laidIn(bs []*Block, width float64) ([]footLine, float64) {
 	defer func() { p.lastRow = savedRow }()
 	p.collect, p.collected, p.gapNext, p.fixed = &lines, &refs, 0, true
 	p.blocks(bs, 0, false)
+	tail := 0.0
+	if p.doc.Layout != nil && p.doc.Layout.SpaceAtTop {
+		tail = p.gapNext // the last block's space after it, in the box (an office document's)
+	}
 	p.left, p.right, p.top, p.bottom = saved[0], saved[1], saved[2], saved[3]
 	p.collect, p.collected, p.gapNext, p.fixed, p.y = savedCollect, savedRefs, savedGap, savedFixed, savedY
-	h := 0.0
+	h, reach := 0.0, 0.0
 	for i, l := range lines {
 		if i > 0 {
 			h += l.gap
 		}
+		reach = max(reach, h+l.reach)
 		h += l.h
 	}
-	return lines, h
+	return lines, max(h+tail, reach)
 }
 
 // drawFloat draws a float at x, y: its fill, picture, blocks, border.

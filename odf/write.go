@@ -36,6 +36,7 @@ type writer struct {
 	newMedia []office.Part
 	used     map[string]bool // styles used, "family/name"
 	quietIDs map[string]bool
+	grids    int // grid tables written without a name
 	existing map[string]bool
 	// openLists are the lists being written, outermost first
 	openLists []*openList
@@ -216,7 +217,7 @@ func unitsOf(top *model.Block) []unit {
 	var walk func(b *model.Block, quote bool)
 	walk = func(b *model.Block, quote bool) {
 		switch {
-		case isFrame(b):
+		case isFrame(b), isGrid(b):
 			out = append(out, unit{b: b, top: top, quote: quote, id: b.Attr.ID})
 			return
 		}

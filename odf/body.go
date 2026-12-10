@@ -110,6 +110,9 @@ func (r *reader) element(e *office.Node) item {
 		if it, ok := r.table(e); ok {
 			return it
 		}
+		if it, ok := r.gridTable(e); ok {
+			return it
+		}
 	}
 	return rawItem(e)
 }
@@ -400,7 +403,7 @@ func rowsOf(e *office.Node) (rows []*office.Node, header bool, ok bool) {
 // table reads a table that maps: one paragraph a cell, nothing spanned.
 func (r *reader) table(e *office.Node) (item, bool) {
 	rows, header, ok := rowsOf(e)
-	if !ok {
+	if !ok || !header { // a table with no header row is a grid: a pipe table has one
 		return item{}, false
 	}
 	tb := &model.Block{Kind: model.Table, Header: true}
@@ -408,9 +411,6 @@ func (r *reader) table(e *office.Node) (item, bool) {
 		tb.Attr.Classes = []string{office.StyleName(s)}
 	}
 	it := item{kind: "table", block: tb}
-	if !header {
-		it.opaque = append(it.opaque, "table without header row")
-	}
 	for _, tr := range rows {
 		var row [][]model.Inline
 		for _, tc := range tr.Elements() {

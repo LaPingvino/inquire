@@ -84,6 +84,7 @@ func (r *renderer) inlines(out *[]prose.Span, ins []model.Inline, f fmtState) {
 			img.W, img.H = attrLen(in.Attr, "width"), attrLen(in.Attr, "height")
 			if in.Attr.Get("anchor") == "paragraph" {
 				img.Anchored, img.X, img.Y = true, signedLen(in.Attr, "x"), signedLen(in.Attr, "y")
+				img.Through = in.Attr.Get("wrap") == "through"
 			}
 			*out = append(*out, prose.Span{Text: in.Text, Link: f.link, Image: img})
 		case model.Span:

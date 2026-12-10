@@ -143,7 +143,8 @@ type Layout struct {
 	// when it starts: the text flows around them.
 	Floats func(n int) []*Float
 	// SpaceAtTop keeps a block's space before it at the top of a frame
-	// (an office document's)
+	// and the last block's space after it at the foot of a box (a float,
+	// a cell), as office documents do
 	SpaceAtTop bool
 }
 

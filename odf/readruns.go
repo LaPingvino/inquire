@@ -345,6 +345,9 @@ func (r *reader) pictureOf(k *office.Node) (model.Inline, bool) {
 		in.Attr.Set("anchor", "paragraph")
 		in.Attr.Set("x", cmLen(readLenOr0(k.Get(SVG, "x"))))
 		in.Attr.Set("y", cmLen(readLenOr0(k.Get(SVG, "y"))))
+		if r.graphic(k.Get(Draw, "style-name"), Style, "wrap") == "run-through" {
+			in.Attr.Set("wrap", "through") // the text runs over it, not under it
+		}
 	}
 	return in, true
 }

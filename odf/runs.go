@@ -321,6 +321,13 @@ func (w *writer) picture(in *model.Inline) string {
 				anchor += ` svg:` + k + `="` + ptLen(&pl) + `"`
 			}
 		}
+		wrap := "none" // the paragraph's text under it
+		if in.Attr.Get("wrap") == "through" {
+			wrap = `run-through" style:run-through="foreground`
+		}
+		anchor += ` draw:style-name="` + w.autoStyle("graphic", ` style:parent-style-name="Graphics"`,
+			`<style:graphic-properties style:wrap="`+wrap+`" style:vertical-pos="from-top" style:vertical-rel="paragraph"`+
+				` style:horizontal-pos="from-left" style:horizontal-rel="paragraph"/>`) + `"`
 	}
 	fmt.Fprintf(&b, `<draw:frame draw:name="%sPicture%d" %s svg:width="%s" svg:height="%s" draw:z-index="0">`+
 		`<draw:image xlink:href="%s" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>`,

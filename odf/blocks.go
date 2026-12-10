@@ -99,12 +99,18 @@ func (w *writer) unitXML(u unit, t *tmpl) string {
 		}
 		return w.frameUnit(u.b)
 	}
+	if isGrid(u.b) {
+		return w.gridXML(u.b)
+	}
 	switch u.b.Kind {
 	case model.Table:
 		return w.table(u, t)
 	case model.List:
 		return w.list(u, t)
 	case model.Raw, model.Pause:
+		if emptyPara(u.b) && t == nil {
+			return w.para(u, nil) // an empty paragraph: its line of space
+		}
 		return ""
 	case model.Code:
 		if f, ok := strings.CutPrefix(u.b.Lang, "="); ok {
@@ -118,6 +124,12 @@ func (w *writer) unitXML(u unit, t *tmpl) string {
 		return `<text:p text:style-name="HorizontalLine"/>`
 	}
 	return w.para(u, t)
+}
+
+// emptyPara reports whether a block is an empty paragraph the import
+// kept (raw, its text none).
+func emptyPara(b *model.Block) bool {
+	return b.Kind == model.Raw && b.Attr.Get("kind") == "text:p" && b.Attr.Get("text") == ""
 }
 
 func (w *writer) para(u unit, t *tmpl) string {

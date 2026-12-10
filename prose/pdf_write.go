@@ -407,6 +407,9 @@ type pdfWriter struct {
 	// topGap is the space before the next line at the top of a frame,
 	// kept there (Layout.SpaceAtTop)
 	topGap float64
+	// reach is how far under the next line's top what is anchored to it
+	// reaches (footLine.reach)
+	reach float64
 }
 
 // familyFace is the PDF's face for a family ("" if PDFFonts.Family has
@@ -528,7 +531,11 @@ func (p *pdfWriter) pic(img *Image) *pic {
 func (p *pdfWriter) drawPic(pc *pic, x, y, w, h float64) {
 	if pc.vec != nil {
 		d := p.d
-		if s, ok := d.(shifted); ok { // drawn on the page itself, shifted here
+		for { // drawn on the page itself, shifted here (a frame's in a column's)
+			s, ok := d.(shifted)
+			if !ok {
+				break
+			}
 			d, x = s.Drawer, x+s.dx
 		}
 		pc.vec.Draw(d, x, y, w, h)
@@ -558,6 +565,10 @@ type note struct {
 type footLine struct {
 	gap, h float64
 	draw   func(y float64)
+	// reach is how far under its top what is anchored to it reaches (a
+	// picture drawn from its paragraph's corner): a box it is laid out in
+	// is at least as tall
+	reach float64
 }
 
 func (p *pdfWriter) setup() {
@@ -837,7 +848,8 @@ func (p *pdfWriter) emit(h float64, refs []*note, draw func(y float64)) {
 		p.tag.SetStruct(was)
 	}
 	if p.collect != nil {
-		*p.collect = append(*p.collect, footLine{gap: p.gapNext, h: h, draw: line})
+		*p.collect = append(*p.collect, footLine{gap: p.gapNext, h: h, draw: line, reach: p.reach})
+		p.reach = 0
 		p.gapNext = 0
 		*p.collected = append(*p.collected, refs...)
 		return
@@ -1907,7 +1919,10 @@ func (p *pdfWriter) flow(spans []Span, base style, left, right float64, a align,
 // (left of the text column's) on the right, its lines right-aligned.
 func (p *pdfWriter) flowHanging(spans []Span, base style, left, right, hang float64, a align, first func(y float64)) {
 	lh := base.lineHeight()
-	ps, anchored := p.pullAnchored(p.pieces(spans, base), base)
+	ps, anchored, text := p.pullAnchored(p.pieces(spans, base), base)
+	if text && p.textUnder(anchored, left, right, hang, rtlPieces(ps)) {
+		anchored = nil
+	}
 	defer func(was func(int) float64) { p.tabStart = was }(p.tabStart)
 	p.tabStart = func(i int) float64 { // a line's start from the paragraph's indent
 		if i == 0 {
@@ -1944,6 +1959,9 @@ func (p *pdfWriter) flowHanging(spans []Span, base style, left, right, hang floa
 		if base.lh.set() {
 			tall, baseAt = p.officeLineOf(line, base)
 		}
+		if i == 0 {
+			p.reach = p.anchoredReach(anchored)
+		}
 		p.emit(tall, refs(line), func(y float64) {
 			if i == 0 && first != nil {
 				first(y)
@@ -1968,10 +1986,9 @@ func (p *pdfWriter) flowHanging(spans []Span, base style, left, right, hang floa
 }
 
 // pullAnchored takes the pictures anchored to the paragraph out of its
-// pieces: drawn from its corner, its lines not moved for them. A
-// paragraph with nothing else is an empty line.
-func (p *pdfWriter) pullAnchored(ps []piece, base style) ([]piece, []*Image) {
-	var anchored []*Image
+// pieces, drawn from its corner; text reports whether it has text
+// besides them. A paragraph with nothing else is an empty line.
+func (p *pdfWriter) pullAnchored(ps []piece, base style) (rest []piece, anchored []*Image, text bool) {
 	ps = slices.DeleteFunc(ps, func(pc piece) bool {
 		if pc.anchored != nil {
 			anchored = append(anchored, pc.anchored)
@@ -1979,9 +1996,31 @@ func (p *pdfWriter) pullAnchored(ps []piece, base style) ([]piece, []*Image) {
 		return pc.anchored != nil
 	})
 	if len(anchored) > 0 && len(ps) == 0 {
-		ps = p.pieces([]Span{{Text: "\u00a0"}}, base)
+		return p.pieces([]Span{{Text: "\u00a0"}}, base), anchored, false
 	}
-	return ps, anchored
+	return ps, anchored, len(anchored) > 0
+}
+
+// textUnder puts a paragraph's text under the pictures anchored to it
+// that it does not run over, drawing them in the room it leaves; false
+// when there is none to leave.
+func (p *pdfWriter) textUnder(anchored []*Image, left, right, hang float64, rtl bool) bool {
+	var under []*Image
+	for _, img := range anchored {
+		if !img.Through {
+			under = append(under, img)
+		}
+	}
+	r := p.anchoredReach(under)
+	if r <= 0 {
+		return false
+	}
+	at := left + hang
+	if rtl {
+		at = p.left + p.right - right + hang
+	}
+	p.emit(r, nil, func(y float64) { p.drawAnchored(anchored, at, y) })
+	return true
 }
 
 // lineX is where line i of a paragraph starts: after its indents (the
@@ -2006,6 +2045,34 @@ func (p *pdfWriter) lineX(line []piece, i int, left, wide, hang float64, a align
 	return x
 }
 
+// anchoredReach is how far under a paragraph's top its anchored
+// pictures reach.
+func (p *pdfWriter) anchoredReach(imgs []*Image) float64 {
+	r := 0.0
+	for _, img := range imgs {
+		if pc := p.pic(img); pc.err == nil {
+			_, h := anchoredSize(img, pc)
+			r = max(r, img.Y+h)
+		}
+	}
+	return r
+}
+
+// anchoredSize is an anchored picture's size: as given, the other side
+// by its proportions, else its own at 96 dpi.
+func anchoredSize(img *Image, pc *pic) (w, h float64) {
+	w, h = img.W, img.H
+	switch {
+	case w > 0 && h == 0:
+		h = w * float64(pc.h) / float64(pc.w)
+	case h > 0 && w == 0:
+		w = h * float64(pc.w) / float64(pc.h)
+	case w == 0:
+		w, h = float64(pc.w)*0.75, float64(pc.h)*0.75
+	}
+	return w, h
+}
+
 // drawAnchored draws pictures anchored to a paragraph from its corner
 // (left, top).
 func (p *pdfWriter) drawAnchored(imgs []*Image, left, top float64) {
@@ -2014,15 +2081,7 @@ func (p *pdfWriter) drawAnchored(imgs []*Image, left, top float64) {
 		if pc.err != nil {
 			continue
 		}
-		w, h := img.W, img.H
-		switch {
-		case w > 0 && h == 0:
-			h = w * float64(pc.h) / float64(pc.w)
-		case h > 0 && w == 0:
-			w = h * float64(pc.w) / float64(pc.h)
-		case w == 0:
-			w, h = float64(pc.w)*0.75, float64(pc.h)*0.75
-		}
+		w, h := anchoredSize(img, pc)
 		p.drawPic(pc, left+img.X, top+img.Y, w, h)
 	}
 }
@@ -2440,6 +2499,12 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 		}
 		defer p.open("Table")()
 		p.table(b, left)
+	case CellTable:
+		if !first || p.spaceAtTop() {
+			p.gap(gapBefore(look, 0))
+		}
+		defer p.open("Table")()
+		p.grid(b, left)
 	}
 }
 
@@ -2618,7 +2683,8 @@ func (p *pdfWriter) table(b *Block, left float64) {
 	}
 	rtl := rtlPieces(first)
 	for ri, r := range b.Rows {
-		st := style{size: textSize, bold: ri == 0}
+		head := ri == 0 && !b.Headless
+		st := style{size: textSize, bold: head}
 		cells := make([][][]piece, cols)
 		cellRTL := make([]bool, cols)
 		h := lh
@@ -2645,7 +2711,7 @@ func (p *pdfWriter) table(b *Block, left float64) {
 		closeRow := p.open("TR")
 		cellEls := make([]*pdfw.StructElem, cols)
 		for c := range cellEls {
-			if ri == 0 {
+			if head {
 				cellEls[c] = p.tag.OpenStruct("TH")
 				if cellEls[c] != nil {
 					cellEls[c].Attrs = "<< /O /Table /Scope /Column >>"
@@ -2667,7 +2733,7 @@ func (p *pdfWriter) table(b *Block, left float64) {
 				if rtl {
 					x -= widths[c]
 				}
-				if ri == 0 {
+				if head {
 					p.d.SetFillColor(235, 235, 235)
 					p.d.Rect(x, top, widths[c], h, "FD")
 				} else {

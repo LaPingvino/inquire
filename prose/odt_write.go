@@ -146,6 +146,8 @@ func (w *odtWriter) block(b *strings.Builder, bl *Block, pstyle string) {
 		b.WriteString(`<text:p text:style-name="P_break">* * *</text:p>`)
 	case Table:
 		w.table(b, bl)
+	case CellTable:
+		w.blocks(b, cellBlocks(bl), pstyle)
 	}
 }
 

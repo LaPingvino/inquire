@@ -560,6 +560,9 @@ func (r *renderer) lowered(b *model.Block, def string) []*prose.Block {
 		if b.Attr.Style() == "notes" {
 			return nil // speaker notes are not printed
 		}
+		if b.Attr.Get("table") == "grid" {
+			return []*prose.Block{r.grid(b, def)}
+		}
 		return r.blocks(b.Children, r.styleOf(b, def))
 	case model.Code:
 		if strings.HasPrefix(b.Lang, "=") {
@@ -575,9 +578,7 @@ func (r *renderer) lowered(b *model.Block, def string) []*prose.Block {
 			}
 			t.Rows = append(t.Rows, cells)
 		}
-		if !b.Header && len(t.Rows) > 0 { // prose's tables have a header row: an empty one
-			t.Rows = append([][][]prose.Span{make([][]prose.Span, len(t.Rows[0]))}, t.Rows...)
-		}
+		t.Headless = !b.Header
 		return []*prose.Block{t}
 	case model.Break:
 		return []*prose.Block{{Kind: prose.Rule}}
