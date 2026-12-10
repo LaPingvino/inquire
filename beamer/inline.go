@@ -3,6 +3,7 @@ package beamer
 import (
 	"strings"
 
+	"github.com/LaPingvino/inquire/latex"
 	"github.com/LaPingvino/inquire/model"
 )
 
@@ -162,7 +163,7 @@ func (p *inl) command(s string, i int) int {
 	switch name {
 	case "ensuremath":
 		if arg, next, ok := group(s, n); ok {
-			for c, cmd := range mathSymbols {
+			for c, cmd := range latex.MathSymbols {
 				if strings.TrimSpace(arg) == cmd {
 					p.text(c)
 					return next

@@ -1,7 +1,10 @@
 package formats
 
 import (
+	"fmt"
 	"io"
+	"regexp"
+	"strings"
 
 	"github.com/LaPingvino/inquire/beamer"
 	"github.com/LaPingvino/inquire/bundle"
@@ -9,6 +12,7 @@ import (
 	"github.com/LaPingvino/inquire/fb2"
 	"github.com/LaPingvino/inquire/html"
 	"github.com/LaPingvino/inquire/internal/assets"
+	"github.com/LaPingvino/inquire/latex"
 	"github.com/LaPingvino/inquire/markdown"
 	"github.com/LaPingvino/inquire/odf"
 	"github.com/LaPingvino/inquire/odp"
@@ -32,7 +36,7 @@ func init() {
 	Register(Format{Name: "odt", Title: "OpenDocument text", Extensions: []string{".odt"}, MIME: "application/vnd.oasis.opendocument.text", Read: readODT, Write: writeODT})
 	Register(Format{Name: "pptx", Title: "PowerPoint (OOXML)", Extensions: []string{".pptx"}, MIME: "application/vnd.openxmlformats-officedocument.presentationml.presentation", Write: writePPTX})
 	Register(Format{Name: "odp", Title: "OpenDocument presentation", Extensions: []string{".odp"}, MIME: "application/vnd.oasis.opendocument.presentation", Write: writeODP})
-	Register(Format{Name: "latex", Title: "LaTeX (Beamer for slides)", Extensions: []string{".tex", ".latex"}, MIME: "application/x-tex", Read: readBeamer, Write: writeLaTeX})
+	Register(Format{Name: "latex", Title: "LaTeX (Beamer for slides)", Extensions: []string{".tex", ".latex"}, MIME: "application/x-tex", Read: readLaTeX, Write: writeLaTeX})
 	Register(Format{Name: "beamer", Title: "Beamer slides (LaTeX)", Read: readBeamer, Write: writeBeamer})
 	Register(Format{Name: "pdf", Title: "PDF", Extensions: []string{".pdf"}, MIME: "application/pdf", Write: writePDF})
 }
@@ -144,6 +148,21 @@ func readBeamer(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) 
 	return beamer.ImportWith(string(data), opt.ReadAsset)
 }
 
+var documentClass = regexp.MustCompile(`\\documentclass\s*(\[[^\]]*\])?\s*\{([^}]*)\}`)
+
+// readLaTeX reads Beamer (LaTeX documents of other classes are not read
+// yet: it says so rather than make slides of them).
+func readLaTeX(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
+	data, err := all(r, size)
+	if err != nil {
+		return nil, err
+	}
+	if m := documentClass.FindSubmatch(data); m != nil && strings.TrimSpace(string(m[2])) != "beamer" {
+		return nil, fmt.Errorf("reading LaTeX of class %s is not built yet (Beamer is)", m[2])
+	}
+	return beamer.ImportWith(string(data), opt.ReadAsset)
+}
+
 func writeBeamer(b *bundle.Bundle, w io.Writer, opt Options) error {
 	if _, err := io.WriteString(w, beamer.Write(b)); err != nil {
 		return err
@@ -151,9 +170,15 @@ func writeBeamer(b *bundle.Bundle, w io.Writer, opt Options) error {
 	return assets.Put(b.Files, opt.WriteAsset)
 }
 
-// writeLaTeX is Beamer for slides, else an article or report.
+// writeLaTeX is Beamer for slides, else an article.
 func writeLaTeX(b *bundle.Bundle, w io.Writer, opt Options) error {
-	return writeBeamer(b, w, opt)
+	if b.Meta.Slides() {
+		return writeBeamer(b, w, opt)
+	}
+	if err := latex.Write(b, w, latex.Options{ShowChanges: opt.ShowChanges}); err != nil {
+		return err
+	}
+	return assets.Put(b.Files, opt.WriteAsset)
 }
 
 func writePDF(b *bundle.Bundle, w io.Writer, opt Options) error {

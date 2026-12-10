@@ -185,3 +185,34 @@ func TestOfficeToMarkdown(t *testing.T) {
 		}
 	}
 }
+
+// .tex is Beamer for slides and an article for documents; an article
+// is not read as slides.
+func TestTeX(t *testing.T) {
+	f, _ := Lookup(".tex")
+	write := func(src string) string {
+		b, err := bundle.Parse(src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var buf bytes.Buffer
+		if err := f.Write(b, &buf, Options{}); err != nil {
+			t.Fatal(err)
+		}
+		return buf.String()
+	}
+	doc := write(sample)
+	if !strings.Contains(doc, `\documentclass{article}`) || !strings.Contains(doc, `\section{Title}`) {
+		t.Errorf("document:\n%s", doc)
+	}
+	deck := write("+++\n[meta]\nkind = \"slides\"\n+++\n# A\n\n## B\n\n- x\n")
+	if !strings.Contains(deck, `\documentclass{beamer}`) {
+		t.Errorf("slides:\n%s", deck)
+	}
+	if _, err := f.Read(strings.NewReader(doc), int64(len(doc)), Options{}); err == nil || !strings.Contains(err.Error(), "not built") {
+		t.Errorf("article read: %v", err)
+	}
+	if b, err := f.Read(strings.NewReader(deck), int64(len(deck)), Options{}); err != nil || !b.Meta.Slides() {
+		t.Errorf("beamer read: %v", err)
+	}
+}
