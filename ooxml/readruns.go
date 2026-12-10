@@ -28,7 +28,7 @@ type pstate struct {
 	fldDepth  int
 	fldInstr  strings.Builder
 	fldResult bool
-	fldKnown  string // the field being read, when InQuire knows it
+	fldKnown  string          // the field being read, when InQuire knows it
 	fldShown  strings.Builder // a mail merge field's result: the value it shows
 
 	field      string // a named field's bookmark is open: its name
