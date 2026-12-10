@@ -104,7 +104,7 @@ func checkSubsetFlat(t *testing.T, path string, keep []int, flatten bool) {
 	for _, g := range keep {
 		kept[g] = true
 	}
-	out, err := subset(src, func(g int) bool { return kept[g] }, flatten)
+	out, err := subset(src, func(g int) bool { return kept[g] }, nil, flatten)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +136,7 @@ func checkSubsetFlat(t *testing.T, path string, keep []int, flatten bool) {
 		}
 	}
 	// the whole font kept: the same outlines
-	all, err := subset(src, func(int) bool { return true }, flatten)
+	all, err := subset(src, func(int) bool { return true }, nil, flatten)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,8 +177,74 @@ func TestSubsetNameKeyed(t *testing.T) {
 
 func TestBadInput(t *testing.T) {
 	for _, b := range [][]byte{nil, {1}, {2, 0, 4, 4}, {1, 0, 4, 4, 0, 0}} {
-		if _, err := Subset(b, nil); err == nil {
+		if _, err := Subset(b, nil, nil); err == nil {
 			t.Errorf("%v: no error", b)
 		}
+	}
+}
+
+// An alias CID is a copy of its glyph, in CID order, past the font's
+// glyphs or at a glyph's number not kept; CIDCount holds the largest.
+func TestSubsetAliases(t *testing.T) {
+	tested := 0
+	for _, path := range []string{
+		firstFont("/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc", "/usr/share/fonts/*/NotoSansCJK*.ttc"),
+		firstFont("/usr/share/fonts/adobe-source-code-pro/SourceCodePro-Regular.otf",
+			"/usr/share/fonts/gsfonts/NimbusMonoPS-Regular.otf", "/usr/share/fonts/*/*.otf"),
+	} {
+		if path == "" {
+			continue
+		}
+		src := cffTable(t, path)
+		if src == nil {
+			continue
+		}
+		orig, err := gocff.Parse(src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := len(orig.Charstrings)
+		kept := map[int]bool{5: true, 36: true}
+		aliases := map[int]int{3: 0, 4: 36, 40: 5}
+		if n < 0xFFFF {
+			aliases[n] = 0
+			aliases[0xFFFF] = 5
+		}
+		out, err := Subset(src, func(g int) bool { return kept[g] }, aliases)
+		if err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		sub, err := gocff.Parse(out)
+		if err != nil {
+			t.Fatalf("%s: subset does not parse: %v", path, err)
+		}
+		cids := readCharset(t, out)
+		if len(cids) != 1+len(kept)+len(aliases) || len(sub.Charstrings) != len(cids) {
+			t.Fatalf("%s: %d glyphs (charset %d), want %d", path, len(sub.Charstrings), len(cids), 1+len(kept)+len(aliases))
+		}
+		for g, cid := range cids {
+			if g > 0 && cid <= cids[g-1] {
+				t.Errorf("%s: CIDs not in order: %v", path, cids)
+			}
+			src := cid
+			if a, ok := aliases[cid]; ok {
+				src = a
+			} else if cid != 0 && !kept[cid] {
+				t.Errorf("%s: glyph %d is CID %d, neither kept nor an alias", path, g, cid)
+			}
+			want, _, _ := orig.LoadGlyph(tables.GlyphID(src))
+			got, _, gerr := sub.LoadGlyph(tables.GlyphID(g))
+			if gerr != nil || !reflect.DeepEqual(got, want) {
+				t.Errorf("%s: CID %d is not glyph %d's outline (%v)", path, cid, src, gerr)
+			}
+		}
+		if _, err := Subset(src, func(g int) bool { return kept[g] }, map[int]int{5: 36}); err == nil {
+			t.Errorf("%s: an alias on a kept glyph's CID: no error", path)
+		}
+		tested++
+		t.Logf("%s: %d glyphs, CIDs %v", filepath.Base(path), n, cids)
+	}
+	if tested == 0 {
+		t.Skip("no OpenType CFF font")
 	}
 }

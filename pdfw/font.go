@@ -285,10 +285,19 @@ func (f *FontFile) IsCFF() bool { return f.isCFF }
 // Font is a font file used in a document: the glyphs shown in it are
 // embedded, a subset of the file, when the document is written.
 type Font struct {
-	file *FontFile
-	res  string
-	obj  int
-	text map[uint16]string // the glyphs used and the text each stands for
+	file  *FontFile
+	res   string
+	obj   int
+	codes map[uint16]codeUse // the content codes (CIDs) used: the glyph each shows, the text it stands for
+	code  map[codeUse]uint16 // each glyph and text's code
+	first map[uint16]uint16  // each glyph's first code
+	next  int                // where the next spare code is looked for (codeFor)
+}
+
+// codeUse is a content code's glyph and the text it stands for.
+type codeUse struct {
+	gid  uint16
+	text string
 }
 
 // AddFont is the document's font for a font file (one for each file).
@@ -299,7 +308,8 @@ func (d *Document) AddFont(ff *FontFile) *Font {
 		}
 	}
 	d.nextFont++
-	f := &Font{file: ff, res: fmt.Sprintf("F%d", d.nextFont), text: map[uint16]string{}}
+	f := &Font{file: ff, res: fmt.Sprintf("F%d", d.nextFont), codes: map[uint16]codeUse{},
+		code: map[codeUse]uint16{}, first: map[uint16]uint16{}}
 	d.fonts = append(d.fonts, f)
 	return f
 }
@@ -307,41 +317,114 @@ func (d *Document) AddFont(ff *FontFile) *Font {
 // File is the font's file.
 func (f *Font) File() *FontFile { return f.file }
 
-func (f *Font) use(gid uint16, text string) {
-	if t, ok := f.text[gid]; !ok || t == "" && text != "" {
-		f.text[gid] = text
+// codeFor is the content code (CID) that shows the glyph gid and is
+// read as text: the glyph's own number, the first time; another code
+// for the same glyph if it stands for other text as well. A ToUnicode
+// map gives each code one text, so two texts on one glyph need two
+// codes: the font's .notdef (glyph 0) shown for every character no font
+// has (the Han, Thai and Hangul of a computer without fonts for them)
+// would otherwise all be read as the first of them, and so would two
+// characters one glyph draws (a space and a no-break space). The other
+// codes are the numbers past the font's glyphs, then those below no
+// glyph used has taken; each maps to its glyph (the CIDToGIDMap, or a
+// CFF font's charset). Text "" (a glyph of a cluster another carries
+// the text of) takes the glyph's first code, and the first text given
+// later is that code's.
+func (f *Font) codeFor(gid uint16, text string) uint16 {
+	if c, ok := f.first[gid]; ok {
+		if text == "" {
+			return c
+		}
+		if u := f.codes[c]; u.text == "" {
+			delete(f.code, u)
+			u.text = text
+			f.codes[c], f.code[u] = u, c
+			return c
+		}
 	}
+	u := codeUse{gid, text}
+	if c, ok := f.code[u]; ok {
+		return c
+	}
+	c := gid
+	if _, taken := f.codes[gid]; taken {
+		var ok bool
+		if c, ok = f.spare(); !ok { // all 65536 taken: the glyph's first code, its text the first's
+			return f.first[gid]
+		}
+	}
+	f.codes[c], f.code[u] = u, c
+	if _, ok := f.first[gid]; !ok {
+		f.first[gid] = c
+	}
+	return c
 }
 
-func (f *Font) used() bool { return len(f.text) > 0 }
+// spare is a code no glyph or text has taken: past the font's glyphs
+// first (no glyph's own number), then down from there; not 0.
+func (f *Font) spare() (uint16, bool) {
+	if f.next == 0 {
+		f.next = f.file.NumGlyphs
+	}
+	for ; f.next <= 0xFFFF; f.next++ {
+		if _, taken := f.codes[uint16(f.next)]; !taken {
+			return uint16(f.next), true
+		}
+	}
+	for c := min(f.file.NumGlyphs, 0x10000) - 1; c > 0; c-- {
+		if _, taken := f.codes[uint16(c)]; !taken {
+			return uint16(c), true
+		}
+	}
+	return 0, false
+}
+
+func (f *Font) used() bool { return len(f.codes) > 0 }
 
 // write writes the font: its Type0 dictionary (f.obj), descendant,
 // descriptor, subset file and ToUnicode map.
 func (f *Font) write(w *writer) error {
-	gids := make([]uint16, 0, len(f.text)+1)
-	for g := range f.text {
-		gids = append(gids, g)
+	codes := make([]uint16, 0, len(f.codes))
+	for c := range f.codes {
+		codes = append(codes, c)
 	}
-	slices.Sort(gids)
+	slices.Sort(codes)
 	keep := map[uint16]bool{0: true}
-	for _, g := range gids {
+	aliases := map[int]int{} // the codes that are not their glyph's number: the glyph each shows
+	for _, c := range codes {
+		g := f.codes[c].gid
 		keep[g] = true
+		if c != g {
+			aliases[int(c)] = int(g)
+		}
 	}
 	ff := f.file
 	var file []byte
 	var gidMap []uint16 // a TrueType subset's glyph for each CID (the original glyph's number)
 	var err error
 	if ff.isCFF {
-		file, err = cff.Subset(ff.table("CFF "), func(g int) bool { return keep[uint16(g)] })
+		file, err = cff.Subset(ff.table("CFF "), func(g int) bool { return keep[uint16(g)] }, aliases)
 	} else {
 		file, gidMap, err = subsetTrueType(ff, keep)
+		if err == nil && len(aliases) > 0 {
+			gidMap = append([]uint16(nil), gidMap...)
+			for c, g := range aliases {
+				for c >= len(gidMap) {
+					gidMap = append(gidMap, 0)
+				}
+				gidMap[c] = gidMap[g]
+			}
+		}
 	}
 	if err != nil {
 		return fmt.Errorf("pdfw: embedding %s: %w", ff.PostScriptName, err)
 	}
 	h := sha256.New()
-	for _, g := range gids {
-		h.Write([]byte{byte(g >> 8), byte(g)})
+	for _, c := range codes {
+		h.Write([]byte{byte(c >> 8), byte(c)})
+		if g := f.codes[c].gid; g != c {
+			h.Write([]byte{byte(g >> 8), byte(g)})
+		}
 	}
 	h.Write([]byte(ff.PostScriptName))
 	sum := h.Sum(nil)
@@ -369,7 +452,7 @@ func (f *Font) write(w *writer) error {
 	}
 	w.obj(cid, fmt.Sprintf("<< /Type /Font /Subtype %s /BaseFont %s "+
 		"/CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor %s /DW %s /W %s%s >>",
-		sub, name(base), ref(desc), num(ff.Width(0)), f.widths(gids), extra))
+		sub, name(base), ref(desc), num(ff.Width(0)), f.widths(codes), extra))
 	flags := 4 // symbolic
 	if ff.FixedPitch {
 		flags |= 1
@@ -387,25 +470,26 @@ func (f *Font) write(w *writer) error {
 	} else {
 		w.stream(fileObj, fmt.Sprintf("/Length1 %d ", len(file)), file, false)
 	}
-	w.stream(toUni, "", f.toUnicode(gids), false)
+	w.stream(toUni, "", f.toUnicode(codes), false)
 	return nil
 }
 
-// widths is the /W array of the glyphs used: runs of consecutive glyphs.
-func (f *Font) widths(gids []uint16) string {
+// widths is the /W array of the codes used (sorted), each its glyph's
+// width: runs of consecutive codes.
+func (f *Font) widths(codes []uint16) string {
 	var b strings.Builder
 	b.WriteByte('[')
-	for i := 0; i < len(gids); {
+	for i := 0; i < len(codes); {
 		j := i + 1
-		for j < len(gids) && gids[j] == gids[j-1]+1 {
+		for j < len(codes) && codes[j] == codes[j-1]+1 {
 			j++
 		}
-		fmt.Fprintf(&b, "%d [", gids[i])
+		fmt.Fprintf(&b, "%d [", codes[i])
 		for k := i; k < j; k++ {
 			if k > i {
 				b.WriteByte(' ')
 			}
-			b.WriteString(num(f.file.Width(gids[k])))
+			b.WriteString(num(f.file.Width(f.codes[codes[k]].gid)))
 		}
 		b.WriteString("] ")
 		i = j
@@ -414,17 +498,17 @@ func (f *Font) widths(gids []uint16) string {
 	return b.String()
 }
 
-// toUnicode is the ToUnicode CMap: each glyph used to the text it stands
-// for (in UTF-16BE, astral characters as surrogate pairs).
-func (f *Font) toUnicode(gids []uint16) []byte {
+// toUnicode is the ToUnicode CMap: each code used (sorted) to the text
+// it stands for (in UTF-16BE, astral characters as surrogate pairs).
+func (f *Font) toUnicode(codes []uint16) []byte {
 	var b bytes.Buffer
 	b.WriteString("/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n" +
 		"/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n" +
 		"/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n" +
 		"1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n")
 	var entries []string
-	for _, g := range gids {
-		t := f.text[g]
+	for _, g := range codes {
+		t := f.codes[g].text
 		if t == "" {
 			continue
 		}
