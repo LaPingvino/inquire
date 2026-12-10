@@ -6,7 +6,6 @@ import (
 
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
-	"github.com/LaPingvino/inquire/units"
 )
 
 // ctx is where blocks are written: the style plain paragraphs take, and
@@ -77,31 +76,8 @@ func (w *writer) paraStyle(bl *model.Block, c ctx) int {
 // direct are a block's own paragraph properties, from its attributes
 // (named as styles.toml's properties).
 func (w *writer) direct(bl *model.Block) []byte {
-	var p style.Props
 	a := bl.Attr
-	if v := a.Get("align"); v != "" {
-		p.Align = &v
-	}
-	for _, l := range []struct {
-		key string
-		dst **units.Length
-	}{{"space-before", &p.SpaceBefore}, {"space-after", &p.SpaceAfter}, {"indent-left", &p.IndentLeft},
-		{"indent-right", &p.IndentRight}, {"indent-first", &p.IndentFirst}} {
-		if v := a.Get(l.key); v != "" {
-			if f, err := units.ParseLength(v); err == nil {
-				x := units.Length(f)
-				*l.dst = &x
-			}
-		}
-	}
-	for _, f := range []struct {
-		key string
-		dst **bool
-	}{{"keep-with-next", &p.KeepWithNext}, {"page-break-before", &p.PageBreakBefore}} {
-		if v, err := strconv.ParseBool(a.Get(f.key)); err == nil {
-			*f.dst = &v
-		}
-	}
+	p, _ := style.Direct(a, false)
 	if bl.Kind == model.Heading && a.Style() != "" {
 		lvl := min(max(bl.Level, 1), 9)
 		p.OutlineLevel = &lvl
@@ -241,20 +217,18 @@ func (w *writer) span(in model.Inline, c cstate) cstate {
 	default:
 		c.cstyle = w.styles.char(cl)
 	}
-	a := in.Attr
-	if v := a.Get("font"); v != "" {
-		c.font, c.mono = v, false
+	d, _ := style.Direct(in.Attr, true)
+	if d.Font != nil {
+		c.font, c.mono = *d.Font, false
 	}
-	if v := a.Get("size"); v != "" {
-		if f, err := units.ParseLength(v); err == nil {
-			c.size = f
-		}
+	if d.Size != nil {
+		c.size = d.Size.Pt()
 	}
-	if v := a.Get("color"); v != "" {
-		c.color = v
+	if d.Color != nil {
+		c.color = *d.Color
 	}
-	if v, err := strconv.ParseBool(a.Get("underline")); err == nil {
-		c.under = v
+	if d.Underline != nil {
+		c.under = *d.Underline
 	}
 	return c
 }

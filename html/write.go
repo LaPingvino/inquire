@@ -26,7 +26,6 @@ import (
 	"github.com/LaPingvino/inquire/internal/metaview"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
-	"github.com/LaPingvino/inquire/units"
 )
 
 // Options change how a document is written.
@@ -162,31 +161,8 @@ func Esc(s string) string {
 // page-break-before…) as its style attribute, lengths in em of its
 // style's size; "" for none. The data- attributes keep them too.
 func (f *Fragment) direct(b *model.Block) string {
-	var p style.Props
-	a, set := b.Attr, false
-	if v := a.Get("align"); v != "" {
-		p.Align, set = &v, true
-	}
-	for _, l := range []struct {
-		key string
-		dst **units.Length
-	}{{"space-before", &p.SpaceBefore}, {"space-after", &p.SpaceAfter}, {"indent-left", &p.IndentLeft},
-		{"indent-right", &p.IndentRight}, {"indent-first", &p.IndentFirst}} {
-		if v := a.Get(l.key); v != "" {
-			if x, err := units.ParseLength(v); err == nil {
-				n := units.Length(x)
-				*l.dst, set = &n, true
-			}
-		}
-	}
-	for _, k := range []struct {
-		key string
-		dst **bool
-	}{{"keep-with-next", &p.KeepWithNext}, {"page-break-before", &p.PageBreakBefore}} {
-		if v, err := strconv.ParseBool(a.Get(k.key)); err == nil {
-			*k.dst, set = &v, true
-		}
-	}
+	a := b.Attr
+	p, set := style.Direct(a, false)
 	if !set {
 		return ""
 	}
