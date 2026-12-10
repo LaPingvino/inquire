@@ -20,7 +20,7 @@ func TestShadedCellsRead(t *testing.T) {
 		`<w:tr><w:trPr><w:tblHeader/></w:trPr>` + tc("Name", shd) + tc("Value", shd) + `</w:tr>` +
 		`<w:tr>` + tc("a", "") + tc("1", "") + `</w:tr></w:tbl>`
 	got := readBody(t, body)
-	for _, want := range []string{`header-rows=1`, `::: {table=cell background="#d9e2f3"}` + "\nName"} {
+	for _, want := range []string{`header-rows=1`, `::: {table=cell background="#D9E2F3"}` + "\nName"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %q:\n%s", want, got)
 		}
