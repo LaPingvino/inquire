@@ -3,6 +3,8 @@ package mdtext
 import (
 	"regexp"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/syntax"
@@ -31,11 +33,11 @@ func (mw *mdWriter) inlines(ins []model.Inline) string {
 			sb.WriteString("\\\n")
 			continue
 		case model.Emph:
-			sb.WriteString(delimit("*", mw.emphInlines(in.Children)))
+			sb.WriteString(mw.marked("*", "{_", "_}", mw.emphInlines(in.Children), lastRune(&sb), nextRune(ins, i)))
 		case model.Strong:
-			sb.WriteString(delimit("**", mw.emphInlines(in.Children)))
+			sb.WriteString(mw.marked("**", "{*", "*}", mw.emphInlines(in.Children), lastRune(&sb), nextRune(ins, i)))
 		case model.Strike:
-			sb.WriteString(delimit("~~", mw.inlines(in.Children)))
+			sb.WriteString(mw.marked("~~", "{-", "-}", mw.inlines(in.Children), lastRune(&sb), nextRune(ins, i)))
 		case model.Sub, model.Sup:
 			sb.WriteString(mw.subSup(in))
 		case model.CodeSpan:
@@ -225,6 +227,71 @@ func delimit(mark, s string) string {
 	trimmed := strings.TrimRight(core, " \n")
 	trail := core[len(trimmed):]
 	return lead + mark + trimmed + mark + trail
+}
+
+// marked is s between Markdown's marks, or in the twin Djot's explicit
+// ones ({_x_}, {*x*}, {-x-}, which the twin reads too) where
+// CommonMark's flanking rules would not let the marks open or close:
+// ~~l[i]{.U}~~c cannot close before the c.
+func (mw *mdWriter) marked(mark, open, closing, s string, prev, next rune) string {
+	core := strings.TrimLeft(s, " \n")
+	trimmed := strings.TrimRight(core, " \n")
+	if trimmed == "" || !mw.opt.Twin {
+		return delimit(mark, s)
+	}
+	if len(core) < len(s) {
+		prev = ' '
+	}
+	if len(trimmed) < len(core) {
+		next = ' '
+	}
+	first, _ := utf8.DecodeRuneInString(trimmed)
+	last, _ := utf8.DecodeLastRuneInString(trimmed)
+	if Flanks(prev, first, last, next) {
+		return delimit(mark, s)
+	}
+	return s[:len(s)-len(core)] + open + trimmed + closing + core[len(trimmed):]
+}
+
+// Flanks tells whether a pair of Markdown marks (*, **, ~~) can open
+// between prev and first and close between last and next, by
+// CommonMark's flanking rules (0: the start or end of the text).
+func Flanks(prev, first, last, next rune) bool {
+	space := func(r rune) bool { return r == 0 || unicode.IsSpace(r) }
+	punct := func(r rune) bool { return unicode.IsPunct(r) || unicode.IsSymbol(r) }
+	opens := !space(first) && (!punct(first) || space(prev) || punct(prev))
+	closes := !space(last) && (!punct(last) || space(next) || punct(next))
+	return opens && closes
+}
+
+func lastRune(sb *strings.Builder) rune {
+	r, _ := utf8.DecodeLastRuneInString(sb.String())
+	if r == utf8.RuneError {
+		return 0
+	}
+	return r
+}
+
+// nextRune is the first character written after ins[i], near enough:
+// most inlines other than text start with a mark.
+func nextRune(ins []model.Inline, i int) rune {
+	if ins[i].Attr.String() != "" {
+		return '{'
+	}
+	if i+1 >= len(ins) {
+		return 0
+	}
+	switch n := ins[i+1]; n.Kind {
+	case model.Text:
+		r, _ := utf8.DecodeRuneInString(n.Text)
+		if r == '\\' || r == utf8.RuneError {
+			return 0
+		}
+		return r
+	case model.SoftBreak, model.HardBreak:
+		return ' '
+	}
+	return '['
 }
 
 func codeSpan(s string) string {

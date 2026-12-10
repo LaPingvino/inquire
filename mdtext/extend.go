@@ -213,7 +213,7 @@ func (n *braceNode) Kind() ast.NodeKind { return kindBrace }
 
 func (n *braceNode) Dump(src []byte, level int) { ast.DumpHelper(n, src, level, nil, nil) }
 
-var braceClose = map[string]string{"{{": "}}", "{++": "++}", "{--": "--}", "{~~": "~~}", "{==": "==}", "{>>": "<<}", "{-": "-}"}
+var braceClose = map[string]string{"{{": "}}", "{++": "++}", "{--": "--}", "{~~": "~~}", "{==": "==}", "{>>": "<<}", "{-": "-}", "{_": "_}", "{*": "*}"}
 
 // braceParser reads the brace openers; one runs on within its paragraph
 // across lines (a field stays on one line), before emphasis and GFM's
@@ -225,13 +225,19 @@ func (braceParser) Trigger() []byte { return []byte{'{'} }
 func (braceParser) Parse(_ ast.Node, block text.Reader, _ parser.Context) ast.Node {
 	line, _ := block.PeekLine()
 	open := ""
-	for _, o := range []string{"{{", "{++", "{--", "{~~", "{==", "{>>", "{-"} {
+	for _, o := range []string{"{{", "{++", "{--", "{~~", "{==", "{>>", "{-", "{_", "{*"} {
 		if bytes.HasPrefix(line, []byte(o)) {
 			open = o
 			break
 		}
 	}
 	if open == "" {
+		// an attribute block, read from the source as it is, so that
+		// goldmark does not undo the escapes in its quoted values
+		if _, _, n, ok := djot.ParseAttr(string(line)); ok {
+			block.Advance(n)
+			return &attrNode{text: string(line[:n])}
+		}
 		return nil
 	}
 	cl := []byte(braceClose[open])
@@ -263,6 +269,80 @@ func (braceParser) Parse(_ ast.Node, block text.Reader, _ parser.Context) ast.No
 }
 
 func (braceParser) CloseBlock(ast.Node, parser.Context) {}
+
+// spanOpenParser takes the [ that opens a [span]{attrs} (its ] later on
+// the line followed by attributes) and that ] as text, before goldmark's link
+// parser sees it: spans are made from text afterwards, and goldmark
+// measures its 999-byte link label limit from the oldest open [, so a
+// long span would turn the links and pictures in it back into text.
+type spanOpenParser struct{}
+
+func (spanOpenParser) Trigger() []byte { return []byte{'[', ']'} }
+
+func (spanOpenParser) Parse(_ ast.Node, block text.Reader, _ parser.Context) ast.Node {
+	line, seg := block.PeekLine()
+	if line[0] == '[' && !opensSpan(line) || line[0] == ']' && !attrsAt(line[1:]) {
+		return nil
+	}
+	block.Advance(1)
+	return ast.NewTextSegment(text.NewSegment(seg.Start, seg.Start+1))
+}
+
+// opensSpan tells whether the [ at line[0] closes later on the line
+// with ]{attributes}.
+func opensSpan(line []byte) bool {
+	depth := 0
+	for i := 0; i < len(line); i++ {
+		switch line[i] {
+		case '\\':
+			i++
+		case '`':
+			n := 1
+			for i+n < len(line) && line[i+n] == '`' {
+				n++
+			}
+			if end := bytes.Index(line[i+n:], line[i:i+n]); end >= 0 {
+				i += n + end + n - 1
+			} else {
+				i += n - 1
+			}
+		case '[':
+			depth++
+		case ']':
+			depth--
+			if depth == 0 {
+				return attrsAt(line[i+1:])
+			}
+		}
+	}
+	return false
+}
+
+// attrsAt tells whether s starts with {attributes} (not {=format}).
+func attrsAt(s []byte) bool {
+	if len(s) == 0 || s[0] != '{' {
+		return false
+	}
+	_, format, _, ok := djot.ParseAttr(string(s))
+	return ok && format == ""
+}
+
+func (spanOpenParser) CloseBlock(ast.Node, parser.Context) {}
+
+// attrNode is {attributes} as written; conversion puts it on the inline
+// before it or makes a span of [text] before it, as in Djot.
+type attrNode struct {
+	ast.BaseInline
+	text string
+}
+
+var kindAttr = ast.NewNodeKind("Attr")
+
+func (n *attrNode) Kind() ast.NodeKind { return kindAttr }
+
+func (n *attrNode) Dump(src []byte, level int) {
+	ast.DumpHelper(n, src, level, map[string]string{"text": n.text}, nil)
+}
 
 // mathNode is pandoc's $math$ or $$display math$$, kept with its
 // dollars as raw LaTeX (as the office readers keep an equation).

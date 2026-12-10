@@ -204,12 +204,8 @@ func (c *conv) block(n ast.Node) []*model.Block {
 		return []*model.Block{c.heading(n)}
 	case *ast.Paragraph:
 		return c.paragraph(n)
-	case *ast.TextBlock:
-		ins := c.inlines(n)
-		if len(ins) == 0 {
-			return nil
-		}
-		return []*model.Block{{Kind: model.Para, Inlines: ins}}
+	case *ast.TextBlock: // a tight list item's text: attribute lines as in a paragraph
+		return c.paragraph(n)
 	case *ast.ThematicBreak:
 		return []*model.Block{{Kind: model.Break}}
 	case *ast.FencedCodeBlock:
@@ -502,6 +498,8 @@ func (c *conv) inline(out []model.Inline, n ast.Node) []model.Inline {
 		return append(out, model.Inline{Kind: model.RawInline, URL: "latex", Text: n.text})
 	case *braceNode:
 		return c.brace(out, n)
+	case *attrNode:
+		return addText(out, n.text)
 	}
 	for k := n.FirstChild(); k != nil; k = k.NextSibling() {
 		out = c.inline(out, k)
@@ -528,6 +526,10 @@ func (c *conv) brace(out []model.Inline, n *braceNode) []model.Inline {
 			model.Inline{Kind: model.Insert, Children: c.parseInlines(newText)})
 	case "{-":
 		return append(out, model.Inline{Kind: model.Strike, Children: c.parseInlines(n.inner)})
+	case "{_":
+		return append(out, model.Inline{Kind: model.Emph, Children: c.parseInlines(n.inner)})
+	case "{*":
+		return append(out, model.Inline{Kind: model.Strong, Children: c.parseInlines(n.inner)})
 	}
 	return out
 }

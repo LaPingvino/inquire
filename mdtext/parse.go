@@ -195,6 +195,7 @@ func newParser() goldmark.Markdown {
 		goldmark.WithExtensions(extension.Table, extension.Strikethrough, extension.Footnote),
 		goldmark.WithParserOptions(parser.WithInlineParsers(
 			util.Prioritized(braceParser{}, 90),
+			util.Prioritized(spanOpenParser{}, 150),
 			util.Prioritized(mathParser{}, 95),
 			util.Prioritized(subSupParser{}, 450))),
 	)

@@ -2,12 +2,14 @@ package check
 
 import (
 	"strings"
+	"unicode/utf8"
 
 	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/mdtext"
 )
 
 // spelling finds marks spelled in the other dialect: in a .md, Djot's
-// {-strike-} and {_x_}; in a .dj, Markdown's **bold**, __bold__ and
+// {-strike-}, {_x_} and {*x*} where Markdown's marks would do; in a .dj, Markdown's **bold**, __bold__ and
 // ~~strike~~, and a lone *x* (strong in Djot) in a file that spells bold
 // the Markdown way, where it was likely meant as italic. Each is said
 // once a block.
@@ -38,7 +40,9 @@ func spelling(b *bundle.Bundle, addrs []string) []Problem {
 				case "{-":
 					msg = "{-x-} is Djot's strike: in Markdown write ~~x~~"
 				case "{_":
-					msg = "{_x_} is Djot's emphasis inside a word: in Markdown *x* does it"
+					msg = "{_x_} is Djot's explicit emphasis: in Markdown *x* does it here"
+				case "{*":
+					msg = "{*x*} is Djot's explicit strong: in Markdown **x** does it here"
 				}
 			} else {
 				switch m {
@@ -60,6 +64,29 @@ func spelling(b *bundle.Bundle, addrs []string) []Problem {
 		}
 	}
 	return ps
+}
+
+// explicitNeedless tells whether Djot's explicit mark at s[i] ({-x-},
+// {_x_}, {*x*}) closes and could have been spelled with Markdown's marks
+// there (the twin writes the explicit ones where those cannot open or
+// close).
+func explicitNeedless(s string, i int) bool {
+	end := strings.Index(s[i+2:], string(s[i+1])+"}")
+	if end <= 0 {
+		return false
+	}
+	inner := s[i+2 : i+2+end]
+	prev, _ := utf8.DecodeLastRuneInString(s[:i])
+	next, _ := utf8.DecodeRuneInString(s[i+2+end+2:])
+	first, _ := utf8.DecodeRuneInString(inner)
+	last, _ := utf8.DecodeLastRuneInString(inner)
+	clean := func(r rune) rune {
+		if r == utf8.RuneError {
+			return 0
+		}
+		return r
+	}
+	return mdtext.Flanks(clean(prev), first, last, clean(next))
 }
 
 // scanMarks are the inline marks in a block's source that pair up
@@ -101,13 +128,10 @@ func scanMarks(s string) []string {
 			} else {
 				i += n - 1
 			}
-		case c == '{' && strings.HasPrefix(s[i:], "{-") && !strings.HasPrefix(s[i:], "{--"):
-			if strings.Contains(s[i+2:], "-}") {
-				out = append(out, "{-")
-			}
-		case c == '{' && strings.HasPrefix(s[i:], "{_"):
-			if strings.Contains(s[i+2:], "_}") {
-				out = append(out, "{_")
+		case c == '{' && strings.HasPrefix(s[i:], "{-") && !strings.HasPrefix(s[i:], "{--"),
+			c == '{' && (strings.HasPrefix(s[i:], "{_") || strings.HasPrefix(s[i:], "{*")):
+			if explicitNeedless(s, i) {
+				out = append(out, s[i:i+2])
 			}
 		case c == '{' && (strings.HasPrefix(s[i:], "{~~") || strings.HasPrefix(s[i:], "{--") || strings.HasPrefix(s[i:], "{++")):
 			i += 2 // CriticMarkup, not strike

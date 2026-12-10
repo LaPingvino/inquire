@@ -2,6 +2,7 @@ package mdtext
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -236,5 +237,55 @@ func TestUnusedNote(t *testing.T) {
 	bs := Parse(src, Options{}).Blocks
 	if len(bs) != 3 || bs[1].Kind != model.Footnote || bs[1].Label != "x" || bs[1].Src.Start != 7 || bs[2].Kind != model.Code {
 		t.Errorf("%s", norm(bs))
+	}
+}
+
+// An attribute's quoted value keeps its escapes (goldmark would undo
+// them); a tight list item takes an attribute line like a paragraph.
+func TestAttrEscapesAndTightItems(t *testing.T) {
+	src := "[]{#a mw=\"{\\\"p\\\":[1]}\"}\n\n1. {#c}\n   Item.\n2. Plain.\n"
+	bs := Parse(src, Options{}).Blocks
+	if len(bs) != 2 || len(bs[0].Inlines) != 1 || bs[0].Inlines[0].Kind != model.Span || bs[0].Inlines[0].Attr.Get("mw") != `{"p":[1]}` {
+		t.Errorf("span: %s", norm(bs))
+	}
+	if len(bs) == 2 && (len(bs[1].Children) != 2 || bs[1].Children[0].Children[0].Attr.ID != "c") {
+		t.Errorf("item: %s", norm(bs))
+	}
+}
+
+// A link in a span more than 999 bytes long stays a link (goldmark
+// counts its link label limit from the oldest open [).
+func TestLongSpanKeepsLinks(t *testing.T) {
+	src := "[" + strings.Repeat("word ", 250) + "[a](u1) ![](p.png)]{.x}\n"
+	bs := Parse(src, Options{}).Blocks
+	if len(bs) != 1 || len(bs[0].Inlines) != 1 || bs[0].Inlines[0].Kind != model.Span {
+		t.Fatalf("%s", norm(bs))
+	}
+	kinds := ""
+	for _, in := range bs[0].Inlines[0].Children {
+		kinds += fmt.Sprint(in.Kind, " ")
+	}
+	if !strings.Contains(kinds, fmt.Sprint(model.Link)) || !strings.Contains(kinds, fmt.Sprint(model.Image)) {
+		t.Errorf("kinds %s", kinds)
+	}
+}
+
+// A span inside a link's text: the span's brackets do not end the link.
+func TestSpanInLink(t *testing.T) {
+	bs := Parse("[[a link]{.X}](http://e.org/) and *ita~~l[i]{.U}~~c*\n", Options{}).Blocks
+	if len(bs) != 1 || bs[0].Inlines[0].Kind != model.Link || bs[0].Inlines[0].Children[0].Kind != model.Span {
+		t.Errorf("%s", norm(bs))
+	}
+}
+
+// Where Markdown's marks cannot open or close, the twin writes Djot's
+// explicit ones and reads them back.
+func TestExplicitMarks(t *testing.T) {
+	for _, dj := range []string{"_ita{-l[i]{.U}-}c_\n", "x{_[a]{.U}_}y and *b*\n", "a{*(b)*}c\n"} {
+		bs := djot.Parse(dj).Blocks
+		md := WriteWith(bs, WriteOptions{Twin: true})
+		if got := norm(Parse(md, Options{}).Blocks); got != norm(bs) {
+			t.Errorf("%q -> %q:\n%s\nwant\n%s", dj, md, got, norm(bs))
+		}
 	}
 }
