@@ -47,7 +47,7 @@ func showText(p *Page, c *Chain, size, x, y float64, text string) {
 }
 
 func TestWriteReadBack(t *testing.T) {
-	sans := systemFont(t, "../prose/notosans/NotoSans-Regular.ttf")
+	sans := systemFont(t, "../typeset/notosans/NotoSans-Regular.ttf")
 	sym := systemFont(t, "/usr/share/fonts/noto/NotoSansSymbols2-Regular.ttf")
 	cjk := systemFont(t, "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc")
 	chain := &Chain{Fonts: []*FontFile{sans, sym, cjk}}

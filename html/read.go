@@ -11,9 +11,11 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	xhtml "golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
+	"golang.org/x/net/html/charset"
 
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/djot"
@@ -53,21 +55,21 @@ type Importer struct {
 	files   map[string][]byte
 	assetOf map[string]string // a picture's resolved src → its path in the bundle
 
-	cur        string            // the page being converted
-	notes      map[string]string // a note's key (page#id) → its label
-	noteRefs   map[string]bool   // keys of the references to notes
-	noteOrder  []string          // note keys by first reference
-	noteSeen   map[string]bool
-	uncited    []string                // notes nothing refers to
-	ids        map[string]string       // key → the id it has in the document
-	used       map[string]bool         // ids given out
-	firstID    map[string]string       // a page → the key of its first block's id
-	first      map[string]*model.Block // a page → its first block
+	cur       string            // the page being converted
+	notes     map[string]string // a note's key (page#id) → its label
+	noteRefs  map[string]bool   // keys of the references to notes
+	noteOrder []string          // note keys by first reference
+	noteSeen  map[string]bool
+	uncited   []string                // notes nothing refers to
+	ids       map[string]string       // key → the id it has in the document
+	used      map[string]bool         // ids given out
+	firstID   map[string]string       // a page → the key of its first block's id
+	first     map[string]*model.Block // a page → its first block
 	// atStart are the keys of ids inside a title block left out (it
 	// repeats the metadata), by page: a link to one goes to where the
 	// page's content starts
-	atStart map[string]string
-	top     map[string]*model.Block // a page → the first block read from it or after it
+	atStart    map[string]string
+	top        map[string]*model.Block // a page → the first block read from it or after it
 	outside    []string                // notes cited from a file not read
 	blockClass map[string]bool
 	spanClass  map[string]bool
@@ -94,6 +96,7 @@ func (im *Importer) Add(name string, r io.Reader) error {
 	if err != nil {
 		return err
 	}
+	data = utf8Page(data)
 	root, err := xhtml.Parse(bytes.NewReader(fixSelfClosing(data)))
 	if err != nil {
 		return fmt.Errorf("%s: %w", name, err)
@@ -1464,4 +1467,19 @@ func innerIDs(n *xhtml.Node) []string {
 		}
 	}
 	return ids
+}
+
+// utf8Page is a page in UTF-8: one in another encoding (its <meta
+// charset>, a byte order mark, else Windows-1252 for bytes that are not
+// UTF-8) decoded, as a browser reads it.
+func utf8Page(data []byte) []byte {
+	enc, name, certain := charset.DetermineEncoding(data, "")
+	if name == "utf-8" || !certain && utf8.Valid(data) {
+		return data
+	}
+	out, err := enc.NewDecoder().Bytes(data)
+	if err != nil {
+		return data
+	}
+	return out
 }

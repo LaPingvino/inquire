@@ -65,6 +65,25 @@ type Meta struct {
 	CSL          string `toml:"csl,omitempty"`
 }
 
+// TitleLines are a title page's lines (layout.toml's title-page): the
+// title (the first heading's text without one), then who wrote it.
+func (b *Bundle) TitleLines() []string {
+	title := b.Meta.Title
+	if title == "" && b.Doc != nil {
+		for _, bl := range b.Doc.Blocks {
+			if bl.Kind == model.Heading {
+				title = strings.TrimSpace(model.PlainText(bl.Inlines))
+				break
+			}
+		}
+	}
+	lines := []string{title}
+	if b.Meta.Author != "" {
+		lines = append(lines, b.Meta.Author)
+	}
+	return lines
+}
+
 // Slides reports whether the document is a presentation.
 func (m Meta) Slides() bool { return m.Kind == "slides" }
 

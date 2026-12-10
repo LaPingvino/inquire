@@ -11,12 +11,15 @@
 package markdown
 
 import (
+	"cmp"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/cite"
 	"github.com/LaPingvino/inquire/djot"
 	"github.com/LaPingvino/inquire/internal/assets"
 	"github.com/LaPingvino/inquire/mdtext"
@@ -30,23 +33,34 @@ func ImportFile(path string) (*bundle.Bundle, error) {
 	if err != nil {
 		return nil, err
 	}
-	return importText(string(data), assets.Beside(filepath.Dir(path)))
+	return importText(string(data), assets.Beside(filepath.Dir(path)), false)
 }
 
 // Import reads Markdown text into a bundle (kind "slides" when it uses
 // slide conventions or its front matter says so, else "document").
-func Import(src string) (*bundle.Bundle, error) { return importText(src, nil) }
+func Import(src string) (*bundle.Bundle, error) { return importText(src, nil, false) }
 
 // ImportWith is Import, the pictures the text names read through asset
 // (by their relative path) into the bundle's assets/.
 func ImportWith(src string, asset func(name string) ([]byte, bool)) (*bundle.Bundle, error) {
-	return importText(src, asset)
+	return importText(src, asset, false)
 }
 
-func importText(src string, asset assets.ReadFunc) (*bundle.Bundle, error) {
+// ImportDocument is ImportWith for a document that is never a
+// presentation (a story: its rules, a line of ". . ." and its HTML
+// comments are its own, not slide breaks, pauses and speaker notes),
+// its headings' anchors GitHub's (a link to #chapter-one finds
+// "Chapter One!", to #notes-1 the second "Notes"), as the Markdown's
+// own links expect.
+func ImportDocument(src string, asset func(name string) ([]byte, bool)) (*bundle.Bundle, error) {
+	return importText(src, asset, true)
+}
+
+func importText(src string, asset assets.ReadFunc, document bool) (*bundle.Bundle, error) {
 	fm, body := frontMatter(src)
-	marp := fm["marp"] == "true"
-	slides := marp || mdtext.UsesSlides(body) || fm["kind"] == "slides" || fm["slide-level"] != "" || fm["headingdivider"] != ""
+	marp := fm["marp"] == "true" && !document
+	slides := !document && (marp || mdtext.UsesSlides(body) || fm["kind"] == "slides" || fm["slide-level"] != "" ||
+		fm["headingdivider"] != "")
 	kind := "document"
 	if slides {
 		kind = "slides"
@@ -66,10 +80,80 @@ func importText(src string, asset assets.ReadFunc) (*bundle.Bundle, error) {
 	if slides && !marp && b.Meta.Title != "" && !hasTitleSlide(bs) {
 		bs = append(titleSlide(b.Meta), bs...)
 	}
+	if document {
+		unpaused(bs)
+		githubIDs(bs)
+	}
 	assets.Gather(bs, asset, b.Files)
+	entries(bs)
 	b.Content = djot.Write(bs)
 	b.Reparse()
 	return b, nil
+}
+
+// githubIDs gives each heading without an id of its own the anchor
+// GitHub gives it: its text in lower case, letters, digits, marks, -
+// and _ kept, spaces as -, the rest left out; a repeated one numbered
+// (-1, -2…).
+func githubIDs(bs []*model.Block) {
+	seen := map[string]bool{}
+	model.Walk(bs, func(b, _ *model.Block) bool {
+		if b.Attr.ID != "" {
+			seen[b.Attr.ID] = true
+		}
+		return true
+	})
+	model.Walk(bs, func(b, _ *model.Block) bool {
+		if b.Kind != model.Heading || b.Attr.ID != "" {
+			return true
+		}
+		var id strings.Builder
+		for _, r := range strings.TrimSpace(model.PlainText(b.Inlines)) {
+			switch {
+			case unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsMark(r) || r == '-' || r == '_':
+				id.WriteRune(unicode.ToLower(r))
+			case r == ' ':
+				id.WriteByte('-')
+			}
+		}
+		base := cmp.Or(id.String(), "heading")
+		out := base
+		for i := 1; seen[out]; i++ {
+			out = base + "-" + strconv.Itoa(i)
+		}
+		seen[out] = true
+		b.Attr.ID = out
+		return true
+	})
+}
+
+// unpaused makes a pause a paragraph of its text again: in a document
+// ". . ." is a line of the story.
+func unpaused(bs []*model.Block) {
+	model.Walk(bs, func(b, _ *model.Block) bool {
+		if b.Kind == model.Pause {
+			*b = model.Block{Kind: model.Para, Inlines: []model.Inline{model.T(". . .")}}
+		}
+		return true
+	})
+}
+
+// entries puts the paragraphs that start with cite.EntryMark (the
+// bibliography cite.Render writes) in the Bibliography style, their
+// hanging indent's (biblio.BibliographyStyle), the mark taken off.
+func entries(bs []*model.Block) {
+	model.Walk(bs, func(b, _ *model.Block) bool {
+		if b.Kind != model.Para || len(b.Inlines) == 0 || b.Inlines[0].Kind != model.Text ||
+			!strings.HasPrefix(b.Inlines[0].Text, cite.EntryMark) {
+			return true
+		}
+		b.Inlines[0].Text = strings.TrimPrefix(b.Inlines[0].Text, cite.EntryMark)
+		if b.Inlines[0].Text == "" {
+			b.Inlines = b.Inlines[1:]
+		}
+		b.Attr.Classes = append([]string{"Bibliography"}, b.Attr.Classes...)
+		return false
+	})
 }
 
 // Blocks reads Markdown (without front matter) into blocks; slides makes

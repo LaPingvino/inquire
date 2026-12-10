@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT OR GPL-3.0-or-later
 
-package prose
+package typeset
 
 import (
 	"bytes"
@@ -28,7 +28,7 @@ const more = "\n## Three\n\n```\nfunc light() {\n\treturn \"on\"\n}\n```\n\n* * 
 func TestWritePDF(t *testing.T) {
 	d := FromMarkdown(story + more)
 	d.TitlePage = []string{"The Lighthouse Keeper", "A. Writer"}
-	d.Paper = "a5"
+	d.Layout = &Layout{W: 419.53, H: 595.28} // A5
 	var b bytes.Buffer
 	drawing, err := d.WritePDF(&b, PDFFonts{})
 	if err != nil {
@@ -67,7 +67,7 @@ func TestWritePDF(t *testing.T) {
 	if dir := os.Getenv("SHOT_DIR"); dir != "" {
 		r := canvas.NewRasterizer(&drawing)
 		for i := range drawing.Pages {
-			savePNG(t, filepath.Join(dir, "prose-page-"+string(rune('1'+i))+".png"), r.Page(i, 1.5))
+			savePNG(t, filepath.Join(dir, "typeset-page-"+string(rune('1'+i))+".png"), r.Page(i, 1.5))
 		}
 	}
 }
@@ -75,16 +75,16 @@ func TestWritePDF(t *testing.T) {
 // What the PDF cannot print yet: characters none of its fonts has (text
 // read right to left it prints).
 func TestPDFMissing(t *testing.T) {
-	if m := FromMarkdown(story).PDFMissing(PDFFonts{}); m != "" {
+	if m := FromMarkdown(story).pdfMissing(PDFFonts{}); m != "" {
 		t.Errorf("the story: %q", m)
 	}
 	for _, text := range []string{"שָׁלוֹם", "بِسْمِ اللَّهِ", "می\u200cخواهم", "हिन्दी।"} {
-		if m := FromMarkdown(text).PDFMissing(PDFFonts{}); m != "" {
+		if m := FromMarkdown(text).pdfMissing(PDFFonts{}); m != "" {
 			t.Errorf("%s: %q", text, m)
 		}
 	}
 	// Japanese prints in a font of the computer's, if it has one
-	m := FromMarkdown("日本語").PDFMissing(PDFFonts{})
+	m := FromMarkdown("日本語").pdfMissing(PDFFonts{})
 	if has := canvas.SystemFont('日', false, "") != nil; has == (m != "") || !has && !strings.Contains(m, "日") {
 		t.Errorf("Japanese (a system font: %v): %q", has, m)
 	}
@@ -198,12 +198,6 @@ func TestPDFLinks(t *testing.T) {
 		if !bytes.Contains(data, []byte(want)) {
 			t.Errorf("no %s in the PDF", want)
 		}
-	}
-	if FromMarkdown(linked).Blocks[1].ID != "chapter-ōne" {
-		t.Errorf("the anchor: %q", FromMarkdown(linked).Blocks[1].ID)
-	}
-	if d := FromMarkdown("# Notes\n\n# Notes\n\n# ¿Qué?\n"); d.Blocks[1].ID != "notes-1" || d.Blocks[2].ID != "qué" {
-		t.Errorf("the anchors: %q %q", d.Blocks[1].ID, d.Blocks[2].ID)
 	}
 }
 

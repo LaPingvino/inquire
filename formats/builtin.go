@@ -19,6 +19,7 @@ import (
 	"github.com/LaPingvino/inquire/odf"
 	"github.com/LaPingvino/inquire/odp"
 	"github.com/LaPingvino/inquire/ooxml"
+	"github.com/LaPingvino/inquire/plaintext"
 	"github.com/LaPingvino/inquire/pptx"
 	"github.com/LaPingvino/inquire/render"
 	"github.com/LaPingvino/inquire/rtf"
@@ -32,18 +33,19 @@ func init() {
 	Register(Format{Name: "inquire", Title: "InQuire single file", Extensions: []string{".dj"}, MIME: "text/x-inquire", Read: readDj, Write: writeDj})
 	Register(Format{Name: "inq", Title: "InQuire bundle, zipped", Extensions: []string{".inq"}, MIME: "application/x-inquire+zip", Read: readInq, Write: writeInq})
 	Register(Format{Name: "markdown", Title: "Markdown: the twin of .dj (CommonMark, pandoc's extensions)", Extensions: []string{".md", ".markdown"}, MIME: "text/markdown", Read: readMarkdown, Write: writeMarkdown})
-	Register(Format{Name: "html", Title: "HTML (one XHTML5 file)", Extensions: []string{".html", ".htm", ".xhtml"}, MIME: "text/html", Read: readHTML, Write: viewed(biblio.Resolve, false, writeHTML)})
+	Register(Format{Name: "html", Title: "HTML (one XHTML5 file)", Extensions: []string{".html", ".htm", ".xhtml"}, MIME: "text/html", Read: readHTML, Write: titled(viewed(biblio.Resolve, false, writeHTML))})
 	Register(Format{Name: "epub", Title: "EPUB 3 (reads EPUB 2)", Extensions: []string{".epub"}, MIME: "application/epub+zip", Read: readEPUB, Write: viewed(biblio.Resolve, false, writeEPUB)})
 	Register(Format{Name: "fb2", Title: "FictionBook 2", Extensions: []string{".fb2"}, MIME: "application/x-fictionbook+xml", Read: readFB2, Write: viewed(biblio.Resolve, false, writeFB2)})
-	Register(Format{Name: "docx", Title: "Word (OOXML)", Extensions: []string{".docx"}, MIME: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", Read: readDOCX, Write: viewed(biblio.Resolve, true, writeDOCX)})
-	Register(Format{Name: "odt", Title: "OpenDocument text", Extensions: []string{".odt"}, MIME: "application/vnd.oasis.opendocument.text", Read: readODT, Write: viewed(biblio.Resolve, true, writeODT)})
+	Register(Format{Name: "docx", Title: "Word (OOXML)", Extensions: []string{".docx"}, MIME: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", Read: readDOCX, Write: titled(viewed(biblio.Resolve, true, writeDOCX))})
+	Register(Format{Name: "odt", Title: "OpenDocument text", Extensions: []string{".odt"}, MIME: "application/vnd.oasis.opendocument.text", Read: readODT, Write: titled(viewed(biblio.Resolve, true, writeODT))})
 	Register(Format{Name: "pptx", Title: "PowerPoint (OOXML)", Extensions: []string{".pptx"}, MIME: "application/vnd.openxmlformats-officedocument.presentationml.presentation", Read: readPPTX, Write: viewed(biblio.Resolve, true, writePPTX)})
 	Register(Format{Name: "odp", Title: "OpenDocument presentation", Extensions: []string{".odp"}, MIME: "application/vnd.oasis.opendocument.presentation", Read: readODP, Write: viewed(biblio.Resolve, true, writeODP)})
 	Register(Format{Name: "latex", Title: "LaTeX (Beamer for slides)", Extensions: []string{".tex", ".latex"}, MIME: "application/x-tex", Read: readLaTeX, Write: viewed(biblio.KeepLaTeX, false, writeLaTeX)})
 	Register(Format{Name: "beamer", Title: "Beamer slides (LaTeX)", Read: readBeamer, Write: viewed(biblio.KeepLaTeX, false, writeBeamer)})
-	Register(Format{Name: "rtf", Title: "Rich Text Format", Extensions: []string{".rtf"}, MIME: "application/rtf", Read: readRTF, Write: viewed(biblio.Resolve, true, writeRTF), Lossy: lossyRTF})
-	Register(Format{Name: "doc", Title: "Word 97–2003", Extensions: []string{".doc"}, MIME: "application/msword", Read: readDoc, Write: viewed(biblio.Resolve, true, writeDoc), Lossy: lossyDoc})
+	Register(Format{Name: "rtf", Title: "Rich Text Format", Extensions: []string{".rtf"}, MIME: "application/rtf", Read: readRTF, Write: titled(viewed(biblio.Resolve, true, writeRTF)), Lossy: lossyRTF})
+	Register(Format{Name: "doc", Title: "Word 97–2003", Extensions: []string{".doc"}, MIME: "application/msword", Read: readDoc, Write: titled(viewed(biblio.Resolve, true, writeDoc)), Lossy: lossyDoc})
 	Register(Format{Name: "pdf", Title: "PDF", Extensions: []string{".pdf"}, MIME: "application/pdf", Write: writePDF})
+	Register(Format{Name: "text", Title: "Plain text", Extensions: []string{".txt"}, MIME: "text/plain", Write: viewed(biblio.Resolve, false, writeText)})
 }
 
 // viewed is a writer given the document as biblio sets it for its
@@ -119,6 +121,10 @@ func writeMarkdown(b *bundle.Bundle, w io.Writer, opt Options) error {
 
 func readHTML(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
 	return html.Read(r, size, html.ReadOptions{Asset: opt.ReadAsset})
+}
+
+func writeText(b *bundle.Bundle, w io.Writer, opt Options) error {
+	return plaintext.Write(b, w, plaintext.Options{ShowChanges: opt.ShowChanges})
 }
 
 func writeHTML(b *bundle.Bundle, w io.Writer, opt Options) error {

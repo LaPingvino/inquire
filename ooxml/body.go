@@ -1,6 +1,7 @@
 package ooxml
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 	"unicode/utf8"
@@ -23,6 +24,9 @@ type item struct {
 	opaque  []string
 	slot    int
 	frames  []item // the frames a paragraph anchors: blocks before its own
+	// indented: a plain paragraph indented from the left, which after a
+	// list item is the item's next paragraph
+	indented bool
 }
 
 // entry is a top-level block read and the body elements it came from.
@@ -56,12 +60,40 @@ func majors(body *office.Node) []*office.Node {
 	return out
 }
 
+// unwrapped are the elements with each content control (w:sdt: a
+// cover page, a form's field) replaced by what it holds: without
+// passthrough its text is read as the document's own, not kept whole as
+// raw XML and then left out. A table of contents stays out: Word made it
+// from the headings, its page numbers Word's pages'.
+func unwrapped(els []*office.Node) []*office.Node {
+	var out []*office.Node
+	for _, e := range els {
+		if e.Is(W, "sdt") && !isTOC(e) {
+			if c := e.Child(W, "sdtContent"); c != nil {
+				out = append(out, unwrapped(majors(c))...)
+			}
+			continue
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
+// isTOC reports whether a content control is Word's table of contents.
+func isTOC(sdt *office.Node) bool {
+	g := sdt.Path(W, "sdtPr", "docPartObj", "docPartGallery")
+	return g != nil && g.Get(W, "val") == "Table of Contents"
+}
+
 func (r *reader) body(body *office.Node) []*model.Block {
 	if s := body.Elements(); len(s) > 0 && s[len(s)-1].Is(W, "sectPr") {
 		r.readPage(s[len(s)-1])
 	}
 	r.collectBookmarks(body)
 	els := majors(body)
+	if !r.opt.Passthrough {
+		els = unwrapped(els)
+	}
 	r.idx.Elements = len(els)
 	items := make([]item, len(els))
 	glueBM := r.glueBookmarks(body)
@@ -302,6 +334,9 @@ func (r *reader) paragraph(e *office.Node) item {
 		it.kind = "quote"
 	default:
 		it.kind = "p"
+		if ind := pPr.Child(W, "ind"); ind != nil {
+			it.indented = atoi(cmp.Or(ind.Get(W, "left"), ind.Get(W, "start"))) > 0
+		}
 	}
 	it.block.Attr.Classes = classes(r.class(sid, it.kind, it.block.Level))
 	r.direct(it.block, pPr, sid, false)
@@ -427,7 +462,8 @@ func (r *reader) group(items []item) []*model.Block {
 		j := i + 1
 		switch items[i].kind {
 		case "li":
-			for j < len(items) && items[j].kind == "li" && (items[j].level > 0 || items[j].ordered == items[i].ordered) {
+			for j < len(items) && (items[j].kind == "li" && (items[j].level > 0 || items[j].ordered == items[i].ordered) ||
+				items[j].kind == "p" && items[j].indented) {
 				j++
 			}
 		case "quote":
@@ -543,6 +579,13 @@ func listOf(items []item) *model.Block {
 	root := newList(items[0])
 	stack := []*model.Block{root}
 	for _, it := range items {
+		if it.kind == "p" { // the last item's next paragraph, indented as the item's text is
+			l := stack[len(stack)-1]
+			last := l.Children[len(l.Children)-1]
+			it.block.Attr.Delete("indent-left")
+			last.Children = append(last.Children, it.block)
+			continue
+		}
 		d := min(it.level, len(stack))
 		if d < len(stack) {
 			stack = stack[:d+1]

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT OR GPL-3.0-or-later
 
-package prose
+package typeset
 
 import (
 	"math"
@@ -78,7 +78,7 @@ func TestPDFRightToLeft(t *testing.T) {
 	for _, name := range []string{"Hebrew", "Arabic", "Mixed"} {
 		t.Run(name, func(t *testing.T) {
 			text := rtlProse[name]
-			if m := FromMarkdown(text).PDFMissing(PDFFonts{}); m != "" {
+			if m := FromMarkdown(text).pdfMissing(PDFFonts{}); m != "" {
 				t.Errorf("PDFMissing: %q", m)
 			}
 			file, _ := writeDevaProse(t, text, nil)

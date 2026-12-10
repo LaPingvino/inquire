@@ -1,8 +1,10 @@
-// Package render lays a document out as a PDF through Lexington's prose
-// writer (docs/DESIGN.md §8): the content lowered onto prose's model,
-// each block with the look its paragraph style resolves to, on the pages
-// and frames of layout.toml. The same drawing rasterises a page to PNG
-// (render --png), so a model can see the layout.
+// Package render lays a document out as a PDF (docs/DESIGN.md §8): its
+// content lowered into the typesetter's boxes (package typeset), each
+// block with the look its paragraph style resolves to, on the pages and
+// frames of layout.toml, its title page and its notes where layout.toml
+// puts them. It is the one way from InQuire's model to pages. The same
+// drawing rasterises a page to PNG (render --png), so a model can see
+// the layout.
 package render
 
 import (
@@ -14,8 +16,8 @@ import (
 	"strings"
 
 	"github.com/LaPingvino/inquire/canvas"
-	"github.com/LaPingvino/inquire/prose"
-	"github.com/LaPingvino/inquire/prose/notosans"
+	"github.com/LaPingvino/inquire/typeset"
+	"github.com/LaPingvino/inquire/typeset/notosans"
 
 	"github.com/LaPingvino/inquire/biblio"
 	"github.com/LaPingvino/inquire/bundle"
@@ -33,6 +35,9 @@ type Options struct {
 	// otherwise insertions are underlined, deletions struck through and
 	// comments shown in brackets.
 	Final bool
+	// Fonts are the faces the text prints in (nil: Noto Sans, the PDF's
+	// own); Family, when they have none, is the computer's (Family)
+	Fonts *typeset.PDFFonts
 }
 
 // Result is a rendered document: its PDF's drawing, and what laying it
@@ -105,16 +110,25 @@ func PDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
 	}
 	doc.Layout.Cut = func(n int) { res.Cut = append(res.Cut, n) }
 	fonts := notosans.Fonts()
-	fonts.Family = Family
+	if o.Fonts != nil {
+		fonts = *o.Fonts
+	}
+	if fonts.Family == nil {
+		fonts.Family = Family
+	}
 	d, err := doc.WritePDF(w, fonts)
 	if err != nil {
 		return nil, err
 	}
 	res.Drawing = d
-	if len(res.Pages) > len(d.Pages) {
-		res.Pages = res.Pages[:len(d.Pages)]
+	pages := len(d.Pages) // the text's: a title page is none of them
+	if len(doc.TitlePage) > 0 {
+		pages--
 	}
-	for len(res.Pages) < len(d.Pages) {
+	if len(res.Pages) > pages {
+		res.Pages = res.Pages[:pages]
+	}
+	for len(res.Pages) < pages {
 		page(len(res.Pages) + 1)
 	}
 	return res, nil
@@ -174,18 +188,20 @@ func (e *PageError) Error() string {
 	return "no page " + strconv.Itoa(e.N) + ": the document has " + strconv.Itoa(e.Pages)
 }
 
-// renderer lowers a bundle onto prose's model.
+// renderer lowers a bundle into the typesetter's boxes.
 type renderer struct {
 	b     *bundle.Bundle
 	o     Options
 	notes map[string]*model.Block
-	page  string // the page number a fixed frame shows
-	pages string
+	// lowNotes are the notes lowered, by label
+	lowNotes map[string][]*typeset.Block
+	page     string // the page number a fixed frame shows
+	pages    string
 	// listStyle, on a slide, is the body frame's style: lists print in it
 	// and headings inside the body are bold paragraphs of it
 	listStyle string
 	// pageFloats are the frames anchored to each page
-	pageFloats map[int][]*prose.Float
+	pageFloats map[int][]*typeset.Float
 	// everyFloats are those on every page from a page on (headers)
 	everyFloats []pageFloat
 	// frameBlocks are the frames' blocks by name; inlineFrames the frames
@@ -234,29 +250,29 @@ func margins(b *bundle.Bundle, w float64) units.Box {
 	return units.Box{m, m, m, m}
 }
 
-func (r *renderer) document() *prose.Doc {
+func (r *renderer) document() *typeset.Doc {
 	b := r.b
 	r.collectNotes(b.Doc.Blocks)
 	r.collectFrames(b.Doc.Blocks)
 	w, h := PageSize(b)
-	doc := &prose.Doc{Title: b.Meta.Title, Lang: b.Meta.Lang, Blocks: r.topBlocks(b.Doc.Blocks), AltCaptions: false}
-	lay := &prose.Layout{W: w, H: h}
+	doc := &typeset.Doc{Title: b.Meta.Title, Lang: b.Meta.Lang, Blocks: r.topBlocks(b.Doc.Blocks)}
+	lay := &typeset.Layout{W: w, H: h}
 	m := margins(b, w)
-	area := prose.Frame{X: m[3], Y: m[0], W: w - m[1] - m[3], H: h - m[0] - m[2]}
+	area := typeset.Frame{X: m[3], Y: m[0], W: w - m[1] - m[3], H: h - m[0] - m[2]}
 	plain := columns(b.Layout.Page.Columns, b.Layout.Page.ColumnGap.Pt(), area)
 	lay.SpaceAtTop = b.Layout.Page.SpaceAtTop
 	if len(b.Layout.Masters) == 0 {
-		lay.Frames = func(int) []prose.Frame { return plain }
-		lay.Over = func(n, pages int) []prose.Placed {
+		lay.Frames = func(int) []typeset.Frame { return plain }
+		lay.Over = func(n, pages int) []typeset.Placed {
 			if pages < 2 || b.Layout.Page.PageNumbers != nil && !*b.Layout.Page.PageNumbers {
 				return nil
 			}
-			return []prose.Placed{r.fixed(layout.Frame{X: units.Length(m[3]), Y: units.Length(h - m[2] + m[2]/2 - 10),
+			return []typeset.Placed{r.fixed(layout.Frame{X: units.Length(m[3]), Y: units.Length(h - m[2] + m[2]/2 - 10),
 				W: units.Length(w - m[1] - m[3]), H: 20, Text: "{{page}}", Style: "Footer"}, n, pages)}
 		}
 	} else {
-		lay.Frames = func(n int) []prose.Frame {
-			var fs []prose.Frame
+		lay.Frames = func(n int) []typeset.Frame {
+			var fs []typeset.Frame
 			for _, f := range b.Layout.FlowFrames(b.Layout.MasterOf(n), "main") {
 				fs = append(fs, frameOf(f))
 			}
@@ -265,10 +281,10 @@ func (r *renderer) document() *prose.Doc {
 			}
 			return fs
 		}
-		lay.Under = func(n int) []prose.Placed { return r.under(b.Layout.MasterOf(n), w, h) }
-		lay.Over = func(n, pages int) []prose.Placed { return r.over(b.Layout.MasterOf(n), n, pages) }
+		lay.Under = func(n int) []typeset.Placed { return r.under(b.Layout.MasterOf(n), w, h) }
+		lay.Over = func(n, pages int) []typeset.Placed { return r.over(b.Layout.MasterOf(n), n, pages) }
 	}
-	lay.Floats = func(n int) []*prose.Float {
+	lay.Floats = func(n int) []*typeset.Float {
 		fs := r.pageFloats[n]
 		for _, e := range r.everyFloats {
 			if n >= e.from {
@@ -278,40 +294,46 @@ func (r *renderer) document() *prose.Doc {
 		return fs
 	}
 	doc.Layout = lay
+	if b.Layout.Page.TitlePage {
+		doc.TitlePage = b.TitleLines()
+	}
+	doc.NotesAt = map[string]typeset.NotesPlace{layout.NotesChapter: typeset.NotesAtChapterEnd,
+		layout.NotesEnd: typeset.NotesAtEnd}[b.Layout.Page.Notes]
+	doc.NotesPerChapter = b.Layout.Page.NotesPerChapter
 	return doc
 }
 
-func frameOf(f layout.Frame) prose.Frame {
-	return prose.Frame{X: f.X.Pt(), Y: f.Y.Pt(), W: f.W.Pt(), H: f.H.Pt()}
+func frameOf(f layout.Frame) typeset.Frame {
+	return typeset.Frame{X: f.X.Pt(), Y: f.Y.Pt(), W: f.W.Pt(), H: f.H.Pt()}
 }
 
 // under is a master's background and its frames' fills and pictures.
-func (r *renderer) under(master string, w, h float64) []prose.Placed {
+func (r *renderer) under(master string, w, h float64) []typeset.Placed {
 	m := r.b.Layout.Masters[master]
 	if m == nil {
 		return nil
 	}
-	var out []prose.Placed
+	var out []typeset.Placed
 	if c := rgb(m.Background); c != nil {
-		out = append(out, prose.Placed{Frame: prose.Frame{W: w, H: h}, Fill: c})
+		out = append(out, typeset.Placed{Frame: typeset.Frame{W: w, H: h}, Fill: c})
 	}
 	if m.Image != "" {
-		out = append(out, prose.Placed{Frame: prose.Frame{W: w, H: h}, Image: r.image(m.Image)})
+		out = append(out, typeset.Placed{Frame: typeset.Frame{W: w, H: h}, Image: r.image(m.Image)})
 	}
 	for _, f := range r.b.Layout.Frames(master) {
 		if c := rgb(f.Background); c != nil {
-			out = append(out, prose.Placed{Frame: frameOf(f), Fill: c})
+			out = append(out, typeset.Placed{Frame: frameOf(f), Fill: c})
 		}
 		if f.Image != "" {
-			out = append(out, prose.Placed{Frame: frameOf(f), Image: r.image(f.Image)})
+			out = append(out, typeset.Placed{Frame: frameOf(f), Image: r.image(f.Image)})
 		}
 	}
 	return out
 }
 
 // over is a master's fixed-text frames on page n.
-func (r *renderer) over(master string, n, pages int) []prose.Placed {
-	var out []prose.Placed
+func (r *renderer) over(master string, n, pages int) []typeset.Placed {
+	var out []typeset.Placed
 	for _, f := range r.b.Layout.Frames(master) {
 		if f.Text != "" && f.Flow == "" {
 			out = append(out, r.fixed(f, n, pages))
@@ -321,7 +343,7 @@ func (r *renderer) over(master string, n, pages int) []prose.Placed {
 }
 
 // fixed is a frame's fixed text, its fields filled in.
-func (r *renderer) fixed(f layout.Frame, n, pages int) prose.Placed {
+func (r *renderer) fixed(f layout.Frame, n, pages int) typeset.Placed {
 	r.page, r.pages = strconv.Itoa(n), strconv.Itoa(pages)
 	defer func() { r.page, r.pages = "", "" }()
 	st := f.Style
@@ -329,11 +351,11 @@ func (r *renderer) fixed(f layout.Frame, n, pages int) prose.Placed {
 		st = "Footer"
 	}
 	bl := &model.Block{Kind: model.Para, Attr: model.Attr{Classes: []string{st}}, Inlines: djot.ParseInlines(f.Text)}
-	return prose.Placed{Frame: frameOf(f), Blocks: r.blocks([]*model.Block{bl}, "")}
+	return typeset.Placed{Frame: frameOf(f), Blocks: r.blocks([]*model.Block{bl}, "")}
 }
 
-func (r *renderer) image(src string) *prose.Image {
-	return &prose.Image{Src: src, Data: r.b.Files[src]}
+func (r *renderer) image(src string) *typeset.Image {
+	return &typeset.Image{Src: src, Data: r.b.Files[src]}
 }
 
 func rgb(s string) *[3]int {
@@ -370,26 +392,26 @@ var Family = func(name string, bold, italic bool) []byte {
 }
 
 // Look is the PDF look a paragraph style resolves to.
-func Look(sheet *style.Sheet, name string) *prose.Look {
+func Look(sheet *style.Sheet, name string) *typeset.Look {
 	return LookOf(sheet.Resolve(style.Paragraph, name))
 }
 
 // LookOf is the PDF look of a paragraph's properties.
 //
 //nolint:gocyclo,funlen // one property after another
-func LookOf(p style.Props) *prose.Look {
-	l := &prose.Look{Bold: p.Bold, Italic: p.Italic}
+func LookOf(p style.Props) *typeset.Look {
+	l := &typeset.Look{Bold: p.Bold, Italic: p.Italic}
 	if p.Font != nil {
 		l.Font = *p.Font
 	}
 	if p.LineHeight != nil {
 		if lh, ok := style.ParseLineHeight(*p.LineHeight); ok {
-			l.LineHeight = prose.LineSpacing{Pct: lh.Pct, Exact: lh.Exact, AtLeast: lh.AtLeast}
+			l.LineHeight = typeset.LineSpacing{Pct: lh.Pct, Exact: lh.Exact, AtLeast: lh.AtLeast}
 		}
 	}
 	if p.Tabs != nil {
 		for _, t := range style.ParseTabs(*p.Tabs) {
-			l.Tabs = append(l.Tabs, prose.TabStop{Pos: t.Pos, Align: t.Align, Char: t.Char, Leader: t.Leader})
+			l.Tabs = append(l.Tabs, typeset.TabStop{Pos: t.Pos, Align: t.Align, Char: t.Char, Leader: t.Leader})
 		}
 	}
 	if p.TabDistance != nil {
@@ -411,8 +433,8 @@ func LookOf(p style.Props) *prose.Look {
 		l.Background = rgb(*p.Background)
 	}
 	if p.Align != nil {
-		l.Align = map[string]prose.Align{"left": prose.AlignLeft, "center": prose.AlignCenter, "centre": prose.AlignCenter,
-			"right": prose.AlignRight, "justify": prose.AlignJustify}[strings.ToLower(*p.Align)]
+		l.Align = map[string]typeset.Align{"left": typeset.AlignLeft, "center": typeset.AlignCenter, "centre": typeset.AlignCenter,
+			"right": typeset.AlignRight, "justify": typeset.AlignJustify}[strings.ToLower(*p.Align)]
 	}
 	before, after := 0.0, 0.0
 	if p.SpaceBefore != nil {
@@ -435,7 +457,7 @@ func LookOf(p style.Props) *prose.Look {
 		l.KeepWithNext = *p.KeepWithNext
 	}
 	if p.PageBreakBefore != nil && *p.PageBreakBefore {
-		l.Break = prose.BreakPage
+		l.Break = typeset.BreakPage
 	}
 	return l
 }
@@ -449,17 +471,17 @@ func (r *renderer) styleOf(b *model.Block, def string) string {
 	return def
 }
 
-func (r *renderer) look(b *model.Block, def string) *prose.Look {
+func (r *renderer) look(b *model.Block, def string) *typeset.Look {
 	p := r.b.Styles.Resolve(style.Paragraph, r.styleOf(b, def))
 	if d, ok := style.Direct(b.Attr, false); ok { // its direct formatting over its style
 		p = style.Over(p, d)
 	}
 	l := LookOf(p)
 	if b.Attr.HasClass("PageBreak") || b.Attr.Get("page-break-before") == "true" {
-		l.Break = prose.BreakPage
+		l.Break = typeset.BreakPage
 	}
 	if b.Attr.Get("frame-break") == "true" {
-		l.Break = prose.BreakFrame
+		l.Break = typeset.BreakFrame
 	}
 	if b.Attr.Get("keep-with-next") == "true" {
 		l.KeepWithNext = true
@@ -467,11 +489,11 @@ func (r *renderer) look(b *model.Block, def string) *prose.Look {
 	return l
 }
 
-// topBlocks lowers the document's blocks, the first prose block of
+// topBlocks lowers the document's blocks, the first typeset block of
 // each marked with its address (for the page report).
-func (r *renderer) topBlocks(bs []*model.Block) []*prose.Block {
+func (r *renderer) topBlocks(bs []*model.Block) []*typeset.Block {
 	addrs := edit.Addresses(&model.Doc{Blocks: bs})
-	var out []*prose.Block
+	var out []*typeset.Block
 	for i, b := range bs {
 		if r.inLine(b) {
 			continue
@@ -488,10 +510,10 @@ func (r *renderer) topBlocks(bs []*model.Block) []*prose.Block {
 	return out
 }
 
-// Blocks lowers blocks onto prose's model; def is the paragraph style
+// blocks lowers blocks into typeset's boxes; def is the paragraph style
 // for paragraphs without one ("" is Body).
-func (r *renderer) blocks(bs []*model.Block, def string) []*prose.Block {
-	var out []*prose.Block
+func (r *renderer) blocks(bs []*model.Block, def string) []*typeset.Block {
+	var out []*typeset.Block
 	for _, b := range bs {
 		out = append(out, r.block(b, def)...)
 	}
@@ -500,7 +522,7 @@ func (r *renderer) blocks(bs []*model.Block, def string) []*prose.Block {
 
 // block lowers a block; a block with lang= tags what it makes with it
 // (a tagged PDF's /Lang).
-func (r *renderer) block(b *model.Block, def string) []*prose.Block {
+func (r *renderer) block(b *model.Block, def string) []*typeset.Block {
 	pbs := r.lowered(b, def)
 	if lang := b.Attr.Get("lang"); lang != "" {
 		for _, pb := range pbs {
@@ -513,19 +535,19 @@ func (r *renderer) block(b *model.Block, def string) []*prose.Block {
 }
 
 //nolint:gocyclo,funlen // one case a kind of block
-func (r *renderer) lowered(b *model.Block, def string) []*prose.Block {
+func (r *renderer) lowered(b *model.Block, def string) []*typeset.Block {
 	if def == "" {
 		def = "Body"
 	}
 	switch b.Kind {
 	case model.Para:
-		return []*prose.Block{{Kind: prose.Para, Spans: r.spans(b.Inlines), Look: r.look(b, def)}}
+		return []*typeset.Block{{Kind: typeset.Para, Spans: r.spans(b.Inlines), Look: r.look(b, def)}}
 	case model.Heading:
 		if r.listStyle != "" {
 			return r.block(slideHeading(b), r.listStyle)
 		}
 		lv := min(max(b.Level, 1), 6)
-		return []*prose.Block{{Kind: prose.Heading, Level: lv, ID: b.ID(), Spans: r.spans(b.Inlines),
+		return []*typeset.Block{{Kind: typeset.Heading, Level: lv, ID: b.ID(), Spans: r.spans(b.Inlines),
 			Look: r.look(b, "Heading"+strconv.Itoa(lv))}}
 	case model.List:
 		item := "ListBullet"
@@ -538,13 +560,13 @@ func (r *renderer) lowered(b *model.Block, def string) []*prose.Block {
 		if s := b.Attr.Style(); s != "" && r.b.Styles.Has(style.Paragraph, s) {
 			item = s
 		}
-		l := &prose.Block{Kind: prose.List, Ordered: b.Ordered, Start: b.Start, Look: r.blockLook(b)}
+		l := &typeset.Block{Kind: typeset.List, Ordered: b.Ordered, Start: b.Start, Look: r.blockLook(b)}
 		for _, it := range b.Children {
-			l.Children = append(l.Children, &prose.Block{Kind: prose.Item, Children: r.blocks(it.Children, item)})
+			l.Children = append(l.Children, &typeset.Block{Kind: typeset.Item, Children: r.blocks(it.Children, item)})
 		}
-		return []*prose.Block{l}
+		return []*typeset.Block{l}
 	case model.Quote:
-		var out []*prose.Block
+		var out []*typeset.Block
 		for _, c := range b.Children {
 			pbs := r.block(c, r.styleOf(b, "Quote"))
 			if c.Attr.Style() == biblio.Attribution && len(out) > 0 { // the source close under the quote
@@ -561,41 +583,41 @@ func (r *renderer) lowered(b *model.Block, def string) []*prose.Block {
 			return nil // speaker notes are not printed
 		}
 		if b.Attr.Get("table") == "grid" {
-			return []*prose.Block{r.grid(b, def)}
+			return []*typeset.Block{r.grid(b, def)}
 		}
 		return r.blocks(b.Children, r.styleOf(b, def))
 	case model.Code:
 		if strings.HasPrefix(b.Lang, "=") {
 			return nil // raw content for another format
 		}
-		return []*prose.Block{{Kind: prose.Code, Text: b.Text, Look: r.look(b, "Code")}}
+		return []*typeset.Block{{Kind: typeset.Code, Text: b.Text, Look: r.look(b, "Code")}}
 	case model.Table:
-		t := &prose.Block{Kind: prose.Table, Look: r.blockLook(b)}
+		t := &typeset.Block{Kind: typeset.Table, Look: r.blockLook(b)}
 		for _, row := range b.Rows {
-			var cells [][]prose.Span
+			var cells [][]typeset.Span
 			for _, c := range row {
 				cells = append(cells, r.spans(c))
 			}
 			t.Rows = append(t.Rows, cells)
 		}
 		t.Headless = !b.Header
-		return []*prose.Block{t}
+		return []*typeset.Block{t}
 	case model.Break:
-		return []*prose.Block{{Kind: prose.Rule}}
+		return []*typeset.Block{{Kind: typeset.Rule}}
 	case model.Raw:
 		if k := b.Attr.Get("kind"); (k == "text:p" || k == "w:p") && b.Attr.Get("text") == "" {
 			// an empty paragraph a word processor kept: a line of space
-			return []*prose.Block{{Kind: prose.Para, Spans: []prose.Span{{Text: "\u00a0"}}, Look: r.look(b, def)}}
+			return []*typeset.Block{{Kind: typeset.Para, Spans: []typeset.Span{{Text: "\u00a0"}}, Look: r.look(b, def)}}
 		}
 	}
 	return nil // footnotes print where they are referred to; raw blocks and pauses not at all
 }
 
 // blockLook is the look of a container: its breaks and gaps only.
-func (r *renderer) blockLook(b *model.Block) *prose.Look {
-	l := &prose.Look{}
+func (r *renderer) blockLook(b *model.Block) *typeset.Look {
+	l := &typeset.Look{}
 	if b.Attr.HasClass("PageBreak") || b.Attr.Get("page-break-before") == "true" {
-		l.Break = prose.BreakPage
+		l.Break = typeset.BreakPage
 	}
 	return l
 }

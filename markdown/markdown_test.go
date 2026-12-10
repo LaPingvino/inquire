@@ -7,7 +7,9 @@ import (
 	"testing"
 
 	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/cite"
 	"github.com/LaPingvino/inquire/djot"
+	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/slides"
 )
 
@@ -201,5 +203,58 @@ func TestTitleSlideOnce(t *testing.T) {
 	}
 	if n := strings.Count(b.Content, "# Deck"); n != 1 {
 		t.Errorf("%d title slides:\n%s", n, b.Content)
+	}
+}
+
+// A paragraph cite.Render marks as a bibliography's entry is in the
+// Bibliography style (its hanging indent), the mark gone.
+func TestBibliographyEntries(t *testing.T) {
+	b, err := Import("# Sources\n\n" + cite.EntryMark + "Knuth, D. (1984). *The TeXbook*.\n\nPlain.\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bs := b.Doc.Blocks
+	if len(bs) != 3 || bs[1].Attr.Style() != "Bibliography" || bs[2].Attr.Style() != "" {
+		t.Fatalf("blocks: %+v", bs)
+	}
+	if txt := model.PlainText(bs[1].Inlines); txt != "Knuth, D. (1984). The TeXbook." {
+		t.Errorf("entry %q", txt)
+	}
+}
+
+// A story is imported as a document whatever it holds: its ". . ."
+// line stays text, its HTML comment no speaker note.
+func TestImportDocument(t *testing.T) {
+	src := "# Night\n\nShe waited.\n\n. . .\n\n<!-- revise this -->\n\nDawn.\n"
+	b, err := ImportDocument(src, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.Meta.Kind != "document" || strings.Contains(b.Content, "::: notes") || !strings.Contains(b.Content, ". . .") &&
+		!strings.Contains(b.Content, `\. . .`) {
+		t.Errorf("kind %q:\n%s", b.Meta.Kind, b.Content)
+	}
+	for _, bl := range b.Doc.Blocks {
+		if bl.Kind == model.Pause || bl.Kind == model.Div {
+			t.Errorf("a %v block in a document", bl.Kind)
+		}
+	}
+	if s, _ := Import(src); s.Meta.Kind != "slides" {
+		t.Errorf("Import: kind %q (a pause makes slides)", s.Meta.Kind)
+	}
+}
+
+// A document's headings have GitHub's anchors, as its own links expect.
+func TestImportDocumentAnchors(t *testing.T) {
+	b, err := ImportDocument("# Chapter Ōne!\n\n# Notes\n\n# Notes\n\n# ¿Qué?\n\n# Don't stop\n\n# Own {#mine}\n", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, bl := range b.Doc.Blocks {
+		ids = append(ids, bl.ID())
+	}
+	if got := strings.Join(ids, " "); got != "chapter-ōne notes notes-1 qué dont-stop mine" {
+		t.Errorf("anchors %q", got)
 	}
 }

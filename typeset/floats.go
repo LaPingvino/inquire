@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT OR GPL-3.0-or-later
 
-package prose
+package typeset
 
 import (
 	"slices"
@@ -171,7 +171,7 @@ func (p *pdfWriter) rebanded() {
 // around them.
 func (p *pdfWriter) pageFloats(n int) {
 	l := p.doc.Layout
-	if l == nil || l.Floats == nil {
+	if l.Floats == nil {
 		return
 	}
 	fs := slices.Clone(l.Floats(n))
@@ -228,11 +228,11 @@ func (p *pdfWriter) exclude(f *Float, x, y, w, h float64) {
 // when it is not room for it here); the text then goes on beside or
 // under it.
 func (p *pdfWriter) blockFloat(f *Float) {
-	if p.collect != nil && p.fixed && p.doc.Layout != nil {
+	if p.collect != nil && p.fixed {
 		p.innerFloat(f)
 		return
 	}
-	if p.collect != nil || p.fixed || p.doc.Layout == nil {
+	if p.collect != nil || p.fixed {
 		return // in a note or a fixed frame: not placed
 	}
 	w, h := p.floatWidth(f), p.floatHeight(f)
@@ -440,7 +440,7 @@ func (p *pdfWriter) laidIn(bs []*Block, width float64) ([]footLine, float64) {
 	p.collect, p.collected, p.gapNext, p.fixed = &lines, &refs, 0, true
 	p.blocks(bs, 0, false)
 	tail := 0.0
-	if p.doc.Layout != nil && p.doc.Layout.SpaceAtTop {
+	if p.doc.Layout.SpaceAtTop {
 		tail = p.gapNext // the last block's space after it, in the box (an office document's)
 	}
 	p.left, p.right, p.top, p.bottom = saved[0], saved[1], saved[2], saved[3]
@@ -494,7 +494,7 @@ func (p *pdfWriter) drawFloat(f *Float, x, y, w, h float64) {
 		p.d = d
 		if ly > y+h+0.5 && p.doc.Layout.Cut != nil && p.cutTold != p.d.PageNo() {
 			p.cutTold = p.d.PageNo()
-			p.doc.Layout.Cut(p.cutTold)
+			p.doc.Layout.Cut(p.cutTold - p.skip)
 		}
 	}
 	if f.Border > 0 {
@@ -509,7 +509,7 @@ func (p *pdfWriter) drawFloat(f *Float, x, y, w, h float64) {
 // down the page's bands, as emit will (a band beside a float is
 // narrower).
 func (p *pdfWriter) widthPlan(lh float64) func(i int) float64 {
-	if p.doc.Layout == nil || p.fixed || p.collect != nil || len(p.excl) == 0 {
+	if p.fixed || p.collect != nil || len(p.excl) == 0 {
 		return func(int) float64 { return 0 }
 	}
 	now := p.right - p.left

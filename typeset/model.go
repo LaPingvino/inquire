@@ -1,0 +1,246 @@
+// SPDX-License-Identifier: MIT OR GPL-3.0-or-later
+
+// Package typeset lays a document out on pages and draws it as a PDF
+// (canvas, pdfw): line breaking and justification, tab stops, pages and
+// the frames text flows through, frames anchored to a page or a
+// paragraph that the text wraps around, footnotes (at the page's foot,
+// after each chapter or after the text), tables, pictures, a title page,
+// a tagged PDF's structure. It takes a document already lowered into
+// boxes of text: blocks with their look (Look) and spans of formatted
+// text. render lowers InQuire's model (model, style, layout) into it;
+// nothing else makes one, so a document has one model, InQuire's, and
+// one typesetter, this.
+package typeset
+
+import (
+	"io/fs"
+	"strings"
+
+	"github.com/LaPingvino/inquire/images"
+	"github.com/LaPingvino/inquire/pace"
+)
+
+// Kind is a block's kind.
+type Kind int
+
+const (
+	Para      Kind = iota
+	Heading        // Level 1–6
+	Quote          // Children: the quoted blocks
+	List           // Children: Items; Ordered, Start
+	Item           // Children: the item's blocks
+	Code           // Text: the lines, as they are
+	Rule           // a break: * * *
+	Table          // Rows: cells of spans, the first the header
+	CellTable      // Grid: a table whose cells hold blocks
+)
+
+// Block is a paragraph, a heading, a quote, a list or one of its items, a
+// piece of code, a break or a table.
+type Block struct {
+	Kind     Kind
+	Level    int
+	Spans    []Span
+	Children []*Block
+	Ordered  bool
+	Start    int // an ordered list's first number
+	Text     string
+	Rows     [][][]Span
+	// Headless: a table whose first row is no header
+	Headless bool
+	// ID is a heading's anchor (a link to #id goes to it; "" if none)
+	ID string
+	// Lang is the block's language where it is not the document's (a
+	// BCP 47 tag): its structure element's /Lang in a tagged PDF.
+	Lang string
+	// Mark names the block to a Layout's Started (InQuire's address);
+	// it is not printed.
+	Mark string
+	// Look is how the block prints over the default (nil: the default;
+	// pdf_layout.go)
+	Look *Look
+	// Float makes the block a frame anchored where it stands (floats.go):
+	// placed in its column from where the text has got to, not flowed
+	Float *Float
+	// Grid is a CellTable block's table (grid.go)
+	Grid *Grid
+}
+
+// Span is text in one format, a line break, a footnote, a picture or a
+// frame set as a character.
+type Span struct {
+	Text                 string
+	Bold, Italic, Strike bool
+	Code                 bool   // in a monospaced font
+	Link                 string // where the text links to
+	Break                bool   // a line break, without text
+	Note                 []*Block
+	// Image, when set, makes the span a picture (Text its alt text).
+	Image *Image
+	// Look is how the span prints over its paragraph (nil: as the
+	// paragraph)
+	Look *SpanLook
+	// Box, when set, makes the span a frame set as a character in the
+	// line (its Y from the baseline: negative, its top above it)
+	Box *Float
+}
+
+// Image is a picture in the text: Src as the document names it, its alt
+// text and its title (a block picture's caption), Data its file (nil:
+// what Src holds in itself, a data: URI; one on the web is never
+// fetched, it prints as a placeholder).
+type Image struct {
+	Src, Alt, Title string
+	Data            []byte
+	// W and H are its size in points when the document gives it (0: the
+	// picture's own)
+	W, H float64
+	// Anchored: drawn X, Y from its paragraph's left edge and top (a
+	// picture anchored to the paragraph in a frame's text). The
+	// paragraph's text goes on under it, unless Through (the text runs
+	// over it); a paragraph with no text keeps its line under the
+	// picture's top.
+	Anchored bool
+	Through  bool
+	X, Y     float64
+}
+
+// Picture is the picture a paragraph is, when it holds one alone (and
+// spaces): a block picture, printed on a line of its own at the text's
+// width (never larger), its title under it.
+func (b *Block) Picture() *Image {
+	if b.Kind != Para {
+		return nil
+	}
+	var img *Image
+	for _, s := range b.Spans {
+		switch {
+		case s.Image != nil && img == nil && !s.Image.Anchored:
+			img = s.Image
+		case s.Image != nil, s.Box != nil, s.Note != nil, !s.Break && strings.TrimSpace(s.Text) != "":
+			return nil
+		}
+	}
+	return img
+}
+
+// Doc is a document to lay out.
+type Doc struct {
+	// Title is the PDF's title (its metadata)
+	Title  string
+	Blocks []*Block
+	// TitlePage is a page of its own before the text, its lines centred
+	// (the title, then who wrote it); nil: none.
+	TitlePage []string
+	// NotesAt is where the footnotes print, NotesPerChapter whether their
+	// numbers start again in each chapter.
+	NotesAt         NotesPlace
+	NotesPerChapter bool
+	// Lang is the document's language, a BCP 47 tag ("en", "ar"; "": not
+	// known): what a screen reader reads its PDF in, and the language the
+	// computer's fonts are asked in for the characters the PDF's fonts
+	// have not got (Han characters in its region's forms).
+	Lang string
+	// Layout is the pages' size and the frames the text flows through
+	// (pdf_layout.go); nil: A4 pages, the text an inch inside their edges.
+	Layout *Layout
+}
+
+// noFiles reads no file: a picture without its data is what its address
+// holds in itself (a data: URI), else a placeholder.
+var noFiles = images.New(images.FilesFunc(func(string) ([]byte, error) { return nil, fs.ErrNotExist }))
+
+// picture is the picture img names, read.
+func (d *Doc) picture(img *Image) *images.Picture {
+	if img.Data != nil {
+		p := &images.Picture{Src: img.Src, Data: img.Data}
+		p.Image, p.Err = images.Decode(img.Data, img.Src)
+		return p
+	}
+	return noFiles.Load(img.Src)
+}
+
+// NotesPlace is where a PDF's footnotes print.
+type NotesPlace int
+
+const (
+	NotesAtPageFoot   NotesPlace = iota // at the foot of the page that refers to them
+	NotesAtChapterEnd                   // after each chapter (its top-level heading's)
+	NotesAtEnd                          // after the document
+)
+
+// collapse makes each run of spaces, tabs and line breaks one space (a
+// loop: the regexp it was took half of reading a novel's passages).
+func collapse(s string) string {
+	if !strings.ContainsAny(s, "\t\r\n") && !strings.Contains(s, "  ") {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	space := false
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; c {
+		case ' ', '\t', '\r', '\n':
+			if !space {
+				b.WriteByte(' ')
+			}
+			space = true
+		default:
+			b.WriteByte(c)
+			space = false
+		}
+	}
+	return b.String()
+}
+
+// text is the document's text and its title page's, the notes' after
+// it: the characters its fonts are looked up for.
+func (d *Doc) text() string {
+	var b strings.Builder
+	var walk func(bs []*Block)
+	spans := func(ss []Span) {
+		for _, s := range ss {
+			b.WriteString(s.Text)
+			if s.Note != nil {
+				walk(s.Note)
+			}
+			b.WriteByte(' ')
+		}
+	}
+	walk = func(bs []*Block) {
+		for _, bl := range bs {
+			pace.Yield()
+			spans(bl.Spans)
+			b.WriteString(bl.Text)
+			for _, r := range bl.Rows {
+				for _, c := range r {
+					spans(c)
+				}
+			}
+			walk(bl.Children)
+			walk(cellBlocks(bl))
+			if bl.Float != nil {
+				walk(bl.Float.Blocks)
+			}
+			b.WriteByte('\n')
+		}
+	}
+	walk(d.Blocks)
+	b.WriteString(strings.Join(d.TitlePage, "\n"))
+	return b.String()
+}
+
+// spansText is spans' text, unformatted.
+func spansText(spans []Span) string {
+	var b strings.Builder
+	for _, s := range spans {
+		if s.Break {
+			b.WriteString(" ")
+		}
+		b.WriteString(s.Text)
+	}
+	return strings.TrimSpace(collapse(b.String()))
+}
+
+// a4 is A4's size, in points.
+var a4 = [2]float64{595.28, 841.89}

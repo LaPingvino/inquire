@@ -214,13 +214,18 @@ func WriteInlines(ins []model.Inline) string {
 				b.WriteString("{=" + in.URL + "}")
 			}
 		case model.Emph:
-			if inWord(b.String(), ins[i+1:]) {
-				b.WriteString("{_" + WriteInlines(in.Children) + "_}") // _x_ does not open or close inside a word
+			if inWord(b.String(), ins[i+1:]) || spaceAtEdge(in.Children) {
+				// _x_ does not open or close inside a word, nor beside a space
+				b.WriteString("{_" + WriteInlines(in.Children) + "_}")
 			} else {
 				b.WriteString("_" + WriteInlines(in.Children) + "_")
 			}
 		case model.Strong:
-			b.WriteString("*" + WriteInlines(in.Children) + "*")
+			if spaceAtEdge(in.Children) {
+				b.WriteString("{*" + WriteInlines(in.Children) + "*}") // (as {_x_})
+			} else {
+				b.WriteString("*" + WriteInlines(in.Children) + "*")
+			}
 		case model.Strike:
 			b.WriteString("{-" + WriteInlines(in.Children) + "-}")
 		case model.Sub:
@@ -327,4 +332,30 @@ func inWord(before string, rest []model.Inline) bool {
 		return unicode.IsLetter(r) || unicode.IsDigit(r)
 	}
 	return false
+}
+
+// spaceAtEdge reports whether inlines start or end with a space (Word
+// often makes a word's space bold with it): emphasis around them must be
+// written {_x_}, {*x*}, as _x _ does not close.
+func spaceAtEdge(ins []model.Inline) bool {
+	if len(ins) == 0 {
+		return false
+	}
+	edge := func(in model.Inline, last bool) bool {
+		switch in.Kind {
+		case model.SoftBreak, model.HardBreak:
+			return true
+		case model.Text:
+			if in.Text == "" {
+				return false
+			}
+			r := in.Text[0]
+			if last {
+				r = in.Text[len(in.Text)-1]
+			}
+			return r == ' ' || r == '\t' || r == '\n'
+		}
+		return false
+	}
+	return edge(ins[0], false) || edge(ins[len(ins)-1], true)
 }

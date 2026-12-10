@@ -10,7 +10,7 @@ package notosans
 import (
 	_ "embed"
 
-	"github.com/LaPingvino/inquire/prose"
+	"github.com/LaPingvino/inquire/typeset"
 )
 
 var (
@@ -25,6 +25,6 @@ var (
 )
 
 // Fonts are Noto Sans's four styles.
-func Fonts() prose.PDFFonts {
-	return prose.PDFFonts{Regular: regular, Bold: bold, Italic: italic, BoldItalic: boldItalic}
+func Fonts() typeset.PDFFonts {
+	return typeset.PDFFonts{Regular: regular, Bold: bold, Italic: italic, BoldItalic: boldItalic}
 }

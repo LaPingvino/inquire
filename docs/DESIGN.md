@@ -26,13 +26,16 @@ Status markers: **[done]** is implemented and tested in this repository,
    content file gives the same bytes. Importing an office file and
    exporting it unedited gives the same parts (§7).
 4. **One content model** for documents and slides; the difference is
-   where blocks break and which layout they fall into.
+   where blocks break and which layout they fall into. Every reader
+   builds it and every writer starts from it, through the formats
+   registry (`formats`); there is no second document model beside it
+   (§8.0).
 5. **Pure Go**, no LibreOffice, Word, Python or display. Pandoc is an
    optional second reader in tests only.
 6. **The engine is InQuire's own.** The general document engine that
-   grew in Lexington lives here (`prose` for PDF layout and Markdown
-   reading, `canvas` for drawing, shaping and rasterising, `pdfw` the PDF
-   writer, `images`, `cite`, `syntax`, the embedded fonts); Lexington's
+   grew in Lexington lives here (`typeset` for laying pages out, `canvas`
+   for drawing, shaping and rasterising, `pdfw` the PDF writer, `images`,
+   `cite`, `syntax`, the embedded fonts); Lexington's
    screenplay support builds on it, and InQuire never imports Lexington
    (`imports_test.go`).
 7. **Lose data only when there is no other way, and then gracefully.**
@@ -469,7 +472,7 @@ header-bold = true
 
 ### 4.1 Properties and their office equivalents
 
-| styles.toml | OOXML (`w:style`) | ODF (`style:style`) | PDF (prose layout) |
+| styles.toml | OOXML (`w:style`) | ODF (`style:style`) | PDF (render → typeset) |
 |---|---|---|---|
 | table name `Lead` | `w:styleId`/`w:name` | `style:name`/`style:display-name` | look of blocks with `.Lead` |
 | `based-on` | `w:basedOn` | `style:parent-style-name` | resolved before layout |
@@ -779,7 +782,7 @@ designed; patching styles.xml designed]**
 
 | Format | Direction | Path |
 |---|---|---|
-| PDF (documents) | out **[done]** | model → `prose.Doc` with per-block looks and a page layout → the PDF writer (`canvas`, `pdfw`) |
+| PDF (documents) | out **[done]** | `render`: model + styles + layout lowered into `typeset`'s boxes (blocks with their looks, spans, floats, the frames) → `typeset` lays out the pages → the PDF writer (`canvas`, `pdfw`) |
 | PDF (slides) | out **[done]** | each slide a page of the slide size, frames from the master |
 | PNG | out **[done]** | the PDF's `pdf.Drawing` rasterised (`render --png N`) |
 | DOCX | in/out **[done]** | own OOXML reader/writer (styles, tracked changes, comments, notes, tables, pictures) |
@@ -794,12 +797,42 @@ designed; patching styles.xml designed]**
 | EPUB 3 | in/out **[done]** | `epub`: a chapter a file (split at the highest heading level), nav.xhtml + toc.ncx, CSS from the styles, pictures from the bundle (`assets/cover.*` is the cover), EPUB footnotes; reads EPUB 2 and 3 through the HTML reader |
 | FB2 | in/out **[done]** | `fb2`: nested sections from headings, notes body, base64 binaries, tables; lists as marked paragraphs (FB2 has none), read back as lists; any XML encoding in |
 | HTML | in/out **[done]** | `html`: one polyglot XHTML5 file, styles as CSS classes from the resolved styles, footnotes as an end list with back links, pictures as data: URIs; read via `x/net/html` (CSS classes back to styles) |
+| Plain text | out **[done]** | `plaintext`: the text as read, links' addresses after their text, list marks, quotes indented, table cells by tabs, notes numbered at the end; `ShowChanges` keeps tracked changes as shown |
 
-Why an own DOCX/ODT reader and writer rather than `prose`'s: prose's
-model deliberately drops styles, ids and anything it cannot show, which
-is right for Accolade's notes and wrong for a client's file. InQuire needs
-the raw XML of each body element to write it back unchanged. The prose
-writers remain the path for plain Markdown → DOCX in Lexington itself.
+### 8.0 One model, one typesetter
+
+InQuire has one document model: `model` (blocks and inlines with
+attributes), with the style sheet (`style`) and the page layout
+(`layout`) beside it in a `bundle`. Every format in the registry
+(`formats`) reads into it and writes from it; what a writer needs that
+is not text — a title page, where the notes go, the paper, the language,
+the program named as the file's generator — is a property of the model,
+its styles or its layout (`[page] title-page`, `notes`,
+`notes-per-chapter`, `size`; the meta's `lang`; `formats.SetGenerator`),
+never a second document.
+
+`typeset` is only the typesetter: line breaking and justification, tab
+stops, pages and the frames text flows through, floats the text wraps
+around, footnotes (at the page foot, after each chapter or after the
+text), tables, pictures, a title page and a tagged PDF's structure, all
+drawn through `canvas`. It reads no file format and has no document
+model of its own: its input is a lowered box form (`typeset.Doc`:
+blocks each with its resolved `Look`, spans of formatted text, floats,
+the `Layout`'s frames and callbacks), which `render` makes from a
+bundle. Its public surface is that form, `WritePDF`, `PDFFonts` and
+`Missing` (what no font can print).
+
+Until v0.3 there were two: Lexington's `prose` package came with its own
+Markdown-shaped model and its own DOCX, ODT, HTML and Markdown readers
+and writers, and render lowered InQuire's model onto it. prose dropped
+styles, ids and whatever it could not show — right for Accolade's notes,
+wrong for a client's file — so InQuire wrote its own office formats and
+the two drifted. prose became `typeset`; its readers and writers went,
+after what they did better moved to the registry (the ODT mimetype
+stored first, plain text with numbered notes, the title page, the notes'
+places, bibliography entries' hanging indents, GitHub's heading anchors
+for Markdown documents). Lexington's Markdown documents (`mddoc`) are
+now a bundle written through the registry and `render`.
 
 ### 8.1 Vector metafiles **[done]**
 
@@ -850,7 +883,7 @@ draws nothing here (EMF+ only, damaged) is treated as before.
    (or a WMF without its placeable header) as `\pngblip` of its drawing at
    its own size. An SVM → EMF writer would keep it as vectors; there is
    none yet.
-3. **PDF out** (documents and slides, through prose): a WMF, EMF or SVM
+3. **PDF out** (documents and slides, through render and typeset): a WMF, EMF or SVM
    picture is drawn as vectors by `Draw` (a block picture, one in a
    line, a master's picture), as wide as the document's `width` says,
    else at its own size; `render --png` and the desktop show it through
@@ -1237,7 +1270,7 @@ Exit status: 0 ok, 1 problems found (`check`) or failure, 2 usage.
 * **WYSIWYG editing.** The editor is a text editor or a model; `render
   --png` is how the layout is seen.
 * **Full TeX typesetting quality** (Knuth–Plass line breaking,
-  hyphenation, microtypography): prose's line breaker is greedy and does
+  hyphenation, microtypography): typeset's line breaker is greedy and does
   not hyphenate, so `lang=` has no hyphenation to choose. A later step
   could add hyphenation patterns, chosen by the block's language.
 * **Arbitrary fonts.** PDF uses the embedded Noto Sans (and canvas's
@@ -1382,7 +1415,7 @@ running pandoc or ebook-convert. No format package imports `formats`.
 |---|---|---|---|---|
 | InQuire (.dj, folder, .inq) | done | done | — | |
 | Markdown | done | done | — | pandoc/Marp slides too; out: CommonMark + pandoc's extensions |
-| PDF | — | done | — | prose layout; PNG pages |
+| PDF | — | done | — | render → typeset; PNG pages |
 | DOCX, ODT | done | done | — | with passthrough |
 | PPTX, ODP | done | done | — | with passthrough (§9.5) |
 | Beamer .tex | done | done | — | |
@@ -1426,11 +1459,11 @@ with selectable keymaps (WordStar's diamond, vim, the common one).
 For that cursor sync the library keeps a source↔layout mapping ready:
 every block already knows its byte range in content.dj (`Block.Src`);
 the next step is to carry source offsets through to every laid-out line
-and glyph box (a `Src` on prose's spans and pieces, recorded in the
+and glyph box (a `Src` on typeset's spans and pieces, recorded in the
 drawing beside each text mark), so a click on the page finds its byte
 and a byte finds its place on the page. **[designed]**
 
-The general packages came from Lexington (`prose`, the drawing half of
+The general packages came from Lexington (`prose`, now `typeset`, the drawing half of
 its `pdf` as `canvas`, `pdfw`, `images`, `cite`, Markdown's `syntax`, the
 fonts); the screenplay (`lex`, `fountain`, `rules`, the screenplay
 layout) stays in Lexington, which imports InQuire.

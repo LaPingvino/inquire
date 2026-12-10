@@ -10,7 +10,7 @@ import (
 )
 
 // Shaper prints a font's text shaped, for a program that lays out its
-// own text through a Drawer (Accolade's prose PDF) in a font it added
+// own text through a Drawer (the typesetter's PDF) in a font it added
 // with AddFont, as Lexington's screenplay PDF prints it, without its
 // layout:
 //   - Devanagari: Width measures text as Cell prints it, and Cell prints

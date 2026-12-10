@@ -20,6 +20,7 @@ import (
 
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/internal/assets"
+	"github.com/LaPingvino/inquire/internal/office"
 	"github.com/LaPingvino/inquire/model"
 )
 
@@ -49,6 +50,11 @@ type Options struct {
 	// are.
 	WriteAsset func(name string, data []byte) (string, error)
 }
+
+// SetGenerator names the program that writes Word and OpenDocument
+// files through the registry, as they name their maker ("InQuire" by
+// default; Lexington and Accolade set their own).
+func SetGenerator(name string) { office.Generator = name }
 
 // ReadFunc reads a format into a bundle.
 type ReadFunc func(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error)
