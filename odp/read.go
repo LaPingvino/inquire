@@ -286,7 +286,7 @@ func frameBox(n *office.Node) slides.Box {
 var nonKey = regexp.MustCompile(`[^A-Za-z0-9_-]`)
 
 // shapeKey is how the index knows a shape: its draw:id or xml:id, else
-// its position on the page (pos: "3", or "3.2" in a group).
+// its position on the page (pos: "3", or "3_2" in a group).
 func shapeKey(n *office.Node, pos string, seen map[string]bool) string {
 	k := n.Get(nsDraw, "id")
 	if k == "" {
@@ -327,7 +327,7 @@ func (p *page) all() []*shape {
 func (d *deck) readShape(p *page, n *office.Node, pos, top int, where string, seen map[string]bool) *shape {
 	sh := &shape{n: n, pos: pos, top: top, key: shapeKey(n, where, seen), class: n.Get(nsPres, "class")}
 	p.byKey[sh.key] = sh
-	inGroup := strings.Contains(where, ".")
+	inGroup := strings.Contains(where, "_")
 	switch {
 	case n.Is(nsPres, "notes") && !inGroup:
 		sh.kind = shNotes
@@ -349,7 +349,7 @@ func (d *deck) readShape(p *page, n *office.Node, pos, top int, where string, se
 	case n.Is(nsDraw, "g"):
 		sh.kind = shGroup
 		for j, k := range n.Elements() {
-			sh.kids = append(sh.kids, d.readShape(p, k, j, top, fmt.Sprintf("%s.%d", where, j+1), seen))
+			sh.kids = append(sh.kids, d.readShape(p, k, j, top, fmt.Sprintf("%s_%d", where, j+1), seen))
 		}
 	case n.Is(nsDraw, "frame"):
 		d.frame(p, sh)
