@@ -38,6 +38,8 @@ type Doc struct {
 	defW float64 // the paper, in points
 	defH float64
 	page int // current page, from 1
+	// vectors counts the vector pictures recorded (their stand-ins' names)
+	vectors int
 	x, y float64
 	w, h float64 // the current page's size, in the unit
 
