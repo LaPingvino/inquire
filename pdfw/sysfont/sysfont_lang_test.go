@@ -45,7 +45,7 @@ func TestLangFor(t *testing.T) {
 	}
 }
 
-// fontconfig's pattern: monospaced, the language's, the characters', bold
+// fontconfig's pattern: monospaced (or a sans serif, asked), the language's, the characters', bold
 // if asked; no language for none.
 func TestFcPattern(t *testing.T) {
 	if got := fcPattern([]rune("直к"), false, langFor("ja")); got != "monospace:lang=ja:charset=76f4 43a" {
@@ -56,6 +56,11 @@ func TestFcPattern(t *testing.T) {
 	}
 	if got := fcPattern([]rune("直"), false, langFor("")); got != "monospace:charset=76f4" {
 		t.Errorf("none: %q", got)
+	}
+	sans := langFor("ar")
+	sans.sans = true
+	if got := fcPattern([]rune("ا"), false, sans); got != "sans-serif:lang=ar:charset=627" {
+		t.Errorf("sans: %q", got)
 	}
 	out := "/f/a.ttc#1\n/f/a.ttc#1\n/f/b.pfb#0\n\n /f/c.otf#0 \n"
 	if got := fcFaces(out); !slices.Equal(got, []string{"/f/a.ttc#1", "/f/c.otf#0"}) {

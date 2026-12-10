@@ -7,6 +7,8 @@ package sysfont
 
 func Glyphs([]rune, bool, string) map[rune]Glyph { return nil }
 
+func SansGlyphs([]rune, bool, string) map[rune]Glyph { return nil }
+
 func Has([]rune) map[rune]bool { return nil }
 
 func SplitFace(face string) (string, int) { return face, 0 }

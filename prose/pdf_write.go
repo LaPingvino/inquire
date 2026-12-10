@@ -70,7 +70,8 @@ import (
 // the ligature, cut with the text). A paragraph read right to
 // left is set from the right: its lines right-aligned, its indents, list
 // marks and note numbers on the right. Hebrew is in Noto Sans Hebrew,
-// Arabic in Courier Badi, unless the text's face has them (scriptFaces).
+// Arabic in a proportional face of the computer's (systemArabic) or else
+// Courier Badi, unless the text's face has them (scriptFaces).
 //
 // A character none of those has prints in a font of the computer's that
 // has it (canvas.SystemFallback: 🟙 in Noto Sans Symbols 2, Han in Noto
@@ -108,8 +109,9 @@ func (f PDFFonts) orGo() PDFFonts {
 
 // The faces in the PDF.
 const (
-	faceText = "text"
-	faceMono = "mono"
+	faceText   = "text"
+	faceMono   = "mono"
+	faceArabic = "arabic" // the computer's Arabic face (systemArabic), when it has one
 )
 
 // Script faces: Noto Sans Devanagari and Hebrew (SIL Open Font License
@@ -121,11 +123,15 @@ const (
 // --layout-features='*' --no-hinting), to keep the browser build small.
 // They have no italic.
 //
-// Arabic stays in Courier Badi: its shaping prints each letter's form as
-// its presentation form (canvas.Shaper.Compose), which Courier Badi maps;
-// Noto Sans Arabic builds the forms of beh, noon and the like from a
-// dotless letter and its dots, glyphs no character maps to, so they
-// would print unjoined.
+// Arabic is not bundled: its shaping prints each letter's form as its
+// presentation form (canvas.Shaper.Compose), and Noto Sans Arabic builds
+// the forms of beh, noon and the like from a dotless letter and its dots,
+// glyphs no character maps to, so shaped by its own GSUB they would print
+// unjoined. Arabic prints in the computer's proportional Arabic face where
+// its own GSUB gives the presentation forms (systemArabic, composeArabic:
+// DejaVu Sans), else in Courier Badi, whose GSUB gives them but whose
+// Arabic is drawn for a monospaced cell: at the text's size it prints
+// small and above the text's baseline.
 var (
 	//go:embed fonts/NotoSansDevanagari-Regular.ttf
 	devaRegular []byte
@@ -152,6 +158,31 @@ var scriptFaces = []scriptFace{
 	{"hebrew", hebrewRegular, hebrewBold, func(r rune) bool {
 		return r >= 0x0590 && r <= 0x05FF || r >= 0xFB1D && r <= 0xFB4F
 	}},
+}
+
+// systemArabic are the computer's proportional Arabic face's files, the
+// regular and the bold (the regular if it has no bold), for a language
+// (DejaVu Sans, Noto Sans Arabic: SystemSansFont); nil if it has none it
+// can add (in the browser, or a face of a collection).
+func systemArabic(lang string) (regular, bold []byte) {
+	file := func(bold bool) []byte {
+		ff := canvas.SystemSansFont(0x0627, bold, lang) // alef
+		if ff == nil {
+			return nil
+		}
+		data, index := ff.Data()
+		if index != 0 || len(data) < 4 || string(data[:4]) == "ttcf" || canvas.ShaperOf(data) == nil {
+			return nil
+		}
+		return data
+	}
+	if regular = file(false); regular == nil {
+		return nil, nil
+	}
+	if bold = file(true); bold == nil {
+		bold = regular
+	}
+	return regular, bold
 }
 
 // font is the face's file in a style.
@@ -312,6 +343,7 @@ type pdfWriter struct {
 	finished  bool                      // the text is all laid out: only notes are left
 	pics      map[string]*pic           // the pictures read, by their Image
 	shapers   map[string]*canvas.Shaper // the faces' shapers, by face and style (made when first needed)
+	arabic    scriptFace                // the computer's Arabic face's files (systemArabic; nil: none)
 
 	// a Layout's frames on this page, and the one the text is in
 	frames []Frame
@@ -396,6 +428,15 @@ func (p *pdfWriter) setup() {
 	p.has = map[string]func(rune) bool{
 		faceText: glyphs(p.f.Regular),
 		faceMono: glyphs(courier.GetFont(courier.CourierBadiName, "")),
+	}
+	if canvas.HasArabic(p.doc.Plain() + strings.Join(p.doc.TitlePage, "\n")) { // (else none looked up)
+		p.arabic.regular, p.arabic.bold = systemArabic(p.doc.Lang)
+	}
+	if p.arabic.regular != nil {
+		for _, style := range []string{"", "B", "I", "BI"} {
+			canvas.AddFont(d, faceArabic, style, p.arabic.font(style))
+		}
+		p.has[faceArabic] = glyphs(p.arabic.regular)
 	}
 	for _, sf := range scriptFaces {
 		p.has[sf.name] = glyphs(sf.regular)
@@ -1038,6 +1079,9 @@ func (p *pdfWriter) face(r rune, st style) string {
 				return sf.name
 			}
 		}
+		if has := p.has[faceArabic]; has != nil && canvas.HasArabic(string(r)) && has(r) {
+			return faceArabic
+		}
 	}
 	if p.has[other](r) {
 		return other
@@ -1119,11 +1163,40 @@ func (p *pdfWriter) runs(word string, st style) []piece {
 		}
 	}
 	for k := range out {
-		if strings.IndexFunc(out[k].text, rtlLetter) >= 0 {
-			out[k].text, out[k].marks = p.shaper(out[k].face, st).ComposeMarks(out[k].text)
+		if strings.IndexFunc(out[k].text, rtlLetter) < 0 {
+			continue
 		}
+		if out[k].face == faceArabic {
+			if text, marks, ok := p.composeArabic(out[k].text, st); ok {
+				out[k].text, out[k].marks = text, marks
+				continue
+			}
+			out[k].face = faceMono
+		}
+		out[k].text, out[k].marks = p.shaper(out[k].face, st).ComposeMarks(out[k].text)
 	}
 	return out
+}
+
+// composeArabic is an Arabic run composed by the computer's Arabic face's
+// own GSUB (its letters' contextual forms as their presentation forms,
+// lam-alef as its ligature), where its GPOS puts the marks as written
+// (the fatha of لَا on the lam's half, of لاَ on the alef's), and whether
+// the face composes it whole (else the run stays in Courier Badi, whole).
+// A face whose forms are no character's (Noto Sans Arabic's beh and noon,
+// from a dotless letter and its dots) does not: Courier Badi's forms
+// printed in it would lose where the marks of لَا and لاَ go (both are
+// U+FEFB U+064E) and read back wrong (a Persian yeh's medial form as an
+// alef maksura's).
+func (p *pdfWriter) composeArabic(text string, st style) (string, []canvas.MarkPlace, bool) {
+	has := p.has[faceArabic]
+	out, marks, unshaped := p.shaper(faceArabic, st).ShapeMarks(text)
+	if unshaped > 0 || strings.ContainsFunc(out, func(r rune) bool {
+		return !unicode.IsSpace(r) && !unicode.IsControl(r) && !unicode.Is(unicode.Cf, r) && !has(r)
+	}) {
+		return "", nil, false
+	}
+	return out, marks, true
 }
 
 // letter is the character whose face a Devanagari run (or a single
@@ -1147,6 +1220,8 @@ func (p *pdfWriter) shaper(face string, st style) *canvas.Shaper {
 	switch face {
 	case faceMono:
 		data = courier.GetFont(courier.CourierBadiName, st.fontStyle())
+	case faceArabic:
+		data = p.arabic.font(st.fontStyle())
 	case faceText:
 		data = map[string][]byte{"": p.f.Regular, "B": p.f.Bold, "I": p.f.Italic, "BI": p.f.BoldItalic}[st.fontStyle()]
 	default:

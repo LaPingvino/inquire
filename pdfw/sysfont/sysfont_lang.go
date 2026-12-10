@@ -24,6 +24,7 @@ type fallbackLang struct {
 	apple   string   // CoreText's ("ja", "zh-Hans", "zh-Hant")
 	win     string   // DirectWrite's locale ("ja-JP", "zh-CN", "zh-TW")
 	regions []string // the words a Han face's family name has for it ("JP"; "SC", "CN", "GB"), the likeliest first
+	sans    bool     // asked beside a proportional sans serif, not a monospaced face (fontconfig's pattern)
 }
 
 // hanRegions are the region words of Han faces' family names, by the
@@ -172,6 +173,9 @@ func fcPattern(runes []rune, bold bool, l fallbackLang) string {
 		fmt.Fprintf(&charset, "%x", r)
 	}
 	pattern := "monospace"
+	if l.sans {
+		pattern = "sans-serif"
+	}
 	if l.fc != "" {
 		pattern += ":lang=" + l.fc
 	}

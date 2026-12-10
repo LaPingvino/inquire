@@ -7,22 +7,24 @@ package sysfont
 #include <CoreText/CoreText.h>
 #include <stdlib.h>
 
-// lex_base is the font the fallback is asked from: Courier, bold if
-// asked (made once).
-static CTFontRef lex_base(int bold) {
-	static CTFontRef base[2];
-	if (!base[bold]) {
-		base[bold] = CTFontCreateWithName(bold ? CFSTR("Courier-Bold") : CFSTR("Courier"), 12.0, NULL);
+// lex_base is the font the fallback is asked from: Courier, or
+// Helvetica for a proportional face (sans), bold if asked (made once).
+static CTFontRef lex_base(int bold, int sans) {
+	static CTFontRef base[2][2];
+	if (!base[sans][bold]) {
+		CFStringRef name = sans ? (bold ? CFSTR("Helvetica-Bold") : CFSTR("Helvetica"))
+			: (bold ? CFSTR("Courier-Bold") : CFSTR("Courier"));
+		base[sans][bold] = CTFontCreateWithName(name, 12.0, NULL);
 	}
-	return base[bold];
+	return base[sans][bold];
 }
 
 // lex_font_for writes the file path and PostScript name of the font
 // CoreText takes for the n UTF-16 units of chars in a language ("" for
 // the system's preferred), and tells whether it found one.
-static int lex_font_for(const UniChar *chars, long n, const char *lang, int bold,
+static int lex_font_for(const UniChar *chars, long n, const char *lang, int bold, int sans,
 		char *path, int pathlen, char *ps, int pslen) {
-	CTFontRef base = lex_base(bold);
+	CTFontRef base = lex_base(bold, sans);
 	if (!base) return 0;
 	CFStringRef str = CFStringCreateWithCharacters(NULL, chars, n);
 	if (!str) return 0;
@@ -60,14 +62,18 @@ import (
 const osFallbackName = "CoreText"
 
 // osFallback is CoreText's font for each of runes in a language
-// (CTFontCreateForStringWithLanguage from Courier: the system's cascade
+// (CTFontCreateForStringWithLanguage from Courier, or Helvetica for a
+// proportional face: the system's cascade
 // list for it), as a face of its file: the face of that PostScript name.
 func osFallback(runes []rune, bold bool, l fallbackLang) map[rune][]string {
 	lang := C.CString(l.apple)
 	defer C.free(unsafe.Pointer(lang))
-	b := C.int(0)
+	b, sans := C.int(0), C.int(0)
 	if bold {
 		b = 1
+	}
+	if l.sans {
+		sans = 1
 	}
 	var path [4096]C.char
 	var ps [512]C.char
@@ -75,7 +81,7 @@ func osFallback(runes []rune, bold bool, l fallbackLang) map[rune][]string {
 		if len(u) == 0 {
 			return "", "", false
 		}
-		if C.lex_font_for((*C.UniChar)(unsafe.Pointer(&u[0])), C.long(len(u)), lang, b,
+		if C.lex_font_for((*C.UniChar)(unsafe.Pointer(&u[0])), C.long(len(u)), lang, b, sans,
 			&path[0], C.int(len(path)), &ps[0], C.int(len(ps))) == 0 {
 			return "", "", false
 		}

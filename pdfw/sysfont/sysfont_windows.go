@@ -187,7 +187,8 @@ func locale(l fallbackLang) []uint16 {
 }
 
 // osFallback is DirectWrite's font for each run of runes in the
-// language's locale, from Courier New as the base: the system's own
+// language's locale, from Courier New as the base (Segoe UI asked for a
+// proportional face, l.sans): the system's own
 // fallback, which picks a Han face by the locale (Yu Gothic for ja-JP,
 // Microsoft YaHei for zh-CN, JhengHei for zh-TW, Malgun Gothic for
 // ko-KR).
@@ -203,7 +204,11 @@ func osFallback(runes []rune, bold bool, l fallbackLang) map[rune][]string {
 	if bold {
 		weight = dwriteWeightBold
 	}
-	base, _ := windows.UTF16PtrFromString("Courier New")
+	family := "Courier New"
+	if l.sans { // a proportional script face: Segoe UI's fallback
+		family = "Segoe UI"
+	}
+	base, _ := windows.UTF16PtrFromString(family)
 	src := &textSource{locale: locale(l)}
 	as := &analysisSource{vtbl: sourceVtbl, src: src}
 	out := mapRuns(runes, func(text []uint16, pos, n int) (int, string) {

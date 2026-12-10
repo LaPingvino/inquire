@@ -34,3 +34,11 @@ func SystemFallback(lang string) func(r rune, style string) *pdfw.FontFile {
 		return SystemFont(r, strings.Contains(style, "B"), lang)
 	}
 }
+
+// SystemSansFont is SystemFont from the fonts the computer ranks first
+// beside a proportional sans serif: a script's face for proportional
+// text (Arabic in DejaVu Sans or Noto Sans Arabic, not a monospaced
+// face's).
+func SystemSansFont(r rune, bold bool, lang string) *pdfw.FontFile {
+	return sysfont.SansFont(r, bold, lang)
+}

@@ -667,7 +667,9 @@ Exit status: 0 ok, 1 problems found (`check`) or failure, 2 usage.
   later step could add hyphenation patterns.
 * **Arbitrary fonts.** PDF uses the embedded Noto Sans (and canvas's
   script fallbacks). Rare scripts take a system font at runtime, never a
-  bundled one.
+  bundled one; so does Arabic in proportional text (the computer's
+  sans-serif Arabic face, Courier Badi's monospaced Arabic where there is
+  none, as in the browser).
 * **Office features without a text form**: macros, form controls,
   SmartArt, charts, embedded OLE objects. They survive as passthrough,
   they are not editable.
