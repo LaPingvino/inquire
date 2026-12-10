@@ -120,24 +120,9 @@ func (p *parser) control(g *node) {
 	if p.i >= len(src) {
 		return
 	}
-	c := src[p.i]
-	if !isLetter(c) {
+	if c := src[p.i]; !isLetter(c) {
 		p.i++
-		switch c {
-		case '\\', '{', '}':
-			g.add(&node{kind: text, data: []byte{c}})
-		case '\'':
-			if p.i+2 <= len(src) {
-				if v, err := strconv.ParseUint(string(src[p.i:p.i+2]), 16, 8); err == nil {
-					g.kids = append(g.kids, &node{kind: hexByte, data: []byte{byte(v)}})
-				}
-				p.i += 2
-			}
-		case '\r', '\n':
-			g.kids = append(g.kids, &node{kind: word, name: "par"})
-		default:
-			g.kids = append(g.kids, &node{kind: word, name: string(c)})
-		}
+		p.symbol(g, c)
 		return
 	}
 	start := p.i
@@ -166,6 +151,27 @@ func (p *parser) control(g *node) {
 		end := min(p.i+n.param, len(src))
 		g.kids = append(g.kids, &node{kind: binary, data: src[p.i:end]})
 		p.i = end
+	}
+}
+
+// symbol reads a control symbol: \\, \{, \}, \'hh, a line end (\par)
+// or another (\~, \-, \_, \*).
+func (p *parser) symbol(g *node, c byte) {
+	src := p.src
+	switch c {
+	case '\\', '{', '}':
+		g.add(&node{kind: text, data: []byte{c}})
+	case '\'':
+		if p.i+2 <= len(src) {
+			if v, err := strconv.ParseUint(string(src[p.i:p.i+2]), 16, 8); err == nil {
+				g.kids = append(g.kids, &node{kind: hexByte, data: []byte{byte(v)}})
+			}
+			p.i += 2
+		}
+	case '\r', '\n':
+		g.kids = append(g.kids, &node{kind: word, name: "par"})
+	default:
+		g.kids = append(g.kids, &node{kind: word, name: string(c)})
 	}
 }
 

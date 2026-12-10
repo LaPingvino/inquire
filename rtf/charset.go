@@ -85,7 +85,7 @@ func appendU(dst []byte, r rune) []byte {
 	}
 	dst = append(dst, `\u`...)
 	dst = appendInt(dst, v)
-	return append(dst, '?')
+	return append(dst, " ?"...) // the space ends the number, as Word and pandoc read it best
 }
 
 func appendInt(dst []byte, v int) []byte {
