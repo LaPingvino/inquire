@@ -658,7 +658,12 @@ on under it unless `wrap=through` (an empty paragraph keeps its line
 under the picture's top); a box is at least as tall as what is anchored
 in it. A frame placed by `y` is placed by its edge (its margin only
 counts where it follows the text). DOCX reads text boxes once from the DrawingML shape
-(not again from the VML fallback) and an edit is written into both.
+(not again from the VML fallback) and an edit is written into both; a
+VML-only text box (`w:pict`, older Word and other tools) reads as a
+frame too and an edit to its text is written into its `v:textbox`, the
+shape kept. A text box whose file gives no size is as wide as its text,
+at most the column, and grows with it (written anew: the column's
+width), never a zero-wide box.
 * `page-break-before` (or `{.PageBreak}`) moves to the next page;
   `frame-break` to the next frame in the chain.
 

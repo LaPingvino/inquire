@@ -229,7 +229,6 @@ func (r *reader) frameItem(c *office.Node, nth int) (item, bool) {
 	name := r.frameName(d)
 	lf := r.geometry(d, name)
 	fe := office.FrameEntry{Name: name, Nth: nth}
-	vml := isVMLBox(d)
 	var b *model.Block
 	switch drawingKind(d) {
 	case "picture":
@@ -254,10 +253,7 @@ func (r *reader) frameItem(c *office.Node, nth int) (item, bool) {
 	case r.inFrame: // a text box in a text box: kept in its paragraph, not patched
 		r.unpatched = append(r.unpatched, name)
 		it.opaque = []string{"w:drawing in a text box (an edit is not exported)"}
-	case vml: // a VML text box: written back with its paragraph as it was
-		r.unpatched = append(r.unpatched, name)
-		it.opaque = []string{"w:pict text box (an edit is not exported)"}
-	default:
+	default: // a DrawingML or VML text box: its text patched in place
 		r.idx.Frames = append(r.idx.Frames, fe)
 	}
 	return it, true
@@ -291,7 +287,7 @@ func (r *reader) hostParagraph(e *office.Node, slot int) item {
 		}
 		if it, ok := r.frameItem(c, len(frames)); ok {
 			r.hosted[c] = true
-			if !r.inFrame && !isVMLBox(c) {
+			if !r.inFrame {
 				r.idx.Frames[len(r.idx.Frames)-1].Host = slot
 			}
 			frames = append(frames, it)

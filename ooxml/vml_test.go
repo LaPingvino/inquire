@@ -76,3 +76,21 @@ func TestObjectFallbackPicture(t *testing.T) {
 		}
 	}
 }
+
+// An edit to a VML text box's text is written into its v:textbox, the
+// shape kept as it was: its paragraph is the one element that changes.
+func TestVMLTextBoxEdit(t *testing.T) {
+	body := `<w:p><w:r><w:t xml:space="preserve">Before the box. </w:t></w:r><w:r><w:pict xmlns:v="` + VML + `" xmlns:w10="` + W10 + `"><v:shape id="Box1" type="#_x0000_t202" ` +
+		`style="position:absolute;margin-left:120pt;margin-top:30pt;width:155.9pt;height:85pt;z-index:251659264">` +
+		`<v:textbox><w:txbxContent><w:p><w:r><w:t>Lorem ipsum dolor sit amet.</w:t></w:r></w:p></w:txbxContent></v:textbox>` +
+		`<w10:wrap type="square"/></v:shape></w:pict></w:r></w:p><w:p><w:r><w:t>After.</w:t></w:r></w:p>`
+	src := docxOf(t, body, W, R)
+	removed, added, _ := edited(t, src, set(t, "#frame1-p1", "The new text of the box."))
+	if len(removed) != 1 || len(added) != 1 {
+		t.Fatalf("removed %d, added %d:\n%v\n%v", len(removed), len(added), removed, added)
+	}
+	if !strings.Contains(added[0], "The new text of the box.") || strings.Contains(added[0], "Lorem") ||
+		!strings.Contains(added[0], `<v:shape id="Box1"`) || !strings.Contains(added[0], "Before the box.") {
+		t.Errorf("host paragraph %s", added[0])
+	}
+}
