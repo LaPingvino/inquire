@@ -31,6 +31,10 @@ type Slide struct {
 	// Heading is the block the title came from (nil: an untitled slide,
 	// started by a break, {slide=new} or content before any heading).
 	Heading *model.Block
+	// Anchor is the break with an id that started an untitled slide (an
+	// imported deck's slide that has no title): such a slide is kept even
+	// when it is empty.
+	Anchor *model.Block
 	// Master is the master the slide uses.
 	Master string
 	// Section is a section title slide (a heading above the slide level).
@@ -123,7 +127,8 @@ func IsNotes(bl *model.Block) bool {
 
 // Split breaks a document into slides (DESIGN.md §9.1, §10.1 rule 6):
 //
-//   - a thematic break ends a slide;
+//   - a thematic break ends a slide; a break with an id starts one,
+//     kept even when it stays empty (an imported untitled slide);
 //   - a heading at the slide level starts one, a heading above it starts
 //     a section slide, headings below it stay in the slide's body;
 //   - `::: notes` divs and blocks with notes=true are the speaker notes;
@@ -158,7 +163,7 @@ func SplitDoc(d *model.Doc, level int) []Slide {
 	pendingMaster := ""
 	content := false // a slide has been started
 	closeSlide := func() {
-		if cur != nil && (cur.Heading != nil || len(cur.Body) > 0 || len(cur.Notes) > 0) {
+		if cur != nil && (cur.Heading != nil || cur.Anchor != nil || len(cur.Body) > 0 || len(cur.Notes) > 0) {
 			out = append(out, *cur)
 		} else if cur != nil {
 			before = append(before, cur.Before...)
@@ -192,6 +197,11 @@ func SplitDoc(d *model.Doc, level int) []Slide {
 		case IsRaw(bl) && (!content || bl.Attr.Get("outside") == "slide"):
 			closeSlide()
 			before = append(before, bl)
+			continue
+		case bl.Kind == model.Break && bl.Attr.ID != "":
+			start(nil, "", bl.Attr.Get("master"))
+			cur.Anchor = bl
+			cur.Source = append(cur.Source, addr)
 			continue
 		case bl.Kind == model.Break:
 			closeSlide()
