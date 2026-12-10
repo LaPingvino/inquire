@@ -571,15 +571,20 @@ by side are one run; a soft break right after a hard break is none;
 line breaks at a block's end, spaces at its start and end, and a
 paragraph left with nothing in it are none; an alignment that leaves
 every column as it is, is none; a list with an item of more than one
-block is loose (Djot's definition). What the check found when it was
-built, each fixed with a test: a hard break and a line end that split a
-paragraph, a break at a paragraph's end written as a stray `\`,
-emphasis in emphasis written `__x__`, a table's alignment without a
-header row left out, a comment and its reply on the same words
-(`{=={==x==}==}`) closed early, `*\* x*` closed at the escaped star, a
-cell of a no-break space read empty, and an `<li id>` moving to its
-paragraph. Known: a tab at the start of a line of text, which Djot
-strips and cannot escape (the `.inqs` keeps it).
+block is loose (Djot's definition); a line break in a heading or a
+table cell is a space (they are one line in Djot); a list with no items
+is none; a code block's text ends with one line end. What the check
+found when it was built, each fixed with a test: a hard break and a
+line end that split a paragraph; a break at a paragraph's end, in a
+heading or in a cell written as a stray `\`; emphasis in emphasis
+written `__x__`; a table's alignment without a header row left out; a
+comment and its reply on the same words (`{=={==x==}==}`) closed early;
+`*\* x*` closed at the escaped star; a `_` in a link's address closing
+the emphasis around the link; a cell or a paragraph of a no-break space
+read as empty; code in a footnote losing its indentation; a class that
+is no name (CSS in a class attribute) not read back; and an `<li>`'s
+attributes moving to its paragraph. Known: a tab at the start of a line
+of text, which Djot strips and cannot escape (the `.inqs` keeps it).
 
 ## 4. Layer 2: styles (`styles.toml`)
 
