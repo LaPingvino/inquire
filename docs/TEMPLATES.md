@@ -145,6 +145,39 @@ sidebar holds about 80 words, the pull quote two lines of 30 characters"),
 the assistant writes text to fit, and `merge --dryrun` shows the result
 before anything is written.
 
+### Filling from a PDF of the same layout
+
+A common case made for human work: the sample `.docx` holds only filler,
+and the real text — the reference language — exists only as a PDF of the
+*same* layout, filled. By hand that is copy, paste and fix line breaks, box
+by box.
+
+InQuire does it by place on the page:
+
+1. lay out the sample: every slot gets its box on its page (the renderer
+   already knows where each frame, cell and paragraph lands);
+2. read the PDF as text with geometry — each line's page, position, font,
+   size and colour, with reading order and columns rebuilt, and the PDF's
+   own structure tags used when it has them;
+3. give each slot the PDF text inside its box (overlap, not exact
+   coordinates: the PDF was made from an earlier version of the layout),
+   joining lines into paragraphs and undoing hyphenation at line ends; a
+   slot's style decides where headings and paragraphs split;
+4. report what matched where, slots with no PDF text, and PDF text that
+   landed in no slot.
+
+```
+inquire merge reference.pdf --like template.docx --by place -o filled.docx
+```
+
+The filled document is then an ordinary source for translation: each slot's
+text out by id (or as XLIFF), translated, and back with `apply`.
+
+PDF reading moves here from Lexington, which has the general parts already:
+its PDF parser (filters including LZW, TeX encodings, encrypted files),
+column and reading-order rebuilding, garbled-text detection and OCR for
+scans. The screenplay classification stays in Lexington.
+
 ## The other way: restyling
 
 `inquire restyle doc.docx --like house-style.docx` keeps a document's text
