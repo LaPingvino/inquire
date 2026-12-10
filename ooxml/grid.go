@@ -60,7 +60,10 @@ func (r *reader) gridTable(e *office.Node) (item, bool) {
 		return item{}, false
 	}
 	tb := &model.Block{Kind: model.Div}
-	if s := office.StyleName(e.Path(W, "tblPr", "tblStyle").Get(W, "val")); s != "" && s != "Table" && s != "TableGrid" {
+	// its style by name (Word's Table Grid too, when the file defines it:
+	// its borders are the grid's)
+	if s := office.StyleName(e.Path(W, "tblPr", "tblStyle").Get(W, "val")); s != "" && s != "Table" &&
+		(s != "TableGrid" || r.styles[s] != nil && r.styles[s].typ == "table") {
 		tb.Attr.Classes = []string{s}
 	}
 	tb.Attr.Set("table", "grid")

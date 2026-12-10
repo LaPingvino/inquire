@@ -2,11 +2,13 @@ package odf
 
 import (
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/LaPingvino/inquire/internal/office"
 	"github.com/LaPingvino/inquire/model"
+	"github.com/LaPingvino/inquire/style"
 )
 
 // A table whose cells hold more than a line of text each (several
@@ -20,6 +22,10 @@ import (
 func isGrid(b *model.Block) bool {
 	return b.Kind == model.Div && b.Attr.Get("table") == "grid"
 }
+
+// madeName is a name the writer gives a grid that has none (Grid1…):
+// it is not read back as the grid's own.
+var madeName = regexp.MustCompile(`^Grid[0-9]+$`)
 
 // cellLooks are a cell's look as its table-cell-properties have it:
 // the attributes and the ODF properties they come from.
@@ -43,7 +49,7 @@ func (r *reader) gridTable(e *office.Node) (item, bool) {
 		tb.Attr.Classes = []string{office.StyleName(s)}
 	}
 	tb.Attr.Set("table", "grid")
-	if n := e.Get(Table, "name"); n != "" {
+	if n := e.Get(Table, "name"); n != "" && !madeName.MatchString(n) {
 		tb.Attr.Set("name", n)
 	}
 	if cols := r.columnWidths(e); cols != "" {
@@ -177,6 +183,7 @@ func (w *writer) gridXML(b *model.Block) string {
 	}
 	ts := ""
 	if st := b.Attr.Style(); st != "" {
+		w.useStyle(style.Table, st)
 		ts = ` table:style-name="` + office.Attr(st) + `"`
 	}
 	fmt.Fprintf(&s, `<table:table table:name="%s"%s>`, office.Attr(name), ts)

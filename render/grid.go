@@ -1,10 +1,12 @@
 package render
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/LaPingvino/inquire/model"
+	"github.com/LaPingvino/inquire/style"
 	"github.com/LaPingvino/inquire/typeset"
 	"github.com/LaPingvino/inquire/units"
 )
@@ -19,6 +21,14 @@ func (r *renderer) grid(b *model.Block, def string) *typeset.Block {
 		g.Cols = append(g.Cols, l)
 	}
 	g.Header, _ = strconv.Atoi(b.Attr.Get("header-rows"))
+	// the table style's border (Word's Table Grid) is every cell's that
+	// has none of its own
+	ruled := ""
+	if st := b.Attr.Style(); st != "" && r.b.Styles.Has(style.Table, st) {
+		if p := r.b.Styles.Resolve(style.Table, st); p.Border != nil {
+			ruled = *p.Border
+		}
+	}
 	for _, row := range b.Children {
 		var rh typeset.RowHeight
 		if l, err := units.ParseLength(row.Attr.Get("height")); err == nil {
@@ -29,18 +39,21 @@ func (r *renderer) grid(b *model.Block, def string) *typeset.Block {
 		g.Heights = append(g.Heights, rh)
 		var cells []typeset.GridCell
 		for _, c := range row.Children {
-			cells = append(cells, r.gridCell(c, def))
+			cells = append(cells, r.gridCell(c, def, ruled))
 		}
 		g.Rows = append(g.Rows, cells)
 	}
 	return &typeset.Block{Kind: typeset.CellTable, Grid: g, Look: r.blockLook(b)}
 }
 
-func (r *renderer) gridCell(c *model.Block, def string) typeset.GridCell {
+func (r *renderer) gridCell(c *model.Block, def, ruled string) typeset.GridCell {
 	gc := typeset.GridCell{Blocks: r.blocks(c.Children, def), Fill: rgb(c.Attr.Get("background")), VAlign: c.Attr.Get("valign")}
 	gc.Span, _ = strconv.Atoi(c.Attr.Get("colspan"))
 	gc.Rows, _ = strconv.Atoi(c.Attr.Get("rowspan"))
 	all := c.Attr.Get("border")
+	if all == "" && !slices.ContainsFunc(c.Attr.KV, func(kv model.KV) bool { return strings.HasPrefix(kv.Key, "border-") }) {
+		all = ruled
+	}
 	for i, side := range []string{"top", "right", "bottom", "left"} {
 		v := c.Attr.Get("border-" + side)
 		if v == "" {
