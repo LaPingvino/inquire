@@ -215,6 +215,16 @@ func (p *inl) command(s string, i int) int {
 				return next
 			}
 		}
+	case "hyperref", "hyperlink":
+		// \hyperref[label]{text}, \hyperlink{target}{text}: a link in the document
+		target, m, ok := bracket(s, n, '[')
+		if name == "hyperlink" {
+			target, m, ok = group(s, n)
+		}
+		if arg, next, ok2 := group(s, m); ok && ok2 && strings.TrimSpace(target) != "" {
+			p.add(model.Inline{Kind: model.Link, URL: "#" + strings.TrimSpace(target), Children: inlines(arg, p.r)})
+			return next
+		}
 	case "url":
 		if url, next, ok := group(s, n); ok {
 			u := unescapeURL(url)

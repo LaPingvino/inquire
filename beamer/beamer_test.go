@@ -168,3 +168,15 @@ func TestIndentedFrames(t *testing.T) {
 		t.Errorf("content:\n%s", b.Content)
 	}
 }
+
+// \hyperref and \hyperlink are links in the document, also at a line's
+// start.
+func TestInternalLinks(t *testing.T) {
+	b, err := Import("\\documentclass{beamer}\n\\begin{document}\n\\begin{frame}\n\\hyperref[ln20]{Line 20.} Cf. \\hyperlink{sec}{there}.\n\\end{frame}\n\\end{document}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.Content, "[Line 20.](#ln20) Cf. [there](#sec).") {
+		t.Errorf("content:\n%s", b.Content)
+	}
+}
