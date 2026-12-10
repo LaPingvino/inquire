@@ -109,3 +109,48 @@ func TestMathSymbolsBack(t *testing.T) {
 		t.Errorf("%s", b.Content)
 	}
 }
+
+// What a Beamer round trip used to lose: the first heading when the deck's
+// title is another, the body and notes of the title slide, internal
+// links' text, and footnotes no text cites.
+func TestRoundTripKeepsText(t *testing.T) {
+	b, err := bundle.Parse("+++\n[meta]\ntitle = \"Deck title\"\nkind = \"slides\"\n+++\n# First heading\n\nOpening words.\n\n" +
+		"::: notes\nSpeak slowly.\n:::\n\n# Second\n\nSee [the start](#first-heading) and a {--deleted[^2]--} note.\n\n" +
+		"[^1]: An endnote nobody cites.\n\n[^2]: A note only a deletion cites.\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := Write(b)
+	back, err := Import(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"First heading", "Opening words.", "Speak slowly.", "[the start](#first-heading)",
+		"An endnote nobody cites.", "A note only a deletion cites."} {
+		if !strings.Contains(back.Content, want) {
+			t.Errorf("lost %q:\n%s\n--- beamer\n%s", want, back.Content, out)
+		}
+	}
+	if back.Meta.Title != "Deck title" {
+		t.Errorf("title %q", back.Meta.Title)
+	}
+
+	// a title slide with more than its title: the title page alone in its
+	// frame, the rest after it; read back, the notes stay on the title
+	// slide
+	b, _ = bundle.Parse("+++\n[meta]\nkind = \"slides\"\n+++\n# Deck\n\nAna\n\nMore words.\n\n::: notes\nWelcome.\n:::\n\n# Next\n\nText.\n")
+	out = Write(b)
+	if !strings.Contains(out, "\\begin{frame}\n\\titlepage\n\\end{frame}\n\n\\begin{frame}\nMore words.\n\n\\note{Welcome.}\n\\end{frame}") {
+		t.Errorf("title frame:\n%s", out)
+	}
+	back, _ = Import(out)
+	for _, want := range []string{"# Deck {master=Title}", "More words.", "Welcome."} {
+		if !strings.Contains(back.Content, want) {
+			t.Errorf("lost %q:\n%s", want, back.Content)
+		}
+	}
+	back, _ = Import("\\begin{document}\n\\begin{frame}\n\\titlepage\n\\note{Hi.}\n\\end{frame}\n\\end{document}\n")
+	if !strings.Contains(back.Content, "{master=Title}") || !strings.Contains(back.Content, "::: notes\nHi.\n:::") {
+		t.Errorf("title page with a note:\n%s", back.Content)
+	}
+}

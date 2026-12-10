@@ -1,3 +1,5 @@
+Every kind of block
+InQuire corpus · 2026-12-10
 A paragraph of plain prose that runs long enough to wrap on any page width, so the writers have to break a line inside it and keep the words together as one paragraph.
 Headings at every level
 Third level
@@ -31,7 +33,7 @@ A passthrough block as an import leaves it (here without its source, so exports 
 Footnotes
 A sentence with a footnote. Another with a longer one. The same note cited twice.
 The end
-The last paragraph links back to and to .
+The last paragraph links back to the top and to the table.
 A short footnote.
 A footnote with two paragraphs. Its second paragraph, indented to continue it, with strong text.
 A short footnote.

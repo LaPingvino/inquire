@@ -216,8 +216,13 @@ func (r *reader) frame(s string) []*model.Block {
 		hasTitle = false
 	}
 	body := s[i:]
-	if t := strings.TrimSpace(body); t == `\titlepage` || t == `\maketitle` {
-		return r.titleSlide()
+	for _, cmd := range []string{`\titlepage`, `\maketitle`} {
+		rest, ok := strings.CutPrefix(strings.TrimSpace(body), cmd)
+		if ok && (rest == "" || !isLetter(rest[0])) {
+			// the title page, and what the frame holds besides it (its
+			// notes)
+			return append(r.titleSlide(), r.blocks(rest)...)
+		}
 	}
 	var attr model.Attr
 	incremental := false

@@ -46,6 +46,7 @@ func Write(b *bundle.Bundle) string {
 	for n, s := range ss {
 		w.slide(s, n, level)
 	}
+	w.uncitedNotes()
 	body := w.sb.String()
 	var out strings.Builder
 	if pre, ok := b.Files[PreambleFile]; ok {
@@ -57,6 +58,46 @@ func Write(b *bundle.Bundle) string {
 	out.WriteString(body)
 	out.WriteString("\\end{document}\n")
 	return out.String()
+}
+
+// uncitedNotes writes the footnotes no text cites (endnotes kept as a
+// list of their own) on frames of their own at the end: a footnote's
+// text otherwise goes where it is cited.
+func (w *writer) uncitedNotes() {
+	cited := map[string]bool{}
+	var walk func(ins []model.Inline)
+	walk = func(ins []model.Inline) {
+		for _, in := range ins {
+			switch in.Kind {
+			case model.NoteRef:
+				cited[in.Text] = true
+			case model.Delete: // written accepted: what it cites is not cited
+			default:
+				walk(in.Children)
+			}
+		}
+	}
+	model.Walk(w.b.Doc.Blocks, func(bl, _ *model.Block) bool {
+		walk(bl.Inlines)
+		for _, r := range bl.Rows {
+			for _, c := range r {
+				walk(c)
+			}
+		}
+		return true
+	})
+	var bs []*model.Block
+	for _, bl := range w.b.Doc.Blocks {
+		if bl.Kind == model.Footnote && !cited[bl.Label] {
+			bs = append(bs, bl.Children...)
+		}
+	}
+	if len(bs) == 0 {
+		return
+	}
+	w.sb.WriteString("\\begin{frame}[allowframebreaks]\n")
+	w.sb.WriteString(w.blocks(bs, false))
+	w.sb.WriteString("\\end{frame}\n\n")
 }
 
 func (w *writer) preamble(ss []slides.Slide) string {
@@ -98,8 +139,13 @@ func (w *writer) slide(s slides.Slide, n, level int) {
 	defer w.raws(s.After)
 	switch {
 	case n == 0 && s.Master == slides.TitleMaster && s.Heading != nil:
-		w.titleFrame(s)
-		return
+		if t := w.b.Meta.Title; t == "" || t == s.TitleText() || w.b.Files[PreambleFile] != nil {
+			w.titleFrame(s)
+			return
+		}
+		// the deck's title is not the first heading: a title page of its
+		// own, and the first slide a frame, so its heading is kept
+		w.sb.WriteString("\\begin{frame}\n\\titlepage\n\\end{frame}\n\n")
 	case s.Section && s.Heading != nil:
 		cmd := map[int]string{1: "section", 2: "subsection"}[s.Heading.Level]
 		if cmd == "" {
@@ -133,9 +179,10 @@ func rawLatex(bl *model.Block) string {
 }
 
 // titleFrame is the title page; body blocks that are not the subtitle
-// or the author line follow it.
+// or the author line follow it in an untitled frame of their own (a
+// frame with more than \titlepage is no title page to a reader, and
+// Beamer draws the title page over them).
 func (w *writer) titleFrame(s slides.Slide) {
-	w.sb.WriteString("\\begin{frame}\n\\titlepage\n")
 	m := w.b.Meta
 	byline := strings.Join(nonEmpty(m.Author, m.Date), " · ")
 	first := true
@@ -149,9 +196,17 @@ func (w *writer) titleFrame(s slides.Slide) {
 			rest = append(rest, bl)
 		}
 	}
-	w.sb.WriteString(w.blocks(rest, false))
-	w.notesOf(s)
+	w.sb.WriteString("\\begin{frame}\n\\titlepage\n")
+	if len(rest) == 0 {
+		w.notesOf(s)
+	}
 	w.sb.WriteString("\\end{frame}\n\n")
+	if len(rest) > 0 {
+		w.sb.WriteString("\\begin{frame}\n")
+		w.sb.WriteString(w.blocks(rest, false))
+		w.notesOf(s)
+		w.sb.WriteString("\\end{frame}\n\n")
+	}
 }
 
 func nonEmpty(ss ...string) []string {

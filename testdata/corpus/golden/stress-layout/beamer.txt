@@ -1,3 +1,6 @@
+Styles, layout and data
+InQuire corpus · 2026-12-10
+Report for Acme & Co, Q4
 A lead paragraph in its own style: larger, italic, coloured, with space before and after.
 A warning: bold on a tinted background with a border and indents on both sides, kept with the next paragraph.
 A centred paragraph.

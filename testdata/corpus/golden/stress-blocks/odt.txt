@@ -28,7 +28,6 @@ A paragraph inside a named div, which is its style.
 A second paragraph inside it.
 A div nested in a div.
 Passthrough
-<aside class="raw">raw HTML kept for HTML output</aside> \begin{center}raw \LaTeX{} kept for TeX output\end{center}
 A passthrough block as an import leaves it (here without its source, so exports drop it and check warns):
 Footnotes
 A sentence with a footnote. Another with a longer one. The same note cited twice.
