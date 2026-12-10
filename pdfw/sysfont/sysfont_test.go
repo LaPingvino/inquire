@@ -176,9 +176,9 @@ func TestSystemGlyphsWithoutFontconfig(t *testing.T) {
 // one without it (the Chinese sample's characters, missing from the
 // Japanese one's PDF).
 func TestRankedFontsLackingThem(t *testing.T) {
+	courier := filepath.Join(t.TempDir(), "Courier.ttf") // before resetSys (Windows: closed before removed)
 	resetSys(t)
 	needCJKFolders(t)
-	courier := filepath.Join(t.TempDir(), "Courier.ttf")
 	if err := os.WriteFile(courier, goregular.TTF, 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -221,8 +221,10 @@ func TestWeighted(t *testing.T) {
 // Prefetch asks the system's fallback once a script and weight, not once
 // a character: Font then finds each character known.
 func TestPrefetchAsksOnceAScript(t *testing.T) {
-	resetSys(t)
+	// The folder first: cleanups run last-first, so resetSys closes the
+	// font file before the folder goes (Windows will not remove an open file).
 	file := filepath.Join(t.TempDir(), "Go.ttf")
+	resetSys(t)
 	if err := os.WriteFile(file, goregular.TTF, 0o644); err != nil {
 		t.Fatal(err)
 	}

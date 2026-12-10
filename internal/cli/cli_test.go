@@ -76,3 +76,10 @@ func TestHelpFormats(t *testing.T) {
 		t.Errorf("unknown topic: %d", code)
 	}
 }
+
+// The version comes from the build, never a fixed string that goes stale.
+func TestVersionFromBuild(t *testing.T) {
+	if Version == "" || Version == "0.1.0-dev" {
+		t.Errorf("version %q", Version)
+	}
+}
