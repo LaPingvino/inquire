@@ -24,7 +24,7 @@ import (
 func init() {
 	Register(Format{Name: "inquire", Title: "InQuire single file", Extensions: []string{".dj"}, MIME: "text/x-inquire", Read: readDj, Write: writeDj})
 	Register(Format{Name: "inq", Title: "InQuire bundle, zipped", Extensions: []string{".inq"}, MIME: "application/x-inquire+zip", Read: readInq, Write: writeInq})
-	Register(Format{Name: "markdown", Title: "Markdown (CommonMark, pandoc and Marp conventions)", Extensions: []string{".md", ".markdown"}, MIME: "text/markdown", Read: readMarkdown, Lossy: lossyMarkdown})
+	Register(Format{Name: "markdown", Title: "Markdown (CommonMark, pandoc and Marp conventions)", Extensions: []string{".md", ".markdown"}, MIME: "text/markdown", Read: readMarkdown, Write: writeMarkdown, Lossy: lossyMarkdown})
 	Register(Format{Name: "html", Title: "HTML (one XHTML5 file)", Extensions: []string{".html", ".htm", ".xhtml"}, MIME: "text/html", Read: readHTML, Write: writeHTML})
 	Register(Format{Name: "epub", Title: "EPUB 3 (reads EPUB 2)", Extensions: []string{".epub"}, MIME: "application/epub+zip", Read: readEPUB, Write: writeEPUB})
 	Register(Format{Name: "fb2", Title: "FictionBook 2", Extensions: []string{".fb2"}, MIME: "application/x-fictionbook+xml", Read: readFB2, Write: writeFB2})
@@ -61,7 +61,7 @@ func readInq(r io.ReaderAt, size int64, _ Options) (*bundle.Bundle, error) {
 
 func writeInq(b *bundle.Bundle, w io.Writer, _ Options) error { return b.WriteZip(w) }
 
-var lossyMarkdown = []string{"styles", "layout", "passthrough"}
+var lossyMarkdown = []string{"paragraph and character styles", "layout", "passthrough (office parts kept for export)"}
 
 func readMarkdown(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
 	data, err := all(r, size)
@@ -69,6 +69,13 @@ func readMarkdown(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error
 		return nil, err
 	}
 	return markdown.ImportWith(string(data), opt.ReadAsset)
+}
+
+func writeMarkdown(b *bundle.Bundle, w io.Writer, opt Options) error {
+	if err := markdown.Write(b, w, markdown.WriteOptions{ShowChanges: opt.ShowChanges}); err != nil {
+		return err
+	}
+	return assets.Put(b.Files, opt.WriteAsset)
 }
 
 func readHTML(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {

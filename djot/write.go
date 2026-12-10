@@ -49,10 +49,11 @@ func writeBlock(b *strings.Builder, bl *model.Block, indent, lead string) {
 	switch bl.Kind {
 	case model.Para:
 		text := WriteInlines(bl.Inlines)
-		text = escapeStart(text)
 		for i, l := range strings.Split(text, "\n") {
 			if i == 0 {
-				line(lead + l)
+				line(lead + escapeStart(l))
+			} else if startsBlock(l) || isAttrLine(l) { // it would end the paragraph
+				line(indent + escapeStart(l))
 			} else {
 				line(indent + l)
 			}

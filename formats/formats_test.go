@@ -146,3 +146,42 @@ func TestAssets(t *testing.T) {
 		t.Errorf("asset not handed out: %v", got)
 	}
 }
+
+// An office file's passthrough blocks and parts stay out of a text
+// format.
+func TestOfficeToMarkdown(t *testing.T) {
+	dir := t.TempDir()
+	in := filepath.Join(dir, "a.dj")
+	if err := os.WriteFile(in, []byte(sample+"\n| a | b |\n|---|---|\n| 1 | 2 |\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := Convert(in, filepath.Join(dir, "a.docx"), Options{}); err != nil {
+		t.Fatal(err)
+	}
+	b, err := ReadFile(filepath.Join(dir, "a.docx"), Options{Passthrough: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	f, _ := Lookup("markdown")
+	files := map[string]bool{}
+	if err := f.Write(b, &buf, Options{WriteAsset: func(name string, _ []byte) error { files[name] = true; return nil }}); err != nil {
+		t.Fatal(err)
+	}
+	md := buf.String()
+	for _, bad := range []string{"{=", "passthrough", "{#p"} {
+		if strings.Contains(md, bad) {
+			t.Errorf("markdown has %q:\n%s", bad, md)
+		}
+	}
+	for _, good := range []string{"# Title", "**strong**", "[^", "| 1 | 2 |"} {
+		if !strings.Contains(md, good) {
+			t.Errorf("markdown lacks %q:\n%s", good, md)
+		}
+	}
+	for name := range files {
+		if !strings.HasPrefix(name, "assets/") {
+			t.Errorf("handed out %s", name)
+		}
+	}
+}
