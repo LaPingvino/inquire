@@ -242,6 +242,9 @@ func TestLeadingPatchChildren(t *testing.T) {
 		}
 		return s
 	}
+	norm := func(s string) string {
+		return spacingRE.ReplaceAllString(strings.ReplaceAll(s, "<w:pPr><w:spacing", "<w:spacing"), "")
+	}
 	back, err := Read(out, Options{})
 	if err != nil {
 		t.Fatal(err)
@@ -268,8 +271,17 @@ func TestLeadingPatchChildren(t *testing.T) {
 			!strings.Contains(x, fmt.Sprintf(`w:line="%d" w:lineRule="exact"`, int(math.Round(own.Size.Pt()*1.04*20)))) {
 			t.Errorf("%s has no line of its own: %s", n, x)
 		}
+		if b, a := el(string(before["word/styles.xml"]), n), el(string(after["word/styles.xml"]), n); norm(a) != norm(b) { // its line only
+			t.Errorf("%s changed beyond its line:\n%s\n%s", n, b, a)
+		}
 		if el(string(before["word/styles.xml"]), n) == el(string(after["word/styles.xml"]), n) {
 			t.Errorf("%s keeps Normal's line", n)
+		}
+	}
+	h := el(string(after["word/styles.xml"]), "Heading1") // what InQuire does not model, kept
+	for _, k := range []string{"<w:keepLines", `w:asciiTheme="majorHAnsi"`, `<w:link w:val="Heading1Char"`} {
+		if !strings.Contains(h, k) {
+			t.Errorf("Heading1 lost %s: %s", k, h)
 		}
 	}
 	if sized == 0 || kept == 0 {

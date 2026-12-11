@@ -179,6 +179,9 @@ func TestLeadingPatchChildren(t *testing.T) {
 		}
 		return s
 	}
+	norm := func(s string) string {
+		return strings.ReplaceAll(odfLineAttrRE.ReplaceAllString(s, ""), "<style:paragraph-properties/>", "")
+	}
 	back, err := Read(out, Options{})
 	if err != nil {
 		t.Fatal(err)
@@ -204,6 +207,9 @@ func TestLeadingPatchChildren(t *testing.T) {
 		if x := el(string(after["styles.xml"]), n); own.Size != nil &&
 			!strings.Contains(x, fmt.Sprintf(`fo:line-height="%gpt"`, math.Round(own.Size.Pt()*104)/100)) {
 			t.Errorf("%s has no line of its own: %s", n, x)
+		}
+		if b, a := el(string(before["styles.xml"]), n), el(string(after["styles.xml"]), n); norm(a) != norm(b) { // its line only
+			t.Errorf("%s changed beyond its line:\n%s\n%s", n, b, a)
 		}
 		if el(string(before["styles.xml"]), n) == el(string(after["styles.xml"]), n) {
 			t.Errorf("%s keeps Normal's line", n)
