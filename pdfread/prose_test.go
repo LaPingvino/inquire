@@ -90,3 +90,39 @@ func TestTaggedHyphens(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+// In a tagged PDF that tags no headings (a word processor's paragraphs
+// set large or bold by hand), headings are told by their looks.
+func TestLooksLevel(t *testing.T) {
+	sized := func(size float64, bold bool, text string) Line {
+		r := at(1, text)
+		r.Size, r.Bold = size, bold
+		return ln(1, 1, r)
+	}
+	var all []Line
+	for range 20 {
+		all = append(all, sized(10, false, "body text that goes on and on for a while, as text does"))
+	}
+	all = append(all, sized(16, false, "Banner"), sized(14, true, "Article"), sized(12, true, "Short"))
+	k := looksOf(all)
+	for _, c := range []struct {
+		l    Line
+		want int
+	}{
+		{sized(16, false, "In the News:"), 1},
+		{sized(14, true, "A New Channel"), 2},
+		{sized(12, true, "Report Published"), 3},
+		{sized(10, true, "Back at the castle"), 4},
+		{sized(10, true, "A bold sentence."), 0},
+		{sized(10, false, "plain text"), 0},
+		{sized(9, true, "a bold caption"), 0},
+	} {
+		if got := k.level([]Line{c.l}); got != c.want {
+			t.Errorf("%q: level %d, want %d", c.l.Text(), got, c.want)
+		}
+	}
+	if tagsHeadings(&Elem{Type: "Document", Kids: []Kid{{Elem: &Elem{Type: "P"}}}}, 0) ||
+		!tagsHeadings(&Elem{Type: "Document", Kids: []Kid{{Elem: &Elem{Type: "H2"}}}}, 0) {
+		t.Error("tagsHeadings")
+	}
+}

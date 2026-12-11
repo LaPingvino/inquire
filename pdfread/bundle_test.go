@@ -235,3 +235,14 @@ func TestFrameInPlace(t *testing.T) {
 		t.Errorf("got %v", names)
 	}
 }
+
+// A heading a word processor set as two paragraphs is one.
+func TestJoinHeadings(t *testing.T) {
+	h := func(s string) *model.Block {
+		return &model.Block{Kind: model.Heading, Level: 2, Inlines: []model.Inline{model.T(s)}}
+	}
+	got := joinHeadings([]*model.Block{h("A message on the day of peace,"), h("the 21st of September"), h("Next")})
+	if len(got) != 2 || plain(got[0].Inlines) != "A message on the day of peace, the 21st of September" {
+		t.Errorf("got %d: %q", len(got), plain(got[0].Inlines))
+	}
+}

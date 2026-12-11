@@ -92,6 +92,9 @@ type tagged struct {
 	// part of it; frame: the blocks of a frame (a Div: a text box)
 	place map[*model.Block]Area
 	frame map[*model.Block]*Elem
+	// looks tells headings by their size and weight, in a tree that tags
+	// none (a word processor's paragraphs set large or bold by hand)
+	looks *looks
 }
 
 func (t *tagged) document() []*model.Block {
@@ -114,7 +117,18 @@ func (t *tagged) document() []*model.Block {
 		}
 	}
 	t.words = words(texts...)
-	out := t.inPlace(t.blocks(t.lay.Root, 0))
+	if !tagsHeadings(t.lay.Root, 0) {
+		var all []Line
+		for _, p := range t.lay.Pages {
+			for _, l := range p.Lines {
+				if l.Elem != nil && !l.Artifact {
+					all = append(all, l)
+				}
+			}
+		}
+		t.looks = looksOf(all)
+	}
+	out := joinHeadings(t.inPlace(t.blocks(t.lay.Root, 0)))
 	return append(out, t.notes...)
 }
 
@@ -154,6 +168,9 @@ func (t *tagged) blocks(e *Elem, depth int) []*model.Block {
 		if p := t.textBlock(e, &model.Block{Kind: model.Para}); p != nil {
 			add(&model.Block{Kind: model.Quote, Children: []*model.Block{p}, Attr: model.Attr{KV: []model.KV{{Key: roleQuote, Value: "1"}}}})
 		}
+		out = append(out, t.children(e, depth)...)
+	case typ == "P" && t.looks != nil && t.looks.level(t.lines[e]) > 0: // a heading by its looks
+		add(t.textBlock(e, &model.Block{Kind: model.Heading, Level: t.looks.level(t.lines[e])}))
 		out = append(out, t.children(e, depth)...)
 	case typ == "P" || typ == "Caption" || typ == "TOCI" || typ == "Lbl":
 		add(t.textBlock(e, &model.Block{Kind: model.Para}))
@@ -227,6 +244,25 @@ func (t *tagged) inPlace(bs []*model.Block) []*model.Block {
 		i += n - 1
 	}
 	return bs
+}
+
+// joinHeadings makes a heading the next one goes on (the same level,
+// after a comma, or the next starting in lower case: a heading a word
+// processor set as two paragraphs) one.
+func joinHeadings(bs []*model.Block) []*model.Block {
+	var out []*model.Block
+	for _, b := range bs {
+		if n := len(out); n > 0 && b.Kind == model.Heading && out[n-1].Kind == model.Heading && b.Level == out[n-1].Level {
+			prev, next := strings.TrimSpace(plain(out[n-1].Inlines)), strings.TrimSpace(plain(b.Inlines))
+			first, _ := utf8.DecodeRuneInString(next)
+			if strings.HasSuffix(prev, ",") || unicode.IsLower(first) {
+				out[n-1].Inlines = tidyInlines(append(append(out[n-1].Inlines, model.T(" ")), b.Inlines...))
+				continue
+			}
+		}
+		out = append(out, b)
+	}
+	return out
 }
 
 // placeOf is where lines start: their first page's part of them.
