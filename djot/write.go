@@ -300,9 +300,9 @@ func writeInlines(ins []model.Inline, top bool) string {
 }
 
 func dest(url, title string) string {
-	u := strings.NewReplacer(`\`, `\\`, `)`, `\)`, `(`, `\(`).Replace(url)
+	u := strings.NewReplacer(`\`, `\\`, `)`, `\)`, `(`, `\(`, `>`, `\>`).Replace(url)
 	if strings.ContainsAny(u, " ") {
-		u = "<" + url + ">"
+		u = "<" + u + ">" // escaped as well: the parser unescapes it (..\..\a b.doc)
 	}
 	if title != "" {
 		u += ` "` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(title) + `"`

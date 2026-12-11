@@ -46,6 +46,10 @@ func TestTreesReadBack(t *testing.T) {
 		"break in a cell":    {{Kind: model.Table, Rows: [][][]model.Inline{{{T("Hydrogen &"), hard, T("alkali")}, {strong(T("x"), hard)}}}}},
 		// CSS in a class attribute, an id that is no name: written as values
 		"odd class and id": {{Kind: model.Para, Attr: model.Attr{Classes: []string{"Lead", "font-family:'Comic", "Sans"}, ID: "a b"}, Inlines: []model.Inline{T("x")}}},
+		// a Windows path with a space as a link's address lost its backslashes
+		"backslashes in an address": {para(model.Inline{Kind: model.Link, URL: `..\..\SAUCES\Dip, Caesar (1).doc`, Children: []model.Inline{T("dip")}})},
+		// a line of a no-break space inside a paragraph is text, not a blank line
+		"no-break space line": {para(T("a"), soft, T("\u00a0"), soft, T("b"))},
 		// a comment and its reply on the same words: a mark in a mark
 		"mark in mark": {para(model.Inline{Kind: model.Mark, Children: []model.Inline{{Kind: model.Mark, Children: []model.Inline{T("x")}}}},
 			model.Inline{Kind: model.Comment, Text: "c"}, model.Inline{Kind: model.Comment, Text: "reply"})},
