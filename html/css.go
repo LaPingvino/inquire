@@ -159,6 +159,9 @@ func decls(p, normal style.Props, base float64) []string {
 		}
 	}
 	flag(p.Bold, normal.Bold, "font-weight: bold", "font-weight: normal")
+	if p.Weight != nil && (p.Bold == nil || !*p.Bold) {
+		out = append(out, "font-weight: "+strconv.Itoa(int(*p.Weight)))
+	}
 	flag(p.Italic, normal.Italic, "font-style: italic", "font-style: normal")
 	var deco []string
 	if p.Underline != nil && *p.Underline {
@@ -275,10 +278,15 @@ func readDecls(p *style.Props, body string) {
 				p.Font = str(first)
 			}
 		case "font-weight":
-			if v == "bold" || v == "bolder" || v >= "600" && v <= "900" {
+			switch {
+			case v == "bold" || v == "bolder" || v == "700":
 				p.Bold = &t
-			} else if v == "normal" {
+			case v == "normal" || v == "400":
 				p.Bold = &f
+			default:
+				if w, err := style.ParseWeight(v); err == nil {
+					p.Weight = &w
+				}
 			}
 		case "font-style":
 			switch v {

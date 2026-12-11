@@ -45,6 +45,9 @@ type Look struct {
 	// LetterSpacing is the room added after each character, in points
 	// (tracking; negative tightens); nil: none
 	LetterSpacing *float64
+	// Weight is Font's weight (100–900; 0: what its name says, else
+	// 400): its regular face's, Bold the heavier one
+	Weight int
 }
 
 // LineSpacing is an office line height (a zero one is unset).
@@ -78,6 +81,8 @@ type SpanLook struct {
 	// LetterSpacing is the room added after each character, in points
 	// (nil: the paragraph's)
 	LetterSpacing *float64
+	// Weight is the font's weight (100–900; 0: the paragraph's)
+	Weight int
 }
 
 // Align is a paragraph's alignment.
@@ -336,6 +341,9 @@ func lookedOver(base style, l *Look) style {
 	if l.LetterSpacing != nil {
 		base.track = *l.LetterSpacing
 	}
+	if l.Weight > 0 {
+		base.weight = l.Weight
+	}
 	return base
 }
 
@@ -362,6 +370,9 @@ func spanLooked(st style, l *SpanLook) style {
 	}
 	if l.LetterSpacing != nil {
 		st.track = *l.LetterSpacing
+	}
+	if l.Weight > 0 {
+		st.weight = l.Weight
 	}
 	return st
 }

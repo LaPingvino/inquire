@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/LaPingvino/inquire/canvas"
+	"github.com/LaPingvino/inquire/pdfw/sysfont"
 	"github.com/LaPingvino/inquire/typeset"
 	"github.com/LaPingvino/inquire/typeset/notosans"
 
@@ -209,6 +210,9 @@ func PDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
 	fonts := notosans.Fonts()
 	if o.Fonts != nil {
 		fonts = *o.Fonts
+	}
+	if fonts.Face == nil && fonts.Family == nil {
+		fonts.Face = Face
 	}
 	if fonts.Family == nil {
 		fonts.Family = Family
@@ -496,6 +500,25 @@ var Family = func(name string, bold, italic bool) []byte {
 	return canvas.SystemFamily(name, bold, italic)
 }
 
+// Face is the face a family prints in at a weight and slant (the
+// computer's, or its metric-compatible stand-in's: canvas.SystemFace),
+// and which face that is; Noto Sans at 400 or 700 is the PDF's own face
+// (Data nil). (A variable: the tests set their own.)
+var Face = func(name string, weight int, italic bool) (typeset.FaceFound, bool) {
+	base, named, _ := sysfont.SplitStyle(name)
+	if weight == 0 {
+		weight = named
+	}
+	if strings.EqualFold(base, "Noto Sans") && (weight == 0 || weight == 400 || weight == 700) {
+		return typeset.FaceFound{}, true
+	}
+	data, f, ok := canvas.SystemFace(name, weight, italic)
+	if !ok {
+		return typeset.FaceFound{}, false
+	}
+	return typeset.FaceFound{Data: data, Family: f.Family, Sub: f.Sub, Weight: f.Weight, Italic: f.Italic, StandIn: f.StandIn}, true
+}
+
 // Look is the PDF look a paragraph style resolves to.
 func Look(sheet *style.Sheet, name string) *typeset.Look {
 	return LookOf(resolveLine(sheet, name))
@@ -538,6 +561,9 @@ func LookOf(p style.Props) *typeset.Look {
 	if p.LetterSpacing != nil {
 		ls := p.LetterSpacing.Pt()
 		l.LetterSpacing = &ls
+	}
+	if p.Weight != nil {
+		l.Weight = int(*p.Weight)
 	}
 	if p.Leading != nil {
 		l.Leading = *p.Leading

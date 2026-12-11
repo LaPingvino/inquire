@@ -5,8 +5,8 @@ package typeset
 import (
 	"bytes"
 	"cmp"
-	"errors"
 	_ "embed"
+	"errors"
 	"fmt"
 	"image/png"
 	"io"
@@ -117,6 +117,13 @@ type PDFFonts struct {
 	// in the text's)
 	Family func(name string, bold, italic bool) []byte
 
+	// Face, if set, is used in place of Family: a family's face at a
+	// weight (100–900; 0: what the name says, "Lato Light", else 400)
+	// and slant, and which face it is; ok false when the computer has
+	// none of the family (the text's face prints, and Doc.Warn is told).
+	// Data nil with ok: the text's own face.
+	Face func(name string, weight int, italic bool) (found FaceFound, ok bool)
+
 	// arabic, if set, are the Arabic face's files (regular, bold) in
 	// place of the computer's (systemArabic): a test's choice of face
 	arabic [2][]byte
@@ -125,7 +132,7 @@ type PDFFonts struct {
 func (f PDFFonts) orGo() PDFFonts {
 	if f.Regular == nil {
 		return PDFFonts{Regular: goregular.TTF, Bold: gobold.TTF, Italic: goitalic.TTF, BoldItalic: gobolditalic.TTF,
-			Family: f.Family, arabic: f.arabic}
+			Family: f.Family, Face: f.Face, arabic: f.arabic}
 	}
 	if f.Bold == nil {
 		f.Bold = f.Regular
@@ -420,9 +427,10 @@ type pdfWriter struct {
 
 	// families' faces (PDFFonts.Family), by family ("": none), and their
 	// files by face and style; faces' ascent and descent, by face and style
-	famFace  map[string]string
-	famData  map[string]map[string][]byte
-	faceMets map[string][2]float64
+	famFace   map[string]string
+	famData   map[string]map[string][]byte
+	faceNotes map[string]faceNote // a face slot printed otherwise than asked (weights.go)
+	faceMets  map[string][2]float64
 	// baseline, when set, is where drawLine puts the line's baseline (an
 	// office line's); tabStart is where line i of the paragraph being
 	// broken starts from its indent (tabs count from there)
@@ -438,7 +446,10 @@ type pdfWriter struct {
 
 // familyFace is the PDF's face for a family ("" if PDFFonts.Family has
 // none), added when first asked for.
-func (p *pdfWriter) familyFace(name string) string {
+func (p *pdfWriter) familyFace(name string, weight int) string {
+	if name != "" && p.f.Face != nil {
+		return p.weightedFace(name, weight)
+	}
 	if name == "" || p.f.Family == nil {
 		return ""
 	}
@@ -479,7 +490,11 @@ func (p *pdfWriter) familyFace(name string) string {
 
 // resolved is a style with its family's face and the face's metrics.
 func (p *pdfWriter) resolved(st style) style {
-	st.family = p.familyFace(st.fontName)
+	st.family = p.familyFace(st.fontName, st.weight)
+	if st.fontName == "" && st.weight > 0 && st.weight != 400 && st.weight != 700 && !st.mono {
+		p.doc.warn("font_face", fmt.Sprintf("weight %d asked of the text's own face, which has 400 and 700 only: "+
+			"name a family (font) to print other weights", st.weight))
+	}
 	face := faceText
 	if st.mono {
 		face = faceMono
@@ -1209,6 +1224,9 @@ type style struct {
 	// track is the room added after each character, in points (letter
 	// spacing; not in Arabic, whose letters join)
 	track float64
+	// weight is the family's weight asked (100–900; 0: what its name
+	// says, else 400): its regular face's, bold the heavier one
+	weight int
 }
 
 // tabSet is a paragraph's tab stops and the default stops' distance.
@@ -1363,7 +1381,7 @@ func (p *pdfWriter) pieces(spans []Span, base style) []piece {
 			st.href, st.color = s.Link, [3]int{26, 13, 171}
 		}
 		st = spanLooked(st, s.Look)
-		if s.Look != nil && s.Look.Font != "" || st.mono != base.mono {
+		if s.Look != nil && (s.Look.Font != "" || s.Look.Weight > 0) || st.mono != base.mono {
 			st = p.resolved(st)
 		}
 		if s.Break {
@@ -2446,6 +2464,7 @@ func (p *pdfWriter) draw(pc piece, x, y, lh float64) {
 	defer p.readAs(pc)()
 	defer p.tracked(pc)()
 	p.setFont(pc.face, pc.st)
+	p.faceUsed(pc.face, pc.st.fontStyle())
 	d.SetTextColor(pc.st.color[0], pc.st.color[1], pc.st.color[2])
 	d.SetXY(x, y-pc.st.rise)
 	// shaped, its text read back as written; right to left turned around

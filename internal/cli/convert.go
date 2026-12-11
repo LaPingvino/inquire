@@ -76,6 +76,9 @@ func describe(p style.Props) string {
 	if p.Leading != nil {
 		parts = append(parts, fmt.Sprintf("leading=%g", *p.Leading))
 	}
+	if p.Weight != nil {
+		parts = append(parts, fmt.Sprintf("weight=%d", *p.Weight))
+	}
 	flag("bold", p.Bold)
 	flag("italic", p.Italic)
 	flag("underline", p.Underline)

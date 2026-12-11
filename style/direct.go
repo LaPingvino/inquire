@@ -17,10 +17,10 @@ import (
 // paraKeys are the properties a paragraph may set directly, in the order
 // they are written; spanKeys those a span may.
 var (
-	paraKeys = []string{"font", "size", "bold", "italic", "underline", "strike", "color", "background", "align",
+	paraKeys = []string{"font", "size", "weight", "bold", "italic", "underline", "strike", "color", "background", "align",
 		"space-before", "space-after", "indent-left", "indent-right", "indent-first", "line-height", "tabs", "tab-distance",
 		"letter-spacing", "keep-with-next", "page-break-before"}
-	spanKeys = []string{"font", "size", "underline", "color", "background", "letter-spacing"}
+	spanKeys = []string{"font", "size", "weight", "underline", "color", "background", "letter-spacing"}
 )
 
 // DirectKeys are the attribute keys of direct formatting a block (span
@@ -99,6 +99,13 @@ func setDirect(p *Props, k, v string) bool {
 		return length(&p.TabDistance)
 	case "letter-spacing":
 		return length(&p.LetterSpacing)
+	case "weight":
+		w, err := ParseWeight(v)
+		if err != nil {
+			return false
+		}
+		p.Weight = &w
+		return true
 	}
 	return false
 }
@@ -141,6 +148,9 @@ func directValue(p Props, k string) string {
 	}
 	if v, ok := strs[k]; ok && v != nil {
 		return *v
+	}
+	if k == "weight" && p.Weight != nil {
+		return strconv.Itoa(int(*p.Weight))
 	}
 	return ""
 }

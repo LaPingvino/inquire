@@ -195,6 +195,9 @@ func (r *renderer) withProps(f fmtState, p style.Props) fmtState {
 			ls := p.LetterSpacing.Pt()
 			l.LetterSpacing = &ls
 		}
+		if p.Weight != nil {
+			l.Weight = int(*p.Weight)
+		}
 	})
 }
 

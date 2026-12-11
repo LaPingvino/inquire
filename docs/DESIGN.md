@@ -719,7 +719,8 @@ header-bold = true
 | table name `Lead` | `w:styleId`/`w:name` | `style:name`/`style:display-name` | look of blocks with `.Lead` |
 | `based-on` | `w:basedOn` | `style:parent-style-name` | resolved before layout |
 | `next` | `w:next` | `style:next-style-name` | — |
-| `font` | `w:rFonts` | `style:font-name` (its `svg:font-family`) | the computer's face of the family, else a metric-compatible stand-in (Arial → Liberation Sans/Arimo, Times New Roman → Liberation Serif/Tinos, Courier New → Liberation Mono/Cousine, Calibri → Carlito, Cambria → Caladea), else Noto Sans |
+| `font` | `w:rFonts` | `style:font-name` (its `svg:font-family`) | the computer's face of the family, else a metric-compatible stand-in (Arial → Liberation Sans/Arimo, Times New Roman → Liberation Serif/Tinos, Courier New → Liberation Mono/Cousine, Calibri → Carlito, Cambria → Caladea), else Noto Sans; a name with style words (`"Lato Light"`, `"Lato Regular"`, `"Inter Semi Bold Italic"`) is the family at that weight and slant. The face is chosen by OS/2 weight and slant: plain `"Lato"` is Lato Regular (0.9.0 took the family's first face, Lato Black) |
+| `weight` (100–900, or `thin`, `extra-light`, `light`, `regular`, `medium`, `semibold`, `bold`, `extra-bold`, `black`) | none: the face's name in `w:rFonts` (`Lato Light`, as Word names a family's other weights; read back as that font, which prints the same); with no font of its own, bold from 600 (said) | `fo:font-weight` (`300`) | the family's face nearest the weight; `bold` over it the heavier one (700, or 900 over 600 and more) |
 | `size` | `w:sz` (half-points) | `fo:font-size` | size |
 | `bold`, `italic` | `w:b`, `w:i` | `fo:font-weight`, `fo:font-style` | bold, italic |
 | `underline`, `strike` | `w:u`, `w:strike` | `style:text-underline-style`, `…line-through…` | on character styles; on paragraphs **[designed]** |
@@ -739,6 +740,13 @@ header-bold = true
 
 Lengths take `pt`, `cm`, `mm`, `in`, `px` (1/96 in); a bare number is
 points. Colours are `#rrggbb`.
+
+A face that is not the one asked is said, never silent: a family the
+computer lacks warns `font_substituted` (it prints in Noto Sans), one
+printed in its metric-compatible stand-in `font_stand_in` (info), a
+weight or slant the family lacks `font_face` naming the face used
+("Lato at weight 100 is not on this computer: prints in Lato Light
+(weight 300)") — said when text is first drawn in it.
 
 A key a style does not have (a typo, CSS's `colour`, `break-before`,
 `padding`) is not read, and never silently: `check` and `render` warn

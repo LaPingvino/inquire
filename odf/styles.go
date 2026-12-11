@@ -111,12 +111,62 @@ var props = []prop{
 	strProp(false, FO, "background-color", func(p *style.Props) **string { return &p.Background }),
 	{true, putFont, getFont},
 	lenProp(true, FO, "font-size", func(p *style.Props) **units.Length { return &p.Size }),
-	boolProp(true, FO, "font-weight", "bold", "normal", func(p *style.Props) **bool { return &p.Bold }),
+	{true, putWeight, getWeight},
 	boolProp(true, FO, "font-style", "italic", "normal", func(p *style.Props) **bool { return &p.Italic }),
 	boolProp(true, Style, "text-underline-style", "solid", "none", func(p *style.Props) **bool { return &p.Underline }),
 	boolProp(true, Style, "text-line-through-style", "solid", "none", func(p *style.Props) **bool { return &p.Strike }),
 	strProp(true, FO, "color", func(p *style.Props) **string { return &p.Color }),
 	lenProp(true, FO, "letter-spacing", func(p *style.Props) **units.Length { return &p.LetterSpacing }),
+}
+
+// putWeight writes bold and a weight as fo:font-weight: a weight as its
+// number (bold over it the heavier one, as InQuire prints it), bold
+// alone as "bold" or "normal".
+func putWeight(p *style.Props) string {
+	if p.Weight != nil {
+		w := int(*p.Weight)
+		if p.Bold != nil && *p.Bold {
+			w = 700
+			if *p.Weight >= 600 {
+				w = 900
+			}
+		}
+		switch w {
+		case 400:
+			return ` fo:font-weight="normal"`
+		case 700:
+			return ` fo:font-weight="bold"`
+		}
+		return fmt.Sprintf(` fo:font-weight="%d"`, w)
+	}
+	if p.Bold == nil {
+		return ""
+	}
+	if *p.Bold {
+		return ` fo:font-weight="bold"`
+	}
+	return ` fo:font-weight="normal"`
+}
+
+// getWeight reads fo:font-weight: bold, normal (and 700, 400) as bold;
+// another number as the weight.
+func getWeight(n *office.Node, p *style.Props) {
+	v := n.Get(FO, "font-weight")
+	switch v {
+	case "":
+		return
+	case "bold", "700":
+		b := true
+		p.Bold = &b
+		return
+	case "normal", "400":
+		b := false
+		p.Bold = &b
+		return
+	}
+	if w, err := style.ParseWeight(v); err == nil {
+		p.Weight = &w
+	}
 }
 
 // putLeading writes an office line height, else InQuire's leading as a

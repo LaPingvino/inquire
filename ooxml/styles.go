@@ -101,7 +101,14 @@ var props = []prop{
 		}
 	}},
 	{true, "rFonts", putFonts, getFonts},
-	flagProp(true, "b", func(p *style.Props) **bool { return &p.Bold }),
+	{true, "b", func(p *style.Props) string {
+		b := p.Bold
+		if b == nil && p.Weight != nil && p.Font == nil && *p.Weight >= 600 { // a weight with no face to name: bold
+			t := true
+			b = &t
+		}
+		return flagProp(true, "b", func(*style.Props) **bool { return &b }).put(p)
+	}, flagProp(true, "b", func(p *style.Props) **bool { return &p.Bold }).get},
 	flagProp(true, "i", func(p *style.Props) **bool { return &p.Italic }),
 	flagProp(true, "strike", func(p *style.Props) **bool { return &p.Strike }),
 	{true, "color", func(p *style.Props) string {
@@ -285,6 +292,9 @@ func putFonts(p *style.Props) string {
 	switch {
 	case p.Font != nil:
 		f = *p.Font
+		if p.Weight != nil { // Word's name of the family's face at the weight ("Lato Light")
+			f = p.Weight.FaceName(f)
+		}
 	case p.Mono != nil && *p.Mono:
 		f = monoFont
 	default:

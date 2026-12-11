@@ -20,18 +20,21 @@ import (
 
 // Props are a style's properties; nil is "not set here" (inherited).
 type Props struct {
-	BasedOn         string        `toml:"based-on,omitempty"`
-	Next            string        `toml:"next,omitempty"`
-	Font            *string       `toml:"font,omitempty"`
-	Size            *units.Length `toml:"size,omitempty"`
-	Leading         *float64      `toml:"leading,omitempty"`
-	Bold            *bool         `toml:"bold,omitempty"`
-	Italic          *bool         `toml:"italic,omitempty"`
-	Underline       *bool         `toml:"underline,omitempty"`
-	Strike          *bool         `toml:"strike,omitempty"`
+	BasedOn string        `toml:"based-on,omitempty"`
+	Next    string        `toml:"next,omitempty"`
+	Font    *string       `toml:"font,omitempty"`
+	Size    *units.Length `toml:"size,omitempty"`
+	Leading *float64      `toml:"leading,omitempty"`
+	// Weight is the font's weight (100–900, or a name: "light"); bold
+	// makes it heavier (700, or 900 over 600 and more)
+	Weight    *Weight `toml:"weight,omitempty"`
+	Bold      *bool   `toml:"bold,omitempty"`
+	Italic    *bool   `toml:"italic,omitempty"`
+	Underline *bool   `toml:"underline,omitempty"`
+	Strike    *bool   `toml:"strike,omitempty"`
 	// LetterSpacing is the room added after each character (tracking;
 	// negative tightens): ODF fo:letter-spacing, DOCX w:spacing in w:rPr
-	LetterSpacing *units.Length `toml:"letter-spacing,omitempty"`
+	LetterSpacing   *units.Length `toml:"letter-spacing,omitempty"`
 	Mono            *bool         `toml:"mono,omitempty"`
 	Color           *string       `toml:"color,omitempty"`
 	Background      *string       `toml:"background,omitempty"`
@@ -215,6 +218,9 @@ func Over(base, top Props) Props {
 		if top.LineHeight == nil {
 			o.LineHeight = nil
 		}
+	}
+	if top.Weight != nil {
+		o.Weight = top.Weight
 	}
 	setB(&o.Bold, top.Bold)
 	setB(&o.Italic, top.Italic)

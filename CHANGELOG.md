@@ -16,6 +16,11 @@ releases before it are described by their tags' messages.)
   transforms, the viewBox, `<use>`, clip paths, linear and radial
   gradients, text, embedded PNG/JPEG. What is not drawn (CSS `<style>`,
   masks, filters, markers…) is named in an `svg_unsupported` warning.
+- `weight` (100–900 or a name) as a style property and direct
+  formatting: the family's face nearest it in the PDF, `bold` over it
+  the heavier one; ODF `fo:font-weight` with its number; DOCX (bold
+  only) the face's name, "Lato Light". A font name with style words
+  ("Lato Light", "Lato Regular") is the family at that weight.
 - docs/CHECKS.md: every problem code `check` gives, in one list
   (`check.Codes`).
 
@@ -32,3 +37,10 @@ releases before it are described by their tags' messages.)
   SVG in the text as "not a picture" (its bytes were handed to the
   raster decoder); a picture that cannot be drawn now warns
   `picture_unreadable` instead of printing a silent placeholder.
+- A family's regular face was its first one found (`"Lato"` printed
+  Lato Black) and "Lato Regular/Light/Medium" fell back to Noto Sans
+  silently: faces are chosen by OS/2 weight and slant, style words in
+  the name are read, and a face other than the one asked warns
+  (`font_substituted`, `font_stand_in`, `font_face`).
+- ODF `fo:font-weight="700"` was read as not bold; a number other than
+  400/700 is read as the weight.

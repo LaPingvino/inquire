@@ -115,7 +115,28 @@ func ExportWarn(b *bundle.Bundle, out io.Writer, warn func(loss string)) error {
 // WriteLosses are what Export loses of b, to be said (convert's
 // warnings): its frame chain's limits.
 func WriteLosses(b *bundle.Bundle) []string {
-	return office.ChainLosses(b, patchable(b), true)
+	out := office.ChainLosses(b, patchable(b), true)
+	for _, fam := range []string{style.Paragraph, style.Character} {
+		for _, n := range b.Styles.Names(fam) {
+			p := b.Styles.Get(fam, n)
+			if p == nil || p.Weight == nil || *p.Weight == 400 || *p.Weight == 700 {
+				continue
+			}
+			if r := b.Styles.Resolve(fam, n); r.Font == nil {
+				out = append(out, fmt.Sprintf("style %s's weight %d: Word has bold only, and the style names no font "+
+					"whose face at that weight could stand for it; written as %s", n, *p.Weight, boldOrNot(*p.Weight)))
+			}
+		}
+	}
+	return out
+}
+
+// boldOrNot is how a weight Word cannot name is written: bold from 600.
+func boldOrNot(w style.Weight) string {
+	if w >= 600 {
+		return "bold"
+	}
+	return "regular"
 }
 
 // patchable reports whether Export patches b's own DOCX.

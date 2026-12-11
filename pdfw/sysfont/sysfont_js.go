@@ -23,3 +23,6 @@ func Family(string, bool, bool) string { return "" }
 
 // StandIns are none in the browser.
 func StandIns(string) []string { return nil }
+
+// Face is no face in the browser.
+func Face(string, int, bool) (Found, bool) { return Found{}, false }

@@ -8,6 +8,7 @@ import (
 
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/canvas"
+	"github.com/LaPingvino/inquire/typeset"
 )
 
 // masthead is a newsletter's head as a word processor lays it out: a
@@ -94,6 +95,9 @@ func mastheadTexts(t *testing.T, src string) []canvas.Text {
 	t.Helper()
 	was := Family
 	Family = func(string, bool, bool) []byte { return nil } // the PDF's own face: the same on every computer
+	face := Face
+	defer func() { Face = face }()
+	Face = func(string, int, bool) (typeset.FaceFound, bool) { return typeset.FaceFound{}, true }
 	defer func() { Family = was }()
 	b, err := bundle.Parse(src)
 	if err != nil {

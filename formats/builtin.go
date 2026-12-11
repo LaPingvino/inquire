@@ -322,8 +322,16 @@ func writeLaTeX(b *bundle.Bundle, w io.Writer, opt Options) error {
 var (
 	lossyODT  = []string{office.ChainFixedLoss, office.ChainKeptLoss}
 	lossyDOCX = []string{office.ChainFixedLoss, office.ChainKeptLoss, office.ChainNotesLoss, office.ChainNotesKeptLoss,
-		"a frame placed on a page keeps its place, not its page number (Word anchors it in a paragraph): read back, it goes with its paragraph"}
+		"a frame placed on a page keeps its place, not its page number (Word anchors it in a paragraph): read back, it goes with its paragraph",
+		WeightLoss}
 )
+
+// WeightLoss is what DOCX does with a font weight: Word has bold only, so
+// a weight other than 400 and 700 is written as the name Word gives the
+// family's face ("Lato Light"), which prints the same and reads back as
+// that font; a weight on a style with no font of its own cannot be said.
+const WeightLoss = "a font weight other than regular and bold is written as the face's name (font \"Lato Light\" for " +
+	"Lato at weight 300), read back so; a weight without a font of its own is lost"
 
 var lossyRTF = []string{"layout", "passthrough (office parts kept for export)", "colours", "comments"}
 
