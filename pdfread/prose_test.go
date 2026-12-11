@@ -7,11 +7,17 @@ import (
 func TestJoinLine(t *testing.T) {
 	for _, c := range []struct{ a, b, want string }{
 		{"the light-", "house", "the lighthouse"},
-		{"a well-", "Known", "a well- Known"},
+		{"a well-", "Known", "a well-Known"},   // a hyphenated name broken at its hyphen
+		{"the self-", "made", "the self-made"}, // spelt so elsewhere
+		{"Dutch-", "speaking", "Dutch-speaking"},
+		{"at https://x.org/a-", "b", "at https://x.org/a-b"},
+		{"a 20-", "year", "a 20-year"},
+		{"ends -", "next", "ends - next"},
 		{"broken\u00ad", "word", "brokenword"},
 		{"a", "b", "a b"},
 	} {
-		if got := joinLine(c.a, c.b); got != c.want {
+		ws := words("a self-made man, the self-made woman, a selfmade one", "Dutch")
+		if got := joinLine(c.a, c.b, ws); got != c.want {
 			t.Errorf("joinLine(%q, %q) = %q, want %q", c.a, c.b, got, c.want)
 		}
 	}
@@ -72,5 +78,15 @@ func TestHOCRSizes(t *testing.T) {
 			t.Logf("%q %.1f", l.Text(), lineSize(l))
 		}
 		t.Fatal("sizes not read")
+	}
+}
+
+// A tagged PDF's paragraph joins a word broken at a line's end with a
+// word processor's hyphen, and keeps a hyphenated word's.
+func TestTaggedHyphens(t *testing.T) {
+	tg := &tagged{words: words("example")}
+	ls := []Line{ln(1, 1, at(1, "an ex-")), ln(1, 1.2, at(1, "ample of Anglo-")), ln(1, 1.4, at(1, "Saxon text"))}
+	if got := plain(tg.inlines(ls)); got != "an example of Anglo-Saxon text" {
+		t.Errorf("got %q", got)
 	}
 }

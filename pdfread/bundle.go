@@ -87,16 +87,24 @@ type tagged struct {
 	owner map[[2]int]*Elem    // (page, MCID) → its element
 	notes []*model.Block      // the notes, at the end
 	marks map[*Elem]string    // a note's label
+	words map[string]int      // the document's words (lineJoin)
+	// where each block's text (or picture) starts: its first page's
+	// part of it; frame: the blocks of a frame (a Div: a text box)
+	place map[*model.Block]Area
+	frame map[*model.Block]*Elem
 }
 
 func (t *tagged) document() []*model.Block {
 	t.lines, t.pics, t.owner, t.marks = map[*Elem][]Line{}, map[*Elem][]Picture{}, map[[2]int]*Elem{}, map[*Elem]string{}
+	t.place, t.frame = map[*model.Block]Area{}, map[*model.Block]*Elem{}
 	idx := indexTags(t.lay.Root)
 	t.owner = idx.owner
+	var texts []string
 	for _, p := range t.lay.Pages {
 		for _, l := range p.Lines {
 			if l.Elem != nil && !l.Artifact {
 				t.lines[l.Elem] = append(t.lines[l.Elem], l)
+				texts = append(texts, l.Text())
 			}
 		}
 		for _, pic := range p.Pictures {
@@ -105,7 +113,8 @@ func (t *tagged) document() []*model.Block {
 			}
 		}
 	}
-	out := t.blocks(t.lay.Root, 0)
+	t.words = words(texts...)
+	out := t.inPlace(t.blocks(t.lay.Root, 0))
 	return append(out, t.notes...)
 }
 
@@ -171,8 +180,70 @@ func (t *tagged) blocks(e *Elem, depth int) []*model.Block {
 	default: // a container (Document, Part, Sect, Div, Art, …), or one not known
 		add(t.textBlock(e, &model.Block{Kind: model.Para}))
 		out = append(out, t.children(e, depth)...)
+		if (typ == "Div" || typ == "Aside") && t.frame != nil {
+			for _, b := range out { // (a frame in a frame: the outer one's, set last)
+				t.frame[b] = e
+			}
+		}
 	}
 	return out
+}
+
+// inPlace are blocks with a frame's put where it stands on its page. A
+// word processor tags a frame (a text box: a section's banner over its
+// columns) after the paragraph it is anchored in, or after the page's
+// text: one that stands above all the blocks of its page before it that
+// share its width (none above it) goes before the first of them.
+func (t *tagged) inPlace(bs []*model.Block) []*model.Block {
+	for i := 0; i < len(bs); i++ {
+		f, ok := t.place[bs[i]]
+		if t.frame[bs[i]] == nil || !ok {
+			continue
+		}
+		n := 1 // the frame's blocks, one after another
+		for i+n < len(bs) && t.frame[bs[i+n]] == t.frame[bs[i]] {
+			n++
+		}
+		to := -1
+		for k := i - 1; k >= 0; k-- {
+			p, ok := t.place[bs[k]]
+			if !ok || p.Page != f.Page {
+				break
+			}
+			if p.Box.Left >= f.Box.Right || p.Box.Right <= f.Box.Left { // beside it: another column
+				continue
+			}
+			if p.Box.Top < f.Box.Bottom { // a block above it, or beside it
+				to = -1
+				break
+			}
+			to = k
+		}
+		if to >= 0 {
+			moved := append([]*model.Block{}, bs[i:i+n]...)
+			copy(bs[to+n:], bs[to:i])
+			copy(bs[to:], moved)
+		}
+		i += n - 1
+	}
+	return bs
+}
+
+// placeOf is where lines start: their first page's part of them.
+func placeOf(ls []Line) (Area, bool) {
+	if len(ls) == 0 {
+		return Area{}, false
+	}
+	a := Area{Page: ls[0].Page, Box: ls[0].Box()}
+	for _, l := range ls[1:] {
+		if l.Page != a.Page {
+			continue
+		}
+		b := l.Box()
+		a.Box = Box{Left: min(a.Box.Left, b.Left), Top: min(a.Box.Top, b.Top), Right: max(a.Box.Right, b.Right),
+			Bottom: max(a.Box.Bottom, b.Bottom)}
+	}
+	return a, true
 }
 
 // children are the blocks of e's child elements that are blocks.
@@ -241,6 +312,9 @@ func (t *tagged) textBlock(e *Elem, b *model.Block) *model.Block {
 	b.Inlines = t.inlines(t.lines[e])
 	if len(b.Inlines) == 0 {
 		return nil
+	}
+	if a, ok := placeOf(t.lines[e]); ok && t.place != nil {
+		t.place[b] = a
 	}
 	if e.Lang != "" {
 		b.Attr.Set("lang", e.Lang)
@@ -460,7 +534,11 @@ func (t *tagged) figure(e *Elem) []*model.Block {
 			continue
 		}
 		img := model.Inline{Kind: model.Image, Text: e.Alt, URL: name, Title: caption}
-		out = append(out, &model.Block{Kind: model.Para, Inlines: []model.Inline{img}})
+		b := &model.Block{Kind: model.Para, Inlines: []model.Inline{img}}
+		if t.place != nil {
+			t.place[b] = Area{Page: p.Page, Box: p.Box}
+		}
+		out = append(out, b)
 	}
 	return out
 }
@@ -550,18 +628,24 @@ func (t *tagged) code(e *Elem) *model.Block {
 // emphasis, raised as superscript and lowered as subscript, a link's
 // text as a link to its address, a note's number as its reference;
 // lines joined by spaces (a word broken at a line's end, with a soft
-// hyphen, joined without).
+// hyphen or a hyphen lineJoin reads as a word processor's, joined
+// without; a hyphenated word broken at its hyphen joined with it).
 func (t *tagged) inlines(ls []Line) []model.Inline {
 	allBold, allItalic := uniform(ls)
+	joins := make([]int, len(ls))
+	for li := 0; li+1 < len(ls); li++ {
+		joins[li] = lineJoin(ls[li].Text(), ls[li+1].Text(), t.words)
+	}
 	var b inliner
 	space := false // a space is owed before the next text
 	for li, l := range ls {
-		if li > 0 && !strings.HasSuffix(ls[li-1].Text(), "\u00ad") {
+		if li > 0 && !strings.HasSuffix(ls[li-1].Text(), "\u00ad") && joins[li-1] == joinSpace {
 			space = true
 		}
 		for ri, r := range l.Runs {
 			space = space || ri > 0
-			for _, sp := range spansOf(r) {
+			spans := spansOf(r)
+			for si, sp := range spans {
 				text := sp.Text
 				if strings.TrimSpace(text) == "" {
 					space = space || text != ""
@@ -572,8 +656,13 @@ func (t *tagged) inlines(ls []Line) []model.Inline {
 				text = strings.Join(strings.Fields(text), " ")
 				if ri == len(l.Runs)-1 && li < len(ls)-1 { // a word broken at the line's end
 					text = strings.TrimSuffix(text, "\u00ad")
+					if joins[li] == joinBroken && lastText(spans[si+1:]) {
+						if text = strings.TrimSuffix(text, "-"); text == "" {
+							continue
+						}
+					}
 				}
-				url, note := t.linkOf(l.Page, sp, textSize(l))
+				url, note := t.linkOf(l, sp, textSize(l))
 				if note != "" {
 					b.flush()
 					b.out = append(b.out, model.Inline{Kind: model.NoteRef, Text: note})
@@ -585,6 +674,17 @@ func (t *tagged) inlines(ls []Line) []model.Inline {
 	}
 	b.flush()
 	return tidyInlines(b.out)
+}
+
+// lastText: no span of spans has text (the span before them is a
+// line's last).
+func lastText(spans []Span) bool {
+	for _, sp := range spans {
+		if strings.TrimSpace(sp.Text) != "" {
+			return false
+		}
+	}
+	return true
 }
 
 // uniform: lines all bold, all italic. A block all bold (a heading) or
@@ -684,15 +784,15 @@ func spansOf(r Run) []Span {
 // linkOf is the address a span links to (a Link element's with a URI
 // over it), or the label of the note it is the reference of (a Link to a
 // note: its number).
-func (t *tagged) linkOf(page int, sp Span, size float64) (url, note string) {
+func (t *tagged) linkOf(l Line, sp Span, size float64) (url, note string) {
 	if !sp.Marked {
 		return "", ""
 	}
-	for e := t.owner[[2]int{page, sp.MCID}]; e != nil && isInline(e); e = e.Parent {
+	for e := t.owner[[2]int{l.Page, sp.MCID}]; e != nil && isInline(e); e = e.Parent {
 		if e.Type != "Link" {
 			continue
 		}
-		if e.URI != "" {
+		if e.URI != "" && covers(e.Areas, l, sp) {
 			return e.URI, ""
 		}
 		// (a note's number set small, raised: a link inside the document
@@ -702,6 +802,28 @@ func (t *tagged) linkOf(page int, sp Span, size float64) (url, note string) {
 		}
 	}
 	return "", ""
+}
+
+// covers: a link's areas (none: not known) cover the span on line l,
+// some of it at least. A link's text is what its annotations cover: one
+// the structure gives text elsewhere links that text not.
+func covers(areas []Area, l Line, sp Span) bool {
+	if len(areas) == 0 || strings.ContainsFunc(l.Text(), isRTL) { // (a right-to-left line is mirrored)
+		return true
+	}
+	size := sp.Size
+	if size <= 0 {
+		size = 12
+	}
+	top, bottom := l.Y-sp.Rise-0.8*size/72, l.Y-sp.Rise+0.2*size/72
+	const slack = 0.02 // inches: a rectangle drawn a little short of its text
+	for _, a := range areas {
+		if (a.Page == 0 || a.Page == l.Page) && sp.X < a.Box.Right+slack && sp.End > a.Box.Left-slack &&
+			top < a.Box.Bottom+slack && bottom > a.Box.Top-slack {
+			return true
+		}
+	}
+	return false
 }
 
 // tidyInlines moves spaces at the edges of emphasis, strong and links out

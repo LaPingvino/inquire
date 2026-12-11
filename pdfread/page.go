@@ -100,7 +100,8 @@ func linesWith(page int, gs []glyph, tight bool) []Line {
 		for j < len(gs) && math.Abs(gs[j].y-gs[i].y) < 0.03 {
 			j++
 		}
-		row := gs[i:j]
+		row := strays(gs[i:j])
+		track := tracking(row)
 		// runs in the order the PDF draws them: a glyph goes on the run if
 		// it is where the run's text ends, or where the glyph before it was
 		// (a run drawn from one position, glyphs without widths); then the
@@ -116,7 +117,9 @@ func linesWith(page int, gs []glyph, tight bool) []Line {
 				em = 1.0 / 6
 			}
 			cw := 0.6 * em // Courier's width, where the PDF gives none
-			onRun := math.Abs(g.x-last) < 0.02 || (g.x >= est-0.5*em && g.x <= est+0.9*em)
+			// a letterspaced font's gap between letters is no space
+			tr := track[trackKey{g.font, g.size}]
+			onRun := math.Abs(g.x-last) < 0.02 || (g.x >= est-0.5*em && g.x <= est+tr+0.9*em)
 			if len(runs) == 0 || !onRun {
 				if len(runs) > 0 && strings.TrimSpace(runs[len(runs)-1].Text) == "" {
 					runs = runs[:len(runs)-1]
@@ -156,7 +159,7 @@ func linesWith(page int, gs []glyph, tight bool) []Line {
 			}
 			// a glyph after the run's estimated end with a gap is a space
 			// the PDF left out
-			if g.x > est+0.15*em && !strings.HasSuffix(r.Text, " ") && g.s != " " {
+			if g.x > est+tr+0.15*em && !strings.HasSuffix(r.Text, " ") && g.s != " " {
 				r.Text += " "
 				if n := len(r.Spans); n > 0 {
 					r.Spans[n-1].Text += " "
@@ -203,6 +206,98 @@ func linesWith(page int, gs []glyph, tight bool) []Line {
 			out = append(out, Line{Page: page, Y: row[0].y, Runs: clean})
 		}
 		i = j
+	}
+	return out
+}
+
+// strays is a row's glyphs in the order drawn, a glyph drawn out of
+// turn put back where it stands: a word processor draws a letter its
+// font lacks in a fallback font after the rest of the line (LibreOffice:
+// a letter its text font lacks, drawn after the line it is in), into the
+// hole the line left for it. Such a glyph is drawn back (left of the
+// glyph before it), into a place no glyph covers, and ends where the
+// glyph after the hole starts (or nearly: the line's first letter); the
+// glyph drawn just before it is not that one (a right-to-left row is
+// drawn back glyph by glyph). A glyph over another (an accent drawn on
+// its letter, a bold drawn twice) stays as drawn.
+//
+//nolint:gocyclo // one test a condition
+func strays(row []glyph) []glyph {
+	out := make([]glyph, 0, len(row))
+	for _, g := range row {
+		n := len(out)
+		em := g.size / 72
+		if em <= 0 || g.w <= 0 || n < 2 || strings.TrimSpace(g.s) == "" || g.x > out[n-1].x-0.5*em {
+			out = append(out, g)
+			continue
+		}
+		tol := 0.05 * em
+		end := g.x + g.w
+		at := -1 // the glyph g goes before: the first that starts at its end
+		for k, o := range out {
+			if strings.TrimSpace(o.s) == "" {
+				continue
+			}
+			if o.x < end-tol && o.x+o.w > g.x+tol { // it covers g's place
+				at = -1
+				break
+			}
+			if o.x >= end-tol && o.x-end < 0.5*em && (at < 0 || o.x < out[at].x) {
+				at = k
+			}
+		}
+		if at < 0 || at == n-1 {
+			out = append(out, g)
+			continue
+		}
+		out = append(out[:at], append([]glyph{g}, out[at:]...)...)
+	}
+	return out
+}
+
+// trackKey is a font in a size.
+type trackKey struct {
+	font string
+	size float64
+}
+
+// tracking is how far a row's letters in each font and size are set
+// apart beyond their widths, where they are letterspaced (a banner
+// heading "T h e  N e w s"): the gap between letters, the same between
+// nearly all of them, a tenth of an em or more. Text not letterspaced has
+// none (0): its gaps are its kerning's.
+func tracking(row []glyph) map[trackKey]float64 {
+	gaps := map[trackKey][]float64{}
+	for i := 1; i < len(row); i++ {
+		a, b := row[i-1], row[i]
+		if a.font != b.font || a.size != b.size || a.w <= 0 || strings.TrimSpace(a.s) == "" || strings.TrimSpace(b.s) == "" {
+			continue
+		}
+		k := trackKey{a.font, a.size}
+		gaps[k] = append(gaps[k], b.x-(a.x+a.w))
+	}
+	var out map[trackKey]float64
+	for k, gs := range gaps {
+		em := k.size / 72
+		if len(gs) < 4 || em <= 0 {
+			continue
+		}
+		m := median(gs)
+		if m < 0.1*em {
+			continue
+		}
+		even := 0
+		for _, g := range gs {
+			if g > 0.6*m && g < 1.4*m {
+				even++
+			}
+		}
+		if even*5 >= len(gs)*4 {
+			if out == nil {
+				out = map[trackKey]float64{}
+			}
+			out[k] = m
+		}
 	}
 	return out
 }

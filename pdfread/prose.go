@@ -78,6 +78,11 @@ func proseOf(pages [][]Line) Prose {
 	text := bodySize(body)
 	levels := headingSizes(body, text)
 	width := right - margin
+	texts := make([]string, 0, len(body))
+	for _, l := range body {
+		texts = append(texts, l.Text())
+	}
+	ws := words(texts...)
 	level := func(l Line) int {
 		s := lineSize(l)
 		if text > 0 && s >= text*1.15 {
@@ -135,7 +140,7 @@ func proseOf(pages [][]Line) Prose {
 			out = append(out, Block{Heading: lv, List: mark, Text: t, Page: l.Page, Y: l.Y})
 			cur = &out[len(out)-1]
 		} else {
-			cur.Text = joinLine(cur.Text, t)
+			cur.Text = joinLine(cur.Text, t, ws)
 		}
 		prev, prevLevel = &body[i], lv
 	}
@@ -148,21 +153,21 @@ func endsParagraph(l Line, right, width float64) bool {
 	return l.End() < right-0.12*width
 }
 
-// joinLine adds a wrapped line to the text before it: a word broken with
-// a hyphen at the end of the line is joined again.
-func joinLine(text, next string) string {
+// joinLine adds a wrapped line to the text before it: a word broken
+// at the end of the line is joined again (a soft hyphen's always, a
+// hyphen's as lineJoin reads it in the document's words).
+func joinLine(text, next string, words map[string]int) string {
 	if next == "" {
 		return text
 	}
-	r, _ := utf8.DecodeRuneInString(next)
 	if strings.HasSuffix(text, "\u00ad") { // a soft hyphen: always a broken word
 		return strings.TrimSuffix(text, "\u00ad") + next
 	}
-	if n := len(text); n >= 2 && text[n-1] == '-' && unicode.IsLower(r) {
-		before, _ := utf8.DecodeLastRuneInString(text[:n-1])
-		if unicode.IsLetter(before) {
-			return text[:n-1] + next
-		}
+	switch lineJoin(text, next, words) {
+	case joinBroken:
+		return strings.TrimSuffix(text, "-") + next
+	case joinHyphen:
+		return text + next
 	}
 	return text + " " + next
 }
