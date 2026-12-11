@@ -266,38 +266,43 @@ func (w *writer) pageLayout(name string, g regions) string {
 // from the page's margins, the room between it and the text; the page's
 // margin to its top (foot) moved to the frame's (m), so the text keeps
 // to the page's margin or the frame's, whichever leaves it less room.
+// LibreOffice counts that room in the region's height (its box is the
+// height less the room): the height written is the frame's and the
+// room's together, a least one (fo:min-height), so a frame whose text
+// runs taller in an office's lines grows rather than losing its text.
 func (w *writer) regionStyle(region string, f layout.Frame, m *units.Box, pw, ph float64) string {
 	l := func(f float64) string { x := units.Length(f); return ptLen(&x) }
 	var gap [4]float64
 	if box, err := units.ParseBox(f.Margin); err == nil && f.Margin != nil {
 		gap = box
 	}
-	h := f.H.Pt()
+	h := max(f.H.Pt(), 0)
 	var a strings.Builder
-	if f.Grow || h <= 0 {
-		a.WriteString(` fo:min-height="` + l(max(h, 0)) + `"`)
-	} else {
-		a.WriteString(` svg:height="` + l(h) + `"`)
-	}
 	if f.W > 0 && f.HPos == "" { // its sides from the margins'
 		a.WriteString(` fo:margin-left="` + l(f.X.Pt()-m[3]) + `" fo:margin-right="` + l(pw-m[1]-f.X.Pt()-f.W.Pt()) + `"`)
 	}
 	placed := f.VPos == "" && f.Y > 0
+	var room float64
 	switch {
 	case region == layout.RegionHeader && placed:
 		top := f.Y.Pt()
 		body := max(m[0], top+h+gap[2])
 		m[0] = top
-		a.WriteString(` fo:margin-bottom="` + l(body-top-h) + `"`)
+		room = body - top - h
+		a.WriteString(` fo:margin-bottom="` + l(room) + `"`)
 	case region == layout.RegionHeader:
-		a.WriteString(` fo:margin-bottom="` + l(gap[2]) + `"`)
+		room = gap[2]
+		a.WriteString(` fo:margin-bottom="` + l(room) + `"`)
 	case placed:
 		body := min(ph-m[2], f.Y.Pt()-gap[0])
 		m[2] = ph - f.Y.Pt() - h
-		a.WriteString(` fo:margin-top="` + l(f.Y.Pt()-body) + `"`)
+		room = f.Y.Pt() - body
+		a.WriteString(` fo:margin-top="` + l(room) + `"`)
 	default:
-		a.WriteString(` fo:margin-top="` + l(gap[0]) + `"`)
+		room = gap[0]
+		a.WriteString(` fo:margin-top="` + l(room) + `"`)
 	}
+	a.WriteString(` fo:min-height="` + l(h+room) + `"`)
 	if f.Radius <= 0 { // (a rounded one's look is its shape's)
 		if f.Background != "" {
 			a.WriteString(` fo:background-color="` + office.Attr(f.Background) + `"`)

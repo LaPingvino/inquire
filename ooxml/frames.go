@@ -334,7 +334,11 @@ func (w *writer) frameOf(b *model.Block) layout.Frame {
 // freshFrame is a frame's block as a new anchored drawing in a run: a
 // text box (wps, Word 2010's shapes) or a picture.
 func (w *writer) freshFrame(b *model.Block) string {
-	f := w.frameOf(b)
+	return w.drawFrame(b, w.frameOf(b))
+}
+
+// drawFrame is a frame's block as an anchored drawing placed as f.
+func (w *writer) drawFrame(b *model.Block, f layout.Frame) string {
 	pic := layout.FramePicture(b)
 	if f.W <= 0 && pic == nil { // no width given: the column's (a zero-wide box sets a letter a line)
 		pw, _, m := office.Page(w.b, w.sheet)

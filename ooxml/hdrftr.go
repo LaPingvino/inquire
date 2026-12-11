@@ -59,6 +59,14 @@ func (r *reader) headerFooters(sect *office.Node) []*model.Block {
 				lf.VPos, lf.VRel = "bottom", "page"
 				lf.Margin = "0cm 0cm " + layout.Cm(pt(m, "footer")) + " 0cm"
 			}
+			if d := regionBox(els); d != nil { // a box of its own (a region with a look, as written so): the frame itself
+				delete(r.used, name)
+				name = r.frameName(d)
+				box := r.geometry(d, name)
+				box.Anchor, box.Page, box.Pages, box.Region, box.HRel, box.VRel = layout.AnchorPage, u.page, u.pages, region, "", ""
+				lf, els = box, majors(d.Find(W, "txbxContent"))
+				src.els = els // (patched as the box's text)
+			}
 			saved := r.rels
 			r.rels = rels
 			b := &model.Block{Kind: model.Div, Children: r.frameBody(els, name)}
@@ -71,6 +79,34 @@ func (r *reader) headerFooters(sect *office.Node) []*model.Block {
 		}
 	}
 	return out
+}
+
+// regionBox is the text box a header's or footer's only paragraph holds
+// and nothing else, placed on the page (a region frame with a fill,
+// border or corners, as a fresh DOCX writes it), else nil.
+func regionBox(els []*office.Node) *office.Node {
+	if len(els) != 1 || !els[0].Is(W, "p") {
+		return nil
+	}
+	for _, run := range els[0].Children(W, "r") { // no text beside the box
+		if strings.TrimSpace(run.Child(W, "t").InnerText()) != "" || run.Child(W, "tab") != nil {
+			return nil
+		}
+	}
+	hosted := hostedFrames(els[0])
+	if len(hosted) != 1 {
+		return nil
+	}
+	d := frameDrawing(hosted[0])
+	if d == nil || isVMLBox(d) || drawingKind(d) != "text" {
+		return nil
+	}
+	a := d.Child(WP, "anchor")
+	if a == nil || a.Child(WP, "positionH").Get("", "relativeFrom") != "page" || a.Child(WP, "positionV").Get("", "relativeFrom") != "page" ||
+		a.Path(WP, "positionH", "posOffset") == nil || a.Path(WP, "positionV", "posOffset") == nil {
+		return nil
+	}
+	return d
 }
 
 // regionPart is a header or footer part as read: its name, bytes, body
@@ -271,6 +307,43 @@ func (w *writer) regionBody(b *model.Block, master bool, rl *rels, pw, ph float6
 	if master {
 		body.WriteString(w.masterPara(pw, ph))
 	}
+	if b != nil && regionLook(w.frameOf(b)) {
+		// a fill, border or corners: a box on the page holding the text,
+		// as the frame is (a header's own paragraphs have no box)
+		f := w.frameOf(b)
+		f.Anchor, f.HRel, f.VRel, f.HPos = layout.AnchorPage, "", "", ""
+		if f.Wrap == "" {
+			f.Wrap = layout.WrapNone // (a region keeps the text off it)
+		}
+		if v := w.frameOf(b); v.VPos != "" {
+			_, _, m := office.Page(w.b, w.sheet)
+			f.Y = units.Length(ph) - f.H // at the foot: of the page, or of its margin
+			if v.VRel == "margin" || v.VRel == "" {
+				f.Y -= units.Length(m[2])
+			}
+			if v.VPos == "top" {
+				f.Y = units.Length(m[0])
+			}
+			f.VPos = ""
+		}
+		if v := w.frameOf(b); v.HPos != "" || v.W <= 0 {
+			_, _, m := office.Page(w.b, w.sheet)
+			if f.W <= 0 {
+				f.W = units.Length(pw - m[1] - m[3])
+			}
+			f.X = units.Length(m[3])
+			switch v.HPos {
+			case "center":
+				f.X = units.Length(pw-float64(f.W)) / 2
+			case "right":
+				f.X = units.Length(pw-m[1]) - f.W
+			}
+		}
+		if x := w.drawFrame(b, f); x != "" {
+			body.WriteString(`<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/></w:pPr><w:r>` + x + `</w:r></w:p>`)
+			return body.String()
+		}
+	}
 	if b != nil {
 		for _, c := range b.Children {
 			for _, u := range unitsOf(c) {
@@ -286,6 +359,12 @@ func (w *writer) regionBody(b *model.Block, master bool, rl *rels, pw, ph float6
 		return "<w:p/>"
 	}
 	return body.String()
+}
+
+// regionLook reports whether a region frame has a look of its own: a
+// fill, a border, rounded corners.
+func regionLook(f layout.Frame) bool {
+	return f.Background != "" || f.Border != "" || f.Radius > 0
 }
 
 // otherHeaders notes the headers and footers the model has no place for:
