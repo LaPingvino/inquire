@@ -146,7 +146,7 @@ Plain _emphasised_ and [key]{.KeyWord} and and 7 and [there](#sec).
 
 | H1 | H2 |
 |---|---|
-| a\ b | *c* |
+| a b | *c* |
 
 After.
 
