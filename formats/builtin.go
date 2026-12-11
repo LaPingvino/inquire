@@ -321,7 +321,7 @@ func writeLaTeX(b *bundle.Bundle, w io.Writer, opt Options) error {
 // (docs/DESIGN.md §5), said by convert where they apply (WriteLosses).
 var (
 	lossyODT  = []string{office.ChainFixedLoss, office.ChainKeptLoss}
-	lossyDOCX = []string{office.ChainFixedLoss, office.ChainKeptLoss, office.ChainNotesLoss,
+	lossyDOCX = []string{office.ChainFixedLoss, office.ChainKeptLoss, office.ChainNotesLoss, office.ChainNotesKeptLoss,
 		"a frame placed on a page keeps its place, not its page number (Word anchors it in a paragraph): read back, it goes with its paragraph"}
 )
 

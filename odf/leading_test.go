@@ -62,3 +62,44 @@ func TestLeadingExact(t *testing.T) {
 		t.Errorf("a line height of the paragraph's own back:\n%s", back.Content)
 	}
 }
+
+// A frame standing in a paragraph's line as a character gets that line
+// at least the leading's (an exact one clips it), and reads back without.
+func TestLeadingCharFrame(t *testing.T) {
+	b, err := bundle.Parse(`+++
+[styles.paragraph.Normal]
+size = "12pt"
+leading = 1.04
+
+[[layout.frames]]
+name = "Box"
+anchor = "char"
+w = "4cm"
+h = "3cm"
++++
+
+::: {#Box frame=Box}
+Box text
+:::
+
+The host paragraph.
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := Export(b, &out); err != nil {
+		t.Fatal(err)
+	}
+	_, parts := officetest.Parts(t, out.Bytes())
+	if c := string(parts["content.xml"]); !strings.Contains(c, `style:line-height-at-least="12.48pt"`) {
+		t.Errorf("the host's line exact:\n%.2000s", c)
+	}
+	back, err := Read(out.Bytes(), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(back.Content, "line-height") {
+		t.Errorf("back:\n%s", back.Content)
+	}
+}

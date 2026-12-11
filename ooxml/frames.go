@@ -498,7 +498,8 @@ func (w *writer) flushPending() string {
 	if len(w.pending) == 0 {
 		return ""
 	}
-	return "<w:p>" + w.withPending() + "</w:p>"
+	pPr := sortedPPr(directElements(office.LeadingAttr(w.sheet, "", &model.Block{Kind: model.Para}, office.AsChar(w.pending))))
+	return "<w:p>" + pPr + w.withPending() + "</w:p>"
 }
 
 // frameXML is a frame's block over its original run element: a text

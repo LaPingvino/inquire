@@ -43,6 +43,8 @@ const (
 	// ChainNotesLoss: a DOCX whose chained text has notes.
 	ChainNotesLoss = "the text has notes, which Word allows in no text box: " +
 		"it is written as a plain body, not through the masters' linked frames"
+	// ChainNotesKeptLoss: a patched DOCX chain whose text has notes.
+	ChainNotesKeptLoss = "the frame chain's text has notes, kept in its text box, where Word allows none"
 )
 
 // ChainLosses are what writing b as an office file loses of its frame
@@ -53,6 +55,8 @@ func ChainLosses(b *bundle.Bundle, patched, noNotes bool) []string {
 		return nil
 	}
 	switch {
+	case patched && noNotes && FlowHasNotes(b):
+		return []string{ChainKeptLoss, ChainNotesKeptLoss}
 	case patched:
 		return []string{ChainKeptLoss}
 	case noNotes && FlowHasNotes(b):

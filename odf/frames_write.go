@@ -235,7 +235,15 @@ func (w *writer) frameUnit(b *model.Block) string {
 		w.pending = append(w.pending, x)
 		return ""
 	}
-	return `<text:p text:style-name="` + office.Attr(w.xname("paragraph", "Normal")) + `">` + x + `</text:p>`
+	return `<text:p text:style-name="` + office.Attr(w.hostStyle([]string{x})) + `">` + x + `</text:p>`
+}
+
+// hostStyle is the style of a paragraph of its own holding frames: Normal,
+// its line at least the leading's when one stands in it as a character
+// (an exact line would clip it).
+func (w *writer) hostStyle(frames []string) string {
+	w.useStyle("paragraph", "Normal")
+	return w.paraStyleName("Normal", office.LeadingAttr(w.sheet, "Normal", &model.Block{Kind: model.Para}, office.AsChar(frames)))
 }
 
 // withPending puts the frames waiting for a paragraph at its start.
@@ -254,8 +262,7 @@ func (w *writer) flushPending() string {
 	if len(w.pending) == 0 {
 		return ""
 	}
-	w.useStyle("paragraph", "Normal")
-	x := `<text:p text:style-name="` + office.Attr(w.xname("paragraph", "Normal")) + `">` + strings.Join(w.pending, "") + `</text:p>`
+	x := `<text:p text:style-name="` + office.Attr(w.hostStyle(w.pending)) + `">` + strings.Join(w.pending, "") + `</text:p>`
 	w.pending = nil
 	return x
 }

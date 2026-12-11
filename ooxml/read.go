@@ -282,7 +282,7 @@ func (r *reader) finish(blocks []*model.Block, src []byte) (*bundle.Bundle, erro
 	r.nameLists()
 	model.SeqAsText(blocks)
 	b := bundle.New("")
-	if r.pagePlaced > 0 {
+	if _, _, own := office.PageFlags(r.props); own && r.pagePlaced > 0 { // (a file InQuire wrote: its frames had pages)
 		r.losses = append(r.losses, fmt.Sprintf("%d frame(s) placed on the page keep their place, not their page number "+
 			"(a DOCX anchors them in a paragraph): they go with their paragraph", r.pagePlaced))
 	}

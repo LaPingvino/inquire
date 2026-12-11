@@ -1738,6 +1738,7 @@ type Options struct {
     ShowChanges bool // show tracked changes and comments, not accept them
     ReadAsset  func(name string) ([]byte, bool)    // files the input names (pictures); nil: none
     WriteAsset func(name string, data []byte) (string, error) // files the output names (assets/…) → the address to name them by ("" keeps it); nil: dropped
+    Warn       func(loss string)  // hears what the writer loses of this document (its Lossy list as it applies); convert says it
 }
 type ReadFunc func(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error)
 type WriteFunc func(b *bundle.Bundle, w io.Writer, opt Options) error

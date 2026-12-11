@@ -6,6 +6,7 @@ import (
 
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/internal/office/officetest"
+	"github.com/LaPingvino/inquire/style"
 )
 
 // InQuire's leading is an exact line in a fresh DOCX (at least that for a
@@ -41,5 +42,41 @@ A picture ![](pic.png){width=3cm} in a line.
 	if !strings.Contains(back.StylesTOML, "leading = 1.04") || strings.Contains(back.StylesTOML, "line-height") ||
 		strings.Contains(back.Content, "line-height") {
 		t.Errorf("back:\n%s\n%s", back.StylesTOML, back.Content)
+	}
+}
+
+// A Word file's styles keep their line spacing as Word has it when a
+// patch rewrites one (only InQuire's own files have their leading as an
+// exact line).
+func TestLeadingForeignPatch(t *testing.T) {
+	src := client(t)
+	b, err := Read(src, Options{Passthrough: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := ""
+	for _, n := range b.Styles.Names(style.Paragraph) {
+		if p := b.Styles.Get(style.Paragraph, n); p != nil && p.Leading != nil && b.Styles.Own[style.Paragraph][n] {
+			name = n
+			break
+		}
+	}
+	if name == "" {
+		t.Skip("no style with a line spacing of its own")
+	}
+	p := *b.Styles.Get(style.Paragraph, name)
+	red := "#aa0000"
+	p.Color = &red
+	b.Styles.Set(style.Paragraph, name, &p)
+	_, after := officetest.Parts(t, export(t, b))
+	s := string(after["word/styles.xml"])
+	i := strings.Index(s, `w:styleId="`+name+`"`)
+	if i < 0 {
+		t.Fatalf("no style %s", name)
+	}
+	st := s[i:]
+	st = st[:strings.Index(st, "</w:style>")]
+	if !strings.Contains(st, `w:lineRule="auto"`) || strings.Contains(st, `w:lineRule="exact"`) {
+		t.Errorf("style %s rewritten: %s", name, st)
 	}
 }
