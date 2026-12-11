@@ -1,6 +1,8 @@
 package office
 
 import (
+	"strconv"
+
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/layout"
 	"github.com/LaPingvino/inquire/style"
@@ -25,6 +27,17 @@ func LiftedProps(names []string) []Prop {
 		out = append(out, Prop{Name: LiftedProp(n), Value: "paragraph"})
 	}
 	return out
+}
+
+// LiftedZProp is the custom property keeping the z of a frame written
+// so where its form has none (a DOCX inline drawing).
+func LiftedZProp(name string) string { return PropPrefix + "lifted-z:" + name }
+
+// LiftedZ is the z the custom properties keep for the frame name (0:
+// none).
+func LiftedZ(props map[string]string, name string) int {
+	z, _ := strconv.Atoi(props[LiftedZProp(name)])
+	return z
 }
 
 // Lifted reports whether props mark the frame name as written so.

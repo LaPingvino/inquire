@@ -23,9 +23,10 @@ const Source = office.SourcePrefix + "docx"
 type writer struct {
 	// lifted are the frames written as a character in a paragraph of
 	// their own (liftedFrame), by name
-	lifted []string
-	b      *bundle.Bundle
-	sheet  *style.Sheet
+	lifted  []string
+	liftedZ []office.Prop // their z (an inline drawing has none)
+	b       *bundle.Bundle
+	sheet   *style.Sheet
 	docRels, noteRels,
 	cur *rels // the relationships of the part being written
 	num     *numbering
@@ -215,6 +216,7 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 	pkgRels.id(relApp, "docProps/app.xml", false)
 	if props := append(office.Props(b), office.LeadingMarks(w.sheet)...); len(props)+len(w.lifted) > 0 {
 		props = append(props, office.LiftedProps(w.lifted)...)
+		props = append(props, w.liftedZ...)
 		pkgRels.id(relCustom, "docProps/custom.xml", false)
 		parts = append(parts, office.Part{Name: "docProps/custom.xml", Data: customXML(props)})
 	}

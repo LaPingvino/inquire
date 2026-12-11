@@ -3,6 +3,7 @@ package ooxml
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -130,7 +131,9 @@ func (r *reader) geometry(d *office.Node, name string) layout.Frame {
 	}
 	a := d.Child(WP, "anchor")
 	if a == nil && office.Lifted(r.props, d.Find(WP, "docPr").Get("", "name")) { // a paragraph frame written so (liftedFrame)
-		return liftedGeometry(lf, d.Child(WP, "inline"), r.liftAlign)
+		lf = liftedGeometry(lf, d.Child(WP, "inline"), r.liftAlign)
+		lf.Z = office.LiftedZ(r.props, d.Find(WP, "docPr").Get("", "name"))
+		return lf
 	}
 	if a == nil { // an inline text box: in its line
 		lf.Anchor = layout.AnchorChar
@@ -272,8 +275,11 @@ func (r *reader) liftedDrawing(p *office.Node) *office.Node {
 		case k.Is(W, "pPr"):
 		case k.Is(W, "r") && d == nil:
 			for _, c := range k.Elements() {
+				fd := frameDrawing(c)
 				switch {
-				case c.Is(W, "rPr"), frameDrawing(c) != nil:
+				case fd != nil && fd.Child(WP, "inline") != nil && d == nil: // a text box (in its mc:AlternateContent)
+					d = c
+				case c.Is(W, "rPr"), fd != nil:
 				case c.Is(W, "drawing") && d == nil && c.Child(WP, "inline") != nil && drawingKind(c) != "":
 					d = c
 				default:
@@ -357,7 +363,7 @@ func (r *reader) hostParagraph(e *office.Node, slot int) item {
 	var frames []item
 	hosted := hostedFrames(e)
 	lifted := r.liftedDrawing(e)
-	if lifted != nil {
+	if lifted != nil && !slices.Contains(hosted, lifted) { // (a text box is hosted as such)
 		hosted = append(hosted, lifted)
 	}
 	for _, c := range hosted {
@@ -461,6 +467,9 @@ func (w *writer) liftedFrame(b *model.Block) string {
 		}
 	}
 	w.lifted = append(w.lifted, f.Name)
+	if f.Z != 0 { // an inline drawing has no z
+		w.liftedZ = append(w.liftedZ, office.Prop{Name: office.LiftedZProp(f.Name), Value: strconv.Itoa(f.Z)})
+	}
 	a := office.LeadingAttr(w.sheet, "", &model.Block{Kind: model.Para}, true)
 	if f.HPos == "center" || f.HPos == "right" {
 		a.Set("align", f.HPos)
@@ -525,6 +534,9 @@ func (w *writer) pictureGraphic(in model.Inline) string {
 
 // textBoxGraphic is the a:graphic of a text frame: a wps text box.
 func (w *writer) textBoxGraphic(b *model.Block, f layout.Frame) string {
+	hold, waiting := w.holdFrames, w.pending
+	w.holdFrames, w.pending = false, nil                       // the frames waiting for a paragraph wait for one after the box
+	defer func() { w.holdFrames, w.pending = hold, waiting }() // (a lifted frame's text took them in: they read back as its)
 	var inner strings.Builder
 	for _, c := range layout.FrameBlocks(b) {
 		for _, u := range unitsOf(c) {

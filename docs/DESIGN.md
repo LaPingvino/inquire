@@ -1006,9 +1006,14 @@ reserve: the paragraph's area starts there, only its lines are pushed
 below. A fresh ODT or DOCX sets such a frame (wrap none, no offset of
 its own) as a character in a paragraph of its own (DOCX: an inline
 drawing, its margins the drawing's), aligned as the frame, and names it
-in a custom property (`inquire:lifted:Photo = "paragraph"`); reading
-back makes it the paragraph frame it was and drops the holding
-paragraph, so the model does not change. Elsewhere, and in a patch, a
+in a custom property (`inquire:lifted:Photo = "paragraph"`; a DOCX
+inline drawing has no z, so another keeps it: `inquire:lifted-z:Photo
+= "5"`); reading back makes it the paragraph frame it was, aligned as
+its paragraph, and drops the holding paragraph, so the model does not
+change. The frames waiting for a paragraph (the page frames a DOCX
+anchors in the first one) stand in the holding paragraph before it, never
+in the text of a text frame written there (0.9.0 put them in the lifted
+frame's text box, and they read back inside it). Elsewhere, and in a patch, a
 paragraph frame stays one.
 
 Stacking in a fresh ODT: a word processor keeps one stack of all its
