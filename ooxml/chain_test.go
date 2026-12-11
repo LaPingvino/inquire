@@ -17,6 +17,20 @@ import (
 // on the others.
 func chainedDOCX(t *testing.T) (*bundle.Bundle, []byte) {
 	t.Helper()
+	b, err := bundle.Parse(chainSrc(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := Export(b, &out); err != nil {
+		t.Fatal(err)
+	}
+	return b, out.Bytes()
+}
+
+// chainSrc is chainedDOCX's document.
+func chainSrc(t *testing.T) string {
+	t.Helper()
 	var s strings.Builder
 	s.WriteString(`+++
 [layout.page]
@@ -76,15 +90,7 @@ master = "Rest"
 		s.WriteString("{#para" + string(rune('a'+i%26)) + string(rune('a'+i/26)) + "}\n")
 		s.WriteString(strings.Repeat("Lorem ipsum dolor sit amet, consectetur adipiscing elit. ", 4) + "\n\n")
 	}
-	b, err := bundle.Parse(s.String())
-	if err != nil {
-		t.Fatal(err)
-	}
-	var out bytes.Buffer
-	if err := Export(b, &out); err != nil {
-		t.Fatal(err)
-	}
-	return b, out.Bytes()
+	return s.String()
 }
 
 // The main flow is written as linked text boxes over the pages (a
@@ -160,5 +166,28 @@ func TestMainChainPassthroughDOCX(t *testing.T) {
 	if !strings.Contains(was, `name="First/col1/1"`) || !strings.Contains(is, "A new sentence here.") ||
 		strings.Count(is, "<text:p") != strings.Count(was, "<text:p") {
 		t.Errorf("not the one paragraph in the first box:\n%.600s\n%.600s", was, is)
+	}
+}
+
+// Word allows no notes in a text box: a chained flow with notes is a
+// plain body, and the loss is said.
+func TestMainChainNotesDOCX(t *testing.T) {
+	src := strings.Replace(chainSrc(t), "+++\n{#paraaa}\n", "+++\n{#paraaa}\nA note here.[^n]\n\n[^n]: The note.\n\n", 1)
+	b, err := bundle.Parse(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := WriteLosses(b); len(got) != 1 || !strings.Contains(got[0], "notes") {
+		t.Errorf("losses %q", got)
+	}
+	out := export(t, b)
+	_, parts := officetest.Parts(t, out)
+	doc := string(parts["word/document.xml"])
+	if strings.Contains(doc, "<wps:txbx") || !strings.Contains(doc, "w:footnoteReference") {
+		t.Errorf("not a plain body with its note:\n%.1500s", doc)
+	}
+	plain, _ := bundle.Parse(chainSrc(t))
+	if got := WriteLosses(plain); len(got) != 1 || !strings.Contains(got[0], "hidden in the last box") {
+		t.Errorf("losses of a chain without notes %q", got)
 	}
 }

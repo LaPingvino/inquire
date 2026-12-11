@@ -243,6 +243,9 @@ func (r *reader) frameItem(c *office.Node, nth int) (item, bool) {
 	d := frameDrawing(c)
 	name := r.frameName(d)
 	lf := r.geometry(d, name)
+	if lf.VRel == "page" && !r.inFrame {
+		r.pagePlaced++ // its page number is its paragraph's (said: read)
+	}
 	fe := office.FrameEntry{Name: name, Nth: nth}
 	var b *model.Block
 	switch drawingKind(d) {

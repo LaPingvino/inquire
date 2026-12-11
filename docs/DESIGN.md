@@ -835,10 +835,13 @@ master = "TwoColumn"       # the rest
   was, and an edit patches the text inside the first box. The boxes are
   as many as InQuire's pages: an office suite whose lines are taller
   keeps the text that does not fit in the last box, out of sight; a
-  patched file gets no more boxes when an edit adds text. Footnotes in
-  the flow stay notes inside the first box (LibreOffice shows them, from
-  ODT and DOCX; Word does not let one insert a note in a text box, so a
-  DOCX with notes in a chain is untried there). **[done]**
+  patched file gets no more boxes when an edit adds text. Both are said
+  by `convert` (the formats' `Lossy` lists; `WriteLosses` for the
+  document at hand), as is a DOCX frame placed on the page losing its
+  page number when read (Word anchors it in a paragraph). Footnotes in
+  the flow stay notes inside the first box of an ODT; Word allows no
+  note in a text box, so a DOCX whose flow has notes is written as a
+  plain body, the chain left out, and `convert` says so. **[done]**
 * `background = "#…"` or `image = "assets/…"` on a master or frame draws
   behind its text (an anchored frame's `image`: stretched over it in the
   PDF, the ODT frame's `style:background-image`).
@@ -896,7 +899,9 @@ border = "0.035cm #469fbe"
 padding = "0.15cm"     # one to four lengths, CSS order (top right bottom left)
 radius = "0.3cm"       # rounded corners (DOCX: a roundRect shape; ODT: a text frame
                        # is a draw:custom-shape rounded rectangle holding the text,
-                       # LibreOffice's text frames cannot round; read back as the frame)
+                       # LibreOffice's text frames cannot round; a table in it stands
+                       # in a text box in the shape's one paragraph, as a shape's text
+                       # holds only paragraphs and lists; read back as the frame)
 margin = "0.2cm"       # the space kept around it when text wraps
 ```
 

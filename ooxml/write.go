@@ -104,6 +104,23 @@ func Export(b *bundle.Bundle, out io.Writer) error {
 	return fresh(metaview.View(b, isSVM), out) // Word shows WMF and EMF, not SVM: its PNG drawing
 }
 
+// WriteLosses are what Export loses of b, to be said (convert's
+// warnings): its frame chain's limits.
+func WriteLosses(b *bundle.Bundle) []string {
+	return office.ChainLosses(b, patchable(b), true)
+}
+
+// patchable reports whether Export patches b's own DOCX.
+func patchable(b *bundle.Bundle) bool {
+	if _, ok := b.Files[Source]; ok {
+		if idxData, ok := b.Files[office.IndexFile]; ok {
+			idx, err := office.ReadIndex(idxData)
+			return err == nil && idx.Format == "docx"
+		}
+	}
+	return false
+}
+
 func isSVM(k metafile.Kind) bool { return k == metafile.SVM }
 
 // body is the document's blocks as body elements.

@@ -123,6 +123,19 @@ func Export(b *bundle.Bundle, out io.Writer) error {
 	return fresh(b, out)
 }
 
+// WriteLosses are what Export loses of b, to be said (convert's
+// warnings): its frame chain's limits.
+func WriteLosses(b *bundle.Bundle) []string {
+	patched := false
+	if _, ok := b.Files[Source]; ok {
+		if idxData, ok := b.Files[office.IndexFile]; ok {
+			idx, err := office.ReadIndex(idxData)
+			patched = err == nil && idx.Format == "odt"
+		}
+	}
+	return office.ChainLosses(b, patched, false)
+}
+
 func (w *writer) useStyle(fam, name string) {
 	if name != "" {
 		w.used[fam+"/"+name] = true
