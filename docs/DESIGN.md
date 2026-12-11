@@ -773,7 +773,9 @@ rules over it) is written as no line of its own, kept in the mark
 `leading` while the style's size and line are still those; edited in
 the office, it stays the office's `line-height`. A patch of someone
 else's file writes a style's leading so only where the edit gave it
-one, adding just those custom properties (meta.xml's
+one, and rewrites the styles whose exact line that changed (a size of
+their own under the new leading: an inherited exact line would clip
+their bigger text), adding just those custom properties (meta.xml's
 `meta:user-defined`, `docProps/custom.xml`, made when missing); a
 patch without such an edit leaves the file's parts as they were. The paragraphs' own
 lines the writer added are dropped on reading back. A Word `auto` line

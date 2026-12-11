@@ -3,7 +3,9 @@ package ooxml
 import (
 	"archive/zip"
 	"bytes"
+	"fmt"
 	"io"
+	"math"
 	"os"
 	"regexp"
 	"strconv"
@@ -207,5 +209,70 @@ func leadingAddedByPatch(t *testing.T, src []byte) {
 	}
 	if q := back.Styles.Get(style.Paragraph, name); q == nil || q.Leading == nil || *q.Leading != 1.3 || q.LineHeight != nil {
 		t.Errorf("%s back as %+v", name, q)
+	}
+}
+
+// A leading a patch gives Normal reaches the styles that size their text
+// themselves: each gets its own exact line (an inherited one would clip
+// a bigger size in the office program); the others stay as they were.
+func TestLeadingPatchChildren(t *testing.T) {
+	src, err := os.ReadFile("../internal/office/testdata/client.docx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := Read(src, Options{Passthrough: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, before := officetest.Parts(t, src)
+	p := *b.Styles.Get(style.Paragraph, "Normal")
+	lead := 1.04
+	p.Leading, p.LineHeight = &lead, nil // (a line height would rule over it)
+	b.Styles.Set(style.Paragraph, "Normal", &p)
+	out := export(t, b)
+	_, after := officetest.Parts(t, out)
+	el := func(s, name string) string {
+		i := strings.Index(s, `w:styleId="`+name+`"`)
+		if i < 0 {
+			return ""
+		}
+		s = s[i:]
+		if j := strings.Index(s, "</w:style>"); j >= 0 {
+			s = s[:j]
+		}
+		return s
+	}
+	back, err := Read(out, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sized, kept := 0, 0
+	for _, n := range b.Styles.Names(style.Paragraph) {
+		own, res := b.Styles.Get(style.Paragraph, n), b.Styles.Resolve(style.Paragraph, n)
+		if n == "Normal" || !b.Styles.Own[style.Paragraph][n] || res.Leading == nil || res.LineHeight != nil {
+			continue
+		}
+		if own.Size == nil && own.Leading == nil { // inherits Normal's line as it is: untouched
+			if el(string(before["word/styles.xml"]), n) != el(string(after["word/styles.xml"]), n) {
+				t.Errorf("%s rewritten", n)
+			}
+			kept++
+			continue
+		}
+		sized++
+		q := back.Styles.Resolve(style.Paragraph, n)
+		if q.LineHeight != nil || q.Leading == nil || *q.Leading != 1.04 {
+			t.Errorf("%s back as %+v", n, back.Styles.Get(style.Paragraph, n))
+		}
+		if x := el(string(after["word/styles.xml"]), n); own.Size != nil &&
+			!strings.Contains(x, fmt.Sprintf(`w:line="%d" w:lineRule="exact"`, int(math.Round(own.Size.Pt()*1.04*20)))) {
+			t.Errorf("%s has no line of its own: %s", n, x)
+		}
+		if el(string(before["word/styles.xml"]), n) == el(string(after["word/styles.xml"]), n) {
+			t.Errorf("%s keeps Normal's line", n)
+		}
+	}
+	if sized == 0 || kept == 0 {
+		t.Errorf("%d sized styles, %d kept", sized, kept)
 	}
 }

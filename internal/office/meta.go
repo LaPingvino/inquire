@@ -284,10 +284,11 @@ func HasLeadingMarks(props map[string]string) bool {
 // PatchLeading is the paragraph style own as a patch writes it: its
 // leading as an exact line (style.Sheet.WithExactLeading) in a file that
 // marks leading, or where the edit gave the style a leading (an office
-// file read has none: its line heights are the office's); a mark that is
+// file read has none: its line heights are the office's), or whose
+// exact line the edit changed (LeadingLineChanged); a mark that is
 // new or changed is added to marks. Other styles stay as they were.
-func PatchLeading(s *style.Sheet, props map[string]string, name string, own *style.Props, marks *[]Prop) *style.Props {
-	if own == nil || !HasLeadingMarks(props) && own.Leading == nil {
+func PatchLeading(was, s *style.Sheet, props map[string]string, name string, own *style.Props, marks *[]Prop) *style.Props {
+	if own == nil || !HasLeadingMarks(props) && own.Leading == nil && !LeadingLineChanged(was, s, name) {
 		return own
 	}
 	q, mark := s.WithExactLeading(name, own)
@@ -295,4 +296,27 @@ func PatchLeading(s *style.Sheet, props map[string]string, name string, own *sty
 		*marks = append(*marks, Prop{Name: style.LeadingMarkProp(name), Value: mark})
 	}
 	return q
+}
+
+// LeadingLineChanged reports whether the exact line a paragraph style
+// gets from its leading (style.ExactLeading: the leading it inherits
+// times a size of its own) differs in now from was, the sheet the file
+// was read as: an edit to a style it is based on changed it, and a
+// patch rewrites it (else it would keep its parent's line, too short for
+// a bigger size, and clip).
+func LeadingLineChanged(was, now *style.Sheet, name string) bool {
+	own := now.Get(style.Paragraph, name)
+	if own == nil {
+		return false
+	}
+	pt, ok := style.ExactLeading(*own, now.Resolve(style.Paragraph, name))
+	if !ok {
+		return false
+	}
+	old := was.Get(style.Paragraph, name)
+	if old == nil {
+		return true
+	}
+	wpt, wok := style.ExactLeading(*old, was.Resolve(style.Paragraph, name))
+	return !wok || wpt != pt
 }

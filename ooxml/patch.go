@@ -328,11 +328,12 @@ func (p *patcher) patchStyles() []byte {
 		defined[fam+"/"+id] = true
 		h, ok := p.idx.Styles[fam+"/"+id]
 		cur := p.sheet.Get(fam, id)
-		if !ok || cur == nil || propsHash(cur) == h {
+		if (!ok || cur == nil || propsHash(cur) == h) &&
+			(fam != style.Paragraph || !office.LeadingLineChanged(p.r.sheet, p.sheet, id)) {
 			continue
 		}
 		if fam == style.Paragraph {
-			cur = office.PatchLeading(p.sheet, p.r.props, id, cur, &p.marks)
+			cur = office.PatchLeading(p.r.sheet, p.sheet, p.r.props, id, cur, &p.marks)
 		}
 		x := styleXML(fam, id, cur, el.Get(W, "default") == "1", el.Child(W, "name").Get(W, "val"))
 		s = strings.Replace(s, string(orig[el.Start:el.End]), x, 1)
@@ -342,7 +343,7 @@ func (p *patcher) patchStyles() []byte {
 		fam, name, _ := strings.Cut(k, "/")
 		if pr := p.sheet.Get(fam, name); pr != nil {
 			if fam == style.Paragraph {
-				pr = office.PatchLeading(p.sheet, p.r.props, name, pr, &p.marks)
+				pr = office.PatchLeading(p.r.sheet, p.sheet, p.r.props, name, pr, &p.marks)
 			}
 			add.WriteString(styleXML(fam, name, pr, false, displayNames[name]))
 		}
