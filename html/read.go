@@ -18,7 +18,6 @@ import (
 	"golang.org/x/net/html/charset"
 
 	"github.com/LaPingvino/inquire/bundle"
-	"github.com/LaPingvino/inquire/djot"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
 )
@@ -448,8 +447,7 @@ func (im *Importer) Bundle() (*bundle.Bundle, error) {
 	b.Meta = im.Meta
 	b.Meta.Kind = "document"
 	b.Files = im.files
-	b.Content = djot.Write(blocks)
-	b.Reparse()
+	b.SetBlocks(blocks)
 	StylesFromCSS(b.Styles, im.css.String(), im.blockClass, im.spanClass)
 	toml, err := b.Styles.Encode()
 	if err != nil {
@@ -862,6 +860,16 @@ func (im *Importer) block(n *xhtml.Node) []*model.Block {
 			}
 			if c.Type == xhtml.ElementNode && c.DataAtom == atom.Li {
 				it := &model.Block{Kind: model.Item, Attr: im.attrOf(c, false), Children: im.blocks(c)}
+				if first := firstOf(it); first != nil && (first.Attr.ID == "" || it.Attr.ID == "") {
+					// Djot gives an item no attributes of its own: an
+					// <li id> is its first block's, as Djot reads it back
+					first.Attr = model.Attr{ID: it.Attr.ID + first.Attr.ID,
+						Classes: append(it.Attr.Classes, first.Attr.Classes...), KV: append(it.Attr.KV, first.Attr.KV...)}
+					it.Attr = model.Attr{}
+				} else if !it.Attr.Empty() { // two ids: the item's on a div around its blocks
+					it.Children = []*model.Block{{Kind: model.Div, Attr: it.Attr, Children: it.Children}}
+					it.Attr = model.Attr{}
+				}
 				for k := c.FirstChild; k != nil; k = k.NextSibling {
 					if k.Type == xhtml.ElementNode && k.DataAtom == atom.P {
 						l.Loose = true // <p> in an item: a loose list
@@ -994,7 +1002,8 @@ func (im *Importer) pre(n *xhtml.Node) *model.Block {
 			}
 		}
 	}
-	b.Text = strings.TrimSuffix(strings.TrimPrefix(textOf(n), "\n"), "\n")
+	text := strings.ReplaceAll(strings.ReplaceAll(textOf(n), "\r\n", "\n"), "\r", "\n") // a line end is one
+	b.Text = strings.TrimSuffix(strings.TrimPrefix(text, "\n"), "\n")
 	return b
 }
 
@@ -1255,7 +1264,13 @@ func (im *Importer) anchor(n *xhtml.Node, kids func() []model.Inline) []model.In
 // image is a picture: its file taken into assets/ when the page's
 // resolver (or a data: URI) has it.
 func (im *Importer) image(n *xhtml.Node, src string) model.Inline {
-	in := model.Inline{Kind: model.Image, Text: attr(n, "alt"), Title: attr(n, "title"), URL: src}
+	// an alt's white space is a space where it breaks a line: a line's
+	// indentation in the source is none of the text
+	alt := attr(n, "alt")
+	if strings.ContainsAny(alt, "\n\r") {
+		alt = strings.Join(strings.Fields(alt), " ")
+	}
+	in := model.Inline{Kind: model.Image, Text: alt, Title: attr(n, "title"), URL: src}
 	for _, x := range n.Attr {
 		if strings.HasPrefix(x.Key, "data-") && validName(x.Key[5:]) {
 			in.Attr.KV = append(in.Attr.KV, model.KV{Key: x.Key[5:], Value: x.Val})
@@ -1490,4 +1505,12 @@ func utf8Page(data []byte) []byte {
 		return data
 	}
 	return out
+}
+
+// firstOf is an item's first block, nil when it has none.
+func firstOf(it *model.Block) *model.Block {
+	if len(it.Children) == 0 {
+		return nil
+	}
+	return it.Children[0]
 }

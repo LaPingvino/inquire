@@ -8,6 +8,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
+	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/layout"
 )
 
@@ -50,14 +51,55 @@ func TestDocsTOML(t *testing.T) {
 
 // tomlBlocks returns the bodies of the ```toml fences (indented ones
 // too, with their indent removed).
-func tomlBlocks(src string) []string {
+func tomlBlocks(src string) []string { return fenced(src, "toml") }
+
+// TestDocsInqs: every ```inqs example in the README and docs/ reads as
+// a bundle and is written in its canonical form (comments aside).
+func TestDocsInqs(t *testing.T) {
+	files, _ := filepath.Glob("docs/*.md")
+	files = append(files, "README.md")
+	n := 0
+	uncomment := func(s string) string {
+		var keep []string
+		for _, l := range strings.Split(strings.TrimSpace(s), "\n") {
+			if !strings.HasPrefix(strings.TrimSpace(l), ";") {
+				keep = append(keep, l)
+			}
+		}
+		return strings.Join(keep, "\n")
+	}
+	for _, f := range files {
+		src, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, block := range fenced(string(src), "inqs") {
+			n++
+			b, err := bundle.ParseInqs(block)
+			if err != nil {
+				t.Errorf("%s: inqs example %d: %v", f, i+1, err)
+				continue
+			}
+			if got := uncomment(b.Inqs(bundle.Embedded)); got != uncomment(block) {
+				t.Errorf("%s: inqs example %d is not in canonical form; it is written\n%s", f, i+1, got)
+			}
+		}
+	}
+	if n == 0 {
+		t.Fatal("no inqs examples found")
+	}
+}
+
+// fenced returns the bodies of the ```lang fences (indented ones too,
+// with their indent removed).
+func fenced(src, lang string) []string {
 	var out []string
 	var cur []string
 	indent, in := "", false
 	for _, line := range strings.Split(src, "\n") {
 		trimmed := strings.TrimLeft(line, " ")
 		if !in {
-			if trimmed == "```toml" {
+			if trimmed == "```"+lang {
 				in, indent, cur = true, line[:len(line)-len(trimmed)], nil
 			}
 			continue

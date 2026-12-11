@@ -19,11 +19,14 @@ import (
 var ErrNotFound = errors.New("not_found")
 
 // Target is a block an address names: the block, its top-level ancestor
-// (itself at the top) and that one's index.
+// (itself at the top) and that one's index; for a table's cell (a
+// structural path's), Cell, the table and the cell's row and column.
 type Target struct {
-	Block *model.Block
-	Top   *model.Block
-	Index int
+	Block    *model.Block
+	Top      *model.Block
+	Index    int
+	Cell     bool
+	Row, Col int
 }
 
 // Resolve finds the block an address names.
@@ -31,6 +34,9 @@ func Resolve(d *model.Doc, addr string) (Target, error) {
 	a := strings.TrimPrefix(strings.TrimSpace(addr), "#")
 	if a == "" {
 		return Target{}, fmt.Errorf("%w: empty address", ErrNotFound)
+	}
+	if start, segs, ok := structural(d, a); ok {
+		return resolvePath(d, addr, start, segs)
 	}
 	if head, pos, ok := strings.Cut(a, "/"); ok {
 		n, err := strconv.Atoi(pos)
@@ -54,7 +60,7 @@ func Resolve(d *model.Doc, addr string) (Target, error) {
 		if i >= len(d.Blocks) {
 			return Target{}, fmt.Errorf("%w: %s: only %d blocks follow", ErrNotFound, addr, len(d.Blocks)-start)
 		}
-		return Target{d.Blocks[i], d.Blocks[i], i}, nil
+		return Target{Block: d.Blocks[i], Top: d.Blocks[i], Index: i}, nil
 	}
 	for i, top := range d.Blocks {
 		var found *model.Block
@@ -65,7 +71,7 @@ func Resolve(d *model.Doc, addr string) (Target, error) {
 			return found == nil
 		})
 		if found != nil {
-			return Target{found, top, i}, nil
+			return Target{Block: found, Top: top, Index: i}, nil
 		}
 	}
 	return Target{}, fmt.Errorf("%w: no block #%s", ErrNotFound, a)
@@ -77,6 +83,12 @@ func Get(b *bundle.Bundle, addr string) (string, error) {
 	t, err := Resolve(b.Doc, addr)
 	if err != nil {
 		return "", err
+	}
+	if t.Cell {
+		return cellText(b, t.Block.Rows[t.Row][t.Col]), nil
+	}
+	if t.Block.Kind == model.Item { // an item's text is its blocks'
+		return strings.TrimRight(b.WriteBlocks(t.Block.Children), "\n"), nil
 	}
 	if t.Block == t.Top {
 		return b.Content[t.Top.Src.Start:t.Top.Src.End], nil
@@ -151,6 +163,9 @@ func Set(b *bundle.Bundle, addr, text string) error {
 		return err
 	}
 	text = strings.Trim(text, "\n")
+	if t.Cell {
+		return setCell(b, t, text)
+	}
 	if strings.TrimSpace(text) == "" {
 		return Delete(b, addr)
 	}
@@ -160,7 +175,26 @@ func Set(b *bundle.Bundle, addr, text string) error {
 		return nil
 	}
 	nb := b.ParseText(text).Blocks
-	replaceIn(t.Top, t.Block, nb)
+	if t.Block.Kind == model.Item {
+		t.Block.Children = nb // an item's text is its blocks'
+	} else {
+		replaceIn(t.Top, t.Block, nb)
+	}
+	splice(b, t.Index, b.WriteBlock(t.Top))
+	return nil
+}
+
+// setCell sets a table cell's text (one paragraph's, or none).
+func setCell(b *bundle.Bundle, t Target, text string) error {
+	var ins []model.Inline
+	if strings.TrimSpace(text) != "" {
+		nb := b.ParseText(text).Blocks
+		if len(nb) != 1 || nb[0].Kind != model.Para {
+			return fmt.Errorf("a cell holds a paragraph's text, not %d blocks", len(nb))
+		}
+		ins = nb[0].Inlines
+	}
+	t.Block.Rows[t.Row][t.Col] = ins
 	splice(b, t.Index, b.WriteBlock(t.Top))
 	return nil
 }
@@ -186,6 +220,9 @@ func Insert(b *bundle.Bundle, addr, text string, after bool) error {
 		return err
 	}
 	text = strings.Trim(text, "\n")
+	if t.Cell {
+		return fmt.Errorf("%s is a table's cell: set it, or set the table", addr)
+	}
 	if t.Block == t.Top {
 		r := t.Top.Src
 		if after {
@@ -197,6 +234,9 @@ func Insert(b *bundle.Bundle, addr, text string, after bool) error {
 		return nil
 	}
 	nb := b.ParseText(text).Blocks
+	if t.Block.Kind == model.Item { // beside an item: a new item of these blocks
+		nb = []*model.Block{{Kind: model.Item, Children: nb}}
+	}
 	if after {
 		nb = append([]*model.Block{t.Block}, nb...)
 	} else {
@@ -224,6 +264,9 @@ func Delete(b *bundle.Bundle, addr string) error {
 	t, err := Resolve(b.Doc, addr)
 	if err != nil {
 		return err
+	}
+	if t.Cell {
+		return setCell(b, t, "")
 	}
 	if t.Block == t.Top {
 		r := t.Top.Src

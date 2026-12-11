@@ -23,7 +23,9 @@ panics and hangs (`$INQUIRE_CORPUS_TIMEOUT`, default 5m):
 |---|---|
 | `read` | the file's format (its extension) reads without error |
 | `check` | the document has blocks and `inquire check` finds no errors (duplicate ids, notes without text, broken links, missing pictures) |
-| `dj`, `inq`, `docx`, `odt`, `epub`, `fb2`, `html`, `tex`, `pdf`, … | the writer writes it (a PDF starting `%PDF-`); where the format has a reader too, reading it back keeps ≥ 99 % of the words, adds ≤ 5 %, and loses no pictures |
+| `tree` | the tree the reader built is the tree its Djot reads back, but for what `sexpr.Normalize` lets through; else one structural path (`doc/list[2]/item[0]/list[1]: :number "i" ≠ "a"`, DESIGN.md §3.8) |
+| `bundle` | the bundle written as `.inqs`, as `.inq` and as a folder reads back the same bundle: document, meta, every layer, every file |
+| `dj`, `inq`, `inqs`, `docx`, `odt`, `epub`, `fb2`, `html`, `tex`, `pdf`, … | the writer writes it (a PDF starting `%PDF-`); where the format has a reader too, reading it back keeps ≥ 99 % of the words, adds ≤ 5 %, and loses no pictures |
 | `pptx`, `odp` (write-only) | the writer writes a non-empty file |
 
 The formats are the CLI's own importers and converters, so a format

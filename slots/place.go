@@ -10,7 +10,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/LaPingvino/inquire/bundle"
-	"github.com/LaPingvino/inquire/djot"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/render"
 	"github.com/LaPingvino/inquire/style"
@@ -1235,8 +1234,7 @@ func (p *placer) content() *bundle.Bundle {
 		bs = append(bs, p.out[id]...)
 	}
 	b := bundle.New("document")
-	b.Content = djot.Write(bs)
-	b.Reparse()
+	b.SetBlocks(bs)
 	for _, sl := range p.s.Slots { // the title's text is the document's title ({{title}})
 		if sl.Role == RoleTitle && len(p.out[sl.ID]) > 0 {
 			b.Meta.Title = strings.TrimSpace(model.BlockText(p.out[sl.ID][0]))

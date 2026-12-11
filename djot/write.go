@@ -57,7 +57,7 @@ func writeBlock(b *strings.Builder, bl *model.Block, indent, lead string) {
 	line := func(s string) { b.WriteString(strings.TrimRight(s, " ") + "\n") }
 	switch bl.Kind {
 	case model.Para:
-		text := WriteInlines(bl.Inlines)
+		text := writeInlines(bl.Inlines, true)
 		for i, l := range strings.Split(text, "\n") {
 			if i == 0 {
 				line(lead + escapeStart(l))
@@ -68,7 +68,7 @@ func writeBlock(b *strings.Builder, bl *model.Block, indent, lead string) {
 			}
 		}
 	case model.Heading:
-		text := strings.ReplaceAll(WriteInlines(bl.Inlines), "\n", " ")
+		text := writeLine(bl.Inlines)
 		h := lead + strings.Repeat("#", min(max(bl.Level, 1), 6)) + " " + text
 		if !bl.Attr.Empty() {
 			h += " " + bl.Attr.String()
@@ -155,6 +155,21 @@ func writeBlock(b *strings.Builder, bl *model.Block, indent, lead string) {
 	case model.Footnote:
 		writeBlocks(b, bl.Children, indent+"  ", lead+"[^"+bl.Label+"]: ", false)
 	case model.Table:
+		seps := func(n int) string {
+			var out []string
+			for c := range n {
+				a := ""
+				if c < len(bl.Align) {
+					a = bl.Align[c]
+				}
+				out = append(out, map[string]string{"": "---", "left": ":--", "right": "--:", "center": ":-:"}[a])
+			}
+			return "|" + strings.Join(out, "|") + "|"
+		}
+		if !bl.Header && strings.Join(bl.Align, "") != "" && len(bl.Rows) > 0 {
+			line(lead + seps(len(bl.Rows[0]))) // alignment without a header: the separator first
+			lead = indent
+		}
 		for r, row := range bl.Rows {
 			l := indent
 			if r == 0 {
@@ -162,29 +177,44 @@ func writeBlock(b *strings.Builder, bl *model.Block, indent, lead string) {
 			}
 			var cells []string
 			for _, c := range row {
-				t := strings.ReplaceAll(WriteInlines(c), "\n", " ")
+				t := writeLine(c)
 				cells = append(cells, escapeCell(t))
 			}
 			line(l + "| " + strings.Join(cells, " | ") + " |")
 			if r == 0 && bl.Header {
-				var seps []string
-				for c := range row {
-					a := ""
-					if c < len(bl.Align) {
-						a = bl.Align[c]
-					}
-					seps = append(seps, map[string]string{"": "---", "left": ":--", "right": "--:", "center": ":-:"}[a])
-				}
-				line(indent + "|" + strings.Join(seps, "|") + "|")
+				line(indent + seps(len(row)))
 			}
 		}
 	}
 }
 
+// writeLine writes inlines that must stay on one line (a heading's, a
+// table cell's): a line break there is a space, as Djot has no other.
+func writeLine(ins []model.Inline) string {
+	var flat func([]model.Inline) []model.Inline
+	flat = func(ins []model.Inline) []model.Inline {
+		out := make([]model.Inline, len(ins))
+		for i, in := range ins {
+			if in.Kind == model.HardBreak || in.Kind == model.SoftBreak {
+				in = model.T(" ")
+			}
+			in.Children = flat(in.Children)
+			out[i] = in
+		}
+		return out
+	}
+	return strings.ReplaceAll(writeInlines(flat(ins), true), "\n", " ")
+}
+
 // WriteInlines is inlines as Djot text.
+func WriteInlines(ins []model.Inline) string { return writeInlines(ins, false) }
+
+// writeInlines writes inlines; top: a block's whole text (where a break
+// at the end says nothing Djot can say).
 //
 //nolint:gocyclo,funlen // one case a kind of inline
-func WriteInlines(ins []model.Inline) string {
+func writeInlines(ins []model.Inline, top bool) string {
+	ins = model.Joined(ins)
 	var b strings.Builder
 	for i := 0; i < len(ins); i++ {
 		in := ins[i]
@@ -197,7 +227,13 @@ func WriteInlines(ins []model.Inline) string {
 			b.WriteString("\n")
 			continue
 		case model.HardBreak:
+			if top && trailingBreaks(ins[i:]) {
+				return b.String() // a break at the end says nothing Djot can say: "\\" there is text
+			}
 			b.WriteString("\\\n")
+			if i+1 < len(ins) && ins[i+1].Kind == model.SoftBreak {
+				i++ // the hard break ends the line: a second line end would end the paragraph
+			}
 			continue
 		case model.CodeSpan, model.RawInline:
 			fence := "`"
@@ -205,7 +241,8 @@ func WriteInlines(ins []model.Inline) string {
 				fence += "`"
 			}
 			t := in.Text
-			if strings.HasPrefix(t, "`") || strings.HasSuffix(t, "`") {
+			if strings.HasPrefix(t, "`") || strings.HasSuffix(t, "`") ||
+				strings.HasPrefix(t, " ") && strings.HasSuffix(t, " ") && strings.Trim(t, " ") != "" { // the parser takes one space off each side
 				t = " " + t + " "
 			}
 			b.WriteString(fence + t + fence)
@@ -213,30 +250,30 @@ func WriteInlines(ins []model.Inline) string {
 				b.WriteString("{=" + in.URL + "}")
 			}
 		case model.Emph:
-			if inWord(b.String(), ins[i+1:]) || spaceAtEdge(in.Children) {
+			if inWord(b.String(), ins[i+1:]) || spaceAtEdge(in.Children) || kindAtEdge(in.Children, model.Emph) {
 				// _x_ does not open or close inside a word, nor beside a space
-				b.WriteString("{_" + WriteInlines(in.Children) + "_}")
+				b.WriteString("{_" + writeInlines(in.Children, false) + "_}")
 			} else {
-				b.WriteString("_" + WriteInlines(in.Children) + "_")
+				b.WriteString("_" + writeInlines(in.Children, false) + "_")
 			}
 		case model.Strong:
-			if spaceAtEdge(in.Children) {
-				b.WriteString("{*" + WriteInlines(in.Children) + "*}") // (as {_x_})
+			if spaceAtEdge(in.Children) || kindAtEdge(in.Children, model.Strong) {
+				b.WriteString("{*" + writeInlines(in.Children, false) + "*}") // (as {_x_})
 			} else {
-				b.WriteString("*" + WriteInlines(in.Children) + "*")
+				b.WriteString("*" + writeInlines(in.Children, false) + "*")
 			}
 		case model.Strike:
-			b.WriteString("{-" + WriteInlines(in.Children) + "-}")
+			b.WriteString("{-" + writeInlines(in.Children, false) + "-}")
 		case model.Sub:
-			b.WriteString("~" + WriteInlines(in.Children) + "~")
+			b.WriteString("~" + writeInlines(in.Children, false) + "~")
 		case model.Sup:
-			b.WriteString("^" + WriteInlines(in.Children) + "^")
+			b.WriteString("^" + writeInlines(in.Children, false) + "^")
 		case model.Link:
-			b.WriteString("[" + WriteInlines(in.Children) + "](" + dest(in.URL, in.Title) + ")")
+			b.WriteString("[" + writeInlines(in.Children, false) + "](" + dest(in.URL, in.Title) + ")")
 		case model.Image:
 			b.WriteString("![" + escapeText(in.Text) + "](" + dest(in.URL, in.Title) + ")")
 		case model.Span:
-			b.WriteString("[" + WriteInlines(in.Children) + "]")
+			b.WriteString("[" + writeInlines(in.Children, false) + "]")
 			if attr == "" {
 				attr = "{}"
 			}
@@ -245,17 +282,17 @@ func WriteInlines(ins []model.Inline) string {
 		case model.Field:
 			b.WriteString("{{" + in.Text + "}}")
 		case model.Insert:
-			b.WriteString("{++" + WriteInlines(in.Children) + "++}")
+			b.WriteString("{++" + writeInlines(in.Children, false) + "++}")
 		case model.Delete:
 			if in.Subst && i+1 < len(ins) && ins[i+1].Kind == model.Insert {
-				b.WriteString("{~~" + WriteInlines(in.Children) + "~>" + WriteInlines(ins[i+1].Children) + "~~}")
+				b.WriteString("{~~" + writeInlines(in.Children, false) + "~>" + writeInlines(ins[i+1].Children, false) + "~~}")
 				attr = ins[i+1].Attr.String()
 				i++
 				break
 			}
-			b.WriteString("{--" + WriteInlines(in.Children) + "--}")
+			b.WriteString("{--" + writeInlines(in.Children, false) + "--}")
 		case model.Mark:
-			b.WriteString("{==" + WriteInlines(in.Children) + "==}")
+			b.WriteString("{==" + writeInlines(in.Children, false) + "==}")
 		case model.Comment:
 			b.WriteString("{>>" + in.Text + "<<}")
 		}
@@ -265,9 +302,9 @@ func WriteInlines(ins []model.Inline) string {
 }
 
 func dest(url, title string) string {
-	u := strings.NewReplacer(`\`, `\\`, `)`, `\)`, `(`, `\(`).Replace(url)
+	u := strings.NewReplacer(`\`, `\\`, `)`, `\)`, `(`, `\(`, `>`, `\>`, `[`, `\[`, `]`, `\]`).Replace(url)
 	if strings.ContainsAny(u, " ") {
-		u = "<" + url + ">"
+		u = "<" + u + ">" // escaped as well: the parser unescapes it (..\..\a b.doc)
 	}
 	if title != "" {
 		u += ` "` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(title) + `"`
@@ -405,6 +442,29 @@ func inWord(before string, rest []model.Inline) bool {
 		return unicode.IsLetter(r) || unicode.IsDigit(r)
 	}
 	return false
+}
+
+// kindAtEdge reports whether inlines hold one of kind (at their top):
+// emphasis in emphasis is written {__x__}, as __x__ is text, and
+// _a _b_ c_ closes at the first _ it can.
+func kindAtEdge(ins []model.Inline, k model.InlineKind) bool {
+	for _, in := range ins {
+		if in.Kind == k {
+			return true
+		}
+	}
+	return false
+}
+
+// trailingBreaks reports whether inlines are only line breaks: what is
+// left of a paragraph after its last hard break.
+func trailingBreaks(ins []model.Inline) bool {
+	for _, in := range ins {
+		if in.Kind != model.HardBreak && in.Kind != model.SoftBreak {
+			return false
+		}
+	}
+	return true
 }
 
 // spaceAtEdge reports whether inlines start or end with a space (Word

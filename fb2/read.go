@@ -14,7 +14,6 @@ import (
 	"golang.org/x/text/encoding/htmlindex"
 
 	"github.com/LaPingvino/inquire/bundle"
-	"github.com/LaPingvino/inquire/djot"
 	"github.com/LaPingvino/inquire/html"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
@@ -174,8 +173,7 @@ func Read(r io.ReaderAt, size int64) (*bundle.Bundle, error) {
 	b.Meta = rd.meta
 	b.Meta.Kind = "document"
 	b.Files = rd.files
-	b.Content = djot.Write(blocks)
-	b.Reparse()
+	b.SetBlocks(blocks)
 	html.StylesFromCSS(b.Styles, css.String(), rd.blockClass, rd.spanClass)
 	if len(b.Styles.Own[style.Paragraph])+len(b.Styles.Own[style.Character]) > 0 {
 		if b.StylesTOML, err = b.Styles.Encode(); err != nil {

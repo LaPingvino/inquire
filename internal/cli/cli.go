@@ -17,6 +17,7 @@ import (
 	"github.com/LaPingvino/inquire/edit"
 	"github.com/LaPingvino/inquire/formats"
 	"github.com/LaPingvino/inquire/model"
+	"github.com/LaPingvino/inquire/sexpr"
 	"github.com/LaPingvino/inquire/style"
 	"github.com/LaPingvino/inquire/xliff"
 )
@@ -47,10 +48,10 @@ var commands []command
 func init() {
 	commands = []command{
 		{"new", "[--slides|--template] PATH", "make a fresh document (folder, .inq or .dj)", cmdNew},
-		{"outline", "DOC [ADDRESS]", "every block with its address, kind, style and first words", cmdOutline},
-		{"get", "DOC ADDRESS [--section|--depth N]", "a block's source text; a heading's whole section", cmdGet},
-		{"set", "DOC ADDRESS < text", "replace a block with stdin (its id kept)", cmdSet},
-		{"insert", "DOC (--after|--before) ADDRESS [--pin] < text", "add blocks from stdin; --end to append", cmdInsert},
+		{"outline", "DOC [ADDRESS] [--inqs]", "every block with its address, kind, style and first words; --inqs: the tree", cmdOutline},
+		{"get", "DOC ADDRESS [--section|--depth N|--inqs]", "a block's source text; a heading's whole section; --inqs: its tree", cmdGet},
+		{"set", "DOC ADDRESS [--inqs] < text", "replace a block with stdin (its id kept); --inqs: an s-expression tree", cmdSet},
+		{"insert", "DOC (--after|--before) ADDRESS [--pin] [--inqs] < text", "add blocks from stdin; --end to append", cmdInsert},
 		{"delete", "DOC ADDRESS", "remove a block", cmdDelete},
 		{"id", "DOC ADDRESS NEWID", "pin an explicit id on a block", cmdID},
 		{"apply", "DOC EDITS", "a batch of steps from a .toml/.json file (- stdin), all or none", cmdApply},
@@ -175,18 +176,20 @@ func buildVersion() string {
 
 func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "InQuire: documents and slides as plain text, for assistants.")
-	fmt.Fprintln(w, "\nusage: inquire COMMAND ARGS  (DOC: a bundle folder, a .inq zip, a .dj or .md file)")
+	fmt.Fprintln(w, "\nusage: inquire COMMAND ARGS  (DOC: a bundle folder, a .inq zip, a .inqs, .dj or .md file)")
 	fmt.Fprintln(w)
 	for _, c := range commands {
 		fmt.Fprintf(w, "  %-8s %-38s %s\n", c.name, c.args, c.help)
 	}
 	fmt.Fprintln(w, "\nADDRESS: #id, #heading-id/N (Nth block after it), #/N (Nth from the top);")
-	fmt.Fprintln(w, "the # may be left out (a shell takes an unquoted # for a comment).")
+	fmt.Fprintln(w, "the # may be left out (a shell takes an unquoted # for a comment). A path goes into")
+	fmt.Fprintln(w, "the tree: steps/0/1, /3/0 (children from 0, or ids; a table's row/cell); inquire help inqs.")
 	fmt.Fprintln(w, "Every command takes --json; commands that write take --dryrun (a diff, nothing written).")
 	fmt.Fprintln(w, "\nHelp topics: inquire help formats (what convert reads and writes; an imported")
 	fmt.Fprintln(w, ".docx/.odt/.pptx/.odp is patched on export, changing only what was edited),")
 	fmt.Fprintln(w, "inquire help apply (the batch file of apply, tracked-change ids for accept/reject),")
-	fmt.Fprintln(w, "inquire help cite ([@key] citations, a quote's source=, lang=).")
+	fmt.Fprintln(w, "inquire help cite ([@key] citations, a quote's source=, lang=),")
+	fmt.Fprintln(w, "inquire help inqs (the s-expression form, .inqs: the tree as a tree; structural paths).")
 }
 
 // printTopic prints a help topic.
@@ -201,14 +204,17 @@ func printTopic(e *Env, topic string) int {
 	case "cite", "citations", "bibliography", "source", "lang", "quotes":
 		fmt.Fprint(e.Stdout, strings.TrimPrefix(citeHelp, "\n"))
 		return 0
+	case "inqs", "sexpr", "tree", "path", "paths":
+		fmt.Fprint(e.Stdout, strings.TrimPrefix(inqsHelp, "\n"))
+		return 0
 	}
-	fmt.Fprintf(e.Stderr, "inquire: no help topic %q (topics: formats, apply, cite)\n", topic)
+	fmt.Fprintf(e.Stderr, "inquire: no help topic %q (topics: formats, apply, cite, inqs)\n", topic)
 	return 2
 }
 
 // printFormats is the format registry as a table.
 func printFormats(w io.Writer) {
-	fmt.Fprintln(w, "inquire convert IN OUT picks the formats by extension; a folder, .inq, .dj or .md is a bundle")
+	fmt.Fprintln(w, "inquire convert IN OUT picks the formats by extension; a folder, .inq, .inqs, .dj or .md is a bundle")
 	fmt.Fprintln(w, "(a .md is the Markdown twin of a .dj: convert FILE.md or FILE.dj alone writes the twin beside it).")
 	fmt.Fprintln(w)
 	fmt.Fprintf(w, "  %-9s %-4s %-5s %-24s %s\n", "FORMAT", "IN", "OUT", "EXTENSIONS", "")
@@ -325,7 +331,7 @@ var writesBack = map[string]bool{"docx": true, "odt": true, "pptx": true, "odp":
 func load(path string) (*bundle.Bundle, error) {
 	if st, err := os.Stat(path); err == nil && !st.IsDir() {
 		switch strings.ToLower(filepath.Ext(path)) {
-		case "", ".dj", ".inq", ".md", ".markdown": // .md: Djot's Markdown twin, edited in place
+		case "", ".dj", ".inq", ".inqs", ".md", ".markdown": // .md: Djot's Markdown twin, edited in place
 		default:
 			if f, ok := formats.ForPath(path); ok && f.CanRead() {
 				b, err := formats.ReadFile(path, formats.Options{Passthrough: true})
@@ -454,12 +460,16 @@ value from the data: this copy is for {{data.audience}}.
 
 func cmdOutline(e *Env, c *ctx) error {
 	words := c.flags.Int("words", 10, "words of text shown per block (0: all)")
+	inqs := c.flags.Bool("inqs", false, "the document (or the block ADDRESS names) as an s-expression tree")
 	if err := c.parse(1, 2); err != nil {
 		return err
 	}
 	b, err := load(c.args[0])
 	if err != nil {
 		return err
+	}
+	if *inqs {
+		return printInqs(e, c, b)
 	}
 	es := edit.OutlineOf(b, *words)
 	if len(c.args) == 2 { // one section: the heading and what is under it
@@ -486,12 +496,16 @@ func cmdOutline(e *Env, c *ctx) error {
 func cmdGet(e *Env, c *ctx) error {
 	section := c.flags.Bool("section", false, "a heading with everything under it, in one piece")
 	depth := c.flags.Int("depth", -1, "a heading with its section, sub-sections down to N levels deeper (0: its own text only)")
+	inqs := c.flags.Bool("inqs", false, "the block as an s-expression tree (.inqs form)")
 	if err := c.parse(2, 2); err != nil {
 		return err
 	}
 	b, err := load(c.args[0])
 	if err != nil {
 		return err
+	}
+	if *inqs {
+		return printInqs(e, c, b)
 	}
 	if *section || *depth >= 0 {
 		sec, serr := edit.GetSection(b, c.args[1], *depth)
@@ -568,7 +582,32 @@ func readStdin(e *Env) (string, error) {
 	return string(data), err
 }
 
+// printInqs prints the document, or the block c.args[1] names, as an
+// s-expression tree.
+func printInqs(e *Env, c *ctx, b *bundle.Bundle) error {
+	if len(c.args) < 2 {
+		text := sexpr.WriteDoc(b.Doc.Blocks)
+		return c.ok(e, map[string]any{"inqs": text}, text)
+	}
+	text, err := edit.GetInqs(b.Doc, c.args[1])
+	if err != nil {
+		return err
+	}
+	return c.ok(e, map[string]any{"address": c.args[1], "inqs": text}, text+"\n")
+}
+
+// stdinText is stdin's text; with inqs an s-expression tree, given as
+// the bundle's text for it.
+func stdinText(e *Env, b *bundle.Bundle, inqs bool) (string, error) {
+	text, err := readStdin(e)
+	if err != nil || !inqs {
+		return text, err
+	}
+	return edit.ReadInqs(b, text)
+}
+
 func cmdSet(e *Env, c *ctx) error {
+	inqs := c.flags.Bool("inqs", false, "stdin is an s-expression tree (.inqs forms): a whole list, table or frame replaced as a tree")
 	if err := c.parse(2, 2); err != nil {
 		return err
 	}
@@ -576,7 +615,7 @@ func cmdSet(e *Env, c *ctx) error {
 	if err != nil {
 		return err
 	}
-	text, err := readStdin(e)
+	text, err := stdinText(e, b, *inqs)
 	if err != nil {
 		return err
 	}
@@ -592,6 +631,7 @@ func cmdInsert(e *Env, c *ctx) error {
 	before := c.flags.String("before", "", "insert before this address")
 	end := c.flags.Bool("end", false, "append at the end")
 	pin := c.flags.Bool("pin", false, "give each new block without an id one made from its text (kind-hash)")
+	inqs := c.flags.Bool("inqs", false, "stdin is an s-expression tree (.inqs forms)")
 	if err := c.parse(1, 1); err != nil {
 		return err
 	}
@@ -602,7 +642,7 @@ func cmdInsert(e *Env, c *ctx) error {
 	if err != nil {
 		return err
 	}
-	text, err := readStdin(e)
+	text, err := stdinText(e, b, *inqs)
 	if err != nil {
 		return err
 	}
@@ -806,6 +846,7 @@ nothing is written and the error names the step (from 1). TOML:
   after = "#intro"
   text = "Another paragraph."
   pin = true                 # optional: new blocks get an id from their text
+  # inqs = true              # optional (set, insert): text is an s-expression tree
 
   [[step]]
   op = "delete"              # delete: at
@@ -828,8 +869,43 @@ an explicit {#id} right after the change, else kind-hash of its own text
 (ins-3fa91b), which other edits leave alone; outline and get show them.
 
 Addresses: each step's result names the blocks it wrote as they were
-right after it; a step whose address was positional (#heading/N, #/N)
-is flagged and warned of, since blocks inserted before it move it.
+right after it; a step whose address was positional (#heading/N, #/N,
+or a path with an index, steps/0/1) is flagged and warned of, since
+blocks inserted before it move it.
+`
+
+const inqsHelp = `
+The s-expression form (.inqs): the document as a tree, every layer and
+file with it, written the same way every time (docs/DESIGN.md §3.8).
+
+  (inqs
+    (meta :title "Pilot" :lang "en")
+    (doc
+      (heading :level 1 (@ :id "top") "Pilot")
+      (list :ordered true :start 1 :marker "."
+        (item
+          (para "Mix " (emph "well") ".")
+          (list :ordered true :start 1 :marker "." :number "a"
+            (item (para "flour")))))
+      (table :align ("" "right") :header true
+        (row (cell "Item") (cell "Cost"))))
+    (styles :paragraph (map :Lead (map :based-on "Body" :size 13)))
+    (assets (asset "assets/logo.png" :type "image/png" (base64 "…"))))
+
+(kind :key value child…): fields first, then (@ :id "x" :class "c"
+"key" "value"), then the inlines and child blocks; plain text is a
+string; ; starts a comment. A .inqs holds the whole bundle, files
+embedded; a .inq is content.inqs and the files; a folder stays Djot.
+
+Paths reach into the tree, as it nests: steps/0/1 (the block #steps,
+its first child, that one's second), /3/0 (from the top), prices/1/0
+(a table's row and cell). One number after the top or after a heading
+keeps its old meaning, from 1 (#/5, #intro/2).
+
+  inquire get DOC steps/0/1 --inqs          the block as a tree
+  inquire outline DOC --inqs                the document as a tree
+  inquire set DOC steps/0/1 --inqs < tree   replace it as a tree
+  inquire convert in.docx out.inqs          the whole bundle in one text
 `
 
 func cmdApply(e *Env, c *ctx) error {

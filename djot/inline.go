@@ -69,6 +69,34 @@ func critic(s string) string {
 
 var criticClose = map[string]string{"{{": "}}", "{++": "++}", "{--": "--}", "{~~": "~~}", "{==": "==}", "{>>": "<<}"}
 
+// closeOf is where the closer of a CriticMarkup opener is in s (the
+// text after the opener), -1 none: an insertion, deletion or mark may
+// hold one of its own kind ({=={==x==}==}: a comment and its reply on
+// the same words), so those count their nesting.
+func closeOf(s, o, cl string) int {
+	if o != "{++" && o != "{--" && o != "{==" {
+		return strings.Index(s, cl)
+	}
+	depth := 1
+	for j := 0; j < len(s); {
+		switch {
+		case s[j] == '\\' && j+1 < len(s):
+			j += 2
+		case strings.HasPrefix(s[j:], o):
+			depth++
+			j += len(o)
+		case strings.HasPrefix(s[j:], cl):
+			if depth--; depth == 0 {
+				return j
+			}
+			j += len(cl)
+		default:
+			j++
+		}
+	}
+	return -1
+}
+
 //nolint:gocyclo,funlen // one case an opener
 func (p *inlineParser) run() {
 	s := p.s
@@ -108,7 +136,7 @@ func (p *inlineParser) run() {
 		case c == '{':
 			if o := critic(s[i:]); o != "" {
 				cl := criticClose[o]
-				end := strings.Index(s[i+len(o):], cl)
+				end := closeOf(s[i+len(o):], o, cl)
 				if end >= 0 {
 					inner := s[i+len(o) : i+len(o)+end]
 					next := i + len(o) + end + len(cl)
@@ -221,7 +249,7 @@ func (p *inlineParser) delimited(i int) (int, bool) {
 	if c == '_' && i > 0 && wordByte(s, i-1) {
 		return 0, false // snake_case
 	}
-	for j := open + 1; j+width <= len(s); j++ {
+	for j := open; j+width <= len(s); j++ { // from open: an escape there (*\**) is the text's
 		switch s[j] {
 		case '\\':
 			j++
@@ -234,11 +262,20 @@ func (p *inlineParser) delimited(i int) (int, bool) {
 			continue
 		case '[':
 			if e := matchBracket(s, j); e > 0 {
-				j = e
+				j = e // a link's text, and its destination or attributes: no closer in them
+				if e+1 < len(s) && s[e+1] == '(' {
+					if _, _, n, ok := linkDest(s[e+1:]); ok {
+						j = e + n
+					}
+				} else if e+1 < len(s) && s[e+1] == '{' {
+					if _, _, n, ok := ParseAttr(s[e+1:]); ok {
+						j = e + n
+					}
+				}
 				continue
 			}
 		}
-		if s[j] != c || s[j-1] == ' ' || s[j-1] == '\n' {
+		if j == open || s[j] != c || s[j-1] == ' ' || s[j-1] == '\n' {
 			continue
 		}
 		if width == 2 && (j+1 >= len(s) || s[j+1] != c) {

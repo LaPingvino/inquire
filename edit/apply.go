@@ -37,6 +37,8 @@ type Step struct {
 	IDs    []string `json:"ids,omitempty" toml:"ids"` // accept, reject: the changes
 	All    bool     `json:"all,omitempty" toml:"all"` // accept, reject: every change
 	Pin    bool     `json:"pin,omitempty" toml:"pin"` // insert, set: new blocks without an id get one (PinWritten)
+	// Inqs: text is an s-expression subtree (.inqs forms), not Djot
+	Inqs bool `json:"inqs,omitempty" toml:"inqs"`
 }
 
 // StepResult is a step done.
@@ -166,6 +168,12 @@ func applyStep(b *bundle.Bundle, st Step) (StepResult, error) {
 	text := ""
 	if st.Text != nil {
 		text = *st.Text
+	}
+	if st.Inqs && st.Text != nil {
+		var err error
+		if text, err = ReadInqs(b, text); err != nil {
+			return r, fmt.Errorf("%w: %v", ErrInvalid, err)
+		}
 	}
 	switch st.Op {
 	case "set":

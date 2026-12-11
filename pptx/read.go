@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/LaPingvino/inquire/bundle"
-	"github.com/LaPingvino/inquire/djot"
 	"github.com/LaPingvino/inquire/internal/office"
 	"github.com/LaPingvino/inquire/layout"
 	"github.com/LaPingvino/inquire/model"
@@ -539,8 +538,7 @@ func Read(data []byte) (*bundle.Bundle, error) {
 	b := bundle.New("slides")
 	b.Meta.SlideLevel = slides.JoinLevel
 	d.readMeta(b)
-	b.Content = djot.Write(slides.Join(parts))
-	b.Reparse()
+	b.SetBlocks(slides.Join(parts))
 	b.LayoutTOML = layoutTOML(d.l, d.layouts, d.names)
 	if b.Layout, err = layout.Parse(b.LayoutTOML); err != nil {
 		return nil, fmt.Errorf("pptx: layout: %w", err)

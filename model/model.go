@@ -89,15 +89,65 @@ func (a Attr) String() string {
 	}
 	var parts []string
 	for _, c := range a.Classes {
-		parts = append(parts, "."+c)
+		if Name(c, IsNameByte) {
+			parts = append(parts, "."+c)
+		} else { // not a name (CSS in a class attribute): as a value
+			parts = append(parts, "class="+QuoteValue(c))
+		}
 	}
-	if a.ID != "" {
+	if Name(a.ID, IsIDByte) {
 		parts = append(parts, "#"+a.ID)
+	} else if a.ID != "" {
+		parts = append(parts, "id="+QuoteValue(a.ID))
 	}
 	for _, kv := range a.KV {
 		parts = append(parts, kv.Key+"="+QuoteValue(kv.Value))
 	}
 	return "{" + strings.Join(parts, " ") + "}"
+}
+
+// Joined is inlines with each run of adjacent emphasis, strong, sub,
+// superscript or code without attributes made one (^a^^b^ is ^ab^):
+// what Djot can say of them, as its delimiters of one kind side by side
+// close and open again.
+func Joined(ins []Inline) []Inline {
+	var out []Inline
+	for _, in := range ins {
+		n := len(out)
+		if n > 0 && out[n-1].Kind == in.Kind && joins(in) && joins(out[n-1]) {
+			out[n-1].Children = append(append([]Inline{}, out[n-1].Children...), in.Children...)
+			out[n-1].Text += in.Text
+			continue
+		}
+		out = append(out, in)
+	}
+	return out
+}
+
+func joins(in Inline) bool {
+	switch in.Kind {
+	case Emph, Strong, Sub, Sup, CodeSpan:
+		return in.Attr.Empty()
+	}
+	return false
+}
+
+// IsNameByte reports whether c may be in a class name or a key.
+func IsNameByte(c byte) bool {
+	return c == '-' || c == '_' || c == ':' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= 0x80
+}
+
+// IsIDByte reports whether c may be in an id written #id.
+func IsIDByte(c byte) bool { return IsNameByte(c) && c != ':' || c == '.' }
+
+// Name reports whether s is non-empty and every byte of it ok.
+func Name(s string, ok func(byte) bool) bool {
+	for i := 0; i < len(s); i++ {
+		if !ok(s[i]) {
+			return false
+		}
+	}
+	return s != ""
 }
 
 // QuoteValue quotes an attribute value when it needs it.

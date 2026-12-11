@@ -1,10 +1,14 @@
-// Package bundle loads and saves an InQuire document in its three shapes
+// Package bundle loads and saves an InQuire document in its shapes
 // (docs/DESIGN.md §2): a folder (content.dj, styles.toml, layout.toml,
-// data.toml, assets/, passthrough/), the same zipped (.inq), or a single
-// .dj file with the other layers as TOML front matter between +++ lines.
-// The content may be spelled in Markdown instead (content.md, a single
-// .md file, which may have YAML front matter between --- lines): the
-// twin of Djot, saying the same (docs/DESIGN.md §3.7).
+// data.toml, assets/, passthrough/) and a single .dj file with the other
+// layers as TOML front matter between +++ lines, both for writing by
+// hand; a zipped .inq, whose main part is content.inqs (the whole
+// bundle as an s-expression, §3.8) with the files beside it; and a
+// single .inqs, the same with the files embedded. An .inq of the older
+// layout (content.dj and the TOML layers zipped) still reads. The
+// content may be spelled in Markdown instead (content.md, a single .md
+// file, which may have YAML front matter between --- lines): the twin
+// of Djot, saying the same (docs/DESIGN.md §3.7).
 //
 // Edits change Content (the text of content.dj) only; Save writes back
 // what changed and leaves every other byte as it was.
@@ -38,6 +42,9 @@ const (
 	Folder Form = iota
 	Zip
 	Single
+	// Inqs is a single .inqs file: the whole bundle as an s-expression,
+	// its files embedded
+	Inqs
 )
 
 // The files of a bundle.
@@ -134,6 +141,11 @@ type Bundle struct {
 	// their path in it with / separators.
 	Files map[string][]byte
 
+	// Built is the tree the document was built from (a reader's, a
+	// .inqs file's) before it was written as Content: the corpus
+	// compares it with Doc (docs/DESIGN.md §3.8).
+	Built []*model.Block
+
 	original string // Content as loaded
 }
 
@@ -145,7 +157,8 @@ func New(kind string) *Bundle {
 	return b
 }
 
-// Load reads a bundle folder, a .inq zip or a single .dj file.
+// Load reads a bundle folder, a .inq zip, a .inqs file or a single .dj
+// (or .md) file.
 func Load(path string) (*Bundle, error) {
 	st, err := os.Stat(path)
 	if err != nil {
@@ -159,6 +172,17 @@ func Load(path string) (*Bundle, error) {
 	case strings.HasSuffix(strings.ToLower(path), ".inq"):
 		b.Form = Zip
 		err = b.loadZip(path)
+	case strings.HasSuffix(strings.ToLower(path), ".inqs"):
+		b.Form = Inqs
+		var data []byte
+		if data, err = os.ReadFile(path); err == nil {
+			err = b.loadInqs(string(data), nil)
+		}
+		if err != nil {
+			return nil, err
+		}
+		b.Path = path
+		return b, nil
 	default:
 		b.Form = Single
 		b.Dialect = DialectOf(path)
@@ -173,8 +197,10 @@ func Load(path string) (*Bundle, error) {
 	if err != nil {
 		return nil, err
 	}
-	b.original = b.Content
-	b.Reparse()
+	if b.Built == nil {
+		b.original = b.Content
+		b.Reparse()
+	}
 	return b, nil
 }
 
@@ -257,6 +283,7 @@ func (b *Bundle) loadZip(path string) error {
 }
 
 func (b *Bundle) loadZipFiles(files []*zip.File) error {
+	var inqs []byte
 	for _, f := range files {
 		if f.FileInfo().IsDir() {
 			continue
@@ -270,7 +297,14 @@ func (b *Bundle) loadZipFiles(files []*zip.File) error {
 		if err != nil {
 			return err
 		}
+		if f.Name == InqsFile {
+			inqs = data
+			continue
+		}
 		b.setFile(f.Name, data)
+	}
+	if inqs != nil { // the zip's main part: the bundle as an s-expression
+		return b.loadInqs(string(inqs), b.Files)
 	}
 	if err := b.frontInContent(); err != nil {
 		return err
@@ -288,15 +322,21 @@ func ReadZip(r io.ReaderAt, size int64) (*Bundle, error) {
 	if err := b.loadZipFiles(z.File); err != nil {
 		return nil, err
 	}
-	b.original = b.Content
-	b.Reparse()
+	if b.Built == nil {
+		b.original = b.Content
+		b.Reparse()
+	}
 	return b, nil
 }
 
-// WriteZip writes the bundle zipped (.inq) to w.
+// WriteZip writes the bundle zipped (.inq) to w: content.inqs, the
+// bundle as an s-expression, then its files as they are.
 func (b *Bundle) WriteZip(w io.Writer) error {
 	z := zip.NewWriter(w)
-	files := b.files()
+	files := map[string][]byte{InqsFile: []byte(b.Inqs(Named))}
+	for k, v := range b.Files {
+		files[k] = v
+	}
 	for _, name := range sortedNames(files) {
 		h := &zip.FileHeader{Name: name, Method: zip.Deflate}
 		switch strings.ToLower(path.Ext(name)) {
@@ -685,12 +725,14 @@ func (b *Bundle) files() map[string][]byte {
 // Save writes the bundle back where it was loaded from.
 func (b *Bundle) Save() error { return b.SaveAs(b.Path, b.Form) }
 
-// FormOf is the shape a path asks for: a .inq zip, a .dj or .md single
-// file, else a folder.
+// FormOf is the shape a path asks for: a .inq zip, a .inqs file, a .dj
+// or .md single file, else a folder.
 func FormOf(path string) Form {
 	switch strings.ToLower(filepath.Ext(path)) {
 	case ".inq":
 		return Zip
+	case ".inqs":
+		return Inqs
 	case ".dj", ".md", ".markdown":
 		return Single
 	}
@@ -700,19 +742,13 @@ func FormOf(path string) Form {
 // SaveAs writes the bundle to path in a shape.
 func (b *Bundle) SaveAs(path string, form Form) error {
 	switch form {
-	case Single:
-		b.SetDialect(DialectOf(path)) // the extension says the spelling
-		if err := os.WriteFile(path, []byte(b.Text()), 0o644); err != nil {
+	case Inqs:
+		if err := os.WriteFile(path, []byte(b.Inqs(Embedded)), 0o644); err != nil {
 			return err
 		}
-		dir := filepath.Dir(path)
-		for name, data := range b.Files { // assets beside it, and the bibliography
-			if !strings.HasPrefix(name, "assets/") && (name != b.Meta.Bibliography && name != b.Meta.CSL || !Inside(name)) {
-				continue
-			}
-			if err := writeFile(filepath.Join(dir, filepath.FromSlash(name)), data); err != nil {
-				return err
-			}
+	case Single:
+		if err := b.saveSingle(path); err != nil {
+			return err
 		}
 	case Zip:
 		var buf bytes.Buffer
@@ -741,6 +777,25 @@ func (b *Bundle) SaveAs(path string, form Form) error {
 	return nil
 }
 
+// saveSingle writes a single .dj or .md file, its assets and
+// bibliography beside it.
+func (b *Bundle) saveSingle(path string) error {
+	b.SetDialect(DialectOf(path)) // the extension says the spelling
+	if err := os.WriteFile(path, []byte(b.Text()), 0o644); err != nil {
+		return err
+	}
+	dir := filepath.Dir(path)
+	for name, data := range b.Files { // assets beside it, and the bibliography
+		if !strings.HasPrefix(name, "assets/") && (name != b.Meta.Bibliography && name != b.Meta.CSL || !Inside(name)) {
+			continue
+		}
+		if err := writeFile(filepath.Join(dir, filepath.FromSlash(name)), data); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func writeFile(p string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
@@ -751,7 +806,7 @@ func writeFile(p string, data []byte) error {
 // sortedNames are the files' names in a bundle's order: content first,
 // then the layers, then the rest sorted.
 func sortedNames(files map[string][]byte) []string {
-	rank := map[string]int{ContentFile: 0, ContentFileMD: 0, StylesFile: 1, LayoutFile: 2, DataFile: 3}
+	rank := map[string]int{InqsFile: 0, ContentFile: 0, ContentFileMD: 0, StylesFile: 1, LayoutFile: 2, DataFile: 3}
 	var names []string
 	for n := range files {
 		names = append(names, n)

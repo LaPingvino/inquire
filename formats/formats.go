@@ -156,13 +156,14 @@ func ByMIME(mime string) (Format, bool) {
 func ForPath(path string) (Format, bool) { return ByExtension(filepath.Ext(path)) }
 
 // IsBundle reports whether a path is an InQuire bundle: a folder (or a
-// path without an extension), a .inq zip, or a .dj or .md file.
+// path without an extension), a .inq zip, a .inqs file, or a .dj or .md
+// file.
 func IsBundle(path string) bool {
 	if st, err := os.Stat(path); err == nil && st.IsDir() {
 		return true
 	}
 	switch strings.ToLower(filepath.Ext(path)) {
-	case "", ".dj", ".inq", ".md", ".markdown": // .md: the twin of .dj
+	case "", ".dj", ".inq", ".inqs", ".md", ".markdown": // .md: the twin of .dj
 		return true
 	}
 	return false

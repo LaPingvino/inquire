@@ -14,8 +14,7 @@ Prepared for Acme & Co (1 200 euro), led by Ana Souza; Every kind of inline by I
 Tracked changes and comments
 Some inserted text and some ; twelve people take part. The budget line holds.
 Breaks
-A line ends here\
-and the next starts on a new line, while a soft break joins these lines.
+A line ends here and the next starts on a new line, while a soft break joins these lines.
 Raw inline
 Raw HTML and raw TeX inline.
 Notes

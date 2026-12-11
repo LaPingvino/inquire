@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/LaPingvino/inquire/bundle"
-	"github.com/LaPingvino/inquire/djot"
 	"github.com/LaPingvino/inquire/internal/office"
 	"github.com/LaPingvino/inquire/layout"
 	"github.com/LaPingvino/inquire/model"
@@ -348,8 +347,7 @@ func (r *reader) finish(blocks []*model.Block, src []byte) (*bundle.Bundle, erro
 	blocks = append(blocks, r.notes...)
 	b := bundle.New("")
 	b.Notes = r.losses
-	b.Content = djot.Write(blocks)
-	b.Reparse()
+	b.SetBlocks(blocks)
 	b.Meta.Lang = r.defLang
 	r.readMeta(b)
 	for k, v := range r.data {
