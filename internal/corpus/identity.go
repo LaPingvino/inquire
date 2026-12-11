@@ -45,19 +45,19 @@ func sameBundles(b *bundle.Bundle, p, format, dir string) error {
 	if err != nil {
 		return nil // the read cell says why the file does not read
 	}
-	if err := sameBundle(pb, filepath.Join(dir, "kept")); err != nil {
-		return errors.New("with its package: " + err.Error())
+	if kerr := sameBundle(pb, filepath.Join(dir, "kept")); kerr != nil {
+		return errors.New("with its package: " + kerr.Error())
 	}
 	back, err := bundle.ParseInqs(pb.Inqs(bundle.Embedded))
 	if err != nil {
 		return err
 	}
 	direct, via := filepath.Join(dir, "direct."+format), filepath.Join(dir, "via."+format)
-	if err := formats.WriteFile(pb, direct, formats.Options{}); err != nil {
+	if werr := formats.WriteFile(pb, direct, formats.Options{}); werr != nil {
 		return nil // the format's own cell says why it does not write
 	}
-	if err := formats.WriteFile(back, via, formats.Options{}); err != nil {
-		return errors.New("export through .inqs: " + err.Error())
+	if werr := formats.WriteFile(back, via, formats.Options{}); werr != nil {
+		return errors.New("export through .inqs: " + werr.Error())
 	}
 	x, _ := os.ReadFile(direct)
 	y, _ := os.ReadFile(via)
