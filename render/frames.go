@@ -172,6 +172,7 @@ func (r *renderer) framed(b *model.Block) ([]*typeset.Block, bool) {
 			r.everyFloats = append(r.everyFloats, pageFloat{f, n + 1})
 		default:
 			r.pageFloats[n] = append(r.pageFloats[n], f)
+			r.lastFloatPage = max(r.lastFloatPage, n)
 		}
 		return nil, true
 	}

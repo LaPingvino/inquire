@@ -149,6 +149,9 @@ type Layout struct {
 	// text's first (as Started's); x and y are its top left corner in
 	// points from the page's top left, y going down.
 	Placed func(box string, n int, x, y, w, h float64)
+	// MinPages is the fewest pages the text has (from its first): a page
+	// a frame is anchored to is made when the text ends before it.
+	MinPages int
 	// SpaceAtTop keeps a block's space before it at the top of a frame
 	// and the last block's space after it at the foot of a box (a float,
 	// a cell), as office documents do
