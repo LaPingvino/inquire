@@ -11,7 +11,9 @@ package formats
 
 import (
 	"bytes"
+	"compress/gzip"
 	"fmt"
+	"github.com/LaPingvino/inquire/sile"
 	"io"
 	"os"
 	"path/filepath"
@@ -153,7 +155,15 @@ func ByMIME(mime string) (Format, bool) {
 }
 
 // ForPath is the format of a file by its extension.
-func ForPath(path string) (Format, bool) { return ByExtension(filepath.Ext(path)) }
+func ForPath(path string) (Format, bool) {
+	ext := filepath.Ext(path)
+	if strings.EqualFold(ext, ".gz") { // a compressed file: .sla.gz
+		if f, ok := ByExtension(filepath.Ext(strings.TrimSuffix(path, ext)) + ext); ok {
+			return f, true
+		}
+	}
+	return ByExtension(ext)
+}
 
 // IsBundle reports whether a path is an InQuire bundle: a folder (or a
 // path without an extension), a .inq zip, a .inqs file, or a .dj or .md
@@ -177,12 +187,24 @@ func ReadFile(path string, opt Options) (*bundle.Bundle, error) {
 		return bundle.Load(path)
 	}
 	f, ok := ForPath(path)
+	var data []byte
+	if !ok && strings.EqualFold(filepath.Ext(path), ".xml") { // XML is many formats: SILE's by its root
+		var err error
+		if data, err = os.ReadFile(path); err != nil {
+			return nil, err
+		}
+		if sile.IsXML(data) {
+			f, ok = Lookup("sile")
+		}
+	}
 	if !ok || !f.CanRead() {
 		return nil, fmt.Errorf("cannot read %s files", strings.ToLower(filepath.Ext(path)))
 	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
+	if data == nil {
+		var err error
+		if data, err = os.ReadFile(path); err != nil {
+			return nil, err
+		}
 	}
 	if opt.ReadAsset == nil {
 		opt.ReadAsset = assets.Beside(filepath.Dir(path))
@@ -211,6 +233,17 @@ func WriteFile(b *bundle.Bundle, path string, opt Options) error {
 	var buf bytes.Buffer
 	if err := f.Write(b, &buf, opt); err != nil {
 		return err
+	}
+	if strings.EqualFold(filepath.Ext(path), ".gz") { // .sla.gz: compressed as its extension says
+		var z bytes.Buffer
+		zw := gzip.NewWriter(&z)
+		if _, err := zw.Write(buf.Bytes()); err != nil {
+			return err
+		}
+		if err := zw.Close(); err != nil {
+			return err
+		}
+		buf = z
 	}
 	return os.WriteFile(path, buf.Bytes(), 0o644)
 }

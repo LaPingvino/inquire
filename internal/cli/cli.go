@@ -324,7 +324,7 @@ var foreign = map[*bundle.Bundle]formats.Format{}
 // writesBack are the formats an edit is saved back into: their writers patch
 // the source package (passthrough), so all but the edited parts stay as they
 // were. Others (HTML, Markdown, RTF…) would lose what InQuire does not model.
-var writesBack = map[string]bool{"docx": true, "odt": true, "pptx": true, "odp": true}
+var writesBack = map[string]bool{"docx": true, "odt": true, "pptx": true, "odp": true, "sla": true}
 
 // load opens a document: an InQuire bundle (folder, .inq, .dj or .md), or any
 // format the registry reads (outline, get, check… work on a .docx as is).

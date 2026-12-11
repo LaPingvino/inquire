@@ -320,6 +320,11 @@ func (d *Doc) WritePDF(w io.Writer, f PDFFonts) (canvas.Drawing, error) {
 	} else {
 		p.endnotes(len(p.chapterTitles))
 	}
+	if l := d.Layout; l != nil {
+		for p.textPage() < l.MinPages { // pages frames are anchored to, past the text's end
+			p.newPage()
+		}
+	}
 	p.finishPage()
 	if p.skip > 0 {
 		p.pageLabels()

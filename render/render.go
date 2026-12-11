@@ -272,6 +272,8 @@ type renderer struct {
 	listStyle string
 	// pageFloats are the frames anchored to each page
 	pageFloats map[int][]*typeset.Float
+	// lastFloatPage is the last page a frame is anchored to
+	lastFloatPage int
 	// everyFloats are those on every page from a page on (headers)
 	everyFloats []pageFloat
 	// frameBlocks are the frames' blocks by name; inlineFrames the frames
@@ -363,6 +365,7 @@ func (r *renderer) document() *typeset.Doc {
 		}
 		return fs
 	}
+	lay.MinPages = r.lastFloatPage
 	doc.Layout = lay
 	if b.Layout.Page.TitlePage {
 		doc.TitlePage = b.TitleLines()

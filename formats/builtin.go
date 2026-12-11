@@ -3,6 +3,7 @@ package formats
 import (
 	"errors"
 	"fmt"
+	"github.com/LaPingvino/inquire/internal/metaview"
 	"io"
 	"path/filepath"
 	"regexp"
@@ -28,6 +29,8 @@ import (
 	"github.com/LaPingvino/inquire/pptx"
 	"github.com/LaPingvino/inquire/render"
 	"github.com/LaPingvino/inquire/rtf"
+	"github.com/LaPingvino/inquire/sile"
+	"github.com/LaPingvino/inquire/sla"
 	"github.com/LaPingvino/inquire/xliff"
 )
 
@@ -52,6 +55,8 @@ func init() {
 	Register(Format{Name: "rtf", Title: "Rich Text Format", Extensions: []string{".rtf"}, MIME: "application/rtf", Read: readRTF, Write: inFlow(titled(viewed(biblio.Resolve, true, writeRTF))), Lossy: lossyRTF})
 	Register(Format{Name: "doc", Title: "Word 97–2003", Extensions: []string{".doc"}, MIME: "application/msword", Read: readDoc, Write: inFlow(titled(viewed(biblio.Resolve, true, writeDoc))), Lossy: lossyDoc})
 	Register(Format{Name: "pdf", Title: "PDF (reads tagged PDFs by their structure, others by how they look)", Extensions: []string{".pdf"}, MIME: "application/pdf", Read: readPDF, Write: writePDF, Lossy: lossyPDF})
+	Register(Format{Name: "sla", Title: "Scribus 1.6", Extensions: []string{".sla", ".sla.gz"}, MIME: "application/vnd.scribus", Read: readSLA, Write: writeSLA, Lossy: lossySLA})
+	Register(Format{Name: "sile", Title: "SILE (SIL)", Extensions: []string{".sil"}, MIME: "text/x-sile", Read: readSILE, Write: inFlow(titled(viewed(biblio.Resolve, true, writeSILE))), Lossy: lossySILE})
 	Register(Format{Name: "xliff", Title: "XLIFF 2.1 (for translation)", Extensions: []string{".xlf", ".xliff"}, MIME: "application/xliff+xml", Read: readXLIFF, Write: writeXLIFF, Lossy: lossyXLIFF})
 	Register(Format{Name: "text", Title: "Plain text", Extensions: []string{".txt"}, MIME: "text/plain", Write: viewed(biblio.Resolve, false, writeText)})
 }
@@ -311,6 +316,65 @@ func readRTF(r io.ReaderAt, size int64, _ Options) (*bundle.Bundle, error) { ret
 
 func writeRTF(b *bundle.Bundle, w io.Writer, opt Options) error {
 	return rtf.Write(b, w, rtf.Options{ShowChanges: opt.ShowChanges})
+}
+
+// lossySLA is what a Scribus document written anew cannot say (one read
+// from an .sla keeps the rest of its source).
+var lossySLA = []string{
+	"link targets (links keep their look)", "comments", "tracked changes (accepted)", "raw blocks for other formats",
+	"footnote formatting (plain text in Scribus's notes)", "cell-level table styles",
+}
+
+func readSLA(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
+	data, err := all(r, size)
+	if err != nil {
+		return nil, err
+	}
+	b, err := sla.Read(data, sla.ReadOptions{Passthrough: opt.Passthrough})
+	if err == nil {
+		readLinked(b, opt.ReadAsset)
+	}
+	return b, err
+}
+
+// lossySILE is what a SILE document cannot keep.
+// lossySILE: what the typeset PDF does not show. Comments, tracked
+// changes (shown accepted), raw content for other formats, grid tables'
+// layout and pictures linked by URL stay in the .sil for InQuire.
+var lossySILE = []string{"comments (kept, not typeset)", "tracked changes (typeset accepted, kept)",
+	"pictures linked by URL or not found (kept, not typeset)", "grid tables (cells typeset one after another)",
+	"footnote formatting (SILE's own)", "frames anchored to the text (set in it)", "frames' borders",
+	"syntax highlighting", "tab stops", "paragraph backgrounds and borders"}
+
+func writeSILE(b *bundle.Bundle, w io.Writer, opt Options) error {
+	b = sile.PNGView(metaview.View(b, metaview.Any)) // SILE shows PNG, JPEG, PDF and SVG: others as PNGs
+	b, err := handOut(b, opt)
+	if err != nil {
+		return err
+	}
+	return sile.Write(b, w, sile.Options{ShowChanges: opt.ShowChanges})
+}
+
+func readSILE(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
+	data, err := all(r, size)
+	if err != nil {
+		return nil, err
+	}
+	b, err := sile.Read(data, sile.ReadOptions{Passthrough: opt.Passthrough})
+	if err == nil {
+		readLinked(b, opt.ReadAsset)
+	}
+	return b, err
+}
+
+// writeSLA writes the document as the office formats get it (in one
+// flow, a title page made, citations resolved); the file keeps the
+// document as it was.
+func writeSLA(b *bundle.Bundle, w io.Writer, opt Options) error {
+	write := func(vb *bundle.Bundle, w io.Writer, opt Options) error {
+		return sla.Write(vb, w, sla.Options{ShowChanges: opt.ShowChanges, Original: b})
+	}
+	return inFlow(titled(viewed(biblio.Resolve, true, write)))(b, w, opt)
 }
 
 var lossyDoc = []string{

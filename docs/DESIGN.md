@@ -1066,6 +1066,8 @@ designed; patching styles.xml designed]**
 | FB2 | in/out **[done]** | `fb2`: nested sections from headings, notes body, base64 binaries, tables; lists as marked paragraphs (FB2 has none), read back as lists; any XML encoding in |
 | HTML | in/out **[done]** | `html`: one polyglot XHTML5 file, styles as CSS classes from the resolved styles, footnotes as an end list with back links, pictures as data: URIs; read via `x/net/html` (CSS classes back to styles) |
 | XLIFF 2.1 | in/out **[done]** | `xliff`: a unit a paragraph, heading, table cell (and a quote's source), ids the package's (read with passthrough); containers as groups; inline formatting as `pc`/`ph` with the Djot they stand for as original data; role notes; quotations with a source `translate="no"`, noted to take their authorised translation; the front matter and pictures beside it, so it reads back on its own; `merge book.xlf --like book.docx` puts the targets back by id with `lang` set (TEMPLATES.md) |
+| Scribus SLA | in/out **[done]** | `sla`: Scribus 1.6 (`.sla`, `.sla.gz`); §8.2 |
+| SILE | in/out **[done]** | `sile`: SIL source for sile 0.15 (`.sil`; SILE's XML form read too); §8.2 |
 | Plain text | out **[done]** | `plaintext`: the text as read, links' addresses after their text, list marks, quotes indented, table cells by tabs, notes numbered at the end; `ShowChanges` keeps tracked changes as shown |
 
 ### 8.0 One model, one typesetter
@@ -1165,6 +1167,52 @@ draws nothing here (EMF+ only, damaged) is treated as before.
    place to keep the original: a round trip through DOCX loses the SVM's
    vectors); ODT shows all three and keeps them as they are. DOCX and ODT
    size a metafile with no width by its own size (not 3 by 2 inches).
+
+### 8.2 Desktop publishing: Scribus SLA and SILE **[done]**
+
+Both map onto the three layers, so a document set in InQuire, Scribus or
+SILE keeps its frames.
+
+**Scribus (`sla`).** A page or master page's text frames become
+layout.toml frames; a chain of linked frames (`NEXTITEM`/`BACKITEM`) is
+one flow, its frames `flow = "main"` on the masters with the pages'
+masters as `[[sequence]]` (a second chain becomes page frames; a frame
+on one page only, a page frame). Story text becomes content; `STYLE` and
+`CHARSTYLE` become styles.toml (based-on, fonts, sizes, spacing,
+indents, alignment, colours by name); pictures embedded in the file
+(`ImageData`) are taken into the bundle and written embedded again, a
+linked one stays linked;
+tables, footnotes (Scribus's note frames) and numbered and bulleted
+lists map both ways, a list's numbering per level its own `NUMBERING`.
+What InQuire has no model for — CMYK colours, shapes
+and Bézier paths, lines, layers, Scribus's document settings — is kept
+with the source file (passthrough, as the office formats keep theirs):
+written back, unchanged stories and items are copied as they were and an
+edited story is set anew in its frames. A document written anew has no
+link targets (Scribus's text has none), comments or changes.
+
+**SILE (`sile`).** The writer makes SIL source that `sile` typesets with
+the plain class and InQuire's support code in the file (`\lua{…}`):
+styles as `\inquire:style` with styles.toml's own properties, paragraphs
+`\style:Name{…}`, spans `\charstyle:Name{…}`; masters as SILE master
+templates whose frames are the flow's chain with the notes' frame under
+the first; fixed text, fills and pictures drawn per page; a page frame
+on a master of its page whose flow frames go around it; fields (the
+number of pages from sile's run before: run sile twice); footnotes,
+lists, quotes, verbatim, links, tables whose cells wrap (SILE 0.15 has
+no ptable). What SILE has no use for stays in the file for InQuire
+(`\begin[type=inquire]{raw}`, which SILE skips): raw content for other
+formats, comments and tracked changes, the metadata and data. Read back,
+all of it returns; a hand-written file's sections, lists, fonts, links,
+notes and verbatim map onto the model, and commands InQuire has no model
+for (a `\define`, `\hrule`, a package's own) stay SILE source
+(`{=sile}` raw), written back as they were. Not typeset: grid tables'
+layout (their cells one after another), frames anchored to the text
+(set in it), paragraph borders and backgrounds, syntax highlighting.
+
+Checked by the programs themselves: written files open and render in
+Scribus 1.6 headless (`xvfb-run scribus -g -ns -py`, exporting PDF) and
+typeset with sile 0.15.13 (`sile_test.go` compares the PDF's words).
 
 ## 9. Presentations
 
