@@ -362,26 +362,22 @@ func listAmbiguous(l *model.Block) bool {
 }
 
 // listsJoin reports whether list b written right after list a would
-// read as more items of a.
+// read as more items of a: a bullet list of the same mark, or an ordered
+// one whose first mark goes on from a's last.
 func listsJoin(a, b *model.Block) bool {
 	if !a.Ordered || !b.Ordered {
 		return !a.Ordered && !b.Ordered && orDash(a.Marker) == orDash(b.Marker)
 	}
-	if len(b.Children) == 0 {
+	if len(a.Children) == 0 || len(b.Children) == 0 {
 		return false
 	}
-	as := markStyles(listMark(a, 0))
-	if !listAmbiguous(a) && len(as) > 1 {
-		as = as[:1]
+	var src strings.Builder
+	for i := range a.Children {
+		src.WriteString(listMark(a, i) + " x\n")
 	}
-	for _, x := range markStyles(listMark(b, 0)) {
-		for _, y := range as {
-			if x == y {
-				return true
-			}
-		}
-	}
-	return false
+	src.WriteString("\n" + listMark(b, 0) + " x\n")
+	l, _ := parseList(splitLines(src.String()), 0)
+	return len(l.Children) > len(a.Children)
 }
 
 func orDash(s string) string {

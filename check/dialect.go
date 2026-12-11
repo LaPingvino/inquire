@@ -1,12 +1,10 @@
 package check
 
 import (
-	"fmt"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/LaPingvino/inquire/bundle"
-	"github.com/LaPingvino/inquire/djot"
 	"github.com/LaPingvino/inquire/mdtext"
 )
 
@@ -183,24 +181,4 @@ func closer(s string, from int, mark string) int {
 		return j
 	}
 	return -1
-}
-
-// renumbered finds, in a .dj, ordered items whose written number Djot
-// does not read: a list goes on across a blank line, so "4." after
-// "1. 2." and a blank line is item 3, and a document written from it
-// says 3 (list_number).
-func renumbered(b *bundle.Bundle, addrs []string) []Problem {
-	if b.Dialect != bundle.Djot {
-		return nil
-	}
-	var ps []Problem
-	for i, bl := range b.Doc.Blocks {
-		for _, r := range djot.Renumbered(b.Content, bl) {
-			ps = append(ps, Problem{Warning, "list_number", addrs[i], fmt.Sprintf("the item written %q reads as %q: "+
-				"a Djot list goes on across a blank line; to start a list of its own there, "+
-				"put {%% a new list %%} (or a paragraph) before it", r[0], r[1])})
-			break
-		}
-	}
-	return ps
 }

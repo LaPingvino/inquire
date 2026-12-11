@@ -197,6 +197,24 @@ func narrow(styles []listStyle, mark string) []listStyle {
 	return keep
 }
 
+// continuing are the readings under which an ordered item's label goes
+// on from the one before it: the next number, or the same one again when
+// every item so far repeats it (the "1. 1. 1." way of writing a list).
+// None: at the same level, a mark that does not go on from the last
+// starts a list of its own ("1. 2." then "4.", "a. b." then "i. ii."),
+// where Djot reads only a list's first number (docs/DESIGN.md §3.1).
+func continuing(styles []listStyle, prev, label string, repeat bool) []listStyle {
+	var keep []listStyle
+	for _, st := range styles {
+		p, ok := model.ParseNumberLabel(st.number, prev)
+		n, ok2 := model.ParseNumberLabel(st.number, label)
+		if ok && ok2 && (n == p+1 || repeat && n == p) {
+			keep = append(keep, st)
+		}
+	}
+	return keep
+}
+
 // markLabel is the label in an ordered list's mark: "iv" of "(iv)".
 func markLabel(mark string) string {
 	if mark[0] == '(' {
@@ -432,7 +450,8 @@ func parseList(ls []line, i int) (*model.Block, int) {
 	} else {
 		b.Marker = mark
 	}
-	var next []listStyle // the readings left if the item read by same joins
+	var next []listStyle      // the readings left if the item read by same joins
+	prev, repeats := "", true // the last item's label; every label so far the first's
 	same := func(s string) (int, bool) {
 		mm := listRE.FindStringSubmatch(s)
 		if mm == nil {
@@ -441,6 +460,11 @@ func parseList(ls []line, i int) (*model.Block, int) {
 		if b.Ordered {
 			if next = narrow(styles, mm[2]); len(next) == 0 {
 				return 0, false
+			}
+			if prev != "" {
+				if next = continuing(next, prev, markLabel(mm[2]), repeats && markLabel(mm[2]) == prev); len(next) == 0 {
+					return 0, false // a mark that does not go on from the last starts a list of its own
+				}
 			}
 		} else if mm[2] != b.Marker {
 			return 0, false
@@ -462,6 +486,9 @@ func parseList(ls []line, i int) (*model.Block, int) {
 		}
 		if b.Ordered {
 			styles = next
+			label := markLabel(listRE.FindStringSubmatch(ls[j].text)[2])
+			repeats = repeats && (prev == "" || label == prev)
+			prev = label
 		}
 		body := []line{ls[j].strip(min(w, len(ls[j].text)))}
 		k := j + 1
@@ -582,37 +609,4 @@ func isAttrLine(s string) bool {
 	}
 	_, _, n, ok := ParseAttr(t)
 	return ok && n == len(t)
-}
-
-// Renumbered are the items of a top-level ordered list, as the text
-// src[l.Src] writes them, whose written number is not the one Djot
-// reads (a list goes on across a blank line, its numbers after the
-// first ignored): "4." written after "1. 2." and a blank line reads as
-// "3.". An item repeating its previous number ("1. 1. 1.") is that way
-// of writing a list, not a number lost. Each is [written, read].
-func Renumbered(src string, l *model.Block) [][2]string {
-	if l.Kind != model.List || !l.Ordered || l.Src.End > len(src) || l.Src.Start >= l.Src.End {
-		return nil
-	}
-	var out [][2]string
-	base, n, prev := -1, 0, ""
-	for _, s := range strings.Split(src[l.Src.Start:l.Src.End], "\n") {
-		m := listRE.FindStringSubmatch(s)
-		if m == nil || base >= 0 && len(m[1]) != base {
-			continue
-		}
-		if base < 0 {
-			base = len(m[1])
-		}
-		read := listMark(l, n)
-		if n > 0 && m[2] != read && m[2] != prev {
-			out = append(out, [2]string{m[2], read})
-		}
-		prev = m[2]
-		n++
-		if n >= len(l.Children) {
-			break
-		}
-	}
-	return out
 }

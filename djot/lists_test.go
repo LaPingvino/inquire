@@ -1,6 +1,7 @@
 package djot
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/LaPingvino/inquire/model"
@@ -95,9 +96,13 @@ func TestAdjacentListsStayApart(t *testing.T) {
 			t.Errorf("not stable: %q then %q", out, again)
 		}
 	}
-	// and Djot's rule stands: a blank line between items continues the list
-	if d := Parse("1. a\n2. b\n\n4. c\n"); len(d.Blocks) != 1 || !d.Blocks[0].Loose {
+	// a blank line between items that go on continues the list (loose);
+	// one whose number does not go on starts another (the marker rule)
+	if d := Parse("1. a\n2. b\n\n3. c\n"); len(d.Blocks) != 1 || !d.Blocks[0].Loose {
 		t.Errorf("blank line between items: %d blocks", len(d.Blocks))
+	}
+	if d := Parse("1. a\n2. b\n\n4. c\n"); len(d.Blocks) != 2 || d.Blocks[1].Start != 4 {
+		t.Errorf("4. after 1. 2.: %d blocks", len(d.Blocks))
 	}
 }
 
@@ -142,5 +147,55 @@ func TestAmbiguousSublist(t *testing.T) {
 	}
 	if again := Write(Parse(out).Blocks); again != out {
 		t.Errorf("not stable: %q then %q", out, again)
+	}
+}
+
+// The marker rule (docs/DESIGN.md §3.1): at one level, a mark that does
+// not go on from the last starts a list of its own, so every list reads
+// the numbers it is written with; a blank line alone does not.
+func TestMarkerRule(t *testing.T) {
+	type want struct {
+		number string
+		start  int
+		items  int
+	}
+	for _, c := range []struct {
+		src   string
+		lists []want
+	}{
+		{"1. one\n2. two\n\n4. four\n5. five\n", []want{{"", 1, 2}, {"", 4, 2}}},
+		{"a. alpha\nb. beta\n\ni. roman\nii. roman\n", []want{{"a", 1, 2}, {"i", 1, 2}}},
+		{"1. one\n\n2. two\n\n3. three\n", []want{{"", 1, 3}}},
+		{"1. one\n2. two\n\n3. three\n", []want{{"", 1, 3}}},
+		{"1. one\n\n1. two\n\n1. three\n", []want{{"", 1, 3}}},
+		{"1. one\n3. three\n", []want{{"", 1, 1}, {"", 3, 1}}},
+		{"1. one\n2. two\n\n{% a new list %}\n3. three\n", []want{{"", 1, 2}, {"", 3, 1}}},
+		{"1. one\n\n   5. sub\n   6. sub\n2. two\n", []want{{"", 1, 2}}},
+		{"h. one\ni. two\n", []want{{"a", 8, 2}}},
+		{"iv. one\nv. two\n", []want{{"i", 4, 2}}},
+		{"3) one\n4) two\n\n3) again\n", []want{{"", 3, 2}, {"", 3, 1}}},
+	} {
+		d := Parse(c.src)
+		var got []want
+		for _, b := range d.Blocks {
+			if b.Kind == model.List {
+				got = append(got, want{b.Number, b.Start, len(b.Children)})
+			}
+		}
+		if fmt.Sprint(got) != fmt.Sprint(c.lists) {
+			t.Errorf("%q: lists %v, want %v", c.src, got, c.lists)
+			continue
+		}
+		// written, it reads back as the same lists
+		back := Parse(Write(d.Blocks))
+		var again []want
+		for _, b := range back.Blocks {
+			if b.Kind == model.List {
+				again = append(again, want{b.Number, b.Start, len(b.Children)})
+			}
+		}
+		if fmt.Sprint(again) != fmt.Sprint(c.lists) {
+			t.Errorf("%q written as %q: lists %v", c.src, Write(d.Blocks), again)
+		}
 	}
 }

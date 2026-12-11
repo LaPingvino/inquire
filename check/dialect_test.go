@@ -33,35 +33,3 @@ func TestDialectSpelling(t *testing.T) {
 		}
 	}
 }
-
-// An ordered item whose written number Djot does not read (a list goes
-// on across a blank line) is said; the "1. 1. 1." way of writing, a
-// list with the right numbers and lists kept apart are not.
-func TestListNumberIgnored(t *testing.T) {
-	for _, c := range []struct {
-		src   string
-		wants int
-	}{
-		{"1. one\n2. two\n\n4. four\n5. five\n", 1},
-		{"a. alpha\nb. beta\n\ni. roman\nii. roman\n", 1},
-		{"1. one\n\n2. two\n\n3. three\n", 0},
-		{"1. one\n\n1. two\n\n1. three\n", 0},
-		{"1. one\n2. two\n\n{% a new list %}\n4. four\n", 0},
-		{"1. one\n\n   5. sub\n   6. sub\n2. two\n", 0},
-		{"- a\n- b\n\n- c\n", 0},
-	} {
-		b, err := bundle.ParseAs(c.src, bundle.Djot)
-		if err != nil {
-			t.Fatal(err)
-		}
-		got := 0
-		for _, p := range Run(b) {
-			if p.Code == "list_number" {
-				got++
-			}
-		}
-		if got != c.wants {
-			t.Errorf("%q: %d warnings, want %d", c.src, got, c.wants)
-		}
-	}
-}

@@ -161,7 +161,7 @@ plain text.
 | `# Title` … `###### Title` | heading 1–6 | gets an automatic id (§3.4) |
 | text lines | paragraph | ends at a blank line |
 | `- item`, `* item`, `+ item` | bullet list | nested by indentation; `{bullet="➢"}` over it keeps a bullet of its own (`bullet-font=` when the glyph needs a symbol font) |
-| `1. item`, `1) item`, `(1) item` | numbered list | the first number is kept; as in Djot, `a.` `A)` `i.` `(I)` are lettered and roman lists (an ambiguous mark reads roman unless the next marks say letters; `{number=a}` settles it), a change of mark starts a new list, a blank line between items does not (two lists side by side are written with `{% a new list %}` between them); lettered and roman marks never interrupt a paragraph, and in a list item any mark starts a sublist |
+| `1. item`, `1) item`, `(1) item` | numbered list | as in Djot, `a.` `A)` `i.` `(I)` are lettered and roman lists (an ambiguous mark reads roman unless the next marks say letters; `{number=a}` settles it), and a change of mark starts a new list. **The marker rule** (a deviation from Djot, which reads only a list's first number): at one level, a mark that does not go on from the one before it starts a new list, so every list reads the numbers it is written with: `1. 2.`, a blank line, `4.` are two lists, the second from 4; `a. b.`, a blank line, `i. ii.` a lettered list and a roman one, nothing retyped; `1. 2.`, a blank line, `3.` one loose list; `1. 1. 1.` one list (every item repeating the first number is that way of writing one); content indented under an item never splits a list. Two lists side by side that would read as one are written with `{% a new list %}` between them, so a written `.dj` always reads back the same; lettered and roman marks never interrupt a paragraph, and in a list item any mark starts a sublist |
 | `> text` | quote | holds blocks |
 | ```` ``` lang ```` … ```` ``` ```` | code block | text as is |
 | `\| a \| b \|` + `\|---\|---\|` | table | first row the header; `:--:` aligns |
@@ -457,13 +457,7 @@ tables (a table without a header row has an empty one in `.md`);
 `{=fmt …}` passthrough lines; `. . .` pauses. `check` warns of a mark
 spelled in the other dialect (`dialect_spelling`): Djot's `{-x-}`,
 `{_x_}` or `{*x*}` in a `.md` where Markdown's marks would do; `**x**`, `__x__` or `~~x~~` in a `.dj`, and there a lone `*x*`
-when the file spells bold the Markdown way (likely meant as italic). It
-also warns (`list_number`) of an ordered item in a `.dj` whose written
-number Djot does not read: a Djot list goes on across a blank line, so
-`4.` after `1. 2.` and a blank line is item 3, and every format written
-from it says 3; `{% a new list %}` or a paragraph between starts a list
-of its own (the `.dj` writer puts one between two lists that would
-join). A
+when the file spells bold the Markdown way (likely meant as italic). A
 Markdown file with slide conventions and no `kind` is a deck, as pandoc
 reads it.
 
