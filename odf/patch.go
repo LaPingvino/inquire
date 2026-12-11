@@ -29,6 +29,7 @@ type patcher struct {
 	hostDone map[int]bool
 }
 
+//nolint:gocyclo // one step of the patch after another
 func patch(b *bundle.Bundle, src []byte, idx *office.Index, out io.Writer, warn func(string)) error {
 	pkg, err := office.OpenPackage(src)
 	if err != nil {

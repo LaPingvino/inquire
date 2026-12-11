@@ -192,6 +192,17 @@ func setChild(x string, path []string, order map[string]int, elem, old, cur stri
 	if modelled[elem] == nil || tag != x[start:end] {
 		return x[:start] + cur + x[end:] // all InQuire's (or children): whole
 	}
+	nt := mergeTag(tag, elem, old, cur)
+	if cur == "" && len(office.TagAttrs(nt)) == 0 {
+		return x[:start] + x[end:]
+	}
+	return x[:start] + nt + x[end:]
+}
+
+// mergeTag is the start tag of elem with the attributes old changed to
+// cur: those InQuire writes it with and those of old and cur dropped,
+// cur's set, the attributes overriding a value that changed dropped.
+func mergeTag(tag, elem, old, cur string) string {
 	drop := map[string]bool{}
 	for _, a := range modelled[elem] {
 		drop[a] = true
@@ -217,11 +228,7 @@ func setChild(x string, path []string, order map[string]int, elem, old, cur stri
 			}
 		}
 	}
-	nt := office.SetTagAttrs(tag, func(n string) bool { return drop[n] }, add)
-	if cur == "" && len(office.TagAttrs(nt)) == 0 {
-		return x[:start] + x[end:]
-	}
-	return x[:start] + nt + x[end:]
+	return office.SetTagAttrs(tag, func(n string) bool { return drop[n] }, add)
 }
 
 // insertChild puts el, the element name, among box's children in its

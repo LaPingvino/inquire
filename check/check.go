@@ -158,6 +158,7 @@ func Run(b *bundle.Bundle) []Problem {
 	}
 	ps = append(ps, passthroughLoss(b)...)
 	ps = append(ps, layerTraps(b)...)
+	ps = append(ps, shadowedLeading(b.Styles)...)
 	ps = append(ps, spelling(b, addrs)...)
 	ps = append(ps, numbering(b, addrs)...)
 	for _, p := range biblio.Problems(b) {
@@ -251,6 +252,22 @@ func passthroughLoss(b *bundle.Bundle) []Problem {
 		}
 		ps = append(ps, Problem{Warning, "passthrough_lost", "#" + e.ID,
 			"edited; on export it loses what InQuire could not map in it: " + strings.Join(e.Opaque, ", ")})
+	}
+	return ps
+}
+
+// shadowedLeading warns of the paragraph styles whose leading does
+// nothing: a line height set beside it rules over it (a leading over an
+// inherited line height rules over that; docs/DESIGN.md §4).
+func shadowedLeading(s *style.Sheet) []Problem {
+	var ps []Problem
+	for _, n := range s.Names(style.Paragraph) {
+		own := s.Get(style.Paragraph, n)
+		if own == nil || own.Leading == nil || own.LineHeight == nil {
+			continue
+		}
+		ps = append(ps, Problem{Warning, "shadowed_leading", "[paragraph." + n + "]",
+			fmt.Sprintf("leading = %g does nothing: line-height = %q beside it rules over it; drop one of them", *own.Leading, *own.LineHeight)})
 	}
 	return ps
 }

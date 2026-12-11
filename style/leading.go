@@ -2,6 +2,7 @@ package style
 
 import (
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -52,6 +53,15 @@ func (s *Sheet) WithExactLeading(name string, own *Props) (*Props, string) {
 	res := s.Resolve(Paragraph, name)
 	pt, ok := ExactLeading(*own, res)
 	if !ok {
+		if g := s.GrownLine(name); g != "" && own.Size != nil { // a bigger size under an exact line: at least it
+			q := *own
+			q.LineHeight, q.Leading = &g, nil
+			mark := "line " + g
+			if own.Leading != nil { // (shadowed)
+				mark += " leading " + strconv.FormatFloat(*own.Leading, 'f', -1, 64)
+			}
+			return &q, mark
+		}
 		if own.Leading != nil && own.LineHeight == nil && res.LineHeight != nil {
 			// a line height it inherits rules over its leading: none
 			// written (an office line would rule), the leading kept in
@@ -88,6 +98,18 @@ func LeadingMark(leading, size float64, own bool) string {
 // it set one, else none (inherited). It reports whether it did.
 func ReadLeadingMark(p *Props, mark string) bool {
 	f := strings.Fields(mark)
+	if len(f) >= 3 && f[0] == "line" { // a line grown under an exact one (GrownLine)
+		if p == nil || p.LineHeight == nil || !sameLine(*p.LineHeight, f[1]+" "+f[2]) {
+			return false // its line height changed since: an office line height of its own
+		}
+		p.LineHeight = nil
+		if len(f) == 5 && f[3] == "leading" {
+			if lead, err := strconv.ParseFloat(f[4], 64); err == nil {
+				p.Leading = &lead
+			}
+		}
+		return true
+	}
 	if p != nil && len(f) == 2 && f[1] == "shadowed" { // a leading under an inherited line height (WithExactLeading)
 		lead, err := strconv.ParseFloat(f[0], 64)
 		if err != nil || p.LineHeight != nil || p.Leading != nil {
@@ -137,4 +159,50 @@ func (s *Sheet) DirectLeading(st string, d Props, picture bool) string {
 		v = "at-least " + v
 	}
 	return v
+}
+
+// An exact line height is the line of the style that sets it (a body
+// grid: line-height = "14pt" on a 12pt Normal); a style based on it that
+// sets a bigger size would have its text clipped by it, lines over
+// lines. Such a style's line is at least that height instead (InQuire's
+// layout and the office files alike; written on the style, a mark
+// reading it back as inherited); a smaller or equal size keeps the exact
+// line, and so does a line height of the style's own.
+
+// GrownLine is the line height ("at-least 14pt") the paragraph style
+// name gets for an exact line a style it is based on sets, when its size
+// is bigger than that style's; "" when it keeps what it inherits.
+func (s *Sheet) GrownLine(name string) string {
+	chain := s.Chain(Paragraph, name)
+	if !slices.Contains(chain, "Normal") {
+		chain = append(chain, s.Chain(Paragraph, "Normal")...)
+	}
+	for i, n := range chain {
+		p := s.family(Paragraph)[n]
+		if p != nil && p.Leading != nil && p.LineHeight == nil {
+			return "" // a leading rules over the line height under it (Over)
+		}
+		if p == nil || p.LineHeight == nil {
+			continue
+		}
+		lh, ok := ParseLineHeight(*p.LineHeight)
+		if i == 0 || !ok || lh.Exact <= 0 {
+			return ""
+		}
+		if sizeOf(s.Resolve(Paragraph, name)) > sizeOf(s.Resolve(Paragraph, n))+0.01 {
+			return "at-least " + strconv.FormatFloat(math.Round(lh.Exact*100)/100, 'f', -1, 64) + "pt"
+		}
+		return ""
+	}
+	return ""
+}
+
+// sameLine reports whether two line heights are one, a DOCX's rounding
+// to twentieths of a point aside.
+func sameLine(a, b string) bool {
+	x, ok := ParseLineHeight(a)
+	y, ok2 := ParseLineHeight(b)
+	near := func(p, q float64) bool { return math.Abs(p-q) < 0.06 }
+	return ok && ok2 && (x.Exact > 0) == (y.Exact > 0) && (x.AtLeast > 0) == (y.AtLeast > 0) && x.Pct == y.Pct &&
+		near(x.Exact, y.Exact) && near(x.AtLeast, y.AtLeast)
 }

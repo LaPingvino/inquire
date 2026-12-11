@@ -154,6 +154,14 @@ func setProps(x, box, old, cur string) string {
 		return insertProps(x, box, "<"+box+cur+"/>")
 	}
 	tag := office.StartTag(x[i:j])
+	return x[:i] + mergeProps(tag, old, cur) + x[i+len(tag):]
+}
+
+// mergeProps is the start tag of a style's properties with the
+// attributes old changed to cur: those of old and cur (with their line
+// height forms) dropped, cur's set, the attributes overriding a value
+// that changed dropped, the scripts' twins following.
+func mergeProps(tag, old, cur string) string {
 	have := map[string]string{}
 	for _, a := range office.TagAttrs(tag) {
 		have[a.Name] = a.Value
@@ -194,7 +202,7 @@ func setProps(x, box, old, cur string) string {
 			}
 		}
 	}
-	return x[:i] + office.SetTagAttrs(tag, func(n string) bool { return drop[n] }, add) + x[i+len(tag):]
+	return office.SetTagAttrs(tag, func(n string) bool { return drop[n] }, add)
 }
 
 // setTabs is the style x with its paragraph's tab stops tabs ("": none),

@@ -309,6 +309,9 @@ func LeadingLineChanged(was, now *style.Sheet, name string) bool {
 	if own == nil {
 		return false
 	}
+	if own.LineHeight == nil && now.GrownLine(name) != was.GrownLine(name) {
+		return true // the exact line over it, grown for its bigger size, changed (style.Sheet.GrownLine)
+	}
 	pt, ok := style.ExactLeading(*own, now.Resolve(style.Paragraph, name))
 	if !ok {
 		return false
