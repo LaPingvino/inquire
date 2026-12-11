@@ -158,7 +158,7 @@ func styleOf(u unit) string {
 }
 
 func (w *writer) freshPPr(u unit) string {
-	els := directElements(u.b.Attr)
+	els := directElements(office.LeadingAttr(w.sheet, styleOf(u), u.b))
 	if s := styleOf(u); s != "" {
 		w.useStyle(style.Paragraph, s)
 		els["pStyle"] = `<w:pStyle w:val="` + office.Attr(s) + `"/>`

@@ -6,6 +6,7 @@ import (
 
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/model"
+	"github.com/LaPingvino/inquire/style"
 )
 
 // PropPrefix starts the names of the custom document properties (DOCX
@@ -85,6 +86,18 @@ func StandIn(kind, text string) *model.Block {
 	b := &model.Block{Kind: model.Para, Inlines: []model.Inline{model.T(text)}}
 	b.Attr.Set("unmapped", kind)
 	return b
+}
+
+// LeadingMarks are the custom properties naming the paragraph styles'
+// exact line heights as InQuire's leading (style.WithExactLeading).
+func LeadingMarks(s *style.Sheet) []Prop {
+	var out []Prop
+	for _, n := range s.Names(style.Paragraph) {
+		if _, mark := s.WithExactLeading(n, s.Get(style.Paragraph, n)); mark != "" {
+			out = append(out, Prop{Name: style.LeadingMarkProp(n), Value: mark})
+		}
+	}
+	return out
 }
 
 // FrameIDProp is the custom property that keeps the id of the block of
@@ -186,4 +199,60 @@ func JoinLang(lang, script, country string) string {
 func SourceStyle(name string) bool {
 	n := strings.ToLower(name)
 	return strings.Contains(n, "attribution") || strings.Contains(n, "source")
+}
+
+// LeadingAttr is a paragraph's attributes with the line height an office
+// file gives it for its style's leading (style.DirectLeading) set
+// directly: a size of its own, a picture in its lines.
+func LeadingAttr(s *style.Sheet, st string, b *model.Block) model.Attr {
+	a := b.Attr
+	d, _ := style.Direct(a, false)
+	picture := false
+	model.WalkInlines([]*model.Block{b}, func(in *model.Inline) { picture = picture || in.Kind == model.Image })
+	lh := s.DirectLeading(st, d, picture)
+	if lh == "" {
+		return a
+	}
+	a.KV = append([]model.KV(nil), a.KV...)
+	a.Set("line-height", lh)
+	return a
+}
+
+// DropLeadingAttrs takes back the line heights LeadingAttr gave the
+// paragraphs of a file InQuire wrote (its styles' leading marks among
+// props): a line height a paragraph has that is the one LeadingAttr
+// gives it again was not the document's own.
+func DropLeadingAttrs(s *style.Sheet, props map[string]string, blocks []*model.Block) {
+	marked := false
+	for k := range props {
+		if strings.HasPrefix(k, style.LeadingMarkProp("")) {
+			marked = true
+		}
+	}
+	if !marked {
+		return
+	}
+	model.Walk(blocks, func(b, _ *model.Block) bool {
+		lh := b.Attr.Get("line-height")
+		if lh == "" || b.Kind != model.Para && b.Kind != model.Heading {
+			return true
+		}
+		without := *b
+		without.Attr.KV = append([]model.KV(nil), b.Attr.KV...)
+		without.Attr.Delete("line-height")
+		if sameLineHeight(LeadingAttr(s, b.Attr.Style(), &without).Get("line-height"), lh) {
+			b.Attr.Delete("line-height")
+		}
+		return true
+	})
+}
+
+// sameLineHeight reports whether two line heights are one, a DOCX's
+// rounding to twentieths of a point aside.
+func sameLineHeight(a, b string) bool {
+	x, ok := style.ParseLineHeight(a)
+	y, ok2 := style.ParseLineHeight(b)
+	near := func(p, q float64) bool { return p-q < 0.06 && q-p < 0.06 }
+	return ok && ok2 && (x.Exact > 0) == (y.Exact > 0) && (x.AtLeast > 0) == (y.AtLeast > 0) && x.Pct == y.Pct &&
+		near(x.Exact, y.Exact) && near(x.AtLeast, y.AtLeast)
 }

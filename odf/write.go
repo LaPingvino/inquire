@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/LaPingvino/inquire/bundle"
@@ -210,7 +211,7 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 	parts := []office.Part{
 		{Name: "content.xml", Data: []byte(c.String())},
 		{Name: "styles.xml", Data: stylesXML(w.sheet, layouts+regionAutos, w.b.Meta.Lang, masters, w.outlineXML())},
-		{Name: "meta.xml", Data: metaXML(b.Meta, append(office.Props(b), regionProps...))},
+		{Name: "meta.xml", Data: metaXML(b.Meta, slices.Concat(office.Props(b), regionProps, office.LeadingMarks(w.sheet)))},
 	}
 	parts = append(parts, w.newMedia...)
 	parts = append(parts, regionMedia...)

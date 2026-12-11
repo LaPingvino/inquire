@@ -729,7 +729,7 @@ header-bold = true
 | `background` | `w:shd` | `fo:background-color` | box behind the block |
 | `align` (left, center, right, justify) | `w:jc` | `fo:text-align` | alignment (justify sets as left) |
 | `space-before`, `space-after` | `w:spacing before/after` | `fo:margin-top/bottom` | gaps |
-| `leading` | `w:spacing line` (auto) | `fo:line-height` (%) | line height |
+| `leading` | `w:spacing line` exact (size × leading; at least that in a paragraph holding a picture) | `fo:line-height` exact (the same; `style:line-height-at-least` with a picture) | line height: size × leading |
 | `line-height` (`150%`, `12pt`, `at-least 12pt`) | `w:spacing line` + `lineRule` exact/atLeast | `fo:line-height`, `style:line-height-at-least` | an office line: the font's own ascent, descent and line gap (hhea; by the tallest piece on it) times the share, or the height exactly or at least; overrides `leading` |
 | `tabs` (`"8.5cm center; 17cm right ."`) | `w:tabs` (`w:leader`) | `style:tab-stops` (`style:leader-text`) | stops from the text's left: left, center, right, decimal(`,`), an optional leader drawn up to them |
 | `tab-distance` | — | `style:tab-stop-distance` | the default stops past the last (1.25cm) |
@@ -757,9 +757,20 @@ the defaults (a default style as InQuire writes it to the office file
 is not repeated); the properties in the order the table above has them;
 a length always with a unit, in the shortest one that gives it exactly
 enough for an office file (`"1cm"` read back as 28.35 points is `"1cm"`
-again, `13` is `"13pt"`, `"6pt"` stays `"6pt"`); `leading` as written,
-except that ODT has only its `fo:line-height` share, which reads back as
-`line-height = "130%"` (the same line). The block form is canonical in
+again, `13` is `"13pt"`, `"6pt"` stays `"6pt"`); `leading` as written.
+An office's proportional line height is a share of the font's own line
+(its ascent, descent and line gap, some 15% taller than the size), so a
+fresh ODT or DOCX writes `leading` as the exact line it is (size ×
+leading: `fo:line-height="12.48pt"`, `w:lineRule="exact"`) on every
+paragraph style that sets its size or leading, and on a paragraph whose
+direct size is its own; a paragraph holding a picture gets at least that
+line instead (an exact one would clip the picture, whose line InQuire
+makes as tall as it). A custom property per style
+(`inquire:leading:Normal = "1.04 12pt"`) reads the exact line back as
+`leading` while the style's size and line are still those; edited in
+the office, it stays the office's `line-height`. The paragraphs' own
+lines the writer added are dropped on reading back. A Word `auto` line
+(a share of the font's line, as ODT's percent) still reads as `leading`. The block form is canonical in
 the same way: a quote in the default `Quote` style is `> text`, so
 `{.Quote}` on a paragraph reads back as a quote; a quote in another
 style keeps its class.
@@ -862,7 +873,12 @@ pages = "all"          # or "after" (pages after page): a running frame
 region = "header"      # header | footer: kept in the master page when patched; a
                        # fresh ODT has it as the page style's header/footer (page 1
                        # only: a first page style going on to one without), read back
-                       # as the same frame; a fresh DOCX as a header/footer part
+                       # as the same frame (its height written with the room to
+                       # the text, as a least one: LibreOffice counts that room in
+                       # it, and grows the region rather than clip its text); a
+                       # fresh DOCX as a header/footer part, a frame with a fill,
+                       # border or corners as a text box on the page in it (read
+                       # back as the frame)
 x = "13.54cm"          # from the page (page anchor), else from the column
 y = "6.86cm"           # and the anchoring paragraph's top
 w = "5.5cm"

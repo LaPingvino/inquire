@@ -167,10 +167,10 @@ func putSpacing(p *style.Props) string {
 	if p.SpaceAfter != nil {
 		a = append(a, `w:after="`+twips(p.SpaceAfter)+`"`)
 	}
-	if p.Leading != nil {
-		a = append(a, fmt.Sprintf(`w:line="%d" w:lineRule="auto"`, int(math.Round(*p.Leading*240))))
-	} else if l := lineSpacing(p); l != "" {
+	if l := lineSpacing(p); l != "" { // an office line height first, as the ODT has it
 		a = append(a, l)
+	} else if p.Leading != nil {
+		a = append(a, fmt.Sprintf(`w:line="%d" w:lineRule="auto"`, int(math.Round(*p.Leading*240))))
 	}
 	if len(a) == 0 {
 		return ""
@@ -439,7 +439,11 @@ func stylesXML(s *style.Sheet, lang string) []byte {
 		names := s.Names(fam)
 		sort.Strings(names)
 		for _, n := range names {
-			b.WriteString(styleXML(fam, n, s.Get(fam, n), fam == style.Paragraph && n == "Normal", displayNames[n]))
+			own := s.Get(fam, n)
+			if fam == style.Paragraph {
+				own, _ = s.WithExactLeading(n, own)
+			}
+			b.WriteString(styleXML(fam, n, own, fam == style.Paragraph && n == "Normal", displayNames[n]))
 		}
 	}
 	b.WriteString(plumbingStyles())

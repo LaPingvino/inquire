@@ -187,7 +187,7 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 	pkgRels.id(relDoc, "word/document.xml", false)
 	pkgRels.id(relCore, "docProps/core.xml", false)
 	pkgRels.id(relApp, "docProps/app.xml", false)
-	if props := office.Props(b); len(props) > 0 {
+	if props := append(office.Props(b), office.LeadingMarks(w.sheet)...); len(props) > 0 {
 		pkgRels.id(relCustom, "docProps/custom.xml", false)
 		parts = append(parts, office.Part{Name: "docProps/custom.xml", Data: customXML(props)})
 	}

@@ -150,11 +150,11 @@ func (w *writer) para(u unit, t *tmpl) string {
 		open = t.startTag(t.n)
 		if t.kind != u.b.Kind || t.class != u.b.Attr.Style() || t.level != u.b.Level || t.direct != directKey(u.b.Attr) {
 			w.useStyle(style.Paragraph, st)
-			open = restyle(open, w.paraStyleName(st, u.b.Attr), level)
+			open = restyle(open, w.paraStyleName(st, office.LeadingAttr(w.sheet, st, u.b)), level)
 		}
 	} else {
 		w.useStyle(style.Paragraph, st)
-		open = `<` + tag + ` text:style-name="` + office.Attr(w.paraStyleName(st, u.b.Attr)) + `"`
+		open = `<` + tag + ` text:style-name="` + office.Attr(w.paraStyleName(st, office.LeadingAttr(w.sheet, st, u.b))) + `"`
 		if level > 0 {
 			open += fmt.Sprintf(` text:outline-level="%d"`, level)
 		}
@@ -480,7 +480,7 @@ func (w *writer) itemPara(l, c *model.Block, i *int, paras []*office.Node, t *tm
 			st = map[bool]string{true: "ListNumber", false: "ListBullet"}[l.Ordered]
 		}
 		w.useStyle(style.Paragraph, st)
-		open = `<` + tag + ` text:style-name="` + office.Attr(w.paraStyleName(st, c.Attr)) + `">`
+		open = `<` + tag + ` text:style-name="` + office.Attr(w.paraStyleName(st, office.LeadingAttr(w.sheet, st, c))) + `">`
 	}
 	*i++
 	if id == "" {

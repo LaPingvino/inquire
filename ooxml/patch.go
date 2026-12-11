@@ -327,6 +327,9 @@ func (p *patcher) patchStyles() []byte {
 		if !ok || cur == nil || propsHash(cur) == h {
 			continue
 		}
+		if fam == style.Paragraph {
+			cur, _ = p.sheet.WithExactLeading(id, cur)
+		}
 		x := styleXML(fam, id, cur, el.Get(W, "default") == "1", el.Child(W, "name").Get(W, "val"))
 		s = strings.Replace(s, string(orig[el.Start:el.End]), x, 1)
 	}
@@ -334,6 +337,9 @@ func (p *patcher) patchStyles() []byte {
 	for _, k := range p.missingStyles(defined) {
 		fam, name, _ := strings.Cut(k, "/")
 		if pr := p.sheet.Get(fam, name); pr != nil {
+			if fam == style.Paragraph {
+				pr, _ = p.sheet.WithExactLeading(name, pr)
+			}
 			add.WriteString(styleXML(fam, name, pr, false, displayNames[name]))
 		}
 	}
