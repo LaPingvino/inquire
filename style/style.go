@@ -13,6 +13,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
+	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/units"
 )
 
@@ -61,10 +62,13 @@ const (
 
 // Sheet is a document's styles: the defaults with styles.toml over them.
 type Sheet struct {
-	Page      map[string]any             `toml:"page"`
-	Paragraph map[string]*Props          `toml:"paragraph"`
-	Character map[string]*Props          `toml:"character"`
-	Table     map[string]*Props          `toml:"table"`
+	Page      map[string]any    `toml:"page"`
+	Paragraph map[string]*Props `toml:"paragraph"`
+	Character map[string]*Props `toml:"character"`
+	Table     map[string]*Props `toml:"table"`
+	// Numbering are the named counters' definitions ([numbering.NAME]:
+	// headings, captions, appendices; docs/DESIGN.md §3.9)
+	Numbering map[string]model.Counter   `toml:"numbering"`
 	Own       map[string]map[string]bool `toml:"-"` // the styles styles.toml defines, by family
 }
 
@@ -103,6 +107,7 @@ func Parse(src string) (*Sheet, error) {
 	for k, v := range own.Page {
 		s.Page[k] = v
 	}
+	s.Numbering = own.Numbering
 	return s, nil
 }
 
@@ -240,11 +245,12 @@ func (s *Sheet) HashText() (string, error) { return s.encode(false) }
 
 func (s *Sheet) encode(readable bool) (string, error) {
 	own := struct {
-		Page      map[string]any `toml:"page,omitempty"`
-		Paragraph map[string]any `toml:"paragraph,omitempty"`
-		Character map[string]any `toml:"character,omitempty"`
-		Table     map[string]any `toml:"table,omitempty"`
-	}{Paragraph: map[string]any{}, Character: map[string]any{}, Table: map[string]any{}}
+		Page      map[string]any           `toml:"page,omitempty"`
+		Paragraph map[string]any           `toml:"paragraph,omitempty"`
+		Character map[string]any           `toml:"character,omitempty"`
+		Table     map[string]any           `toml:"table,omitempty"`
+		Numbering map[string]model.Counter `toml:"numbering,omitempty"`
+	}{Paragraph: map[string]any{}, Character: map[string]any{}, Table: map[string]any{}, Numbering: s.Numbering}
 	if len(s.Page) > 0 {
 		own.Page = s.Page
 	}

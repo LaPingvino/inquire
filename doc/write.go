@@ -71,6 +71,10 @@ type writer struct {
 	b     *bundle.Bundle
 	sheet *style.Sheet
 	opt   Options
+	// nums are the document's named lists, defOf each top-level list's
+	// definition (a continued one shares its list's)
+	nums  *model.Numbers
+	defOf map[*model.Block]*listDef
 
 	text  []uint16
 	paras []wpara

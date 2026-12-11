@@ -3,6 +3,7 @@ package odf
 import (
 	"cmp"
 	"fmt"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -255,8 +256,14 @@ func (r *reader) paragraph(e *office.Node) item {
 			lvl = 1
 		}
 		it.kind, it.block.Kind, it.block.Level = "h", model.Heading, min(lvl, 6)
+		r.caption(it.block)
+		if r.outline != "" && e.Get(Text, "is-list-header") == "true" && model.CounterName(it.block) == "" {
+			it.block.Attr.Set("numbering", "none") // a heading the chapter numbering leaves out
+		}
 	case quoteStyles[sid] || r.quoteLike(sid):
 		it.kind = "quote"
+	default:
+		r.caption(it.block)
 	}
 	it.block.Attr.Classes = classes(class(sid, it.kind, it.block.Level))
 	r.direct(it.block, sn)
@@ -399,8 +406,52 @@ func (r *reader) list(e *office.Node) (item, bool) {
 	if !ok {
 		return item{}, false
 	}
+	if l.Ordered {
+		if r.listsBy == nil {
+			r.listsBy = map[*[10]int][]*model.Block{}
+		}
+		if r.listsBy[c] == nil {
+			r.listOrder = append(r.listOrder, c)
+			if id := cmp.Or(e.Get(xmlNS, "id"), e.Get("xml", "id")); listNameOf(id) != id {
+				l.Attr.Set("list", listNameOf(id)) // the name InQuire wrote it with (NAME-N)
+			}
+		}
+		r.listsBy[c] = append(r.listsBy[c], l)
+	}
 	it.block = l
 	return it, true
+}
+
+// nameLists names the lists that go on from each other
+// (text:continue-list, text:continue-numbering): list-1, list-2 … in
+// the order the first of each stands (docs/DESIGN.md §3.9).
+func (r *reader) nameLists() {
+	n := 0
+	for _, c := range r.listOrder {
+		ls := r.listsBy[c]
+		name := model.ListName(ls[0])
+		if len(ls) < 2 {
+			continue
+		}
+		if name == "" {
+			n++
+			name = "list-" + strconv.Itoa(n)
+		}
+		for _, l := range ls {
+			l.Attr.Set("list", name)
+		}
+	}
+}
+
+// listNameOf is a list's name from its xml:id: InQuire writes NAME-N
+// (another id is its own).
+func listNameOf(id string) string {
+	if i := strings.LastIndexByte(id, '-'); i > 0 {
+		if _, err := strconv.Atoi(id[i+1:]); err == nil {
+			return id[:i]
+		}
+	}
+	return id
 }
 
 const xmlNS = "http://www.w3.org/XML/1998/namespace"

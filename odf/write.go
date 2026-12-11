@@ -22,7 +22,16 @@ const Source = office.SourcePrefix + "odt"
 type writer struct {
 	b     *bundle.Bundle
 	sheet *style.Sheet
-	notes map[string]*model.Block // footnotes by label
+	nums  *model.Numbers // the document's named lists and counters
+	// listXMLIDs are the named lists' xml:ids, listLevels their levels
+	listXMLIDs map[*model.Block]string
+	listLevels map[*model.Block][10]listLevel
+	// outline is the counter the chapter numbering is (nil: not
+	// decided yet); seqCount the captions of each sequence so far
+	outline  *string
+	seqCount map[string]int
+	seqNames []string
+	notes    map[string]*model.Block // footnotes by label
 
 	prefix   string            // automatic style names start with it
 	auto     map[string]string // automatic style by its definition
@@ -73,6 +82,14 @@ func (w *writer) xname(fam, name string) string {
 		return "Standard"
 	}
 	return name
+}
+
+// numbers are the document's named lists and counters.
+func (w *writer) numbers() *model.Numbers {
+	if w.nums == nil {
+		w.nums = w.b.Numbers()
+	}
+	return w.nums
 }
 
 func newWriter(b *bundle.Bundle) *writer {
@@ -180,14 +197,14 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 	var c strings.Builder
 	c.WriteString(xmlHeader + `<office:document-content ` + rootNS + `><office:automatic-styles>`)
 	c.WriteString(strings.Join(w.autoXML, ""))
-	c.WriteString(`</office:automatic-styles><office:body><office:text>`)
+	c.WriteString(`</office:automatic-styles><office:body><office:text>` + w.sequenceDecls())
 	if len(w.changes) > 0 {
 		c.WriteString("<text:tracked-changes>" + strings.Join(w.changes, "") + "</text:tracked-changes>")
 	}
 	c.WriteString(body + `</office:text></office:body></office:document-content>`)
 	parts := []office.Part{
 		{Name: "content.xml", Data: []byte(c.String())},
-		{Name: "styles.xml", Data: stylesXML(w.sheet, w.pageLayout()+regionAutos, w.b.Meta.Lang, regions)},
+		{Name: "styles.xml", Data: stylesXML(w.sheet, w.pageLayout()+regionAutos, w.b.Meta.Lang, regions, w.outlineXML())},
 		{Name: "meta.xml", Data: metaXML(b.Meta, office.Props(b))},
 	}
 	parts = append(parts, w.newMedia...)

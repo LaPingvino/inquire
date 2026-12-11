@@ -67,6 +67,7 @@ func TestListNumberingFromWord(t *testing.T) {
 		"{bullet=➢}", "- Deep bullet", "I. Deep roman", // the Wingdings arrowhead as Unicode
 		"2. Second top", "3. Third top",
 		"4. Fourth top", "5. Fifth top", // the same numbering goes on after the paragraph
+		"{list=list-1}\n1. First top", "{list=list-1}\n4. Fourth top", // and the two are one named list
 		"5. Five", "6. Six", // the num's startOverride
 		"{bullet=–}", "- Should be a bullet", // the lvlOverride's own w:lvl
 		"- Plain bullet",
@@ -88,7 +89,7 @@ func TestListNumberingFromWord(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if back.Content != b.Content {
+	if back.Content != b.Content { // the named list written as one num again
 		t.Errorf("round trip differs:\n--- read\n%s\n--- written and read back\n%s", b.Content, back.Content)
 	}
 }

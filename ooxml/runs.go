@@ -184,6 +184,12 @@ func commentRef(id int) string {
 // others as their value inside a bookmark that names the field.
 func (w *writer) field(name string, f *office.Formats, link bool) string {
 	rPr := w.rPr(f, false, link)
+	if counter, ok := strings.CutPrefix(name, seqField); ok { // a caption's number: SEQ, its result the number now
+		return `<w:r>` + rPr + `<w:fldChar w:fldCharType="begin"/></w:r><w:r>` + rPr + `<w:instrText xml:space="preserve"> SEQ ` +
+			office.Esc(seqName(counter)) + ` \* ` + seqFormats[w.counterDef(counter).LevelStyle(1)] + ` </w:instrText></w:r><w:r>` + rPr +
+			`<w:fldChar w:fldCharType="separate"/></w:r><w:r>` + rPr + textXML(w.seqValue(counter), false) + `</w:r><w:r>` + rPr +
+			`<w:fldChar w:fldCharType="end"/></w:r>`
+	}
 	switch name {
 	case "page", "pages":
 		instr := map[string]string{"page": "PAGE", "pages": "NUMPAGES"}[name]
@@ -393,4 +399,22 @@ func pictureSize(data []byte, width string) (int64, int64) {
 	}
 	nx := int64(pt * emuPerPt)
 	return nx, cy * nx / max(cx, 1)
+}
+
+// seqFormats are a counter's numberings as SEQ's \* switch.
+var seqFormats = map[string]string{model.Decimal: "ARABIC", model.LowerAlpha: "alphabetic", model.UpperAlpha: "ALPHABETIC",
+	model.LowerRoman: "roman", model.UpperRoman: "ROMAN"}
+
+// seqName is a counter's name as a SEQ identifier: one word.
+func seqName(s string) string { return strings.Join(strings.Fields(s), "_") }
+
+// seqValue is the number the caption being written shows: the next of
+// its counter, in order.
+func (w *writer) seqValue(counter string) string {
+	if w.seqCount == nil {
+		w.seqCount = map[string]int{}
+	}
+	w.seqCount[counter]++
+	c := w.counterDef(counter)
+	return model.NumberLabel(c.LevelStyle(1), c.StartAt()-1+w.seqCount[counter])
 }

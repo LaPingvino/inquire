@@ -80,6 +80,7 @@ type reader struct {
 	fonts     map[int]font
 	styles    map[int]*styleDef
 	lists     map[int][]listLevel // by \listid
+	listNames map[int]string      // \listname by \listid
 	overrides map[int]int         // \ls → \listid
 	meta      bundle.Meta
 	files     map[string][]byte
@@ -105,6 +106,7 @@ func Read(r io.ReaderAt, size int64) (*bundle.Bundle, error) {
 	st := rd.initial()
 	em.walk(root, &st)
 	blocks := em.finish()
+	em.nameLists()
 	blocks = append(blocks, rd.notes...)
 
 	b := bundle.New("document")
@@ -315,17 +317,35 @@ func (rd *reader) listTable(g *node) {
 		}
 		id := 0
 		var levels []listLevel
+		names := map[*[]listLevel]string{}
 		for _, k := range l.kids {
 			switch {
 			case k.kind == word && k.name == "listid":
 				id = k.param
 			case k.kind == group:
-				if name, _ := k.destination(); name == "listlevel" {
+				switch name, _ := k.destination(); name {
+				case "listlevel":
 					levels = append(levels, listLevelOf(k))
+				case "listname":
+					var t []byte
+					for _, x := range k.kids {
+						if x.kind == text {
+							t = append(t, x.data...)
+						}
+					}
+					if n := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(string(t)), ";")); n != "" {
+						names[&levels] = n
+					}
 				}
 			}
 		}
 		rd.lists[id] = levels
+		if n, ok := names[&levels]; ok {
+			if rd.listNames == nil {
+				rd.listNames = map[int]string{}
+			}
+			rd.listNames[id] = n
+		}
 	}
 }
 

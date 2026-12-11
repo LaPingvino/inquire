@@ -42,25 +42,30 @@ type styleInfo struct {
 
 // reader is the state of one import.
 type reader struct {
-	opt      Options
-	pkg      *office.Package
-	docData  []byte
-	rels     *rels
-	styles   map[string]*styleInfo
-	defPara  string
-	defLang  string            // the language of docDefaults' runs
-	props    map[string]string // the custom document properties
-	nums     numDefs
-	counts   map[string]*[9]int      // list items counted so far, by numbering
-	listNo   map[*office.Node]int    // a list paragraph's number
-	notes    map[string]*office.Node // footnotes by id
-	comments map[string]*office.Node
-	noteLbl  map[string]string // footnote id → label
-	noteIDs  []string          // footnote ids in label order
-	data     map[string]string // field values by name
-	files    map[string][]byte
-	assetOf  map[string]string // media part → asset path
-	used     map[string]bool   // ids taken
+	opt     Options
+	pkg     *office.Package
+	docData []byte
+	rels    *rels
+	styles  map[string]*styleInfo
+	defPara string
+	defLang string            // the language of docDefaults' runs
+	props   map[string]string // the custom document properties
+	nums    numDefs
+	counts  map[string]*[9]int // list items counted so far, by numbering
+	// listsBy are the top-level numbered lists by the numbering they
+	// count in: two or more of one go on from each other (a shared
+	// numId across what stands between them), and are named alike
+	listsBy         map[string][]*model.Block
+	countersInOrder []string
+	listNo          map[*office.Node]int    // a list paragraph's number
+	notes           map[string]*office.Node // footnotes by id
+	comments        map[string]*office.Node
+	noteLbl         map[string]string // footnote id → label
+	noteIDs         []string          // footnote ids in label order
+	data            map[string]string // field values by name
+	files           map[string][]byte
+	assetOf         map[string]string // media part → asset path
+	used            map[string]bool   // ids taken
 	// regionSrc: the header and footer frames' parts, by frame name
 	regionSrc map[string]regionPart
 	// sources: Word's bibliography (b:Sources), BibTeX's fields by tag
@@ -270,6 +275,8 @@ func (r *reader) finish(blocks []*model.Block, src []byte) (*bundle.Bundle, erro
 		}
 		blocks = append(blocks, fb)
 	}
+	r.nameLists()
+	model.SeqAsText(blocks)
 	b := bundle.New("")
 	b.Notes = r.losses
 	b.SetBlocks(blocks)

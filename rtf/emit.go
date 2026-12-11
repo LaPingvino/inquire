@@ -2,6 +2,7 @@ package rtf
 
 import (
 	"cmp"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf16"
@@ -33,6 +34,11 @@ type emitter struct {
 	blocks []*model.Block
 	lists  []*model.Block // the open lists, outermost first
 	listID int            // the open list's \ls (-1 for \pn)
+	// lsTops are the top-level lists of each \ls, lsCount its top
+	// items so far: a list of an \ls goes on from the one before it
+	lsTops  map[int][]*model.Block
+	lsOrder []int
+	lsCount map[int]int
 
 	table     *model.Block
 	row       [][]model.Inline
@@ -310,8 +316,23 @@ func (em *emitter) item(bl *model.Block, id, depth int, lv listLevel) {
 		em.lists = nil
 		em.listID = id
 		top := newList(lv)
+		if em.lsTops == nil {
+			em.lsTops, em.lsCount = map[int][]*model.Block{}, map[int]int{}
+		}
+		if id > 0 {
+			if top.Ordered {
+				top.Start += em.lsCount[id] // it goes on from the last list of its \ls
+			}
+			if em.lsTops[id] == nil {
+				em.lsOrder = append(em.lsOrder, id)
+			}
+			em.lsTops[id] = append(em.lsTops[id], top)
+		}
 		em.blocks = append(em.blocks, top)
 		em.lists = []*model.Block{top}
+	}
+	if depth == 0 && id > 0 {
+		em.lsCount[id]++
 	}
 	if len(em.lists) > depth+1 {
 		em.lists = em.lists[:depth+1]
@@ -328,6 +349,29 @@ func (em *emitter) item(bl *model.Block, id, depth int, lv listLevel) {
 	}
 	l := em.lists[len(em.lists)-1]
 	l.Children = append(l.Children, &model.Block{Kind: model.Item, Children: []*model.Block{bl}})
+}
+
+// nameLists names the numbered lists of one \ls, which go on from each
+// other: by its \listname, else list-1, list-2 … (docs/DESIGN.md §3.9).
+func (em *emitter) nameLists() {
+	n := 0
+	for _, id := range em.lsOrder {
+		ls := em.lsTops[id]
+		if !ls[0].Ordered {
+			continue
+		}
+		name := em.rd.listNames[em.rd.overrides[id]]
+		if len(ls) < 2 && name == "" {
+			continue
+		}
+		if name == "" {
+			n++
+			name = "list-" + strconv.Itoa(n)
+		}
+		for _, l := range ls {
+			l.Attr.Set("list", name)
+		}
+	}
 }
 
 func newList(lv listLevel) *model.Block {

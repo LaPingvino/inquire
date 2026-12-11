@@ -125,6 +125,17 @@ func (ps *pstate) walk(n *office.Node, marks []office.Mark) {
 			}
 		case k.Is(Draw, "frame"):
 			ps.frame(k, marks)
+		case k.Is(Text, "sequence") && k.Get(Text, "name") != "": // a caption's number: its counter's
+			name := k.Get(Text, "name")
+			if ps.r.seqStyles == nil {
+				ps.r.seqStyles = map[string]string{}
+			}
+			for st, v := range odfStyles {
+				if v == k.Get(Style, "num-format") {
+					ps.r.seqStyles[name] = st
+				}
+			}
+			ps.leaf(model.Inline{Kind: model.Field, Text: model.SeqField + name}, marks)
 		case k.Is(Text, "page-number"):
 			ps.leaf(model.Inline{Kind: model.Field, Text: "page"}, marks)
 		case k.Is(Text, "page-count"):

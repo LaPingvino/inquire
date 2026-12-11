@@ -88,3 +88,101 @@ func TestSlideListNumbering(t *testing.T) {
 		}
 	}
 }
+
+// A named list goes on with its numbering across what stands between,
+// and the continuation comes back from every format that can say it:
+// Word's shared numbering (DOCX, DOC, RTF), ODF's text:continue-list,
+// HTML's start with the name beside it (docs/DESIGN.md §3.9).
+func TestNamedListCarried(t *testing.T) {
+	src := "{list=steps}\n1. Mix.\n2. Stir.\n\nBetween.\n\n{list=steps}\n3. Bake.\n4. Cool.\n\nAfter.\n\n1. Other.\n"
+	for _, c := range []struct {
+		name     string
+		keepName bool // the name itself, not only that the lists are one
+	}{{"docx", true}, {"odt", true}, {"rtf", true}, {"doc", false}, {"html", true}, {"epub", true}} {
+		b, err := bundle.Parse(src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		back := roundTrip(t, c.name, b)
+		var lists []*model.Block
+		for _, bl := range back.Doc.Blocks {
+			if bl.Kind == model.List {
+				lists = append(lists, bl)
+			}
+		}
+		if len(lists) != 3 {
+			t.Errorf("%s: %d lists\n%s", c.name, len(lists), back.Content)
+			continue
+		}
+		a, z, o := lists[0], lists[1], lists[2]
+		if z.Start != 3 || o.Start != 1 {
+			t.Errorf("%s: starts %d, %d, %d\n%s", c.name, a.Start, z.Start, o.Start, back.Content)
+		}
+		if n := model.ListName(a); n == "" || model.ListName(z) != n || model.ListName(o) != "" {
+			t.Errorf("%s: names %q %q %q", c.name, n, model.ListName(z), model.ListName(o))
+		}
+		if c.keepName && model.ListName(a) != "steps" {
+			t.Errorf("%s: name %q", c.name, model.ListName(a))
+		}
+		if n := back.Numbers(); n.Continues[z] != a {
+			t.Errorf("%s: the second list does not go on from the first", c.name)
+		}
+	}
+}
+
+// countersSrc numbers its headings by a counter (outline numbering), its
+// captions by figure and its appendix by appendix (docs/DESIGN.md §3.9).
+const countersSrc = `+++
+[styles.numbering.chapters]
+format = ["%1.", "%1.%2"]
+headings = true
++++
+# Intro
+
+## Scope
+
+{numbering=figure}
+A cat.
+
+# Method
+
+{numbering=figure}
+A dog.
+
+{numbering=appendix}
+# Data
+`
+
+// labels are a bundle's numbered blocks' labels with their text.
+func labels(b *bundle.Bundle) []string {
+	n := b.Numbers()
+	var out []string
+	model.Walk(b.Doc.Blocks, func(bl, _ *model.Block) bool {
+		if l, ok := n.Labels[bl]; ok {
+			out = append(out, l+" "+model.PlainText(bl.Inlines))
+		}
+		return true
+	})
+	return out
+}
+
+// Headings' outline numbering and captions' numbers come back from the
+// formats that have them: Word's numbering on headings and SEQ fields,
+// ODF's outline and sequences.
+func TestCountersCarried(t *testing.T) {
+	b, err := bundle.Parse(countersSrc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"1. Intro", "1.1 Scope", "Figure 1 A cat.", "2. Method", "Figure 2 A dog.", "Appendix A Data"}
+	if got := labels(b); strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("labels %q", got)
+	}
+	for _, name := range []string{"docx", "odt"} {
+		b, _ := bundle.Parse(countersSrc)
+		back := roundTrip(t, name, b)
+		if got := labels(back); strings.Join(got, "|") != strings.Join(want, "|") {
+			t.Errorf("%s: labels %q\n%s\n%s", name, got, back.Content, back.StylesTOML)
+		}
+	}
+}

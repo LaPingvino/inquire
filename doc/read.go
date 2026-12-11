@@ -47,9 +47,13 @@ type reader struct {
 	styles     map[string]*std // used styles by family/id
 	underline  bool
 	counts     map[[2]int]int // list items so far by list and level
-	plain      string         // the style of the paragraphs being read that needs no class (the notes')
-	pictures   int
-	files      map[string][]byte
+	// listsBy are the top-level numbered lists by their ilfo: two or
+	// more of one go on from each other, and are named alike
+	listsBy  map[int][]*model.Block
+	lfoOrder []int
+	plain    string // the style of the paragraphs being read that needs no class (the notes')
+	pictures int
+	files    map[string][]byte
 }
 
 // Read reads a Word 97–2003 document.
@@ -71,6 +75,7 @@ func Read(r io.ReaderAt, size int64) (*bundle.Bundle, error) {
 		return nil, err
 	}
 	blocks := d.document()
+	d.nameLists()
 	lay := &layout.Layout{}
 	blocks = append(blocks, d.regions(lay)...)
 	b := bundle.New("document")

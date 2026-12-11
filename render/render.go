@@ -257,9 +257,12 @@ func (e *PageError) Error() string {
 
 // renderer lowers a bundle into the typesetter's boxes.
 type renderer struct {
-	b     *bundle.Bundle
-	o     Options
-	notes map[string]*model.Block
+	b *bundle.Bundle
+	// numbers are the document's counters: a numbered heading's or
+	// caption's label goes before its text
+	numbers *model.Numbers
+	o       Options
+	notes   map[string]*model.Block
 	// lowNotes are the notes lowered, by label
 	lowNotes map[string][]*typeset.Block
 	page     string // the page number a fixed frame shows
@@ -587,6 +590,19 @@ func (r *renderer) blocks(bs []*model.Block, def string) []*typeset.Block {
 	return out
 }
 
+// labelled is a block's text with its counter's label before it, if it
+// draws from one.
+func (r *renderer) labelled(b *model.Block) []model.Inline {
+	if r.numbers == nil {
+		r.numbers = r.b.Numbers()
+	}
+	l, ok := r.numbers.Labels[b]
+	if !ok || l == "" {
+		return b.Inlines
+	}
+	return append([]model.Inline{model.T(l + " ")}, b.Inlines...)
+}
+
 // block lowers a block; a block with lang= tags what it makes with it
 // (a tagged PDF's /Lang).
 func (r *renderer) block(b *model.Block, def string) []*typeset.Block {
@@ -613,13 +629,13 @@ func (r *renderer) lowered(b *model.Block, def string) []*typeset.Block {
 	}
 	switch b.Kind {
 	case model.Para:
-		return []*typeset.Block{{Kind: typeset.Para, Spans: r.spans(b.Inlines), Look: r.look(b, def)}}
+		return []*typeset.Block{{Kind: typeset.Para, Spans: r.spans(r.labelled(b)), Look: r.look(b, def)}}
 	case model.Heading:
 		if r.listStyle != "" {
 			return r.block(slideHeading(b), r.listStyle)
 		}
 		lv := min(max(b.Level, 1), 6)
-		return []*typeset.Block{{Kind: typeset.Heading, Level: lv, ID: b.ID(), Spans: r.spans(b.Inlines),
+		return []*typeset.Block{{Kind: typeset.Heading, Level: lv, ID: b.ID(), Spans: r.spans(r.labelled(b)),
 			Look: r.look(b, "Heading"+strconv.Itoa(lv))}}
 	case model.List:
 		item := "ListBullet"

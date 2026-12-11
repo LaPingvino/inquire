@@ -240,6 +240,9 @@ func (w *writer) span(f *office.Formats, code bool, inner string) string {
 // field is a field: page numbers as ODF's own fields, the others as
 // their value inside a bookmark that names the field.
 func (w *writer) field(name string) string {
+	if counter, ok := strings.CutPrefix(name, model.SeqField); ok {
+		return w.sequence(counter)
+	}
 	switch name {
 	case "page":
 		return `<text:page-number text:select-page="current">1</text:page-number>`

@@ -26,6 +26,10 @@ type writer struct {
 	cur *rels // the relationships of the part being written
 	num     *numbering
 	listNum map[*model.Block]int
+	nums    *model.Numbers // the document's named lists and counters
+	// counterNum is each counter's numId (its headings' numbering)
+	counterNum map[string]int
+	seqCount   map[string]int // captions of each counter written so far
 
 	notes    map[string]*model.Block // footnotes by label
 	noteIDs  map[string]int          // label → w:id written
@@ -58,6 +62,14 @@ type writer struct {
 	// regions: a fresh document's header and footer frames, written as
 	// its header and footer parts (nil: patching, the package keeps its own)
 	regions []*model.Block
+}
+
+// numbers are the document's named lists and counters.
+func (w *writer) numbers() *model.Numbers {
+	if w.nums == nil {
+		w.nums = w.b.Numbers()
+	}
+	return w.nums
 }
 
 func newWriter(b *bundle.Bundle) *writer {

@@ -91,7 +91,13 @@ func (w *writer) numOf(top, own *model.Block) int {
 		return id
 	}
 	if own == nil || own == top {
-		id := w.num.add(levelsOf(top))
+		if prev := w.numbers().Continues[top]; prev != nil && top.Start == w.numbers().Expected[top] {
+			if id, ok := w.listNum[prev]; ok { // a list of its name going on: Word goes on counting in its num
+				w.listNum[top] = id
+				return id
+			}
+		}
+		id := w.num.addNamed(levelsOf(top), model.ListName(top))
 		w.listNum[top] = id
 		return id
 	}
@@ -160,7 +166,11 @@ type numbering struct {
 }
 
 // add defines a numbering of these levels; it returns the numId.
-func (n *numbering) add(levels [9]listLevel) int {
+func (n *numbering) add(levels [9]listLevel) int { return n.addNamed(levels, "") }
+
+// addNamed defines a numbering of these levels, named (w:name: a named
+// list's name, docs/DESIGN.md §3.9) unless name is "".
+func (n *numbering) addNamed(levels [9]listLevel, name string) int {
 	id := n.next
 	n.next++
 	if n.levels == nil {
@@ -169,6 +179,9 @@ func (n *numbering) add(levels [9]listLevel) int {
 	n.levels[id] = levels
 	var b strings.Builder
 	fmt.Fprintf(&b, `<w:abstractNum w:abstractNumId="%d"><w:multiLevelType w:val="hybridMultilevel"/>`, id)
+	if name != "" {
+		b.WriteString(`<w:name w:val="` + office.Attr(name) + `"/>`)
+	}
 	for d, lv := range levels {
 		b.WriteString(lvlXML(d, lv))
 	}
@@ -211,6 +224,10 @@ type numFormat struct {
 	marker  string // ".", ")" or "()"
 	bullet  string // a bullet other than the usual ones ("" for those)
 	font    string // the font the bullet needs (a symbol font's glyph not mapped)
+	// name is the abstract numbering's w:name: a named list's name
+	name string
+	// text is the level's w:lvlText (%1.%2.)
+	text string
 	// counter is whose count the level's items take up: the abstract
 	// numbering's (lists of it continue each other) unless the num
 	// restarts the level
@@ -261,9 +278,10 @@ func readNumbering(data []byte) (numDefs, int) {
 
 func levelFormats(a *office.Node, counter string) map[int]numFormat {
 	lv := map[int]numFormat{}
+	name := a.Child(W, "name").Get(W, "val")
 	for _, l := range a.Children(W, "lvl") {
 		f := levelFormat(l)
-		f.counter = counter
+		f.counter, f.name = counter, name
 		lv[atoi(l.Get(W, "ilvl"))] = f
 	}
 	return lv
@@ -286,6 +304,7 @@ func levelFormat(l *office.Node) numFormat {
 	}
 	nf := l.Child(W, "numFmt").Get(W, "val")
 	text := l.Child(W, "lvlText").Get(W, "val")
+	f.text = text
 	f.ordered = nf != "bullet" && nf != "none" && nf != ""
 	if !f.ordered {
 		if nf != "bullet" || strings.Contains(text, "%") || utf8.RuneCountInString(text) > 2 {
@@ -316,4 +335,121 @@ func levelFormat(l *office.Node) numFormat {
 func atoi(s string) int {
 	n, _ := strconv.Atoi(s)
 	return n
+}
+
+// counterPrefix marks a numbering that is a named counter's (w:name
+// "counter:chapters"), not a list's.
+const counterPrefix = "counter:"
+
+// headingNum is the numId and level a heading numbered by a counter
+// takes: the counter's numbering, its levels the counter's formats
+// (Word's outline numbering; docs/DESIGN.md §3.9).
+func (w *writer) headingNum(b *model.Block) (id, lvl int, ok bool) {
+	name, isCounter := w.numbers().Counter[b]
+	if !isCounter || b.Kind != model.Heading {
+		return 0, 0, false
+	}
+	if w.counterNum == nil {
+		w.counterNum = map[string]int{}
+	}
+	id, ok = w.counterNum[name]
+	if !ok {
+		c := w.counterDef(name)
+		var lv [9]listLevel
+		texts := make([]string, 9)
+		for d := range lv {
+			lv[d] = listLevel{ordered: true, start: 1, number: c.LevelStyle(d + 1)}
+			texts[d] = c.LevelFormat(d + 1)
+		}
+		lv[0].start = c.StartAt()
+		id = w.num.addCounter(lv, texts, counterPrefix+name)
+		w.counterNum[name] = id
+	}
+	return id, min(w.numbers().Level[b], 9) - 1, true
+}
+
+// counterDef is a counter's definition: styles.toml's, else the default.
+func (w *writer) counterDef(name string) model.Counter {
+	if c, ok := w.sheet.Numbering[name]; ok {
+		return c
+	}
+	return model.DefaultCounter(name)
+}
+
+// captioned is a paragraph's text with its counter's label before it,
+// the number a SEQ field (Word's captions: Figure {SEQ Figure}); a
+// heading's number is its numbering's, not text.
+func (w *writer) captioned(b *model.Block) []model.Inline {
+	name, ok := w.numbers().Counter[b]
+	if !ok || b.Kind != model.Para {
+		return b.Inlines
+	}
+	f := w.counterDef(name).LevelFormat(1)
+	pre, post, one := strings.Cut(f, "%1")
+	if !one || strings.Contains(post, "%") {
+		return append([]model.Inline{model.T(w.numbers().Labels[b] + " ")}, b.Inlines...)
+	}
+	out := []model.Inline{}
+	if pre != "" {
+		out = append(out, model.T(pre))
+	}
+	out = append(out, model.Inline{Kind: model.Field, Text: seqField + name}, model.T(post+" "))
+	return append(out, b.Inlines...)
+}
+
+// seqField is a counter's number as a field inline: Word's SEQ.
+const seqField = model.SeqField
+
+// addCounter defines a counter's numbering: its levels with their own
+// texts (%1.%2 …), a space after the number.
+func (n *numbering) addCounter(levels [9]listLevel, texts []string, name string) int {
+	id := n.next
+	n.next++
+	if n.levels == nil {
+		n.levels = map[int][9]listLevel{}
+	}
+	n.levels[id] = levels
+	var b strings.Builder
+	fmt.Fprintf(&b, `<w:abstractNum w:abstractNumId="%d"><w:multiLevelType w:val="multilevel"/><w:name w:val="%s"/>`, id, office.Attr(name))
+	for d, lv := range levels {
+		fmtVal := wordFmts[lv.number]
+		if fmtVal == "" {
+			fmtVal = "decimal"
+		}
+		fmt.Fprintf(&b, `<w:lvl w:ilvl="%d"><w:start w:val="%d"/><w:numFmt w:val="%s"/><w:lvlText w:val="%s"/>`+
+			`<w:lvlJc w:val="left"/><w:suff w:val="space"/></w:lvl>`,
+			d, lv.start, fmtVal, office.Attr(texts[d]))
+	}
+	b.WriteString("</w:abstractNum>")
+	n.abstracts = append(n.abstracts, b.String())
+	n.nums = append(n.nums, fmt.Sprintf(`<w:num w:numId="%d"><w:abstractNumId w:val="%d"/></w:num>`, id, id))
+	return id
+}
+
+// counterOf is the counter a numbering of headings is: its name (the
+// w:name InQuire wrote, else "outline") and its levels as formats.
+func counterOf(levels map[int]numFormat) (string, model.Counter) {
+	name := "outline"
+	if n, ok := strings.CutPrefix(levels[0].name, counterPrefix); ok && n != "" {
+		name = n
+	}
+	var c model.Counter
+	last := 0
+	for d := range 9 {
+		if _, ok := levels[d]; ok {
+			last = d
+		}
+	}
+	for d := 0; d <= last; d++ {
+		f := levels[d]
+		st := f.number
+		if st == model.Decimal {
+			st = "1"
+		}
+		c.Format, c.Style = append(c.Format, f.text), append(c.Style, st)
+	}
+	if s := levels[0].start; s > 1 {
+		c.Start = s
+	}
+	return name, c
 }

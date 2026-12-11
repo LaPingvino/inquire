@@ -41,6 +41,7 @@ type listDef struct {
 	marker  [9]string
 	start   [9]int
 	bullet  [9]string // a bullet of its own ("" the usual)
+	name    string    // a named list's name (\listname)
 }
 
 // bulletOr is level d's bullet: its own (a glyph that needs a symbol
@@ -66,6 +67,10 @@ type writer struct {
 	paraStyles []string // by number
 	charStyles []string // by number - 10
 	lists      []listDef
+	// lsOf is each top-level list's \ls (from 0): a named list going on
+	// from an earlier one takes that one's, so the numbering goes on
+	lsOf map[*model.Block]int
+	nums *model.Numbers
 }
 
 // Write writes the document as RTF.
@@ -206,7 +211,7 @@ func (wr *writer) listTables() {
 			}
 			wr.s(`\fi-360\li`, strconv.Itoa(360*(d+1)), "}")
 		}
-		wr.s(`{\listname ;}\listid`, id, "}\n")
+		wr.s(`{\listname `, string(appendText(nil, strings.ReplaceAll(l.name, ";", "_"))), `;}\listid`, id, "}\n")
 	}
 	wr.s("}\n", `{\*\listoverridetable`)
 	for i := range wr.lists {
@@ -352,7 +357,7 @@ func (wr *writer) blocks(bs []*model.Block, quote string) {
 			}
 			wr.para(name, extra, bl.Inlines)
 		case model.List:
-			wr.list(bl, len(wr.lists), 0)
+			wr.list(bl, wr.lsFor(bl), 0)
 		case model.Quote:
 			wr.blocks(bl.Children, "Quote")
 		case model.Code:
@@ -383,30 +388,54 @@ func (wr *writer) blocks(bs []*model.Block, quote string) {
 	}
 }
 
-// list writes a list as \ls n (one a top-level list), its items'
-// further paragraphs joined to their first by line breaks.
-func (wr *writer) list(bl *model.Block, n, depth int) {
-	if depth == 0 {
-		var def listDef
-		set := [9]bool{}
-		var walk func(l *model.Block, d int)
-		walk = func(l *model.Block, d int) {
-			if d < 9 && !set[d] {
-				set[d], def.ordered[d], def.number[d], def.marker[d], def.start[d] = true, l.Ordered, l.Number, l.Marker, l.Start
-				if l.Attr.Get("bullet-font") == "" {
-					def.bullet[d] = l.Attr.Get("bullet")
-				}
+// lsFor is the \ls (from 0) a top-level list is written with: a new
+// one, or, for a named list going on from an earlier one of its name,
+// that one's (docs/DESIGN.md §3.9).
+func (wr *writer) lsFor(bl *model.Block) int {
+	if wr.lsOf == nil {
+		wr.lsOf, wr.nums = map[*model.Block]int{}, wr.b.Numbers()
+	}
+	if prev := wr.nums.Continues[bl]; prev != nil && bl.Start == wr.nums.Expected[bl] {
+		if n, ok := wr.lsOf[prev]; ok {
+			wr.lsOf[bl] = n
+			return n
+		}
+	}
+	wr.lsOf[bl] = len(wr.lists)
+	return len(wr.lists)
+}
+
+// listDefOf is a top-level list's definition: each level as the first
+// list at its depth says, and the list's name.
+func listDefOf(bl *model.Block) listDef {
+	var def listDef
+	set := [9]bool{}
+	var walk func(l *model.Block, d int)
+	walk = func(l *model.Block, d int) {
+		if d < 9 && !set[d] {
+			set[d], def.ordered[d], def.number[d], def.marker[d], def.start[d] = true, l.Ordered, l.Number, l.Marker, l.Start
+			if l.Attr.Get("bullet-font") == "" {
+				def.bullet[d] = l.Attr.Get("bullet")
 			}
-			for _, it := range l.Children {
-				for _, c := range it.Children {
-					if c.Kind == model.List {
-						walk(c, d+1)
-					}
+		}
+		for _, it := range l.Children {
+			for _, c := range it.Children {
+				if c.Kind == model.List {
+					walk(c, d+1)
 				}
 			}
 		}
-		walk(bl, 0)
-		wr.lists = append(wr.lists, def)
+	}
+	walk(bl, 0)
+	def.name = model.ListName(bl)
+	return def
+}
+
+// list writes a list as \ls n (one a top-level list), its items'
+// further paragraphs joined to their first by line breaks.
+func (wr *writer) list(bl *model.Block, n, depth int) {
+	if depth == 0 && n == len(wr.lists) {
+		wr.lists = append(wr.lists, listDefOf(bl))
 	}
 	d := min(depth, 8)
 	num := max(bl.Start, 1)

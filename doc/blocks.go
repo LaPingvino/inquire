@@ -1,6 +1,7 @@
 package doc
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/LaPingvino/inquire/internal/office"
@@ -252,6 +253,21 @@ func (d *reader) listRun(ps []para, i int) (j int, items []para, loose bool) {
 
 // list nests list paragraphs by their level; a change of list at the
 // top level starts a new one.
+// nameLists names the lists of one ilfo, which go on from each other:
+// list-1, list-2 … in the order the first of each stands
+// (docs/DESIGN.md §3.9).
+func (d *reader) nameLists() {
+	n := 0
+	for _, id := range d.lfoOrder {
+		if ls := d.listsBy[id]; len(ls) > 1 {
+			n++
+			for _, l := range ls {
+				l.Attr.Set("list", "list-"+strconv.Itoa(n))
+			}
+		}
+	}
+}
+
 func (d *reader) list(ps []para) []*model.Block {
 	var out []*model.Block
 	type open struct {
@@ -278,6 +294,15 @@ func (d *reader) list(ps []para) []*model.Block {
 			}
 			if len(stack) == 0 {
 				out = append(out, l)
+				if l.Ordered {
+					if d.listsBy == nil {
+						d.listsBy = map[int][]*model.Block{}
+					}
+					if d.listsBy[p.ilfo] == nil {
+						d.lfoOrder = append(d.lfoOrder, p.ilfo)
+					}
+					d.listsBy[p.ilfo] = append(d.listsBy[p.ilfo], l)
+				}
 			} else {
 				parent := stack[len(stack)-1].list
 				if len(parent.Children) == 0 {

@@ -3,6 +3,7 @@ package ooxml
 import (
 	"cmp"
 	"fmt"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -366,6 +367,8 @@ func (r *reader) paragraph(e *office.Node) item {
 	it := item{block: &model.Block{Kind: model.Para, Inlines: ins}, bm: ps.bm, opaque: ps.opaque}
 	numID, lvl := r.numPr(pPr, sid)
 	switch {
+	case r.isNumberedHeading(numID, lvl, sid):
+		r.numberedHeading(&it, numID, sid)
 	case numID != "" && numID != "0":
 		f := r.nums[numID][lvl]
 		it.kind, it.level, it.ordered, it.start, it.num = "li", lvl, f.ordered, r.listNumber(e, f, lvl), f
@@ -376,6 +379,7 @@ func (r *reader) paragraph(e *office.Node) item {
 		it.kind = "quote"
 	default:
 		it.kind = "p"
+		r.caption(it.block)
 		if ind := pPr.Child(W, "ind"); ind != nil {
 			it.indented = atoi(cmp.Or(ind.Get(W, "left"), ind.Get(W, "start"))) > 0
 		}
@@ -588,6 +592,18 @@ func (r *reader) top(items []item) *model.Block {
 	switch items[0].kind {
 	case "li":
 		b = listOf(items)
+		if it := items[0]; it.ordered && it.level == 0 {
+			if r.listsBy == nil {
+				r.listsBy = map[string][]*model.Block{}
+			}
+			if r.listsBy[it.num.counter] == nil {
+				r.countersInOrder = append(r.countersInOrder, it.num.counter)
+				if it.num.name != "" {
+					b.Attr.Set("list", it.num.name) // its own name, kept on the first; nameLists names the rest
+				}
+			}
+			r.listsBy[it.num.counter] = append(r.listsBy[it.num.counter], b)
+		}
 		for _, it := range items[1:] {
 			if it.bm != "" && r.validID(it.bm) {
 				it.block.Attr.ID = it.bm
@@ -684,6 +700,65 @@ func (r *reader) listNumber(e *office.Node, f numFormat, lvl int) int {
 	}
 	r.listNo[e] = n
 	return n
+}
+
+// isNumberedHeading reports whether a paragraph of a heading style in
+// a numbered numbering is a numbered heading.
+func (r *reader) isNumberedHeading(numID string, lvl int, sid string) bool {
+	return numID != "" && numID != "0" && r.headingOf(sid) > 0 && r.nums[numID][lvl].ordered
+}
+
+// caption reads a label around a SEQ field back as the paragraph's
+// counter (model.ReadCaption), its format the counter's unless the
+// default.
+func (r *reader) caption(b *model.Block) {
+	if name, f, ok := model.ReadCaption(b); ok {
+		if d := model.DefaultCounter(name); len(d.Format) == 0 || d.Format[0] != f {
+			r.setCounter(name, model.Counter{Format: []string{f}})
+		}
+	}
+}
+
+// numberedHeading makes a numbered heading's item: Word's outline
+// numbering, a counter's (docs/DESIGN.md §3.9).
+func (r *reader) numberedHeading(it *item, numID, sid string) {
+	it.kind = "h"
+	it.block.Kind, it.block.Level = model.Heading, r.headingOf(sid)
+	name, c := counterOf(r.nums[numID])
+	r.setCounter(name, c)
+	it.block.Attr.Set("numbering", name)
+}
+
+// setCounter defines a counter the document uses, as styles.toml's
+// [numbering.NAME].
+func (r *reader) setCounter(name string, c model.Counter) {
+	if r.sheet.Numbering == nil {
+		r.sheet.Numbering = map[string]model.Counter{}
+	}
+	r.sheet.Numbering[name] = c
+}
+
+// nameLists names the lists that go on from each other, counting in
+// one numbering with other content between them: by their numbering's
+// w:name, else list-1, list-2 … in the order the first of each stands
+// (docs/DESIGN.md §3.9). A numbering of one list keeps a name only if
+// it has one of its own.
+func (r *reader) nameLists() {
+	n := 0
+	for _, c := range r.countersInOrder {
+		ls := r.listsBy[c]
+		name := model.ListName(ls[0])
+		if len(ls) < 2 {
+			continue
+		}
+		if name == "" {
+			n++
+			name = "list-" + strconv.Itoa(n)
+		}
+		for _, l := range ls {
+			l.Attr.Set("list", name)
+		}
+	}
 }
 
 // sameList reports whether a top-level list item goes on the list

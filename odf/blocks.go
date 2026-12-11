@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/LaPingvino/inquire/djot"
@@ -157,6 +158,9 @@ func (w *writer) para(u unit, t *tmpl) string {
 		if level > 0 {
 			open += fmt.Sprintf(` text:outline-level="%d"`, level)
 		}
+		if w.listHeader(u.b) {
+			open += ` text:is-list-header="true"` // not numbered by the chapter numbering
+		}
 		open += ">"
 	}
 	open = w.withPending(open)
@@ -222,7 +226,7 @@ func (w *writer) content(b *model.Block, id string) string {
 		}
 		return bm[0] + s.String() + bm[1]
 	}
-	return bm[0] + w.inlines(b.Inlines) + bm[1]
+	return bm[0] + w.inlines(w.labelled(b)) + bm[1]
 }
 
 func (w *writer) bookmark(id string) [2]string {
@@ -283,12 +287,56 @@ func (w *writer) list(u unit, t *tmpl) string {
 	if t != nil && t.n.Is(Text, "list") {
 		open, paras = t.startTag(t.n), t.paras
 	} else {
-		open = `<text:list text:style-name="` + w.listStyle(lv) + `">`
+		open = w.listOpen(u.b, &lv)
 	}
 	w.openLists = append(w.openLists, &openList{reopen: continued(open)})
 	defer func() { w.openLists = w.openLists[:len(w.openLists)-1] }()
 	i := 0
 	return open + w.items(u.b, lv, 0, &i, paras, t, u.id) + "</text:list>"
+}
+
+// listOpen is a fresh list's start tag. A named list has an xml:id,
+// and one that goes on from an earlier list of its name says so
+// (text:continue-list), in that list's style, so the numbering goes on
+// there (docs/DESIGN.md §3.9).
+func (w *writer) listOpen(l *model.Block, lv *[10]listLevel) string {
+	name := model.ListName(l)
+	if name == "" || !l.Ordered {
+		return `<text:list text:style-name="` + w.listStyle(*lv) + `">`
+	}
+	if w.listXMLIDs == nil {
+		w.listXMLIDs, w.listLevels = map[*model.Block]string{}, map[*model.Block][10]listLevel{}
+	}
+	cont := ""
+	if prev := w.numbers().Continues[l]; prev != nil && l.Start == w.numbers().Expected[l] && w.listXMLIDs[prev] != "" {
+		cont = ` text:continue-list="` + w.listXMLIDs[prev] + `"`
+		*lv = w.listLevels[prev]
+	}
+	n := 1
+	for _, x := range w.listXMLIDs {
+		if strings.HasPrefix(x, ncName(name)+"-") {
+			n++
+		}
+	}
+	id := ncName(name) + "-" + strconv.Itoa(n) // the name, for a reader to take it back
+	w.listXMLIDs[l], w.listLevels[l] = id, *lv
+	return `<text:list xml:id="` + id + `" text:style-name="` + w.listStyle(*lv) + `"` + cont + `>`
+}
+
+// ncName is a name as an XML name: what is not a letter, digit, - _ or
+// . as _, and a leading _ when it does not start with a letter.
+func ncName(s string) string {
+	letter := func(c byte) bool { return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '_' }
+	b := []byte(s)
+	for i, c := range b {
+		if !letter(c) && (c < '0' || c > '9') && c != '-' && c != '.' {
+			b[i] = '_'
+		}
+	}
+	if len(b) == 0 || !letter(b[0]) {
+		return "_" + string(b)
+	}
+	return string(b)
 }
 
 // foreignOnly reports whether a list item holds only raw text meant for

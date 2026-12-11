@@ -199,6 +199,9 @@ func knownField(instr string) string {
 			return "data." + name
 		}
 	}
+	if strings.EqualFold(f[0], "SEQ") && len(f) > 1 && !strings.HasPrefix(f[1], `\`) {
+		return seqField + f[1] // a caption's number: its counter's
+	}
 	return map[string]string{"PAGE": "page", "NUMPAGES": "pages", "TITLE": "title", "AUTHOR": "author"}[strings.ToUpper(f[0])]
 }
 

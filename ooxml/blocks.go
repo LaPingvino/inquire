@@ -118,7 +118,7 @@ func (w *writer) para(u unit, pPr, lead string) string {
 	case model.Code:
 		b.WriteString(w.codeRuns(u.b.Text))
 	case model.Para, model.Heading:
-		b.WriteString(w.inlines(u.b.Inlines))
+		b.WriteString(w.inlines(w.captioned(u.b)))
 	}
 	b.WriteString(bm[1] + "</w:p>")
 	return b.String()
@@ -172,6 +172,8 @@ func (w *writer) freshPPr(u unit) string {
 	if u.level >= 0 && !u.cont {
 		id := w.numOf(u.list, u.own)
 		els["numPr"] = fmt.Sprintf(`<w:numPr><w:ilvl w:val="%d"/><w:numId w:val="%d"/></w:numPr>`, min(u.level, 8), id)
+	} else if id, lvl, ok := w.headingNum(u.b); ok {
+		els["numPr"] = fmt.Sprintf(`<w:numPr><w:ilvl w:val="%d"/><w:numId w:val="%d"/></w:numPr>`, lvl, id)
 	}
 	if u.b.Kind == model.Break {
 		els["pBdr"] = `<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="auto"/></w:pBdr>`

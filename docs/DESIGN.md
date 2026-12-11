@@ -603,6 +603,70 @@ cannot hold; and an `<li>`'s attributes moving to its paragraph (or,
 with an id of its own, to a div around its blocks). Known: a tab at the start
 of a line of text, which Djot strips and cannot escape.
 
+### 3.9 Named lists and counters **[done]**
+
+A list can have a name, `{list=steps}`: its identity. A later list of
+the same name goes on with its numbering wherever it stands, past
+paragraphs, tables, headings between:
+
+```
+{list=steps}
+1. Mix.
+2. Stir.
+
+Let it rest.
+
+{list=steps}
+3. Bake.
+```
+
+The numbers a list is written with stay its own (the marker rule,
+§3.1): a continued list says where it goes on (`3.`), the name says
+that it is the same list. `check` warns when the two disagree (§11).
+
+A **counter** numbers headings and paragraphs: `{numbering=chapters}`
+on a heading or a paragraph draws its number from the counter
+`chapters`, at the heading's level (a paragraph at level 1); a deeper
+level restarts under each higher one. styles.toml defines a counter's
+levels and formats:
+
+```toml
+[numbering.chapters]
+format = ["%1.", "%1.%2", "%1.%2.%3"]   # %N: level N's number
+style  = ["1", "1", "a"]               # per level: 1, a, A, i, I
+start  = 1
+headings = true                        # numbers every heading without a numbering= of its own
+
+[numbering.figure]
+format = ["Figure %1:"]
+```
+
+A counter styles.toml does not define counts `1`, `1.1`, `1.1.1`; the
+usual caption and appendix names have defaults: `figure` (Figure 1),
+`table` (Table 1), `appendix` (Appendix A, a counter of its own, so the
+appendices start again at A). `{numbering=none}` leaves a heading out of
+a `headings = true` counter. The label goes before the block's text,
+with a space: `1.1 Scope`, `Figure 2: A cat`.
+
+Lists and counters are one model (`model.Number`): each name one
+sequence of numbers through the document, in order; every writer and
+the typesetter take continuations and labels from it, none counts on
+its own. Where each goes:
+
+| Format | Named lists | Counters |
+|---|---|---|
+| PDF, PNG | the list's numbers | the label before the text |
+| DOCX | one `w:num` for the lists of a name, the name its `w:name`; read: lists of one numbering apart (a shared `numId`) are named alike | headings: a numbering of the counter's levels (`w:lvlText` is the format), as outline numbering; captions: the label's text around a `SEQ` field; read back both |
+| ODT | `xml:id` (`NAME-N`) and `text:continue-list`; read: `text:continue-list`, `text:continue-numbering` | the headings' counter as the chapter numbering (`text:outline-style`) when its formats are ODF's (a prefix, the levels joined by `.`, a suffix); other headings `text:is-list-header`; captions and other counters' headings the label around a `text:sequence` |
+| DOC | one list (`ilfo`) for the lists of a name; read: an `ilfo` used apart | — |
+| RTF | one `\ls` for the lists of a name, the name its `\listname` | — |
+| HTML, EPUB | `<ol start>` and `data-list` | `data-numbering` kept on the block |
+
+A reader names lists only when the file says they are one (a shared
+numbering used apart, a continue-list): `list-1`, `list-2` … unless the
+file keeps a name (DOCX `w:name`, RTF `\listname`, an ODT `xml:id`
+InQuire wrote).
+
 ## 4. Layer 2: styles (`styles.toml`)
 
 Styles map close to 1:1 onto `styles.xml` in both ODF and OOXML. Three

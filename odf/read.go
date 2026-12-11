@@ -56,16 +56,24 @@ type reader struct {
 	// continuing list goes on from), and each item's number
 	listCounts, listIDs map[string]*[10]int
 	listNo              map[*office.Node]int
-	regions             map[string]region
-	notes               []*model.Block // footnotes in order
-	data                map[string]string
-	files               map[string][]byte
-	assetOf             map[string]string
-	used                map[string]bool
-	sheet               *style.Sheet
-	idx                 *office.Index
-	page                map[string]any
-	entries             []entry
+	// listsBy are the top-level numbered lists by the count they go on
+	// with: two or more of one continue each other, and are named alike
+	listsBy   map[*[10]int][]*model.Block
+	listOrder []*[10]int
+	regions   map[string]region
+	notes     []*model.Block // footnotes in order
+	data      map[string]string
+	files     map[string][]byte
+	assetOf   map[string]string
+	used      map[string]bool
+	sheet     *style.Sheet
+	// outline is the counter the chapter numbering is ("" none);
+	// seqStyles each sequence's numbering
+	outline   string
+	seqStyles map[string]string
+	idx       *office.Index
+	page      map[string]any
+	entries   []entry
 	// anchored frames: their layout, the entries of the blocks in each
 	// text frame, whether a frame's text is being read and the prefix of
 	// the ids made there
@@ -132,6 +140,7 @@ func (r *reader) load() (*office.Node, error) {
 	if d, err := r.pkg.Read("styles.xml"); err == nil {
 		if t, err := office.Parse(d); err == nil && t.Root() != nil {
 			r.styles(t.Root())
+			r.readOutline(t.Root().Child(Office, "styles"))
 		}
 	}
 	root := doc.Root()
@@ -345,6 +354,8 @@ func (r *reader) readRegions(tc *office.Node) {
 // finish makes the bundle: content, styles, data, assets, passthrough.
 func (r *reader) finish(blocks []*model.Block, src []byte) (*bundle.Bundle, error) {
 	blocks = append(blocks, r.notes...)
+	r.nameLists()
+	model.SeqAsText(blocks)
 	b := bundle.New("")
 	b.Notes = r.losses
 	b.SetBlocks(blocks)

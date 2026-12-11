@@ -111,7 +111,7 @@ func (w *writer) blocks(bs []*model.Block, c ctx) {
 		case model.Para, model.Heading:
 			w.para(w.paraStyle(bl, c), w.direct(bl), bl.Inlines, c)
 		case model.List:
-			w.list(bl, nil, 0, c)
+			w.list(bl, w.continuedDef(bl), 0, c)
 		case model.Quote:
 			w.blocks(bl.Children, ctx{plain: "Quote", inCell: c.inCell})
 		case model.Code:
@@ -311,12 +311,29 @@ func listDefOf(bl *model.Block) *listDef {
 	return def
 }
 
+// continuedDef is, for a named list going on from an earlier one of its
+// name, that list's definition (its ilfo, so Word counts on in it);
+// else nil, a new one (docs/DESIGN.md §3.9).
+func (w *writer) continuedDef(bl *model.Block) *listDef {
+	if w.nums == nil {
+		w.nums, w.defOf = w.b.Numbers(), map[*model.Block]*listDef{}
+	}
+	if prev := w.nums.Continues[bl]; prev != nil && bl.Start == w.nums.Expected[bl] {
+		w.defOf[bl] = w.defOf[prev]
+		return w.defOf[prev]
+	}
+	return nil
+}
+
 // list writes a list: its items' first paragraphs numbered (ilfo from 1,
 // one a top-level list), their other blocks indented with them.
 func (w *writer) list(bl *model.Block, def *listDef, depth int, c ctx) {
 	if def == nil {
 		def = listDefOf(bl)
 		w.lists = append(w.lists, def)
+	}
+	if depth == 0 && w.defOf != nil {
+		w.defOf[bl] = def
 	}
 	ilfo := 0
 	for i, d := range w.lists {
