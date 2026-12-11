@@ -681,7 +681,7 @@ func (rd *reader) pagePicture(o *obj) {
 	name := frameName(o, 0, 1)
 	rd.frames = append(rd.frames, layout.Frame{Name: name, Anchor: layout.AnchorPage, Page: n, X: units.Length(o.x - p.x),
 		Y: units.Length(o.y - p.y), W: units.Length(o.w), H: units.Length(o.h)})
-	img := model.Inline{Kind: model.Image, URL: src}
+	img := model.Inline{Kind: model.Image, URL: src, Text: o.attrs[attrAlt][0]}
 	if attr(o.n, "isInlineImage") != "1" {
 		img.Attr.Set("linked", "true")
 	}
@@ -800,7 +800,7 @@ func (rd *reader) paras(st *office.Node) []*para {
 						objs = append(objs, o)
 						if o.ptype == ptImage {
 							if src := rd.picture(o); src != "" {
-								img := model.Inline{Kind: model.Image, URL: src}
+								img := model.Inline{Kind: model.Image, URL: src, Text: o.attrs[attrAlt][0]}
 								if o.w > 0 {
 									img.Attr.Set("width", office.Pt(o.w))
 								}

@@ -3,9 +3,11 @@ package sla
 import (
 	"bytes"
 	"compress/gzip"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/model"
@@ -151,21 +153,68 @@ func TestGzip(t *testing.T) {
 	}
 }
 
-// Text in scripts the font has not is set in one that has them.
-func TestScriptFonts(t *testing.T) {
-	segs := scriptSegments("Hello مرحبا, 你好 world")
-	var fams []string
-	for _, s := range segs {
-		fams = append(fams, s.family)
-	}
-	want := []string{"", "Noto Sans Arabic", "Noto Sans CJK SC", ""}
-	if strings.Join(fams, "|") != strings.Join(want, "|") {
-		t.Errorf("segments %q", segs)
-	}
-}
-
 func TestNotSLA(t *testing.T) {
 	if _, err := Read([]byte("<html/>"), ReadOptions{}); err == nil {
 		t.Error("an HTML file read as Scribus")
 	}
+}
+
+// The corpus's synthetic documents read back from their frames alone
+// (without the document InQuire keeps in the file) with their words.
+func TestStructureCorpus(t *testing.T) {
+	paths, _ := filepath.Glob("../testdata/corpus/dj/stress-*.dj")
+	if len(paths) == 0 {
+		t.Skip("no corpus")
+	}
+	words := func(s string) map[string]int {
+		m := map[string]int{}
+		for _, w := range strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+			m[w]++
+		}
+		return m
+	}
+	for _, p := range paths {
+		b, err := bundle.Load(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data := write(t, b)
+		data = regexp.MustCompile(`(?s)<ItemAttribute Name="inquire" .*?/>`).ReplaceAll(data, nil)
+		got, err := Read(data, ReadOptions{})
+		if err != nil {
+			t.Fatalf("%s: %v", p, err)
+		}
+		want, have := words(plain(b)), words(plain(got))
+		total, kept := 0, 0
+		var lost []string
+		for w, n := range want {
+			total += n
+			k := min(n, have[w])
+			kept += k
+			if k < n && len(lost) < 12 {
+				lost = append(lost, w)
+			}
+		}
+		if total > 0 && float64(kept)/float64(total) < 0.97 {
+			t.Errorf("%s: %d of %d words read back from the frames; lost e.g. %q", filepath.Base(p), kept, total, lost)
+		}
+	}
+}
+
+// plain is a document's text (its fields' names aside).
+func plain(b *bundle.Bundle) string {
+	var s strings.Builder
+	model.Walk(b.Doc.Blocks, func(bl, _ *model.Block) bool {
+		if bl.Kind == model.Code && !strings.HasPrefix(bl.Lang, "=") {
+			s.WriteString(bl.Text + " ")
+		}
+		return true
+	})
+	model.WalkInlines(b.Doc.Blocks, func(in *model.Inline) {
+		switch in.Kind {
+		case model.Text, model.CodeSpan, model.Image:
+			s.WriteString(in.Text + " ")
+		}
+	})
+	return s.String()
 }

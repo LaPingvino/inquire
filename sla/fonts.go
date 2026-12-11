@@ -5,7 +5,6 @@ import (
 	"math"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"github.com/LaPingvino/inquire/units"
 )
@@ -113,54 +112,4 @@ func parseColor(get func(string) string) (color, bool) {
 		}
 	}
 	return color{}, false
-}
-
-// scriptFonts are the families text in a script is set in: Scribus
-// takes no other font for what the run's font has no glyphs for, so
-// InQuire names one (the Noto family for the script).
-var scriptFonts = []struct {
-	table  *unicode.RangeTable
-	family string
-}{
-	{unicode.Arabic, "Noto Sans Arabic"}, {unicode.Hebrew, "Noto Sans Hebrew"},
-	{unicode.Devanagari, "Noto Sans Devanagari"}, {unicode.Bengali, "Noto Sans Bengali"},
-	{unicode.Tamil, "Noto Sans Tamil"}, {unicode.Thai, "Noto Sans Thai"}, {unicode.Ethiopic, "Noto Sans Ethiopic"},
-	{unicode.Armenian, "Noto Sans Armenian"}, {unicode.Georgian, "Noto Sans Georgian"},
-	{unicode.Han, "Noto Sans CJK SC"}, {unicode.Hiragana, "Noto Sans CJK JP"}, {unicode.Katakana, "Noto Sans CJK JP"},
-	{unicode.Hangul, "Noto Sans CJK KR"},
-}
-
-func scriptFont(r rune) (string, bool) {
-	if unicode.In(r, unicode.Common, unicode.Inherited) {
-		return "", false // neutral: goes with the text around it
-	}
-	if r < 0x0370 {
-		return "", true
-	}
-	for _, s := range scriptFonts {
-		if unicode.Is(s.table, r) {
-			return s.family, true
-		}
-	}
-	return "", true
-}
-
-type segment struct{ text, family string }
-
-// scriptSegments cuts text where its script's font changes ("" the
-// run's own font).
-func scriptSegments(text string) []segment {
-	var out []segment
-	cur, start := "", 0
-	for i, r := range text {
-		f, decided := scriptFont(r)
-		if !decided || f == cur {
-			continue
-		}
-		if i > start {
-			out = append(out, segment{text[start:i], cur})
-		}
-		cur, start = f, i
-	}
-	return append(out, segment{text[start:], cur})
 }

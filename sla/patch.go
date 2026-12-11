@@ -52,7 +52,7 @@ func index(b *bundle.Bundle) []byte {
 	for name, bs := range stories(b) {
 		lines = append(lines, name+"\t"+storyHash(bs))
 	}
-	lines = append(lines, "\x00meta\t"+metaHash(b))
+	lines = append(lines, "\x00meta\t"+metaHash(b), "\x00look\t"+lookHash(b))
 	slices.Sort(lines)
 	return []byte(strings.Join(lines, "\n") + "\n")
 }
@@ -60,6 +60,19 @@ func index(b *bundle.Bundle) []byte {
 func metaHash(b *bundle.Bundle) string {
 	m := b.Meta
 	h := sha256.Sum256([]byte(m.Title + "\x00" + m.Author + "\x00" + m.Lang + "\x00" + m.Date))
+	return hex.EncodeToString(h[:8])
+}
+
+// lookHash is a hash of the styles and the layout.
+func lookHash(b *bundle.Bundle) string {
+	st, lay := "", ""
+	if b.Styles != nil {
+		st, _ = b.Styles.Encode()
+	}
+	if b.Layout != nil {
+		lay = b.Layout.Encode()
+	}
+	h := sha256.Sum256([]byte(st + "\x00" + lay))
 	return hex.EncodeToString(h[:8])
 }
 
@@ -84,16 +97,24 @@ func patch(b *bundle.Bundle, src []byte, o Options) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	orig := b // what was read is compared with the document before its view
+	if o.Original != nil {
+		orig = o.Original
+	}
 	was := readIndex(b.Files[IndexFile])
-	now := stories(b)
 	var changed []string
-	for name, bs := range now {
+	for name, bs := range stories(orig) {
 		if was[name] != storyHash(bs) {
 			changed = append(changed, name)
 		}
 	}
 	sort.Strings(changed)
-	metaChanged := was["\x00meta"] != "" && was["\x00meta"] != metaHash(b)
+	now := stories(b)
+	metaChanged := was["\x00meta"] != "" && was["\x00meta"] != metaHash(orig)
+	if was["\x00look"] != "" && was["\x00look"] != lookHash(orig) {
+		b.Notes = append(b.Notes, "sla: changes to styles or layout are not written into a document read from Scribus "+
+			"(only its text, title, author, date and language are): change them in Scribus")
+	}
 	if len(changed) == 0 && !metaChanged {
 		return src, nil
 	}
@@ -134,6 +155,7 @@ func patch(b *bundle.Bundle, src []byte, o Options) ([]byte, error) {
 			repl[pa] = ""
 		}
 		repl[old] = strings.TrimLeft(text, " ")
+		d.dropNotes(old, repl) // the story's notes come anew with it
 	}
 	out := string(src[:d.root.Start]) + office.Splice(src, d.root, repl) + string(src[d.root.End:])
 	if metaChanged {
@@ -372,4 +394,34 @@ func (w *writer) used(fam string, names map[string]bool) map[string]bool {
 		}
 	}
 	return out
+}
+
+// dropNotes takes out the notes a story's marks have (their Note and
+// Mark elements), for a story set anew.
+func (d *doc) dropNotes(st *office.Node, repl map[*office.Node]string) {
+	labels := map[string]bool{}
+	for _, m := range st.Children("", "MARK") {
+		if attr(m, "type") == "4" {
+			labels[attr(m, "label")] = true
+		}
+	}
+	if len(labels) == 0 {
+		return
+	}
+	for _, k := range d.root.Elements() {
+		switch k.Name.Local {
+		case "Notes":
+			for _, n := range k.Children("", "Note") {
+				if labels[attr(n, "Master")] {
+					repl[n] = ""
+				}
+			}
+		case "Marks":
+			for _, n := range k.Children("", "Mark") {
+				if labels[attr(n, "label")] {
+					repl[n] = ""
+				}
+			}
+		}
+	}
 }

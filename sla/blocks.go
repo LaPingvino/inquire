@@ -26,6 +26,7 @@ type listInfo struct {
 	format      string
 	start       int
 	name        string // Scribus's numbering it counts in
+	own         int    // the number the paragraph says it has (0: none)
 }
 
 // listOf reads a paragraph's list: Bullet or Numeration on it or its
@@ -60,6 +61,9 @@ func (rd *reader) listOf(p *para) listInfo {
 		}
 		return found
 	}
+	if p.node != nil && p.node.Has("", "NumerationStart") {
+		li.own = in(p.node, "NumerationStart", 0)
+	}
 	if look(p.node) {
 		return li
 	}
@@ -75,8 +79,10 @@ func (rd *reader) listOf(p *para) listInfo {
 			break
 		}
 		if look(sn) {
-			if lvl, err := strconv.Atoi(listLevel(p.style)); err == nil && !sn.Has("", "NumerationLevel") {
+			if lvl, err := strconv.Atoi(listLevel(p.style)); err == nil { // InQuire's list styles: the level in the name
 				li.level = lvl - 1
+			} else if listLevel(p.style) == "" {
+				li.level = 0
 			}
 			return li
 		}
@@ -158,11 +164,15 @@ func (rd *reader) blocks(ps []*para) []*model.Block {
 				list = lists[level]
 				lists = lists[:level+1]
 			}
-			if list == nil || list.Ordered != li.ordered || li.ordered && list.Attr.Get("numbering") != li.name {
+			again := li.own > 0 && list != nil && li.own != list.Start+len(list.Children) // numbered anew
+			if list == nil || list.Ordered != li.ordered || li.ordered && (list.Attr.Get("numbering") != li.name || again) {
 				list = &model.Block{Kind: model.List, Ordered: li.ordered, Marker: "-", Number: li.format}
 				if li.ordered {
 					list.Marker = "."
 					list.Start = max(li.start, 1)
+					if li.own > 0 {
+						list.Start = li.own
+					}
 					list.Attr.Set("numbering", li.name) // until the list is done
 				}
 				if level == 0 {
@@ -418,6 +428,7 @@ func (rd *reader) inlineFrame(o *obj) []*model.Block {
 
 // listLevel is the level in a list style's name (ListBullet2: "2").
 func listLevel(name string) string {
+	name = strings.TrimSuffix(name, "Again")
 	for _, p := range []string{"ListBullet", "ListNumber"} {
 		if rest, ok := strings.CutPrefix(name, p); ok {
 			return rest

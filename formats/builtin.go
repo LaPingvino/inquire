@@ -53,7 +53,7 @@ func init() {
 	Register(Format{Name: "rtf", Title: "Rich Text Format", Extensions: []string{".rtf"}, MIME: "application/rtf", Read: readRTF, Write: inFlow(titled(viewed(biblio.Resolve, true, writeRTF))), Lossy: lossyRTF})
 	Register(Format{Name: "doc", Title: "Word 97–2003", Extensions: []string{".doc"}, MIME: "application/msword", Read: readDoc, Write: inFlow(titled(viewed(biblio.Resolve, true, writeDoc))), Lossy: lossyDoc})
 	Register(Format{Name: "pdf", Title: "PDF (reads tagged PDFs by their structure, others by how they look)", Extensions: []string{".pdf"}, MIME: "application/pdf", Read: readPDF, Write: writePDF, Lossy: lossyPDF})
-	Register(Format{Name: "sla", Title: "Scribus 1.6 (reads .sla.gz too)", Extensions: []string{".sla"}, MIME: "application/vnd.scribus", Read: readSLA, Write: inFlow(titled(viewed(biblio.Resolve, true, writeSLA))), Lossy: lossySLA})
+	Register(Format{Name: "sla", Title: "Scribus 1.6", Extensions: []string{".sla", ".sla.gz"}, MIME: "application/vnd.scribus", Read: readSLA, Write: writeSLA, Lossy: lossySLA})
 	Register(Format{Name: "xliff", Title: "XLIFF 2.1 (for translation)", Extensions: []string{".xlf", ".xliff"}, MIME: "application/xliff+xml", Read: readXLIFF, Write: writeXLIFF, Lossy: lossyXLIFF})
 	Register(Format{Name: "text", Title: "Plain text", Extensions: []string{".txt"}, MIME: "text/plain", Write: viewed(biblio.Resolve, false, writeText)})
 }
@@ -334,8 +334,14 @@ func readSLA(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
 	return b, err
 }
 
+// writeSLA writes the document as the office formats get it (in one
+// flow, a title page made, citations resolved); the file keeps the
+// document as it was.
 func writeSLA(b *bundle.Bundle, w io.Writer, opt Options) error {
-	return sla.Write(b, w, sla.Options{ShowChanges: opt.ShowChanges})
+	write := func(vb *bundle.Bundle, w io.Writer, opt Options) error {
+		return sla.Write(vb, w, sla.Options{ShowChanges: opt.ShowChanges, Original: b})
+	}
+	return inFlow(titled(viewed(biblio.Resolve, true, write)))(b, w, opt)
 }
 
 var lossyDoc = []string{

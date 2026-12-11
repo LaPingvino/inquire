@@ -1922,4 +1922,3 @@ sha256 = "531c414fccf92b07b08255c171c9815a9fef1529119df08306c32577fcf30f75"
 size = 79204
 notes = "committed decompressed from the .sla.gz at url (Scribus 1.6.1); its linked picture Tomato_Clipart.png is not committed"
 known.check = "its linked picture Tomato_Clipart.png is not committed beside it (its licence is not stated), so check reports it missing"
-known.pdf = "most of its text is in frames on pages the main flow does not reach; InQuire's renderer makes pages for the main flow only, so those page frames are not drawn (layout model: a page frame does not add pages)"

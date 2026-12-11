@@ -11,6 +11,7 @@ package formats
 
 import (
 	"bytes"
+	"compress/gzip"
 	"fmt"
 	"io"
 	"os"
@@ -153,7 +154,15 @@ func ByMIME(mime string) (Format, bool) {
 }
 
 // ForPath is the format of a file by its extension.
-func ForPath(path string) (Format, bool) { return ByExtension(filepath.Ext(path)) }
+func ForPath(path string) (Format, bool) {
+	ext := filepath.Ext(path)
+	if strings.EqualFold(ext, ".gz") { // a compressed file: .sla.gz
+		if f, ok := ByExtension(filepath.Ext(strings.TrimSuffix(path, ext)) + ext); ok {
+			return f, true
+		}
+	}
+	return ByExtension(ext)
+}
 
 // IsBundle reports whether a path is an InQuire bundle: a folder (or a
 // path without an extension), a .inq zip, a .inqs file, or a .dj or .md
@@ -211,6 +220,17 @@ func WriteFile(b *bundle.Bundle, path string, opt Options) error {
 	var buf bytes.Buffer
 	if err := f.Write(b, &buf, opt); err != nil {
 		return err
+	}
+	if strings.EqualFold(filepath.Ext(path), ".gz") { // .sla.gz: compressed as its extension says
+		var z bytes.Buffer
+		zw := gzip.NewWriter(&z)
+		if _, err := zw.Write(buf.Bytes()); err != nil {
+			return err
+		}
+		if err := zw.Close(); err != nil {
+			return err
+		}
+		buf = z
 	}
 	return os.WriteFile(path, buf.Bytes(), 0o644)
 }

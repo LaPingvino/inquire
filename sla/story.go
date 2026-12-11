@@ -12,6 +12,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/LaPingvino/inquire/internal/office"
+	"github.com/LaPingvino/inquire/internal/scripts"
 	"github.com/LaPingvino/inquire/layout"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
@@ -27,6 +28,7 @@ type story struct {
 	width float64
 	// height is the frames' (the least of them; 0: unknown)
 	height float64
+	last   string // the style of the paragraph written last
 }
 
 // ctx is what a block is written in: the paragraph style its
@@ -65,6 +67,7 @@ func (s *story) end(name string, direct style.Props, extra func(*el)) {
 	}
 	s.ends = append(s.ends, len(s.items))
 	s.add(e.empty())
+	s.last = name
 }
 
 // styleName is a paragraph style's name in Scribus.
@@ -170,21 +173,35 @@ func (s *story) list(b *model.Block, c ctx) {
 	if b.Ordered {
 		name = "ListNumber"
 	}
-	w.listN++
-	num := "List" + strconv.Itoa(w.listN)
+	first := ""
 	for i, it := range b.Children {
 		kids := it.Children
+		// each item says its number: Scribus counts on from the item
+		// before only while the paragraph before is numbered too (its
+		// style's NumerationOther), and starts again at the item's own
+		// number after anything else, as after a nested list
 		extra := func(e *el) {
 			if b.Ordered {
-				e.a("NumerationName", num).i("NumerationLevel", level-1).a("NumerationFormat", numberFormat(b.Number))
-				if i == 0 {
-					e.i("NumerationStart", max(b.Start, 1))
+				e.a("NumerationFormat", numberFormat(b.Number)).i("NumerationStart", max(b.Start, 1)+i)
+				switch b.Marker {
+				case ")":
+					e.a("NumerationSuffix", ")")
+				case "()":
+					e.a("NumerationPrefix", "(").a("NumerationSuffix", ")")
 				}
 			}
 		}
 		lst := name
 		if level > 1 {
 			lst += strconv.Itoa(min(level, 9))
+		}
+		if b.Ordered && i == 0 && s.last == lst { // right after a list of its level: a numbering
+			lst += "Again" // of its own, else Scribus counts on
+		} else if b.Ordered && i > 0 && strings.HasSuffix(first, "Again") {
+			lst += "Again"
+		}
+		if i == 0 {
+			first = lst
 		}
 		if len(kids) > 0 && (kids[0].Kind == model.Para || kids[0].Kind == model.Heading) {
 			direct, _ := style.Direct(kids[0].Attr, false)
@@ -258,7 +275,7 @@ func (s *story) inlineFrame(b *model.Block, f layout.Frame) {
 	w.inID++
 	id := w.inID
 	if img := onlyPicture(b); img != nil {
-		w.inline = append(w.inline, w.imageObj("FRAMEOBJECT", w.nextID(), id, 0, 0, fw, fh, "", img.URL, img.Linked(), f.Name))
+		w.inline = append(w.inline, w.imageObj("FRAMEOBJECT", w.nextID(), id, 0, 0, fw, fh, "", img.URL, img.Text, img.Linked(), f.Name))
 	} else {
 		st := w.newStory()
 		st.width = fw
@@ -360,14 +377,14 @@ func (s *story) run(text string, l runLook, para style.Props) {
 		return
 	}
 	if l.family == "" { // text in scripts the font has not: a font that has them
-		if segs := scriptSegments(text); len(segs) > 1 || segs[0].family != "" {
+		if segs := scripts.Segments(text); len(segs) > 1 || segs[0].Family != "" {
 			for _, sg := range segs {
 				l2 := l
-				l2.family = sg.family
+				l2.family = sg.Family
 				if l2.family == "" {
 					l2.family = "-"
 				}
-				s.run(sg.text, l2, para)
+				s.run(sg.Text, l2, para)
 			}
 			return
 		}
@@ -513,7 +530,7 @@ func (s *story) picture(in *model.Inline) {
 	w := s.w
 	fw, fh := s.pictureSize(in)
 	w.inID++
-	w.inline = append(w.inline, w.imageObj("FRAMEOBJECT", w.nextID(), w.inID, 0, 0, fw, fh, "", in.URL, in.Linked()))
+	w.inline = append(w.inline, w.imageObj("FRAMEOBJECT", w.nextID(), w.inID, 0, 0, fw, fh, "", in.URL, in.Text, in.Linked()))
 	s.add(newEl("ITEXT").a("Unicode", "25").i("COBJ", w.inID).empty())
 }
 

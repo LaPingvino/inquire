@@ -26,6 +26,11 @@ type Options struct {
 	// ShowChanges keeps tracked insertions and deletions as text (an
 	// SLA has no tracked changes); otherwise they are accepted.
 	ShowChanges bool
+	// Original is the document as it is before the registry's view of it
+	// for this format (citations resolved, languages handed down, a
+	// title page made): what the file keeps as InQuire's document, and
+	// what a patch compares with what was read (nil: the one written).
+	Original *bundle.Bundle
 }
 
 // Version is the Scribus version written into the files.
@@ -53,6 +58,7 @@ const (
 const (
 	attrDoc         = "inquire"
 	attrFile        = "inquire-file" // an embedded picture's name in the bundle
+	attrAlt         = "alt"          // a picture's alternative text
 	fingerprintStub = "INQUIRE-FINGERPRINT"
 )
 
@@ -93,7 +99,6 @@ type writer struct {
 	marks    []string // Mark elements
 	noteDefs map[string]*model.Block
 	divs     map[string]*model.Block // the blocks of anchored frames, by name
-	listN    int
 	warned   map[string]bool
 
 	// writing into an existing document (patch)
@@ -297,11 +302,15 @@ func stamp(data []byte) ([]byte, error) {
 // intention is the document as InQuire has it (its text, metadata and
 // data), for the head of the main story.
 func (w *writer) intention() string {
-	nb := bundle.New(w.b.Meta.Kind)
-	nb.Meta = w.b.Meta
-	nb.Data, nb.DataTOML = w.b.Data, w.b.DataTOML
-	nb.StylesTOML, nb.LayoutTOML = w.b.StylesTOML, w.b.LayoutTOML
-	nb.SetBlocks(model.CloneBlocks(w.b.Doc.Blocks))
+	b := w.b
+	if w.o.Original != nil {
+		b = w.o.Original
+	}
+	nb := bundle.New(b.Meta.Kind)
+	nb.Meta = b.Meta
+	nb.Data, nb.DataTOML = b.Data, b.DataTOML
+	nb.StylesTOML, nb.LayoutTOML = b.StylesTOML, b.LayoutTOML
+	nb.SetBlocks(model.CloneBlocks(b.Doc.Blocks))
 	text := nb.Text()
 	return "\n    <PageItemAttributes>\n     " + newEl("ItemAttribute").a("Name", attrDoc).a("Type", "string").
 		a("Value", text).a("Parameter", fingerprintStub).a("Relationship", "none").a("RelationshipTo", "").
@@ -399,7 +408,7 @@ func (w *writer) masters(lay *layout.Layout) ([]string, []string) {
 			objs = append(objs, w.shapeObj(i, name, 0, 0, w.pw, w.ph, c))
 		}
 		if m.Image != "" {
-			objs = append(objs, w.imageObj("MASTEROBJECT", w.nextID(), i, scratchLeft, scratchTop, w.pw, w.ph, name, m.Image, false))
+			objs = append(objs, w.imageObj("MASTEROBJECT", w.nextID(), i, scratchLeft, scratchTop, w.pw, w.ph, name, m.Image, "", false))
 		}
 		for _, f := range lay.Frames(name) {
 			if f.Flow != "" {
@@ -410,7 +419,7 @@ func (w *writer) masters(lay *layout.Layout) ([]string, []string) {
 			}
 			if f.Image != "" {
 				objs = append(objs, w.imageObj("MASTEROBJECT", w.nextID(), i, scratchLeft+f.X.Pt(), scratchTop+f.Y.Pt(),
-					f.W.Pt(), f.H.Pt(), name, f.Image, false))
+					f.W.Pt(), f.H.Pt(), name, f.Image, "", false))
 			}
 			if f.Text != "" {
 				objs = append(objs, w.fixedObj(i, name, f))
@@ -441,7 +450,7 @@ func (w *writer) frameObj(kind string, page int, ox, oy float64, master string, 
 		fh = 72
 	}
 	if img := onlyPicture(bl); img != nil {
-		return w.imageObj(kind, w.nextID(), page, x, y, fw, fh, master, img.URL, img.Linked(), f.Name)
+		return w.imageObj(kind, w.nextID(), page, x, y, fw, fh, master, img.URL, img.Text, img.Linked(), f.Name)
 	}
 	st := w.newStory()
 	st.width, st.height = fw-4, fh // a frame's insets aside
@@ -514,7 +523,7 @@ func (w *writer) shapeObj(i int, master string, x, y, fw, fh float64, c string) 
 
 // imageObj is a picture frame: the picture embedded, or linked by its
 // path when it is a linked picture (or the bundle does not hold it).
-func (w *writer) imageObj(kind string, id, page int, x, y, fw, fh float64, master, src string, linked bool, name ...string) string {
+func (w *writer) imageObj(kind string, id, page int, x, y, fw, fh float64, master, src, alt string, linked bool, name ...string) string {
 	e := newEl(kind)
 	if kind == "FRAMEOBJECT" {
 		e.i("InID", page)
@@ -525,12 +534,17 @@ func (w *writer) imageObj(kind string, id, page int, x, y, fw, fh float64, maste
 		a("LOCALSCY", "1").a("LOCALX", "0").a("LOCALY", "0").a("LOCALROT", "0").a("PICART", "1").
 		a("SCALETYPE", "0").a("RATIO", "1").a("Pagenumber", "0")
 	data, have := w.b.Files[src]
-	inner := ""
+	var attrs []string
+	item := func(name, v string) {
+		attrs = append(attrs, newEl("ItemAttribute").a("Name", name).a("Type", "string").a("Value", v).a("Parameter", "").
+			a("Relationship", "none").a("RelationshipTo", "").a("AutoAddTo", "none").empty())
+	}
+	if alt != "" { // Scribus has no alternative text of its own
+		item(attrAlt, alt)
+	}
 	if have && !linked {
 		e.a("PFILE", "").a("isInlineImage", "1").a("inlineImageExt", ext(src)).a("ImageData", qCompress(data))
-		inner = "\n    <PageItemAttributes>\n     " + newEl("ItemAttribute").a("Name", attrFile).a("Type", "string").
-			a("Value", src).a("Parameter", "").a("Relationship", "none").a("RelationshipTo", "").a("AutoAddTo", "none").
-			empty() + "\n    </PageItemAttributes>"
+		item(attrFile, src)
 	} else {
 		e.a("PFILE", src).a("EMBEDDED", "0")
 	}
@@ -545,8 +559,9 @@ func (w *writer) imageObj(kind string, id, page int, x, y, fw, fh float64, maste
 		e.a("isInline", "1")
 	}
 	e.a("LAYER", "0").a("NEXTITEM", "-1").a("BACKITEM", "-1")
-	if inner != "" {
-		return "  " + e.open() + inner + "\n  </" + kind + ">\n"
+	if len(attrs) > 0 {
+		return "  " + e.open() + "\n    <PageItemAttributes>\n     " + strings.Join(attrs, "\n     ") +
+			"\n    </PageItemAttributes>\n  </" + kind + ">\n"
 	}
 	return "  " + e.empty() + "\n"
 }

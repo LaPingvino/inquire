@@ -32,6 +32,12 @@ func withOwn(s *style.Sheet) *style.Sheet {
 		for lvl := 2; lvl <= 9; lvl++ {
 			add(style.Paragraph, base+strconv.Itoa(lvl), style.Props{BasedOn: base})
 		}
+		if base == "ListNumber" { // for a list right after another: Scribus would count on
+			add(style.Paragraph, base+"Again", style.Props{BasedOn: base})
+			for lvl := 2; lvl <= 9; lvl++ {
+				add(style.Paragraph, base+strconv.Itoa(lvl)+"Again", style.Props{BasedOn: base + strconv.Itoa(lvl)})
+			}
+		}
 	}
 	return c
 }
@@ -82,9 +88,15 @@ func (w *writer) styles() string {
 			if strings.HasPrefix(name, "ListBullet") {
 				e.a("Bullet", "1").a("BulletStr", "•")
 			} else {
-				e.a("Numeration", "1").a("NumerationName", "default").i("NumerationLevel", lvl-1).
+				// a numbering of its own a level, so a nested item's
+				// number is not prefixed with its parents' (1.1.)
+				num := "inquire-" + strconv.Itoa(lvl)
+				if strings.HasSuffix(name, "Again") {
+					num += "-again"
+				}
+				e.a("Numeration", "1").a("NumerationName", num).a("NumerationLevel", "0").
 					a("NumerationFormat", "0").a("NumerationStart", "1").a("NumerationRestart", "0").
-					a("NumerationOther", "0").a("NumerationHigher", "0").a("NumerationPrefix", "").a("NumerationSuffix", ".")
+					a("NumerationOther", "1").a("NumerationHigher", "0").a("NumerationPrefix", "").a("NumerationSuffix", ".")
 			}
 		}
 		b.WriteString("  " + e.empty() + "\n")
