@@ -69,3 +69,14 @@ func TestPageFields(t *testing.T) {
 		t.Error("a header with the page number leaves InQuire's own on")
 	}
 }
+
+// Page 1's own furniture at its head and at its foot are two frames,
+// not one as tall as the page.
+func TestFirstPageRegions(t *testing.T) {
+	lay := &layout.Layout{}
+	lines := []Line{ln(1, 0.6, at(1, "Letterhead")), ln(1, 10.8, at(1, "Registered office"))}
+	if blocks, _ := furniture(lines, 1, lay); len(blocks) != 2 || len(lay.AnchoredFrames) != 2 ||
+		lay.AnchoredFrames[0].Region != layout.RegionHeader || lay.AnchoredFrames[1].Region != layout.RegionFooter {
+		t.Errorf("frames %+v", lay.AnchoredFrames)
+	}
+}

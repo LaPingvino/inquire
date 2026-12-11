@@ -194,7 +194,7 @@ func (t *tagged) blocks(e *Elem, depth int) []*model.Block {
 			add(&model.Block{Kind: model.Quote, Children: []*model.Block{p}, Attr: model.Attr{KV: []model.KV{{Key: roleQuote, Value: "1"}}}})
 		}
 		out = append(out, t.children(e, depth)...)
-	case typ == "P" && t.looks != nil && t.looks.level(t.lines[e]) > 0: // a heading by its looks
+	case typ == "P" && t.looks != nil && inFlow(e) && t.looks.level(t.lines[e]) > 0: // a heading by its looks
 		add(t.textBlock(e, &model.Block{Kind: model.Heading, Level: t.looks.level(t.lines[e])}))
 		out = append(out, t.children(e, depth)...)
 	case typ == "P" || typ == "Caption" || typ == "TOCI" || typ == "Lbl":
@@ -269,6 +269,25 @@ func (t *tagged) inPlace(bs []*model.Block) []*model.Block {
 		i += n - 1
 	}
 	return bs
+}
+
+// flow are the containers a heading told by its looks may be in: not a
+// list, a table, a note, a quotation.
+var flow = map[string]bool{"Document": true, "DocumentFragment": true, "Part": true, "Sect": true, "Div": true,
+	"Art": true, "Aside": true, "NonStruct": true, "Private": true, "StructTreeRoot": true, "": true}
+
+// inFlow: e is in the text's flow, in containers only (flow), up to a
+// frame (a Div, an Aside: its own flow, wherever it is anchored).
+func inFlow(e *Elem) bool {
+	for p := e.Parent; p != nil; p = p.Parent {
+		if p.Type == "Div" || p.Type == "Aside" {
+			return true
+		}
+		if !flow[p.Type] {
+			return false
+		}
+	}
+	return true
 }
 
 // joinHeadings makes a heading the next one goes on (the same level,

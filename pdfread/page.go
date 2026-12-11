@@ -216,9 +216,10 @@ func linesWith(page int, gs []glyph, tight bool) []Line {
 // a letter its text font lacks, drawn after the line it is in), into the
 // hole the line left for it. Such a glyph is drawn back (left of the
 // glyph before it), into a place no glyph covers, and ends where the
-// glyph after the hole starts (or nearly: the line's first letter); the
-// glyph drawn just before it is not that one (a right-to-left row is
-// drawn back glyph by glyph). A glyph over another (an accent drawn on
+// glyph after the hole starts (or nearly: the line's first letter); if
+// that is the glyph drawn just before it, the glyph drawn before that
+// ends where the hole starts (a right-to-left row is drawn back glyph by
+// glyph, none on the left of the one before). A glyph over another (an accent drawn on
 // its letter, a bold drawn twice) stays as drawn.
 //
 //nolint:gocyclo // one test a condition
@@ -227,7 +228,7 @@ func strays(row []glyph) []glyph {
 	for _, g := range row {
 		n := len(out)
 		em := g.size / 72
-		if em <= 0 || g.w <= 0 || n < 2 || strings.TrimSpace(g.s) == "" || g.x > out[n-1].x-0.5*em {
+		if em <= 0 || g.w <= 0 || n < 2 || strings.TrimSpace(g.s) == "" || g.x >= out[n-1].x-0.05*em {
 			out = append(out, g)
 			continue
 		}
@@ -246,7 +247,13 @@ func strays(row []glyph) []glyph {
 				at = k
 			}
 		}
-		if at < 0 || at == n-1 {
+		// the hole before the glyph drawn last: a hole only between two
+		// glyphs from left to right, the first ending where g starts (a
+		// right-to-left row's glyph before has none on its left)
+		if at == n-1 && !(out[n-2].x < out[n-1].x && out[n-2].x+out[n-2].w <= g.x+tol) {
+			at = -1
+		}
+		if at < 0 {
 			out = append(out, g)
 			continue
 		}

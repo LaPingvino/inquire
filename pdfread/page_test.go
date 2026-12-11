@@ -75,3 +75,25 @@ func TestLetterspaced(t *testing.T) {
 		t.Errorf("got %q", ls[0].Text())
 	}
 }
+
+// A narrow letter drawn after its line into the hole before the line's
+// last letter goes in that hole.
+func TestStrayBeforeLast(t *testing.T) {
+	row := []glyph{
+		{x: 1, y: 1, size: 11, w: 0.08, s: "a"},
+		{x: 1.115, y: 1, size: 11, w: 0.08, s: "o"},
+		{x: 1.08, y: 1, size: 11, w: 0.035, s: "j"},
+	}
+	if got := rowText(strays(row)); got != "ajo" {
+		t.Errorf("got %q", got)
+	}
+	// the same narrow glyph two glyphs into a right-to-left row stays
+	rtl := []glyph{
+		{x: 1.2, y: 1, size: 11, w: 0.08, s: "א"},
+		{x: 1.115, y: 1, size: 11, w: 0.08, s: "ב"},
+		{x: 1.08, y: 1, size: 11, w: 0.035, s: "ג"},
+	}
+	if got := rowText(strays(rtl)); got != "אבג" {
+		t.Errorf("right to left: %q", got)
+	}
+}

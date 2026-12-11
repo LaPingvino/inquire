@@ -100,17 +100,22 @@ func furniture(lines []Line, n int, lay *layout.Layout) (blocks []*model.Block, 
 		}
 		return layout.RegionHeader
 	}
-	if len(first) > 0 {
-		sort.SliceStable(first, func(a, b int) bool { return first[a].Y < first[b].Y })
+	sort.SliceStable(first, func(a, b int) bool { return first[a].Y < first[b].Y })
+	for _, reg := range []string{layout.RegionHeader, layout.RegionFooter} { // page 1's header, its footer
+		var ls []Line
 		var texts [][]model.Inline
 		for _, l := range first {
-			texts = append(texts, []model.Inline{model.T(l.Text())})
+			if region([]Line{l}) == reg {
+				ls = append(ls, l)
+				texts = append(texts, []model.Inline{model.T(l.Text())})
+			}
 		}
-		name := "First_" + region(first)
-		if runFrom == 1 { // a page 1 that has the running lines too: its own are not its header
-			lost = append(lost, fmt.Sprintf("page 1's furniture beside its running %s: %s", region(first), quoted(first)))
-		} else {
-			add(name, region(first), 1, "", first, texts)
+		switch {
+		case len(ls) == 0:
+		case runFrom == 1: // a page 1 that has the running lines too: its own are not its header
+			lost = append(lost, fmt.Sprintf("page 1's furniture beside the running lines: %s", quoted(ls)))
+		default:
+			add("First_"+reg, reg, 1, "", ls, texts)
 		}
 	}
 	numbered := false // a frame has the page number: no other at the foot

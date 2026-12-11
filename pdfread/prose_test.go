@@ -126,3 +126,16 @@ func TestLooksLevel(t *testing.T) {
 		t.Error("tagsHeadings")
 	}
 }
+
+// A heading is told by its looks in the text's flow only: a short bold
+// list item is no heading.
+func TestLooksInFlow(t *testing.T) {
+	doc := &Elem{Type: "Document"}
+	p := &Elem{Type: "P", Parent: doc}
+	item := &Elem{Type: "P", Parent: &Elem{Type: "LBody", Parent: &Elem{Type: "LI", Parent: &Elem{Type: "L", Parent: doc}}}}
+	// a frame anchored in a paragraph is a flow of its own
+	framed := &Elem{Type: "P", Parent: &Elem{Type: "Div", Parent: &Elem{Type: "P", Parent: doc}}}
+	if !inFlow(p) || inFlow(item) || !inFlow(framed) {
+		t.Errorf("inFlow: paragraph %v, list item %v, in a frame %v", inFlow(p), inFlow(item), inFlow(framed))
+	}
+}
