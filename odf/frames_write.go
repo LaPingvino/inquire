@@ -38,6 +38,53 @@ var wrapOut = map[string]string{layout.WrapNone: "none", layout.WrapLeft: "left"
 // graphicStyle is the automatic graphic style a fresh frame is drawn in.
 func (w *writer) graphicStyle(f layout.Frame, picture bool) string {
 	var a strings.Builder
+	a.WriteString(placeAttrs(f))
+	switch {
+	case f.Background != "":
+		a.WriteString(` fo:background-color="` + office.Attr(f.Background) + `"`)
+	case !picture && f.Image == "":
+		// without it LibreOffice paints a text frame white over what is
+		// under it (a picture frame, a frame's text)
+		a.WriteString(` style:background-transparency="100%"`)
+	}
+	if f.Border != "" {
+		a.WriteString(` fo:border="` + office.Attr(borderSpec(f.Border)) + `"`)
+	} else {
+		a.WriteString(` fo:border="none"`)
+	}
+	a.WriteString(paddingOut(f.Padding) + marginAttrs(f))
+	parent := "Frame"
+	if picture {
+		parent = "Graphics"
+	}
+	props := `<style:graphic-properties` + a.String() + `/>`
+	if bg := w.backgroundImage(f.Image); bg != "" && !picture { // a picture behind its text
+		props = `<style:graphic-properties` + a.String() + `>` + bg + `</style:graphic-properties>`
+	}
+	return w.autoStyle("graphic", ` style:parent-style-name="`+parent+`"`, props)
+}
+
+// marginAttrs are a frame's margins as fo:margin-*.
+func marginAttrs(f layout.Frame) string {
+	if f.Margin == nil {
+		return ""
+	}
+	box, err := units.ParseBox(f.Margin)
+	if err != nil {
+		return ""
+	}
+	var a strings.Builder
+	for i, side := range []string{"top", "right", "bottom", "left"} {
+		l := units.Length(box[i])
+		a.WriteString(` fo:margin-` + side + `="` + ptLen(&l) + `"`)
+	}
+	return a.String()
+}
+
+// placeAttrs are a frame's wrapping, stacking and alignment as a graphic
+// style's properties.
+func placeAttrs(f layout.Frame) string {
+	var a strings.Builder
 	if v := wrapOut[f.Wrap]; v != "" {
 		a.WriteString(` style:wrap="` + v + `"`)
 	}
@@ -61,29 +108,7 @@ func (w *writer) graphicStyle(f layout.Frame, picture bool) string {
 	} else if f.Y != 0 {
 		a.WriteString(` style:vertical-pos="from-top" style:vertical-rel="baseline"`) // raised (lowered) by its y
 	}
-	if f.Background != "" {
-		a.WriteString(` fo:background-color="` + office.Attr(f.Background) + `"`)
-	}
-	if f.Border != "" {
-		a.WriteString(` fo:border="` + office.Attr(borderSpec(f.Border)) + `"`)
-	} else {
-		a.WriteString(` fo:border="none"`)
-	}
-	p := f.Padding
-	a.WriteString(` fo:padding="` + ptLen(&p) + `"`)
-	if f.Margin != nil {
-		if box, err := units.ParseBox(f.Margin); err == nil {
-			for i, side := range []string{"top", "right", "bottom", "left"} {
-				l := units.Length(box[i])
-				a.WriteString(` fo:margin-` + side + `="` + ptLen(&l) + `"`)
-			}
-		}
-	}
-	parent := "Frame"
-	if picture {
-		parent = "Graphics"
-	}
-	return w.autoStyle("graphic", ` style:parent-style-name="`+parent+`"`, `<style:graphic-properties`+a.String()+`/>`)
+	return a.String()
 }
 
 // frameSize is a new draw:frame's size attributes: its width (the
@@ -105,7 +130,7 @@ func (w *writer) frameSize(f layout.Frame, picture bool) string {
 	if !f.Grow && f.H > 0 {
 		s.WriteString(` svg:height="` + l(f.H) + `"`)
 	}
-	if f.Radius > 0 {
+	if f.Radius > 0 && picture { // (a text frame with corners is a shape)
 		s.WriteString(` draw:corner-radius="` + l(f.Radius) + `"`)
 	}
 	return s.String()
@@ -114,14 +139,44 @@ func (w *writer) frameSize(f layout.Frame, picture bool) string {
 // freshFrame is a frame's block as a new draw:frame.
 func (w *writer) freshFrame(b *model.Block) string {
 	f := w.frameOf(b)
-	picture := b.Kind == model.Para
+	pic := layout.FramePicture(b)
+	picture := pic != nil
+	if !picture && f.Radius > 0 {
+		return w.freshShape(b, f) // rounded: a shape holding the text
+	}
+	var s strings.Builder
+	fmt.Fprintf(&s, `<draw:frame draw:style-name="%s"`, w.graphicStyle(f, picture))
+	s.WriteString(placeOf(f))
+	l := func(v units.Length) string { return ptLen(&v) }
+	s.WriteString(w.frameSize(f, picture))
+	s.WriteString(` draw:z-index="` + strconv.Itoa(zIndex(f.Z)) + `">`)
+	if picture {
+		img, in := "", *pic
+		x := w.picture(&in)
+		if i, j := strings.Index(x, "<draw:image"), strings.Index(x, "</draw:frame>"); i >= 0 && j > i {
+			img = x[i:j]
+		}
+		s.WriteString(img + "</draw:frame>")
+		return s.String()
+	}
+	s.WriteString("<draw:text-box")
+	if f.Grow && f.H > 0 {
+		s.WriteString(` fo:min-height="` + l(f.H) + `"`)
+	}
+	s.WriteString(">")
+	s.WriteString(w.frameText(b, false) + "</draw:text-box></draw:frame>")
+	return s.String()
+}
+
+// placeOf is a fresh frame's name, anchor and place: the attributes of
+// its draw:frame (or shape) after its style.
+func placeOf(f layout.Frame) string {
 	var s strings.Builder
 	anchor := map[string]string{layout.AnchorPage: "page", layout.AnchorChar: "as-char"}[f.Anchor]
 	if anchor == "" {
 		anchor = "paragraph"
 	}
-	fmt.Fprintf(&s, `<draw:frame draw:style-name="%s" draw:name="%s" text:anchor-type="%s"`,
-		w.graphicStyle(f, picture), office.Attr(f.Name), anchor)
+	fmt.Fprintf(&s, ` draw:name="%s" text:anchor-type="%s"`, office.Attr(f.Name), anchor)
 	if anchor == "page" {
 		fmt.Fprintf(&s, ` text:anchor-page-number="%d"`, max(f.Page, 1))
 	}
@@ -132,41 +187,31 @@ func (w *writer) freshFrame(b *model.Block) string {
 	if f.VPos == "" {
 		s.WriteString(` svg:y="` + l(f.Y) + `"`)
 	}
-	s.WriteString(w.frameSize(f, picture))
-	s.WriteString(` draw:z-index="` + strconv.Itoa(zIndex(f.Z)) + `">`)
-	if picture {
-		img := ""
-		for _, in := range b.Inlines {
-			if in.Kind == model.Image {
-				x := w.picture(&in)
-				if i, j := strings.Index(x, "<draw:image"), strings.Index(x, "</draw:frame>"); i >= 0 && j > i {
-					img = x[i:j]
-				}
-				break
-			}
-		}
-		s.WriteString(img + "</draw:frame>")
-		return s.String()
-	}
-	s.WriteString("<draw:text-box")
-	if f.Grow && f.H > 0 {
-		s.WriteString(` fo:min-height="` + l(f.H) + `"`)
-	}
-	s.WriteString(">")
-	n := 0
+	return s.String()
+}
+
+// frameText is a text frame's blocks as its text box's elements (a
+// paragraph at least); endPara: ending with a paragraph (a shape's text
+// cannot end with a table in LibreOffice).
+func (w *writer) frameText(b *model.Block, endPara bool) string {
+	var s strings.Builder
+	n, last := 0, ""
 	hold, waiting := w.holdFrames, w.pending
 	w.holdFrames, w.pending = false, nil                       // a frame in a frame stands in a paragraph of its own;
 	defer func() { w.holdFrames, w.pending = hold, waiting }() // those waiting wait for one after it
-	for _, c := range b.Children {
+	for _, c := range layout.FrameBlocks(b) {
 		for _, u := range unitsOf(c) {
-			s.WriteString(w.unitXML(u, nil))
+			x := w.unitXML(u, nil)
+			s.WriteString(x)
+			if x != "" {
+				last = x
+			}
 			n++
 		}
 	}
-	if n == 0 {
+	if n == 0 || endPara && !strings.HasPrefix(last, "<text:p") && !strings.HasPrefix(last, "<text:h") {
 		s.WriteString("<text:p/>") // a text box holds a paragraph at least
 	}
-	s.WriteString("</draw:text-box></draw:frame>")
 	return s.String()
 }
 
@@ -232,12 +277,11 @@ func picFrames(p *office.Node) []*office.Node {
 // tags kept and the text box's elements patched as the body's are; a
 // frame that is no longer the kind it was is written fresh.
 func (p *patcher) frameXML(b *model.Block, orig *office.Node) string {
-	tb := orig.Child(Draw, "text-box")
-	if b.Kind != model.Div || tb == nil {
+	if b.Kind != model.Div || frameKind(orig) != "text" {
 		return p.freshFrame(b)
 	}
 	name := layout.FrameOf(b)
-	els := majors(tb)
+	els := frameEls(orig)
 	var fe *office.FrameEntry
 	for i := range p.idx.Frames {
 		if p.idx.Frames[i].Name == name {

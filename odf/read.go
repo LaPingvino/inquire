@@ -324,6 +324,11 @@ func (r *reader) readPage(pp *office.Node) {
 	if len(box) == 4 {
 		r.page["margins"] = office.Margins(box[0], box[1], box[2], box[3])
 	}
+	if m := r.props[office.PropPrefix+"page-margins"]; m != "" { // the margins InQuire's page had (its header or footer moved them)
+		if _, err := units.ParseBox(m); err == nil {
+			r.page["margins"] = m
+		}
+	}
 	if c := pp.Child(Style, "columns"); c != nil && atoi(c.Get(FO, "column-count")) > 1 {
 		r.layout.Page.Columns = atoi(c.Get(FO, "column-count"))
 		if g := readLen(c.Get(FO, "column-gap")); g != nil {

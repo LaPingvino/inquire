@@ -1,0 +1,713 @@
++++
+# A two-page newsletter (lorem ipsum, made for the corpus): the story
+# flows through master frames, two columns beside a sidebar under the
+# masthead on page 1 and three columns after; page-anchored masthead,
+# picture and text frames, a rounded footer frame with a box padding,
+# grid tables. Fresh ODT and DOCX write the flow as linked text boxes.
+[meta]
+title = "Newsletter in a frame chain"
+author = "InQuire corpus"
+lang = "la"
+date = "2026-12-11"
+
+[styles.paragraph.Normal]
+font = "Arial"
+size = "9pt"
+line-height = "104%"
+space-after = "4pt"
+color = "#000000"
+
+[styles.paragraph.Body]
+based-on = "Normal"
+
+[styles.paragraph.Headline]
+based-on = "Normal"
+size = "11pt"
+bold = true
+space-before = "2.1mm"
+space-after = "2.1mm"
+keep-with-next = true
+
+[styles.paragraph.Lead]
+based-on = "Normal"
+bold = true
+
+[styles.paragraph.Subhead]
+based-on = "Normal"
+bold = true
+space-before = "9pt"
+space-after = "0pt"
+keep-with-next = true
+
+[styles.paragraph.Byline]
+based-on = "Normal"
+italic = true
+align = "right"
+space-after = "2.1mm"
+
+[styles.paragraph.Caption]
+based-on = "Normal"
+size = "7pt"
+space-after = "0pt"
+
+[styles.paragraph.Photo]
+based-on = "Normal"
+align = "center"
+space-after = "2pt"
+
+[styles.paragraph.Place]
+based-on = "Normal"
+size = "11pt"
+bold = true
+space-after = "0pt"
+
+[styles.paragraph.NewsTitle]
+based-on = "Normal"
+size = "28pt"
+bold = true
+align = "right"
+space-after = "0pt"
+
+[styles.paragraph.Website]
+based-on = "Normal"
+size = "11pt"
+bold = true
+align = "right"
+color = "#0000cc"
+space-after = "0pt"
+
+[styles.paragraph.BarText]
+based-on = "Normal"
+size = "10pt"
+bold = true
+color = "#ffffff"
+tabs = "8.66cm center; 17.07cm right"
+space-after = "0pt"
+
+[styles.paragraph.SidebarHead]
+based-on = "Normal"
+size = "8pt"
+bold = true
+italic = true
+align = "right"
+space-after = "0pt"
+
+[styles.paragraph.SidebarName]
+based-on = "Normal"
+size = "8pt"
+bold = true
+space-after = "0pt"
+
+[styles.paragraph.SidebarText]
+based-on = "Normal"
+size = "7pt"
+space-after = "0pt"
+
+[styles.paragraph.SidebarMail]
+based-on = "Normal"
+size = "7pt"
+color = "#0000cc"
+underline = true
+space-after = "0pt"
+
+[styles.paragraph.ColophonLabel]
+based-on = "Normal"
+size = "8pt"
+bold = true
+space-after = "0pt"
+
+[styles.paragraph.ColophonText]
+based-on = "Normal"
+size = "8pt"
+space-after = "0pt"
+
+[layout.page]
+paper = "a4"
+margins = "2cm"
+page-numbers = false
+space-at-top = true
+
+[layout.master.First]
+frames = [
+  { name = "col1", x = "2cm", y = "6.75cm", w = "5.535cm", h = "19.55cm", flow = "main" },
+  { name = "col2", x = "7.733cm", y = "6.75cm", w = "5.535cm", h = "19.55cm", flow = "main" },
+]
+
+[layout.master.Rest]
+frames = [
+  { name = "col1", x = "2cm", y = "2cm", w = "5.535cm", h = "24.3cm", flow = "main" },
+  { name = "col2", x = "7.733cm", y = "2cm", w = "5.535cm", h = "24.3cm", flow = "main" },
+  { name = "col3", x = "13.465cm", y = "2cm", w = "5.535cm", h = "24.3cm", flow = "main" },
+]
+
+[[layout.sequence]]
+master = "First"
+pages = 1
+
+[[layout.sequence]]
+master = "Rest"
+
+[[layout.frames]]
+name = "Emblem"
+anchor = "page"
+page = 1
+x = "2cm"
+y = "2cm"
+w = "2.82cm"
+h = "3.34cm"
+wrap = "through"
+z = 3
+padding = "0cm"
+
+[[layout.frames]]
+name = "Place"
+anchor = "page"
+page = 1
+x = "2cm"
+y = "5.4cm"
+w = "2.82cm"
+h = "0.45cm"
+wrap = "through"
+z = 3
+padding = "0cm"
+
+[[layout.frames]]
+name = "Logo"
+anchor = "page"
+page = 1
+x = "10.72cm"
+y = "2.05cm"
+w = "8.28cm"
+h = "1.02cm"
+wrap = "through"
+z = 3
+padding = "0cm"
+
+[[layout.frames]]
+name = "Title"
+anchor = "page"
+page = 1
+x = "10.72cm"
+y = "3.3cm"
+w = "8.28cm"
+h = "1.2cm"
+wrap = "through"
+z = 3
+padding = "0cm"
+
+[[layout.frames]]
+name = "Website"
+anchor = "page"
+page = 1
+x = "13.5cm"
+y = "5.32cm"
+w = "5.5cm"
+h = "0.45cm"
+wrap = "through"
+z = 3
+padding = "0cm"
+
+[[layout.frames]]
+name = "BlueBar"
+anchor = "page"
+page = 1
+x = "1.8cm"
+y = "5.87cm"
+w = "17.31cm"
+h = "0.68cm"
+wrap = "none"
+z = 3
+padding = "0cm"
+
+[[layout.frames]]
+name = "BlueBarText"
+anchor = "page"
+page = 1
+x = "1.8cm"
+y = "5.87cm"
+w = "17.31cm"
+h = "0.68cm"
+wrap = "through"
+z = 4
+padding = "0.15cm 0.12cm"
+
+[[layout.frames]]
+name = "Sidebar"
+anchor = "page"
+page = 1
+x = "13.54cm"
+y = "6.55cm"
+w = "5.5cm"
+h = "19.95cm"
+wrap = "left"
+z = 2
+background = "#e4f2f4"
+border = "0.035cm #469fbe"
+padding = "0.15cm"
+
+[[layout.frames]]
+name = "PhotoPage1"
+anchor = "paragraph"
+w = "5.53cm"
+h = "7.05cm"
+hpos = "center"
+wrap = "none"
+z = 5
+padding = "0cm"
+margin = "0.2cm 0cm 0.2cm 0cm"
+
+[[layout.frames]]
+name = "PhotoPage2"
+anchor = "paragraph"
+w = "5.53cm"
+h = "4.55cm"
+hpos = "center"
+wrap = "none"
+z = 5
+padding = "0cm"
+margin = "0.2cm 0cm 0.2cm 0cm"
+
+[[layout.frames]]
+name = "Colophon"
+anchor = "page"
+region = "footer"
+page = 1
+x = "2cm"
+y = "26.5cm"
+w = "17cm"
+h = "1cm"
+wrap = "none"
+z = 2
+background = "#ddef4a"
+border = "0.035cm #469fbe"
+radius = "0.15cm"
+padding = "0.1cm 0.3cm 0.1cm 0.2cm"
++++
+::: {#Emblem frame=Emblem}
+{.Photo}
+![](assets/newsletter-emblem.jpg){width=2.82cm}
+:::
+
+::: {#Place frame=Place}
+{.Place}
+Pariatur Non
+:::
+
+::: {#Logo frame=Logo}
+{.Photo}
+![](assets/newsletter-logo.png){width=8.28cm}
+:::
+
+::: {#Title frame=Title}
+{.NewsTitle}
+LoremIpsum
+:::
+
+::: {#Website frame=Website}
+{.Website}
+www.example.org
+:::
+
+{#BlueBar frame=BlueBar}
+![](assets/newsletter-bar.png){width=17.31cm height=0.68cm}
+
+::: {#BlueBarText frame=BlueBarText}
+{.BarText}
+Proident 13	Veniam 8	pariatur 2011
+:::
+
+::: {#Colophon frame=Colophon}
+::: {table=grid columns="2.57cm 14.03cm"}
+::: {table=row}
+::: {table=cell padding=0cm}
+{.ColophonLabel}
+Reprehenderit:
+:::
+
+::: {table=cell padding=0cm}
+{.ColophonText}
+Aliqua Tempor-Occaecat, Reprehenderit 33, 0000 EU SED, qui. 0000-000000, cum 084-0000000, a-nisi: labore.dolore@vel.example
+:::
+:::
+:::
+:::
+
+
+::: {#Sidebar frame=Sidebar}
+
+::: {table=grid columns="1.62cm 3.51cm"}
+
+::: {table=row height=0.75cm}
+
+::: {table=cell colspan=2 padding=0cm valign=bottom}
+
+{.SidebarHead}
+Adipiscing
+
+:::
+:::
+
+::: {table=row height=1.82cm}
+
+::: {table=cell padding=0cm}
+
+{.Photo align=left}
+![](assets/newsletter-portrait.jpg){width=1cm}
+
+:::
+
+::: {table=cell padding=0cm}
+
+{.SidebarName}
+Non sed Laborum
+
+{.SidebarText}
+(reprehenderit)
+
+{.SidebarText}
+Occaecat Lorem & Pariatur
+
+{.SidebarMail}
+qui.cum.eiusmod@vel.example
+
+{.SidebarText}
+0000-000000
+
+:::
+:::
+
+::: {table=row height=1.82cm}
+
+::: {table=cell padding=0cm}
+
+{.Photo align=left}
+![](assets/newsletter-portrait.jpg){width=1cm}
+
+:::
+
+::: {table=cell padding=0cm}
+
+{.SidebarName}
+Nec et Proident
+
+{.SidebarText}
+(reprehenderit)
+
+{.SidebarText}
+Consectetur Exercitation
+
+{.SidebarMail}
+a.ut.deserunt@veniam.example
+
+{.SidebarText}
+0000-000000
+
+:::
+:::
+
+::: {table=row height=1.82cm}
+
+::: {table=cell padding=0cm}
+
+{.Photo align=left}
+![](assets/newsletter-portrait.jpg){width=1cm}
+
+:::
+
+::: {table=cell padding=0cm}
+
+{.SidebarName}
+Ipsum est Amet
+
+{.SidebarText}
+Aliqua Ullamco Occaecat
+
+{.SidebarMail}
+dolor.laborum@tempor.ex
+
+{.SidebarText}
+0000-000000
+
+:::
+:::
+
+::: {table=row height=1.82cm}
+
+::: {table=cell padding=0cm}
+
+{.Photo align=left}
+![](assets/newsletter-portrait.jpg){width=1cm}
+
+:::
+
+::: {table=cell padding=0cm}
+
+{.SidebarName}
+Labore Dolore
+
+{.SidebarText}
+(reprehenderit)
+
+{.SidebarText}
+Reprehenderit Magna
+
+{.SidebarMail}
+id-sit@fugiat.non
+
+{.SidebarText}
+0000-000000
+
+:::
+:::
+
+::: {table=row height=1.82cm}
+
+::: {table=cell padding=0cm}
+
+{.Photo align=left}
+![](assets/newsletter-portrait.jpg){width=1cm}
+
+:::
+
+::: {table=cell padding=0cm}
+
+{.SidebarName}
+Enim Mollit
+
+{.SidebarText}
+Reprehenderit Minim
+
+{.SidebarMail}
+quis4sed@nulla.qui
+
+{.SidebarText}
+0000-000000
+
+:::
+:::
+
+::: {table=row height=1.82cm}
+
+::: {table=cell padding=0cm}
+
+{.Photo align=left}
+![](assets/newsletter-portrait.jpg){width=1cm}
+
+:::
+
+::: {table=cell padding=0cm}
+
+{.SidebarName}
+Cillum ac Lorem
+
+{.SidebarText}
+Pariatur Ipsum & Proident
+
+{.SidebarMail}
+reprehenderit@eiusmod.cum
+
+{.SidebarText}
+0000-000000
+
+:::
+:::
+
+::: {table=row height=0.75cm}
+
+::: {table=cell colspan=2 padding=0cm valign=bottom}
+
+{.SidebarHead}
+Reprehenderit
+
+:::
+:::
+
+::: {table=row height=1.82cm}
+
+::: {table=cell padding=0cm}
+
+{.Photo align=left}
+![](assets/newsletter-portrait.jpg){width=1cm}
+
+:::
+
+::: {table=cell padding=0cm}
+
+{.SidebarName}
+Veniam Ullamco
+
+{.SidebarText}
+Aliqua Laborum Deserunt
+
+{.SidebarMail}
+reprehenderit1@eiusmod.vel
+
+{.SidebarText}
+06-00000000
+
+:::
+:::
+
+::: {table=row height=1.82cm}
+
+::: {table=cell padding=0cm}
+:::
+
+::: {table=cell padding=0cm}
+
+{.SidebarName}
+Occaecat
+
+{.SidebarText}
+Consectetur Pariatur
+
+{.SidebarMail}
+dolor
+
+{.SidebarText}
+proident
+
+:::
+:::
+
+::: {table=row height=0.75cm}
+
+::: {table=cell colspan=2 padding=0cm valign=bottom}
+
+{.SidebarHead}
+Reprehenderit
+
+:::
+:::
+
+::: {table=row height=1.82cm}
+
+::: {table=cell padding=0cm}
+
+{.Photo align=left}
+![](assets/newsletter-portrait.jpg){width=1cm}
+
+:::
+
+::: {table=cell padding=0cm}
+
+{.SidebarName}
+Duis Incididunt
+
+{.SidebarText}
+(reprehenderit)
+
+{.SidebarMail}
+reprehenderit@magna.nec
+
+{.SidebarText}
+06-00000000
+
+:::
+:::
+
+:::
+:::
+
+{.Headline}
+Est eu adipiscing
+
+{.Lead}
+Tempor in ullamco LoremIpsum sit 2011. Non esse labore et deserunt dolore nisi laborum ut. Minim consectetur sed excepteur. Cupidatat anim ad qui ex fugiat cum mollit id voluptate cillum'a eiusmod. Ac ullamco veniam reprehenderit exercitation eu aliqua laborum occaecat in pariatur vel et nulla ut amet eiusmod reprehenderit excepteur ad proident tempor. Ullamco nec labore ex est Consectetur enim sit quis incididunt non lorem duis.
+
+{.Body}
+Ipsum id reprehenderit dolore ac eu Sed qui adipiscing cum vel esse fugiat dolor magna deserunt. Nec laborum Est 2025 exercitation, sit eiusmod mollit in et cupidatat occaecat non Sed ut 2025. Voluptate cillum ad nisi ex minim, incididunt, ullamco, excepteur, pariatur id adipiscing. Nulla ac qui veniam eu anim lorem proident cum cupidatat voluptate. Consectetur, deserunt in consectetur. Incididunt laborum amet et vel ut eiusmod nec ad enim. Est ex occaecat id ullamco aliqua tempor ac laborum. Quis eu duis labore dolore, reprehenderit ipsum in fugiat esse et ut mollit, nisi ad excepteur ex adipiscing dolor. Anim id sit incididunt ac cillum veniam eu non eiusmod magna.
+
+{.Subhead}
+Minim in cupidatat
+
+{.Body}
+Sed et reprehenderit ut qui exercitation aliqua cum consectetur. A nulla amet ad tempor pariatur vel enim labore lorem. Ex reprehenderit proident id ac consectetur deserunt quis exercitation ipsum duis nec eu dolor in esse nisi magna et voluptate ut ullamco. Est excepteur ad laborum adipiscing anim sit non eiusmod. Amet sed dolore occaecat qui cum ullamco, vel laborum nec ex pariatur id ac incididunt est cupidatat Eiusmod (enim consectetur quis sit voluptate) minim duis non eu proident. In et ullamco nulla deserunt sed reprehenderit laborum.
+
+{.Body}
+Esse ut fugiat qui mollit nisi ad? Cum, anim ex amet occaecat vel pariatur cillum enim id Nec. Est veniam reprehenderit exercitation exercitation. Sit excepteur lorem quis non sed duis ipsum qui cum esse dolor ac proident. Adipiscing nisi eu deserunt aliqua eiusmod. Anim in et amet enim incididunt quis ut reprehenderit ad duis esse consectetur vel tempor ex nec ullamco id nisi laborum cupidatat labore. Est dolore anim ac sit eiusmod eu exercitation in magna amet.
+
+{.Body}
+Voluptate minim et non sed ut qui fugiat enim quis occaecat duis esse Cum ad Nulla. Vel nec est mollit ex adipiscing. Id sit nisi non ullamco anim lorem ac sed qui Cum cillum. *_Vel veniam a nec est ipsum incididunt eu sit pariatur 2012 non._*
+
+{.Byline}
+Sed qui Laborum
+
+::: {#PhotoPage1 frame=PhotoPage1}
+{.Photo}
+![](assets/newsletter-photo1.jpg){width=4.71cm}
+
+{.Caption}
+Amet: Aliqua Tempor
+:::
+
+{.Headline}
+Labore in Enim
+
+{.Lead}
+Dolor excepteur cum cupidatat et vel proident magna dolore quis: voluptate ut minim nec eiusmod. Fugiat mollit Duis Cillum ad ex id deserunt ac adipiscing est sit incididunt reprehenderit. Non sed esse ullamco qui reprehenderit cum exercitation nisi exercitation vel excepteur. Eu veniam anim amet occaecat nec est enim.
+
+{.Body}
+Aliqua in Quis: sit adipiscing- et reprehenderit duis tempor non pariatur sed incididunt. Qui nulla, ut cum esse exercitation nisi exercitation ad proident vel ex reprehenderit, lorem anim laborum id nec Labore ac Amet. Eu consectetur adipiscing enim in dolore, et quis duis est esse ut fugiat reprehenderit ad ipsum ex dolor sit mollit non cillum id magna nisi sed deserunt qui anim cupidatat ac eu amet enim in occaecat reprehenderit et minim nulla. Cum eiusmod quis ullamco incididunt ut voluptate duis adipiscing reprehenderit ad pariatur. Ex id esse laborum vel ac veniam. Eu aliqua consectetur nisi tempor nec est proident. Sit reprehenderit labore anim amet in et dolore excepteur. Ut cupidatat non sed voluptate enim exercitation ad reprehenderit quis ex exercitation qui Eiusmod: “Cum id incididunt fugiat vel mollit duis consectetur cillum ullamco ac nec est veniam consectetur eu sit aliqua non adipiscing. Lorem tempor sed incididunt esse deserunt nisi qui laborum. Excepteur: “Labore in Anim” et cum reprehenderit dolore ut consectetur exercitation ad consectetur vel ipsum occaecat.”
+
+{.Subhead}
+Cupidatat fugiat
+
+{.Body}
+Amet nec est Dolor, ex reprehenderit id consectetur sit non eiusmod, pariatur sed enim ac adipiscing incididunt voluptate qui mollit cum vel quis nec excepteur cillum veniam cupidatat. Exercitation est ullamco magna sit non duis sed esse consectetur qui aliqua nisi laborum eu cum anim eiusmod tempor in adipiscing minim reprehenderit et nulla vel nec reprehenderit labore ut amet.
+
+{.Body}
+Enim ad incididunt est adipiscing ex proident id ac sit lorem non eu “deserunt” reprehenderit quis duis ipsum in. Dolore fugiat sed esse et qui mollit ut ullamco, ad nisi occaecat. Ex cillum veniam anim. Cum vel Dolor: “Id nec magna voluptate est amet aliqua enim excepteur exercitation ac pariatur sit cupidatat”.
+
+{.Subhead}
+Tempor
+
+{.Body}
+Non Minim Exercitation labore sed dolore qui eu voluptate quis cum laborum consectetur in reprehenderit nulla duis fugiat incididunt consectetur vel et excepteur esse nec ut cupidatat exercitation lorem. Ad proident Est ipsum ex nisi id mollit sit anim reprehenderit non dolor deserunt sed cillum ac qui amet eu occaecat cum Eiusmod enim Magna in Minim. Vel veniam, quis nec duis est sit non esse. Nisi anim consectetur pariatur amet nulla voluptate sed qui cum enim proident lorem et ut ipsum ullamco deserunt excepteur occaecat dolor. Ad ex vel aliqua tempor id laborum eiusmod ac labore magna Quis eu in duis nec est cupidatat. Ullamco minim et esse dolore sit pariatur nisi, laborum ut. Non fugiat sed Mollit ad Anim ex voluptate, qui cillum id ac cum eu proident consectetur. In consectetur deserunt vel et, exercitation veniam, eiusmod ut nulla ad ex lorem nec est ipsum ullamco. Id aliqua ac occaecat amet dolor tempor.
+
+{.Byline}
+Labore Dolore
+
+::: {#PhotoPage2 frame=PhotoPage2}
+{.Photo}
+![](assets/newsletter-photo2.png){width=5.53cm}
+
+{.Caption}
+Excepteur Magna Reprehenderit, fugiat cupidatat Laborum Minim. Enim: Mollit Cillum
+:::
+
+{.Headline}
+Eiusmod Nulla
+
+{.Lead}
+Sit non ullamco Laborum Lorem ipsum adipiscing eu quis veniam'a eiusmod. Sed pariatur ullamco, dolor in duis esse.
+
+{.Body}
+Et incididunt ut -laborum magna proident ad aliqua. Ex reprehenderit nisi anim deserunt occaecat. Eiusmod voluptate, id tempor amet ac minim pariatur labore ullamco. Enim eu in laborum quis qui reprehenderit duis et dolore esse. Ut nulla excepteur lorem eiusmod fugiat ad cum proident mollit nisi ipsum cillum (dolor) veniam ex vel adipiscing aliqua tempor magna. Id labore dolore ac exercitation anim amet. Eu nec in enim est fugiat.
+
+{.Body}
+Sit et mollit non ut cupidatat quis ad sed ex minim cillum. Id qui duis esse nisi ullamco anim. Cum amet nulla consectetur enim laborum exercitation. Deserunt vel quis duis esse nec reprehenderit.
+
+{.Subhead}
+Veniam occaecat voluptate
+
+{.Body}
+Lorem ac eu aliqua est in sit tempor. Labore et ut incididunt. Eiusmod non, nisi ipsum ad sed dolore ex excepteur anim amet dolor ullamco pariatur. Id qui laborum ac proident eu magna minim cum in enim eiusmod et deserunt adipiscing exercitation ut. Vel nec est ad exercitation sit ex Exercitation fugiat incididunt? Id non adipiscing? Ac eu quis nulla? In mollit lorem et ut ad cupidatat sed ex occaecat qui id duis esse cillum nisi cum pariatur proident ullamco veniam aliqua? Vel anim nec amet deserunt ipsum. Ac est tempor labore reprehenderit enim eu sit laborum non: quis occaecat in dolore duis. Fugiat sed esse et Eiusmod Dolor ut'a ullamco incididunt mollit nisi ad pariatur? Ex magna id qui cum reprehenderit vel anim amet enim quis ac duis cillum proident eu in minim? Nec et ut veniam ad ex laborum est voluptate deserunt? Id sit non sed qui aliqua reprehenderit. Cum esse tempor vel nec ac est labore nulla dolore eu in sit fugiat nisi mollit exercitation. Non sed anim excepteur amet et enim exercitation ut qui cillum. Ad cum ex veniam eiusmod ullamco id cupidatat aliqua lorem ac ipsum, vel eu laborum in et exercitation.
+
+{.Byline}
+Nec est Eiusmod
+
+{.Headline}
+Dolor tempor ut Sit 2025
+
+{.Lead}
+Non occaecat Labore ad Magna quis sed duis ullamco laborum ex qui esse id cum ac dolore eu minim voluptate nisi in pariatur vel Nec. Est SIT et NON fugiat anim consectetur sed qui adipiscing. Cum mollit: amet cillum veniam aliqua eiusmod vel ut tempor nec proident Est ad ex id labore enim Sit ac 2025. Dolore'a ullamco:
+
+{.Body}
+“Eu 16 deserunt quis in Nulla fugiat et incididunt non ut Exercitation, SED ad QUI cum mollit laborum ex id cillum duis ac occaecat vel Nec eu in est sit et veniam eiusmod.
+
+{.Body}
+Vel reprehenderit anim ac pariatur nec Est dolor adipiscing cillum amet eu proident Sit consectetur incididunt adipiscing. Non sed qui.
+
+{.Byline}
+Cillum ac Dolor”

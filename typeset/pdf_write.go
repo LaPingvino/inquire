@@ -497,7 +497,9 @@ func (p *pdfWriter) metrics(face string, st style) (asc, desc float64) {
 	asc, desc = 0.9, 0.25
 	if data := p.faceFile(face, st.fontStyle()); data != nil {
 		if ff, err := pdfw.CachedFont(data, 0); err == nil {
-			asc, desc = ff.Ascent/1000, -ff.Descent/1000
+			// an office line has the font's line gap too (as LibreOffice
+			// and Word set it), above the letters
+			asc, desc = (ff.Ascent+max(ff.LineGap, 0))/1000, -ff.Descent/1000
 		}
 	}
 	if p.faceMets == nil {
@@ -825,8 +827,15 @@ func (p *pdfWriter) room(h float64) {
 	if p.fixed {
 		return
 	}
-	if p.y+h > p.limit()+0.01 && (!p.atTop || p.frame+1 < len(p.frames) && p.bottom-p.top < h) {
-		p.advance(false) // (a band beside a float too short for the line: the next)
+	// a band too short for the line (beside or under a float) is passed
+	// over, to the next band, column or page, even at its top; only a
+	// page's first band takes a line too tall for it (else none would)
+	for range 64 {
+		short := p.bottom-p.top < h && (p.frame+1 < len(p.frames) || p.frame > 0)
+		if p.y+h <= p.limit()+0.01 || p.atTop && !short {
+			return
+		}
+		p.advance(false)
 	}
 }
 

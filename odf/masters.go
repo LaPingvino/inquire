@@ -1,6 +1,7 @@
 package odf
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/LaPingvino/inquire/internal/office"
@@ -107,32 +108,86 @@ func (r *reader) masterRegions(m *office.Node, page int, pages string) []*model.
 			continue
 		}
 		hf := pl.Path(Style, region+"-style", "header-footer-properties")
-		// named as a DOCX's are (Header, Footer, Header First: page 1's
-		// own), so a header keeps its name through ODT and Word alike
+		// named as InQuire's frame was (a custom property keeps it), else
+		// as a DOCX's are (Header, Footer, Header First: page 1's own),
+		// so a header keeps its name through ODT and Word alike
 		label := strings.ToUpper(region[:1]) + region[1:]
 		if pt.el != region || pages == "" {
 			label += " First"
 		}
-		name := r.uniqueName(layout.FrameName(label))
-		lf := layout.Frame{Name: name, Anchor: layout.AnchorPage, Page: page, Pages: pages, Region: region,
+		own := r.props[office.PropPrefix+"region:"+m.Get(Style, "name")+"/"+region]
+		lf := layout.Frame{Anchor: layout.AnchorPage, Page: page, Pages: pages, Region: region,
 			X: ml + l(hf, "margin-left"), W: pw - ml - mr - l(hf, "margin-left") - l(hf, "margin-right"),
 			H: l(hf, "min-height"), Grow: true, Wrap: layout.WrapNone}
-		if lf.H == 0 {
-			lf.H = l(hf, "height")
+		if h := readLen(hf.Get(SVG, "height")); lf.H == 0 && h != nil {
+			lf.H, lf.Grow = *h, false
 		}
+		look(&lf, func(space, local string) string { return hf.Get(space, local) }, func(s string) units.Length {
+			if v := readLen(s); v != nil {
+				return *v
+			}
+			return 0
+		})
 		if region == layout.RegionHeader {
 			lf.Y = l(pp, "margin-top")
 			lf.Margin = "0cm 0cm " + layout.Cm(l(hf, "margin-bottom")) + " 0cm"
 		} else {
 			lf.VPos, lf.VRel = "bottom", "margin"
+			if !lf.Grow && lf.H > 0 { // its height fixed: its place, the page's margin under it
+				lf.VPos, lf.VRel, lf.Y = "", "", l(pp, "page-height")-l(pp, "margin-bottom")-lf.H
+			}
 			lf.Margin = layout.Cm(l(hf, "margin-top")) + " 0cm 0cm 0cm"
 		}
-		b := r.regionBlock(n, name)
+		if own != "" && pages == "after" { // the first page's region again: one on every page
+			if i := slices.IndexFunc(r.layout.AnchoredFrames, func(f layout.Frame) bool {
+				return f.Name == own && f.Region == region && f.Pages == "" && f.Page == 1
+			}); i >= 0 {
+				r.layout.AnchoredFrames[i].Pages = "all"
+				continue
+			}
+		}
+		var b *model.Block
+		if own != "" && validID(own) && !r.used[own] {
+			b = r.regionBlock(n, own)
+			if lf.Name = own; !r.unwrapShape(b, own, &lf) {
+				lf.Name = r.uniqueName(own)
+			}
+		} else {
+			lf.Name = r.uniqueName(layout.FrameName(label))
+			b = r.regionBlock(n, lf.Name)
+		}
 		r.layout.AnchoredFrames = append(r.layout.AnchoredFrames, lf)
 		out = append(out, r.top([]item{{kind: "frame", block: b, slot: -1,
 			opaque: []string{"style:" + region + " (kept in styles.xml: an edit is not exported)"}}}))
 	}
 	return out
+}
+
+// unwrapShape makes a header or footer that holds one shape named as its
+// region frame (a rounded region, written so) the frame itself: the
+// shape's look and text are the region's. b is the region's block, read
+// (its frames named) before the region is.
+func (r *reader) unwrapShape(b *model.Block, name string, lf *layout.Frame) bool {
+	var shape *model.Block
+	for _, c := range b.Children {
+		switch {
+		case layout.FrameOf(c) == name && shape == nil:
+			shape = c
+		case c.Kind == model.Raw && strings.TrimSpace(c.Text) == "", c.Kind == model.Para && len(c.Inlines) == 0:
+		default:
+			return false
+		}
+	}
+	i := slices.IndexFunc(r.layout.AnchoredFrames, func(f layout.Frame) bool { return f.Name == name })
+	if shape == nil || i < 0 || r.layout.AnchoredFrames[i].Radius <= 0 {
+		return false
+	}
+	sf := r.layout.AnchoredFrames[i]
+	r.layout.AnchoredFrames = slices.Delete(r.layout.AnchoredFrames, i, i+1)
+	lf.Radius, lf.Background, lf.Border, lf.Padding = sf.Radius, sf.Background, sf.Border, sf.Padding
+	lf.H, lf.Grow = sf.H, sf.Grow
+	b.Children = shape.Children
+	return true
 }
 
 // regionBlock reads a header or footer's elements as a frame's body:

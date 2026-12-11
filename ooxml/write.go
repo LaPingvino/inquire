@@ -10,6 +10,7 @@ import (
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/internal/metaview"
 	"github.com/LaPingvino/inquire/internal/office"
+	"github.com/LaPingvino/inquire/layout"
 	"github.com/LaPingvino/inquire/metafile"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
@@ -106,13 +107,30 @@ func Export(b *bundle.Bundle, out io.Writer) error {
 func isSVM(k metafile.Kind) bool { return k == metafile.SVM }
 
 // body is the document's blocks as body elements.
+//
+// When the layout's masters have flow frames, the text goes in a chain
+// of text boxes (chainBody), the frames anchored to a page beside the
+// page's boxes.
 func (w *writer) body() string {
+	boxes, pages := w.chainBoxes()
+	pageFrames := map[int][]string{}
 	var s strings.Builder
 	for _, top := range w.b.Doc.Blocks {
 		if top.Kind == model.Footnote {
 			continue
 		}
 		for _, u := range unitsOf(top) {
+			if boxes != nil && isFrame(u.b) {
+				if f := w.frameOf(u.b); f.Anchor == layout.AnchorPage && f.Region == "" {
+					waiting := w.pending
+					w.pending = nil
+					w.unitXML(u, nil)
+					page := min(max(f.Page, 1), pages)
+					pageFrames[page] = append(pageFrames[page], w.pending...)
+					w.pending = waiting
+					continue
+				}
+			}
 			if !isFrame(u.b) && u.b.Kind != model.Para && u.b.Kind != model.Heading {
 				s.WriteString(w.flushPending())
 			}
@@ -120,6 +138,9 @@ func (w *writer) body() string {
 		}
 	}
 	s.WriteString(w.flushPending())
+	if boxes != nil {
+		return w.chainBody(boxes, pages, s.String(), pageFrames)
+	}
 	return s.String()
 }
 

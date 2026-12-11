@@ -508,50 +508,21 @@ func (rd *reader) flow(lay *layout.Layout, chain []*obj, m [4]float64, pw, ph fl
 		}
 		return
 	}
-	// group pages by their SLA master and the frames' places
-	key := func(fs []layout.Frame) string {
-		var b strings.Builder
-		for _, f := range fs {
-			fmt.Fprintf(&b, "%.1f,%.1f,%.1f,%.1f;", f.X.Pt(), f.Y.Pt(), f.W.Pt(), f.H.Pt())
-		}
-		return b.String()
-	}
-	byMaster := map[string]string{} // SLA master → the key its pages have
-	mixed := map[string]bool{}
+	// one master per SLA master whose pages have the frames in the same
+	// places, based on it (layout.SetFlow)
+	frames := map[int][]layout.Frame{}
 	for _, pl := range per {
-		ms := rd.d.pages[pl.page-1].master
-		k := key(pl.frames)
-		if v, ok := byMaster[ms]; ok && v != k {
-			mixed[ms] = true
-		}
-		byMaster[ms] = k
+		frames[pl.page] = pl.frames
 	}
-	names := map[int]string{}
-	for _, pl := range per {
-		ms := rd.d.pages[pl.page-1].master
-		name := masterIn(ms) + " flow"
-		if mixed[ms] {
-			name = fmt.Sprintf("%s p%d", masterIn(ms), pl.page)
-		}
-		names[pl.page] = name
-		if lay.Masters[name] == nil {
-			lay.Masters[name] = &layout.Master{BasedOn: masterIn(ms), Frames: pl.frames}
+	pages := make([]layout.FlowPage, len(rd.d.pages))
+	for n := range pages {
+		ms := masterIn(rd.d.pages[n].master)
+		pages[n] = layout.FlowPage{Page: n + 1, Master: ms, BasedOn: ms, Frames: frames[n+1]}
+		if len(frames[n+1]) > 0 {
+			pages[n].Master = ms + " flow"
 		}
 	}
-	for n := 1; n <= len(rd.d.pages); n++ {
-		name := names[n]
-		if name == "" {
-			name = masterIn(rd.d.pages[n-1].master)
-		}
-		if k := len(lay.Sequence); k > 0 && lay.Sequence[k-1].Master == name {
-			lay.Sequence[k-1].Pages++
-			continue
-		}
-		lay.Sequence = append(lay.Sequence, layout.Step{Master: name, Pages: 1})
-	}
-	if k := len(lay.Sequence); k > 0 {
-		lay.Sequence[k-1].Pages = 0 // the last master goes on
-	}
+	lay.SetFlow(pages)
 }
 
 // masterIn is an SLA master's name in the layout.
@@ -656,7 +627,8 @@ func (rd *reader) pageFrame(c []*obj) {
 	name := frameName(head, 0, 1)
 	f := layout.Frame{Name: name, Anchor: layout.AnchorPage, Page: n, X: units.Length(head.x - p.x),
 		Y: units.Length(head.y - p.y), W: units.Length(head.w), H: units.Length(head.h),
-		Background: rd.colorOf(attr(head.n, "PCOLOR"), attr(head.n, "SHADE"))}
+		Background: rd.colorOf(attr(head.n, "PCOLOR"), attr(head.n, "SHADE")),
+		Padding:    units.Box{fl(head.n, "TEXTRA"), fl(head.n, "REXTRA"), fl(head.n, "BEXTRA"), fl(head.n, "EXTRA")}}
 	rd.frames = append(rd.frames, f)
 	for _, o := range c[1:] {
 		k, q := rd.pageAt(o)

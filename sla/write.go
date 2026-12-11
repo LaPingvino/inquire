@@ -9,6 +9,7 @@ import (
 	"maps"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/LaPingvino/inquire/bundle"
@@ -449,41 +450,29 @@ func (w *writer) frameObj(kind string, page int, ox, oy float64, master string, 
 	if fh == 0 {
 		fh = 72
 	}
-	if img := onlyPicture(bl); img != nil {
+	if img := layout.FramePicture(bl); img != nil {
 		return w.imageObj(kind, w.nextID(), page, x, y, fw, fh, master, img.URL, img.Text, img.Linked(), f.Name)
 	}
 	st := w.newStory()
-	st.width, st.height = fw-4, fh // a frame's insets aside
+	st.width, st.height = fw-max(4, f.Padding.Horizontal()), fh-f.Padding.Vertical() // a frame's insets aside
 	st.blocks(bl.Children, ctx{})
 	extra := ""
 	if f.Background != "" {
 		extra = w.color(f.Background)
 	}
-	return w.textObj(kind, w.nextID(), page, x, y, fw, fh, f.Name, -1, -1, 1, 0, master, st.text(), extra)
+	return padded(w.textObj(kind, w.nextID(), page, x, y, fw, fh, f.Name, -1, -1, 1, 0, master, st.text(), extra), f.Padding)
 }
 
-// onlyPicture is the picture a frame's block holds when it holds just
-// one.
-func onlyPicture(bl *model.Block) *model.Inline {
-	bs := []*model.Block{bl}
-	if bl.Kind == model.Div {
-		bs = bl.Children
+// padded gives a text frame its padding: Scribus's distances of the
+// text from its edges (EXTRA left, TEXTRA top, BEXTRA bottom, REXTRA
+// right).
+func padded(obj string, p units.Box) string {
+	if p.Zero() {
+		return obj
 	}
-	if len(bs) != 1 || bs[0].Kind != model.Para {
-		return nil
-	}
-	var img *model.Inline
-	for i := range bs[0].Inlines {
-		in := &bs[0].Inlines[i]
-		switch {
-		case in.Kind == model.Image && img == nil:
-			img = in
-		case in.Kind == model.Text && strings.TrimSpace(in.Text) == "", in.Kind == model.SoftBreak:
-		default:
-			return nil
-		}
-	}
-	return img
+	n := func(v float64) string { return strconv.FormatFloat(math.Round(v*1000)/1000, 'f', -1, 64) }
+	return strings.Replace(obj, ` EXTRA="0" TEXTRA="0" BEXTRA="0" REXTRA="0"`,
+		` EXTRA="`+n(p[3])+`" TEXTRA="`+n(p[0])+`" BEXTRA="`+n(p[2])+`" REXTRA="`+n(p[1])+`"`, 1)
 }
 
 // textObj is a text frame.

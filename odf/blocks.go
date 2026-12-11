@@ -101,7 +101,7 @@ func (w *writer) unitXML(u unit, t *tmpl) string {
 		case w.regions != nil && w.frameOf(u.b).Region != "" && w.frameOf(u.b).Anchor == layout.AnchorPage:
 			w.regions = append(w.regions, u.b) // the master page's
 			return ""
-		case t != nil && t.n.Is(Draw, "frame") && w.frameOver != nil:
+		case t != nil && (t.n.Is(Draw, "frame") || t.n.Is(Draw, "custom-shape")) && w.frameOver != nil:
 			return w.frameOver(u.b, t.n)
 		}
 		return w.frameUnit(u.b)

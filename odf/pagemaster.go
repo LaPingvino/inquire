@@ -6,6 +6,7 @@ import (
 	"github.com/LaPingvino/inquire/internal/office"
 	"github.com/LaPingvino/inquire/layout"
 	"github.com/LaPingvino/inquire/model"
+	"github.com/LaPingvino/inquire/units"
 )
 
 // A layout master's background (docs/DESIGN.md §5: [master.X] image and
@@ -37,17 +38,25 @@ func (w *writer) pageBackground() (attrs, child string) {
 	if strings.HasPrefix(m.Background, "#") {
 		attrs = ` fo:background-color="` + office.Attr(m.Background) + `"`
 	}
-	if data, ok := w.b.Files[m.Image]; ok {
-		part, ok := w.media[m.Image]
-		if !ok {
-			part = w.mediaName(m.Image)
-			w.media[m.Image] = part
-			w.newMedia = append(w.newMedia, office.Part{Name: part, Data: data})
-		}
-		child = `<style:background-image xlink:href="` + office.Attr(part) +
-			`" xlink:type="simple" xlink:actuate="onLoad" style:repeat="stretch"/>`
+	return attrs, w.backgroundImage(m.Image)
+}
+
+// backgroundImage is a picture of the bundle's stretched over a page or
+// frame (style:background-image), taken into the package ("" when the
+// bundle has no such file).
+func (w *writer) backgroundImage(src string) string {
+	data, ok := w.b.Files[src]
+	if !ok {
+		return ""
 	}
-	return attrs, child
+	part, ok := w.media[src]
+	if !ok {
+		part = w.mediaName(src)
+		w.media[src] = part
+		w.newMedia = append(w.newMedia, office.Part{Name: part, Data: data})
+	}
+	return `<style:background-image xlink:href="` + office.Attr(part) +
+		`" xlink:type="simple" xlink:actuate="onLoad" style:repeat="stretch"/>`
 }
 
 // readPageBackground reads a page layout's background colour and
@@ -82,14 +91,63 @@ func (r *reader) readPageBackground(pp *office.Node) {
 	m.Image = img
 }
 
-// regionsXML is the master page's headers and footers from a fresh
-// document's region frames (w.regions): style:header, style:footer, and
-// style:header-first/footer-first for page 1's own; their automatic
-// styles and pictures, which go into styles.xml and the package.
-func (w *writer) regionsXML() (xml, autos string, media []office.Part) {
-	if len(w.regions) == 0 {
-		return "", "", nil
+// Headers and footers of a fresh document (docs/DESIGN.md §5.0,
+// region): its region frames are the master pages' style:header and
+// style:footer, the page layout's header and footer style placing them
+// as the frames are (the page's margin to the frame's top or foot, the
+// frame's height, its sides from the margins, the room between it and
+// the text, its fill, border and padding). Page 1 has a master page of
+// its own when its regions are not the other pages' (Standard, going on
+// with Rest): LibreOffice shows a first page's header only beside one
+// for the other pages. A rounded region is a shape in its header or
+// footer holding its text (named as the frame); a region's name is kept
+// in a custom property.
+
+// regions are a master page's header and footer frames' blocks.
+type regions struct{ header, footer *model.Block }
+
+func (g regions) of(region string) *model.Block {
+	if region == layout.RegionHeader {
+		return g.header
 	}
+	return g.footer
+}
+
+// pageRegions are page 1's regions and the other pages'.
+func (w *writer) pageRegions() (first, rest regions) {
+	put := func(g *regions, b *model.Block, region string, over bool) {
+		at := &g.footer
+		if region == layout.RegionHeader {
+			at = &g.header
+		}
+		if *at == nil || over {
+			*at = b
+		}
+	}
+	for _, b := range w.regions {
+		f := w.frameOf(b)
+		if f.Region != layout.RegionHeader && f.Region != layout.RegionFooter {
+			continue
+		}
+		switch {
+		case f.Pages == "" && f.Page <= 1: // page 1's own
+			put(&first, b, f.Region, true)
+		case f.Pages == "all":
+			put(&first, b, f.Region, false)
+			put(&rest, b, f.Region, false)
+		default: // after page 1 (or from a later page)
+			put(&rest, b, f.Region, false)
+		}
+	}
+	return first, rest
+}
+
+// mastersXML are a fresh document's page layouts and master pages, the
+// automatic styles and pictures their headers and footers use (for
+// styles.xml and the package), and the custom properties that keep the
+// regions' names.
+func (w *writer) mastersXML() (layouts, masters, autos string, media []office.Part, props []office.Prop) {
+	first, rest := w.pageRegions()
 	hw := newWriter(w.b)
 	hw.prefix = "M"
 	hw.media = w.media
@@ -97,39 +155,64 @@ func (w *writer) regionsXML() (xml, autos string, media []office.Part) {
 		hw.existing[p.Name] = true
 	}
 	hw.holdFrames, hw.inLine = true, w.inLine
-	type key struct{ region, first string }
-	frames := map[key]*model.Block{}
-	for _, b := range w.regions {
-		f := w.frameOf(b)
-		first := ""
-		if f.Pages == "" && f.Page <= 1 {
-			first = "-first"
+	master := func(name, pm string, g regions, next string) string {
+		var s strings.Builder
+		s.WriteString(`<style:master-page style:name="` + name + `" style:page-layout-name="` + pm + `"`)
+		if next != "" {
+			s.WriteString(` style:next-style-name="` + next + `"`)
 		}
-		if frames[key{f.Region, first}] == nil {
-			frames[key{f.Region, first}] = b
+		s.WriteString(">")
+		for _, region := range []string{layout.RegionHeader, layout.RegionFooter} {
+			b := g.of(region)
+			if b == nil {
+				continue
+			}
+			f := w.frameOf(b)
+			props = append(props, office.Prop{Name: office.PropPrefix + "region:" + name + "/" + region, Value: f.Name})
+			s.WriteString("<style:" + region + ">" + w.regionXML(hw, b, f) + "</style:" + region + ">")
+		}
+		s.WriteString("</style:master-page>")
+		return s.String()
+	}
+	layouts = w.pageLayout("pm1", first)
+	if first == rest {
+		masters = master("Standard", "pm1", first, "")
+	} else {
+		layouts += w.pageLayout("pm2", rest)
+		masters = master("Standard", "pm1", first, "Rest") + master("Rest", "pm2", rest, "")
+	}
+	if w.movedMargins != "" {
+		props = append(props, office.Prop{Name: office.PropPrefix + "page-margins", Value: w.movedMargins})
+	}
+	return layouts, masters, strings.Join(hw.autoXML, ""), hw.newMedia, props
+}
+
+// regionXML is a region frame's text as its header's or footer's
+// elements; a rounded one's in a shape (the frame's look its own).
+func (w *writer) regionXML(hw *writer, b *model.Block, f layout.Frame) string {
+	if f.Radius > 0 {
+		pw, _, m := office.Page(w.b, w.sheet)
+		g := f
+		g.Anchor, g.HPos, g.VPos, g.Region, g.Pages, g.Margin = layout.AnchorParagraph, "", "", "", "", nil
+		g.X, g.Y = 0, 0
+		if f.W <= 0 {
+			g.W = units.Length(pw - m[1] - m[3])
+		}
+		hw.useStyle("paragraph", "Normal")
+		return `<text:p text:style-name="` + office.Attr(hw.xname("paragraph", "Normal")) + `">` + hw.freshShape(b, g) + `</text:p>`
+	}
+	var body strings.Builder
+	for _, c := range b.Children {
+		for _, u := range unitsOf(c) {
+			if !isFrame(u.b) && u.b.Kind != model.Para && u.b.Kind != model.Heading {
+				body.WriteString(hw.flushPending())
+			}
+			body.WriteString(hw.unitXML(u, nil))
 		}
 	}
-	var s strings.Builder
-	h, f := layout.RegionHeader, layout.RegionFooter
-	for _, k := range []key{{h, ""}, {h, "-first"}, {f, ""}, {f, "-first"}} {
-		b := frames[k]
-		if b == nil {
-			if d := frames[key{k.region, ""}]; k.first != "" && d != nil && w.frameOf(d).Pages == "after" {
-				s.WriteString("<style:" + k.region + "-first/>") // page 1 without one
-			}
-			continue
-		}
-		var body strings.Builder
-		for _, c := range b.Children {
-			for _, u := range unitsOf(c) {
-				if !isFrame(u.b) && u.b.Kind != model.Para && u.b.Kind != model.Heading {
-					body.WriteString(hw.flushPending())
-				}
-				body.WriteString(hw.unitXML(u, nil))
-			}
-		}
-		body.WriteString(hw.flushPending())
-		s.WriteString("<style:" + k.region + k.first + ">" + body.String() + "</style:" + k.region + k.first + ">")
+	body.WriteString(hw.flushPending())
+	if body.Len() == 0 {
+		return "<text:p/>"
 	}
-	return s.String(), strings.Join(hw.autoXML, ""), hw.newMedia
+	return body.String()
 }

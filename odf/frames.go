@@ -21,6 +21,15 @@ import (
 // frameKind is what a draw:frame holds that maps: "text" (one
 // draw:text-box), "picture" (one draw:image), else "".
 func frameKind(f *office.Node) string {
+	if f.Is(Draw, "custom-shape") {
+		if isShapeFrame(f) {
+			return "text"
+		}
+		return ""
+	}
+	if !f.Is(Draw, "frame") {
+		return ""
+	}
 	els := f.Elements()
 	var kinds []string
 	for _, e := range els {
@@ -51,7 +60,7 @@ func hostedFrames(p *office.Node) []*office.Node {
 	walk = func(n *office.Node) {
 		for _, k := range n.Elements() {
 			switch {
-			case k.Is(Draw, "frame"):
+			case k.Is(Draw, "frame"), k.Is(Draw, "custom-shape"):
 				kind, anchor := frameKind(k), k.Get(Text, "anchor-type")
 				if kind == "text" || kind == "picture" && anchor != "as-char" && anchor != "" {
 					out = append(out, k)
@@ -78,6 +87,25 @@ func (r *reader) graphic(name, space, local string) string {
 		}
 		if v := s.Child(Style, "graphic-properties").Get(space, local); v != "" {
 			return v
+		}
+		name = s.Get(Style, "parent-style-name")
+	}
+	return ""
+}
+
+// graphicImage is a graphic style's background picture (its
+// style:background-image's href, the style's or its parents').
+func (r *reader) graphicImage(name string) string {
+	for range 8 {
+		s := r.auto("graphic/" + name)
+		if s == nil {
+			s = r.named["graphic/"+name]
+		}
+		if s == nil {
+			return ""
+		}
+		if bi := s.Child(Style, "graphic-properties").Child(Style, "background-image"); bi != nil && bi.Get(XLink, "href") != "" {
+			return bi.Get(XLink, "href")
 		}
 		name = s.Get(Style, "parent-style-name")
 	}
@@ -121,6 +149,11 @@ func (r *reader) geometry(f *office.Node, name string) layout.Frame {
 		return 0
 	}
 	lf.X, lf.Y, lf.W, lf.H = lenOf(f.Get(SVG, "x")), lenOf(f.Get(SVG, "y")), lenOf(f.Get(SVG, "width")), lenOf(f.Get(SVG, "height"))
+	if f.Is(Draw, "custom-shape") { // a shape holding text: its corners, fill and line
+		lf.Radius = shapeRadius(f, lf.W, lf.H)
+		lf.Grow = g(Draw, "auto-grow-height") == "true"
+		shapeLook(&lf, g)
+	}
 	if tb := f.Child(Draw, "text-box"); tb != nil && lf.H == 0 {
 		lf.H, lf.Grow = lenOf(tb.Get(FO, "min-height")), true
 	}
@@ -152,11 +185,19 @@ func (r *reader) geometry(f *office.Node, name string) layout.Frame {
 		lf.Wrap = ""
 	}
 	lf.Z = atoi(f.Get(Draw, "z-index"))
-	lf.Radius = lenOf(f.Get(Draw, "corner-radius"))
+	if r := lenOf(f.Get(Draw, "corner-radius")); r > 0 {
+		lf.Radius = r
+	}
 	if g(Style, "run-through") == "background" {
 		lf.Z = -lf.Z - 1 // behind the text
 	}
 	look(&lf, g, lenOf)
+	if href := r.graphicImage(st); href != "" && f.Child(Draw, "image") == nil { // a picture behind its text
+		lf.Image, _ = r.asset(href)
+	}
+	if f.Is(Draw, "custom-shape") {
+		shapeLook(&lf, g)
+	}
 	return lf
 }
 
@@ -168,7 +209,7 @@ func look(lf *layout.Frame, g func(space, local string) string, lenOf func(strin
 	if b := g(FO, "border"); b != "" && b != "none" {
 		lf.Border = borderIn(b)
 	}
-	lf.Padding = lenOf(g(FO, "padding"))
+	lf.Padding = paddingIn(g, lenOf)
 	var m []string
 	any := false
 	for _, side := range []string{"top", "right", "bottom", "left"} {
@@ -179,6 +220,33 @@ func look(lf *layout.Frame, g func(space, local string) string, lenOf func(strin
 	if any {
 		lf.Margin = strings.Join(m, " ")
 	}
+}
+
+// paddingIn is fo:padding with its sides' own (fo:padding-top, …) over
+// it.
+func paddingIn(g func(space, local string) string, lenOf func(string) units.Length) units.Box {
+	p := units.Even(lenOf(g(FO, "padding")).Pt())
+	for i, side := range []string{"top", "right", "bottom", "left"} {
+		if v := g(FO, "padding-"+side); v != "" {
+			p[i] = lenOf(v).Pt()
+		}
+	}
+	return p
+}
+
+// paddingOut is a padding as fo:padding, or its four sides when they
+// differ.
+func paddingOut(p units.Box) string {
+	if p.Uniform() {
+		l := units.Length(p[0])
+		return ` fo:padding="` + ptLen(&l) + `"`
+	}
+	var s strings.Builder
+	for i, side := range []string{"top", "right", "bottom", "left"} {
+		l := units.Length(p[i])
+		s.WriteString(` fo:padding-` + side + `="` + ptLen(&l) + `"`)
+	}
+	return s.String()
 }
 
 // borderIn is an ODF border ("0.035cm solid #469fbe") as layout.toml
@@ -215,7 +283,7 @@ func (r *reader) frameItem(f *office.Node, slot, host, nth int) (item, bool) {
 		in.Attr = model.Attr{} // the frame has its size
 		b = &model.Block{Kind: model.Para, Inlines: []model.Inline{in}}
 	case "text":
-		els := majors(f.Child(Draw, "text-box"))
+		els := frameEls(f)
 		fe.Elements = len(els)
 		b = &model.Block{Kind: model.Div, Children: r.frameBody(els, name)}
 	}
@@ -232,6 +300,15 @@ func (r *reader) frameItem(f *office.Node, slot, host, nth int) (item, bool) {
 		r.idx.Frames = append(r.idx.Frames, fe)
 	}
 	return it, true
+}
+
+// frameEls are a text frame's elements: its text box's, or a shape's
+// text's.
+func frameEls(f *office.Node) []*office.Node {
+	if f.Is(Draw, "custom-shape") {
+		return shapeText(f)
+	}
+	return majors(f.Child(Draw, "text-box"))
 }
 
 // frameBody reads a text frame's elements as a body of their own: their

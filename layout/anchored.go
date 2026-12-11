@@ -60,6 +60,45 @@ func FrameName(s string) string {
 // main flow).
 func FrameOf(b *model.Block) string { return b.Attr.Get("frame") }
 
+// FramePicture is the picture a frame's block holds alone: a paragraph
+// holding one picture, or a div holding just such a paragraph. Such a
+// frame is a picture frame in every format (the picture fills it), not a
+// text box with a picture in its text (nil when it holds anything else).
+func FramePicture(b *model.Block) *model.Inline {
+	bs := []*model.Block{b}
+	if b.Kind == model.Div {
+		bs = b.Children
+	}
+	if len(bs) != 1 || bs[0].Kind != model.Para {
+		return nil
+	}
+	var img *model.Inline
+	for i := range bs[0].Inlines {
+		in := &bs[0].Inlines[i]
+		switch {
+		case in.Kind == model.Image && img == nil:
+			img = in
+		case in.Kind == model.Text && strings.TrimSpace(in.Text) == "", in.Kind == model.SoftBreak:
+		default:
+			return nil
+		}
+	}
+	return img
+}
+
+// FrameBlocks are the blocks a frame's block holds: a div's children,
+// else the block itself (a paragraph), its frame= attribute left out.
+func FrameBlocks(b *model.Block) []*model.Block {
+	if b.Kind == model.Div {
+		return b.Children
+	}
+	c := *b
+	c.Attr.Classes, c.Attr.KV = slices.Clone(b.Attr.Classes), slices.Clone(b.Attr.KV)
+	c.Attr.Delete("frame")
+	c.Attr.ID = ""
+	return []*model.Block{&c}
+}
+
 // Empty reports whether the layout says nothing: no file is written.
 func (l *Layout) Empty() bool {
 	return l == nil || l.Page.empty() && len(l.Masters) == 0 && len(l.Sequence) == 0 && len(l.AnchoredFrames) == 0
@@ -162,8 +201,8 @@ func writeFrame(b *strings.Builder, f Frame) {
 	kv(b, "style", f.Style)
 	kv(b, "background", f.Background)
 	kv(b, "border", f.Border)
-	if f.Padding != 0 {
-		kv(b, "padding", Cm(f.Padding))
+	if !f.Padding.Zero() {
+		kv(b, "padding", CmBox(f.Padding))
 	}
 	if f.Radius != 0 {
 		kv(b, "radius", Cm(f.Radius))
@@ -178,6 +217,24 @@ func kv(b *strings.Builder, k, v string) {
 	if v != "" {
 		fmt.Fprintf(b, "%s = %s\n", k, strconv.Quote(v))
 	}
+}
+
+// CmBox writes one to four lengths in centimetres, as CSS does: as few
+// as say the box.
+func CmBox(b units.Box) string {
+	c := [4]string{}
+	for i, v := range b {
+		c[i] = Cm(units.Length(v))
+	}
+	switch {
+	case c[0] == c[1] && c[1] == c[2] && c[2] == c[3]:
+		return c[0]
+	case c[0] == c[2] && c[1] == c[3]:
+		return c[0] + " " + c[1]
+	case c[1] == c[3]:
+		return c[0] + " " + c[1] + " " + c[2]
+	}
+	return strings.Join(c[:], " ")
 }
 
 // Cm writes a length in centimetres, to a hundredth of a millimetre.

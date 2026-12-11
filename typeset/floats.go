@@ -51,7 +51,7 @@ type Float struct {
 	Fill        *[3]int
 	Border      float64
 	BorderColor [3]int
-	Padding     float64
+	Padding     [4]float64 // top, right, bottom, left
 	// Radius rounds its fill's and border's corners
 	Radius float64
 	Image  *Image
@@ -379,7 +379,7 @@ func (p *pdfWriter) floatWidth(f *Float) float64 {
 		return w
 	}
 	_, nat := p.naturalWidth(f.Blocks)
-	w := max(f.W, nat+2*f.Padding+2*f.Border)
+	w := max(f.W, nat+f.Padding[1]+f.Padding[3]+2*f.Border)
 	if auto {
 		w = min(w, p.columnOf().W)
 	}
@@ -428,7 +428,7 @@ func (p *pdfWriter) floatHeight(f *Float) float64 {
 		return f.H
 	}
 	_, used := p.floatLines(f)
-	return max(f.H, used+2*f.Padding+2*f.Border)
+	return max(f.H, used+f.Padding[0]+f.Padding[2]+2*f.Border)
 }
 
 // floatLines are a float's blocks laid out in its width, once.
@@ -436,7 +436,7 @@ func (p *pdfWriter) floatLines(f *Float) ([]footLine, float64) {
 	if l, ok := p.floatLaid[f]; ok {
 		return l.lines, l.h
 	}
-	lines, h := p.laidIn(f.Blocks, p.floatWidth(f)-2*f.Padding-2*f.Border)
+	lines, h := p.laidIn(f.Blocks, p.floatWidth(f)-f.Padding[1]-f.Padding[3]-2*f.Border)
 	if p.floatLaid == nil {
 		p.floatLaid = map[*Float]laidLines{}
 	}
@@ -504,11 +504,10 @@ func (p *pdfWriter) drawFloat(f *Float, x, y, w, h float64) {
 		}
 	}
 	if len(f.Blocks) > 0 {
-		in := f.Padding + f.Border
 		lines, _ := p.floatLines(f)
-		ly := y + in
+		ly := y + f.Padding[0] + f.Border
 		d := p.d
-		p.d = shifted{d, x + in}
+		p.d = shifted{d, x + f.Padding[3] + f.Border}
 		for i, l := range lines {
 			if i > 0 {
 				ly += l.gap

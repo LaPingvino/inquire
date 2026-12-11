@@ -329,7 +329,7 @@ command("inquire:frame", function (options, content)
   table.insert(inquire.frames[options.master], options)
 end)
 
--- \inquire:page-frame[page=…, name=…, x=…, y=…, w=…, h=…, background=…]{…}
+-- \inquire:page-frame[page=…, name=…, x=…, y=…, w=…, h=…, background=…, padding=…]{…}
 -- is a frame on one page (pages=all: on every page) with its own text
 command("inquire:page-frame", function (options, content)
   options.content = content
@@ -372,7 +372,13 @@ function inquire.pageStarts ()
 end
 
 local function into (f, id)
-  SILE.newFrame({ id = id, left = pt(f.x), top = pt(f.y), width = pt(f.w), height = pt(f.h) })
+  local t, r, b, l = 0, 0, 0, 0 -- padding=…: top, right, bottom, left
+  if f.padding and f.padding ~= "" then
+    local p = {}
+    for v in f.padding:gmatch("%S+") do table.insert(p, pt(v) or 0) end
+    t, r, b, l = p[1] or 0, p[2] or 0, p[3] or 0, p[4] or 0
+  end
+  SILE.newFrame({ id = id, left = pt(f.x) + l, top = pt(f.y) + t, width = pt(f.w) - l - r, height = pt(f.h) - t - b })
   SILE.call("typeset-into", { frame = id }, f.content)
 end
 

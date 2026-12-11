@@ -125,7 +125,7 @@ committed or fetched.
 `stresses` uses these words, so a search finds every file for a
 feature: styles, numbering, nested-lists, tables, merged-cells,
 footnotes, endnotes, tracked-changes, comments, fields, headers-footers,
-sections, columns, images-png, images-jpeg, images-svg, images-emf,
+sections, columns, frames, frame-chains, images-png, images-jpeg, images-svg, images-emf,
 math, rtl-arabic, rtl-hebrew, cjk, cjk-vertical, devanagari, emoji,
 hyperlinks, bookmarks, toc, large, prose; for slides masters, layouts,
 notes, slide-tables, pictures, charts, group-shapes, overlays,

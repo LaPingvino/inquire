@@ -274,7 +274,7 @@ func (s *story) inlineFrame(b *model.Block, f layout.Frame) {
 	}
 	w.inID++
 	id := w.inID
-	if img := onlyPicture(b); img != nil {
+	if img := layout.FramePicture(b); img != nil {
 		w.inline = append(w.inline, w.imageObj("FRAMEOBJECT", w.nextID(), id, 0, 0, fw, fh, "", img.URL, img.Text, img.Linked(), f.Name))
 	} else {
 		st := w.newStory()
