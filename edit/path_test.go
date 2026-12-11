@@ -127,3 +127,60 @@ func TestPathSet(t *testing.T) {
 		t.Error("the item is still there")
 	}
 }
+
+// Every address outline gives still names its block, when blocks with
+// children (a list, a div, a table) have ids: paths reach into those
+// only past a number after the id.
+func TestAddressesStillResolve(t *testing.T) {
+	b, err := bundle.Parse(`# Top {#top}
+
+{#l}
+- a
+- b
+
+After the list.
+
+{#d}
+::: box
+In the box.
+:::
+
+{#t}
+| a | b |
+
+After the table.
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, a := range Addresses(b.Doc) {
+		got, err := Resolve(b.Doc, a)
+		if err != nil || got.Block != b.Doc.Blocks[i] {
+			t.Errorf("%s (block %d) resolves to %v, %v", a, i, got.Block, err)
+		}
+	}
+	if got, _ := Resolve(b.Doc, "top/2"); got.Block != b.Doc.Blocks[2] {
+		t.Error("top/2 is not the second block after the heading")
+	}
+	if got, _ := Resolve(b.Doc, "l/1"); got.Block != b.Doc.Blocks[1].Children[1] {
+		t.Error("l/1 is not the list's second item")
+	}
+}
+
+// A Markdown bundle's cells are its own spelling: *x* there is emphasis.
+func TestCellInMarkdown(t *testing.T) {
+	b, err := bundle.ParseAs("{#t}\n| a | b |\n|---|---|\n| *c* | d |\n", bundle.Markdown)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src, err := Get(b, "t/1/0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Set(b, "t/1/0", src); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := GetInqs(b.Doc, "t/1/0"); got != `(cell (emph "c"))` {
+		t.Errorf("get then set changed the cell: %s (source %q)", got, src)
+	}
+}

@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/LaPingvino/inquire/bundle"
-	"github.com/LaPingvino/inquire/djot"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/sexpr"
 )
@@ -68,7 +67,7 @@ func resolvePath(d *model.Doc, addr string, start *model.Block, segs []string) (
 	if cur != nil {
 		where = "#" + cur.ID()
 	}
-	t := Target{Row: -1, Col: -1}
+	t := Target{Row: -1}
 	for i, s := range segs {
 		n, err := strconv.Atoi(s)
 		isNum := err == nil
@@ -98,7 +97,7 @@ func resolvePath(d *model.Doc, addr string, start *model.Block, segs []string) (
 	if cur == nil {
 		return Target{}, fmt.Errorf("%w: %s: a path names a block", ErrNotFound, addr)
 	}
-	if t.Row >= 0 && t.Col < 0 {
+	if t.Row >= 0 && !t.Cell {
 		return Target{}, fmt.Errorf("%w: %s: name a cell of the row (row/cell)", ErrNotFound, addr)
 	}
 	t.Block = cur
@@ -123,7 +122,7 @@ func (t *Target) cellStep(table *model.Block, n int, addr, where string) error {
 	if n < 0 || n >= len(table.Rows[t.Row]) {
 		return fmt.Errorf("%w: %s: %s has %d cells (from 0)", ErrNotFound, addr, where, len(table.Rows[t.Row]))
 	}
-	t.Col = n
+	t.Col, t.Cell = n, true
 	return nil
 }
 
@@ -138,8 +137,10 @@ func findIn(top, b *model.Block) bool {
 	return found
 }
 
-// Cell reports whether the target is a table's cell.
-func (t Target) Cell() bool { return t.Col >= 0 }
+// cellText is a cell's text in the bundle's dialect.
+func cellText(b *bundle.Bundle, ins []model.Inline) string {
+	return strings.TrimRight(b.WriteBlock(&model.Block{Kind: model.Para, Inlines: ins}), "\n")
+}
 
 // GetInqs is the block (or cell) an address names as an s-expression.
 func GetInqs(d *model.Doc, addr string) (string, error) {
@@ -147,7 +148,7 @@ func GetInqs(d *model.Doc, addr string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if t.Cell() {
+	if t.Cell {
 		cell := sexpr.L(append([]sexpr.Node{sexpr.Sym("cell")}, sexpr.Inlines(t.Block.Rows[t.Row][t.Col])...)...)
 		return sexpr.Format(cell, sexpr.ModelLayout), nil
 	}
@@ -167,7 +168,7 @@ func ReadInqs(b *bundle.Bundle, text string) (string, error) {
 		if ierr != nil {
 			return "", ierr
 		}
-		return djot.WriteInlines(ins), nil
+		return cellText(b, ins), nil
 	}
 	if len(ns) == 1 && ns[0].Head() == "doc" {
 		ns = ns[0].Items[1:]

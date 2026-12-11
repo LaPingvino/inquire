@@ -36,25 +36,13 @@ const (
 )
 
 // SetBlocks makes the document these blocks: Content is them written
-// in the bundle's dialect, and Built keeps the tree itself (a reader's
-// last step).
+// in the bundle's dialect, Doc that text parsed, and Built keeps the
+// tree itself (a reader's last step), for the identity check to compare
+// with Doc.
 func (b *Bundle) SetBlocks(bs []*model.Block) {
 	b.Content = b.WriteBlocks(bs)
 	b.Reparse()
-	b.Built, b.builtContent = bs, b.Content
-}
-
-// Tree is the document's blocks as the bundle holds them: the tree it
-// was built from (a reader's, a .inqs file's) while Content is still
-// that tree's text, else Content parsed.
-func (b *Bundle) Tree() []*model.Block {
-	if b.Built != nil && b.Content == b.builtContent {
-		return b.Built
-	}
-	if b.Doc == nil {
-		return nil
-	}
-	return b.Doc.Blocks
+	b.Built = bs
 }
 
 // Node is the bundle as one s-expression: (inqs (meta …) (doc …)
@@ -68,7 +56,11 @@ func (b *Bundle) Node(files Files) sexpr.Node {
 	if m := metaNode(b.Meta); len(m.Items) > 1 {
 		n.Items = append(n.Items, m)
 	}
-	n.Items = append(n.Items, sexpr.L(append([]sexpr.Node{sexpr.Sym("doc")}, sexpr.Blocks(b.Tree())...)...))
+	var blocks []*model.Block // the document as the commands see it: its text parsed
+	if b.Doc != nil {
+		blocks = b.Doc.Blocks
+	}
+	n.Items = append(n.Items, sexpr.DocNode(blocks))
 	if len(b.Data) > 0 {
 		n.Items = append(n.Items, sexpr.Table("data", b.Data))
 	}
@@ -270,6 +262,9 @@ func (b *Bundle) loadInqs(text string, zip map[string][]byte) error {
 	b.metaRead = b.Meta
 	b.SetBlocks(blocks)
 	b.original = b.Content
+	if d := sexpr.TreeDiff(blocks, b.Doc.Blocks); d != "" {
+		b.Notes = append(b.Notes, "a tree its text cannot hold as it is: "+d)
+	}
 	return nil
 }
 

@@ -66,7 +66,8 @@ func step(path string, n Node, i int) string {
 }
 
 // split is a list's :key value fields (a key said twice keeps both
-// values, in order) and its children, the head left out.
+// values, in order; the attributes (@ …) under "@") and its children,
+// the head left out.
 func split(n Node) (map[string][]Node, []Node) {
 	fields := map[string][]Node{}
 	var kids []Node
@@ -75,6 +76,10 @@ func split(n Node) (map[string][]Node, []Node) {
 		if it.Kind == Keyword && i+1 < len(n.Items) {
 			fields[it.Text] = append(fields[it.Text], n.Items[i+1])
 			i++
+			continue
+		}
+		if it.Head() == "@" { // the attributes are a field: children count as a path does
+			fields["@"] = append(fields["@"], it)
 			continue
 		}
 		kids = append(kids, it)

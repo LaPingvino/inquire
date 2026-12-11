@@ -1,10 +1,14 @@
-// Package bundle loads and saves an InQuire document in its three shapes
+// Package bundle loads and saves an InQuire document in its shapes
 // (docs/DESIGN.md §2): a folder (content.dj, styles.toml, layout.toml,
-// data.toml, assets/, passthrough/), the same zipped (.inq), or a single
-// .dj file with the other layers as TOML front matter between +++ lines.
-// The content may be spelled in Markdown instead (content.md, a single
-// .md file, which may have YAML front matter between --- lines): the
-// twin of Djot, saying the same (docs/DESIGN.md §3.7).
+// data.toml, assets/, passthrough/) and a single .dj file with the other
+// layers as TOML front matter between +++ lines, both for writing by
+// hand; a zipped .inq, whose main part is content.inqs (the whole
+// bundle as an s-expression, §3.8) with the files beside it; and a
+// single .inqs, the same with the files embedded. An .inq of the older
+// layout (content.dj and the TOML layers zipped) still reads. The
+// content may be spelled in Markdown instead (content.md, a single .md
+// file, which may have YAML front matter between --- lines): the twin
+// of Djot, saying the same (docs/DESIGN.md §3.7).
 //
 // Edits change Content (the text of content.dj) only; Save writes back
 // what changed and leaves every other byte as it was.
@@ -138,10 +142,9 @@ type Bundle struct {
 	Files map[string][]byte
 
 	// Built is the tree the document was built from (a reader's, a
-	// .inqs file's) before it was written as Content; Tree gives it
-	// while Content is still its text. The corpus compares it with Doc.
-	Built        []*model.Block
-	builtContent string
+	// .inqs file's) before it was written as Content: the corpus
+	// compares it with Doc (docs/DESIGN.md §3.8).
+	Built []*model.Block
 
 	original string // Content as loaded
 }
@@ -154,7 +157,8 @@ func New(kind string) *Bundle {
 	return b
 }
 
-// Load reads a bundle folder, a .inq zip or a single .dj file.
+// Load reads a bundle folder, a .inq zip, a .inqs file or a single .dj
+// (or .md) file.
 func Load(path string) (*Bundle, error) {
 	st, err := os.Stat(path)
 	if err != nil {
@@ -721,8 +725,8 @@ func (b *Bundle) files() map[string][]byte {
 // Save writes the bundle back where it was loaded from.
 func (b *Bundle) Save() error { return b.SaveAs(b.Path, b.Form) }
 
-// FormOf is the shape a path asks for: a .inq zip, a .dj or .md single
-// file, else a folder.
+// FormOf is the shape a path asks for: a .inq zip, a .inqs file, a .dj
+// or .md single file, else a folder.
 func FormOf(path string) Form {
 	switch strings.ToLower(filepath.Ext(path)) {
 	case ".inq":

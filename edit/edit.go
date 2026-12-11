@@ -20,12 +20,12 @@ var ErrNotFound = errors.New("not_found")
 
 // Target is a block an address names: the block, its top-level ancestor
 // (itself at the top) and that one's index; for a table's cell (a
-// structural path's), the table and the cell's row and column (-1, -1
-// otherwise).
+// structural path's), Cell, the table and the cell's row and column.
 type Target struct {
 	Block    *model.Block
 	Top      *model.Block
 	Index    int
+	Cell     bool
 	Row, Col int
 }
 
@@ -60,7 +60,7 @@ func Resolve(d *model.Doc, addr string) (Target, error) {
 		if i >= len(d.Blocks) {
 			return Target{}, fmt.Errorf("%w: %s: only %d blocks follow", ErrNotFound, addr, len(d.Blocks)-start)
 		}
-		return Target{d.Blocks[i], d.Blocks[i], i, -1, -1}, nil
+		return Target{Block: d.Blocks[i], Top: d.Blocks[i], Index: i}, nil
 	}
 	for i, top := range d.Blocks {
 		var found *model.Block
@@ -71,7 +71,7 @@ func Resolve(d *model.Doc, addr string) (Target, error) {
 			return found == nil
 		})
 		if found != nil {
-			return Target{found, top, i, -1, -1}, nil
+			return Target{Block: found, Top: top, Index: i}, nil
 		}
 	}
 	return Target{}, fmt.Errorf("%w: no block #%s", ErrNotFound, a)
@@ -84,8 +84,8 @@ func Get(b *bundle.Bundle, addr string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if t.Cell() {
-		return djot.WriteInlines(t.Block.Rows[t.Row][t.Col]), nil
+	if t.Cell {
+		return cellText(b, t.Block.Rows[t.Row][t.Col]), nil
 	}
 	if t.Block.Kind == model.Item { // an item's text is its blocks'
 		return strings.TrimRight(b.WriteBlocks(t.Block.Children), "\n"), nil
@@ -163,7 +163,7 @@ func Set(b *bundle.Bundle, addr, text string) error {
 		return err
 	}
 	text = strings.Trim(text, "\n")
-	if t.Cell() {
+	if t.Cell {
 		return setCell(b, t, text)
 	}
 	if strings.TrimSpace(text) == "" {
@@ -220,7 +220,7 @@ func Insert(b *bundle.Bundle, addr, text string, after bool) error {
 		return err
 	}
 	text = strings.Trim(text, "\n")
-	if t.Cell() {
+	if t.Cell {
 		return fmt.Errorf("%s is a table's cell: set it, or set the table", addr)
 	}
 	if t.Block == t.Top {
@@ -265,7 +265,7 @@ func Delete(b *bundle.Bundle, addr string) error {
 	if err != nil {
 		return err
 	}
-	if t.Cell() {
+	if t.Cell {
 		return setCell(b, t, "")
 	}
 	if t.Block == t.Top {
