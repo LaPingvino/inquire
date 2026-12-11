@@ -159,6 +159,9 @@ func decls(p, normal style.Props, base float64) []string {
 		}
 	}
 	flag(p.Bold, normal.Bold, "font-weight: bold", "font-weight: normal")
+	if p.Weight != nil && (p.Bold == nil || !*p.Bold) {
+		out = append(out, "font-weight: "+strconv.Itoa(int(*p.Weight)))
+	}
 	flag(p.Italic, normal.Italic, "font-style: italic", "font-style: normal")
 	var deco []string
 	if p.Underline != nil && *p.Underline {
@@ -189,6 +192,7 @@ func decls(p, normal style.Props, base float64) []string {
 	em("margin-left", p.IndentLeft)
 	em("margin-right", p.IndentRight)
 	em("text-indent", p.IndentFirst)
+	em("letter-spacing", p.LetterSpacing)
 	if p.KeepWithNext != nil && *p.KeepWithNext {
 		out = append(out, "page-break-after: avoid", "break-after: avoid")
 	}
@@ -274,10 +278,15 @@ func readDecls(p *style.Props, body string) {
 				p.Font = str(first)
 			}
 		case "font-weight":
-			if v == "bold" || v == "bolder" || v >= "600" && v <= "900" {
+			switch v {
+			case "bold", "bolder", "700":
 				p.Bold = &t
-			} else if v == "normal" {
+			case "normal", "400":
 				p.Bold = &f
+			default:
+				if w, err := style.ParseWeight(v); err == nil {
+					p.Weight = &w
+				}
 			}
 		case "font-style":
 			switch v {
@@ -319,6 +328,10 @@ func readDecls(p *style.Props, body string) {
 			p.IndentRight = length(v)
 		case "text-indent":
 			p.IndentFirst = length(v)
+		case "letter-spacing":
+			if v != "normal" {
+				p.LetterSpacing = length(v)
+			}
 		case "page-break-after", "break-after":
 			if v == "avoid" {
 				p.KeepWithNext = &t

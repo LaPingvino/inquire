@@ -144,7 +144,7 @@ func (r *reader) geometry(d *office.Node, name string) layout.Frame {
 		if o := ph.Child(WP, "posOffset"); o != nil {
 			lf.X = emu(o.InnerText())
 		} else if al := ph.Child(WP, "align").InnerText(); al != "" {
-			lf.HPos = map[string]string{"left": "left", "inside": "left", "center": "center", "right": "right", "outside": "right"}[al]
+			lf.HPos = map[string]string{"left": "left", "inside": "inside", "center": "center", "right": "right", "outside": "outside"}[al]
 		}
 	}
 	if pv := a.Child(WP, "positionV"); pv != nil {

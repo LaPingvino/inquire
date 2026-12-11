@@ -156,6 +156,17 @@ type Doc struct {
 	// Layout is the pages' size and the frames the text flows through
 	// (pdf_layout.go); nil: A4 pages, the text an inch inside their edges.
 	Layout *Layout
+	// Warn, if set, is told what is drawn otherwise than asked, by a
+	// code (InQuire's check codes) and a message: a picture that cannot
+	// be drawn, an SVG element left out, a font not found.
+	Warn func(code, msg string)
+}
+
+// warn tells Warn, if set.
+func (d *Doc) warn(code, msg string) {
+	if d.Warn != nil {
+		d.Warn(code, msg)
+	}
 }
 
 // noFiles reads no file: a picture without its data is what its address

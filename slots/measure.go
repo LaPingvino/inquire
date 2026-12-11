@@ -174,6 +174,7 @@ func fitLook(look *typeset.Look, wd, h float64) (lines, perLine, words int) {
 		Placed: func(_ string, _ int, _, _, _, lh float64) { heights = append(heights, lh) }}
 	fonts := notosans.Fonts()
 	fonts.Family = render.Family
+	fonts.Face = render.Face
 	if _, err := doc.WritePDF(io.Discard, fonts); err != nil || len(heights) == 0 {
 		return 0, 0, 0
 	}

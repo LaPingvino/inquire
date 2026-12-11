@@ -3,8 +3,6 @@
 package sysfont
 
 import (
-	"os"
-	"runtime"
 	"strings"
 
 	"golang.org/x/image/font/sfnt"
@@ -32,48 +30,23 @@ func StandIns(name string) []string { return standIns[strings.ToLower(strings.Tr
 
 // Family is the computer's face ("path#index") of a family in a style,
 // else of its metric-compatible stand-in (StandIns); "" if it has none.
-// A family is found by its name in the font folders, its style by the
-// face's subfamily (Regular, Bold, Italic, Bold Italic).
+// A family is found by its name in the font folders (or by the name its
+// style words split off: "Lato Light"), its face by weight and slant
+// (Face): regular is the face nearest 400, never the family's first
+// (Lato Black), bold the one nearest 700.
 func Family(name string, bold, italic bool) string {
-	sys.mu.Lock()
-	defer sys.mu.Unlock()
-	if sys.walk == nil {
-		sys.walk = folderFonts(fontDirs(runtime.GOOS, "", homeDir(), os.Getenv))
+	w := 400
+	if bold {
+		w = 700
 	}
-	for _, fam := range append([]string{name}, StandIns(name)...) {
-		if face := familyFace(sys.walk, fam, bold, italic); face != "" {
-			return face
-		}
+	if _, named, _ := SplitStyle(name); named > 0 && !bold {
+		w = named
 	}
-	return ""
-}
-
-// familyFace is the face of faces whose family is fam in the style.
-func familyFace(faces []string, fam string, bold, italic bool) string {
-	want := strings.ToLower(strings.TrimSpace(fam))
-	if want == "" {
+	f, ok := Face(name, w, italic)
+	if !ok {
 		return ""
 	}
-	var buf sfnt.Buffer
-	for _, face := range faces {
-		path, index := SplitFace(face)
-		fams := families(path)
-		if index >= len(fams) || !strings.EqualFold(fams[index], want) && !strings.EqualFold(winFamily(face, &buf), want) {
-			continue
-		}
-		f := openFont(face)
-		if f == nil {
-			continue
-		}
-		sub, err := f.Name(&buf, sfnt.NameIDTypographicSubfamily)
-		if err != nil || sub == "" {
-			sub, _ = f.Name(&buf, sfnt.NameIDSubfamily)
-		}
-		if b, i := subStyle(sub); b == bold && i == italic {
-			return face
-		}
-	}
-	return ""
+	return f.Face
 }
 
 // winFamily is a face's family name as Windows has it (name ID 1).

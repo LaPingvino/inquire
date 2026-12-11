@@ -78,6 +78,19 @@ func Read(r io.ReaderAt, size int64) (*bundle.Bundle, error) {
 	d.nameLists()
 	lay := &layout.Layout{}
 	blocks = append(blocks, d.regions(lay)...)
+	restart := false
+	for _, sp := range d.sectionSprms() { // the page numbers' restart: the first page's number
+		switch sp.op {
+		case sprmSFPgnRestart:
+			restart = sp.val() != 0
+		case sprmSPgnStart97:
+			n := sp.val()
+			lay.Page.FirstNumber = &n
+		}
+	}
+	if !restart {
+		lay.Page.FirstNumber = nil
+	}
 	b := bundle.New("document")
 	b.Meta.Kind = "document"
 	b.Meta.Title, b.Meta.Author = summary(f)
@@ -85,7 +98,7 @@ func Read(r io.ReaderAt, size int64) (*bundle.Bundle, error) {
 	for name, data := range d.files {
 		b.Files[name] = data
 	}
-	if len(lay.AnchoredFrames) > 0 {
+	if len(lay.AnchoredFrames) > 0 || lay.Page.FirstNumber != nil {
 		b.LayoutTOML = lay.Encode()
 		if b.Layout, err = layout.Parse(b.LayoutTOML); err != nil {
 			return nil, err

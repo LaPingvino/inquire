@@ -16,6 +16,8 @@ import (
 	"strings"
 
 	"github.com/LaPingvino/inquire/canvas"
+	"github.com/LaPingvino/inquire/internal/office"
+	"github.com/LaPingvino/inquire/pdfw/sysfont"
 	"github.com/LaPingvino/inquire/typeset"
 	"github.com/LaPingvino/inquire/typeset/notosans"
 
@@ -38,6 +40,10 @@ type Options struct {
 	// Fonts are the faces the text prints in (nil: Noto Sans, the PDF's
 	// own); Family, when they have none, is the computer's (Family)
 	Fonts *typeset.PDFFonts
+
+	// pages, when a page's frame shows {{pages}}, is the number of
+	// pages a first laying out found (0: not known yet)
+	pages int
 }
 
 // Result is a rendered document: its PDF's drawing, and what laying it
@@ -64,6 +70,35 @@ type Result struct {
 	// Boxes are where each block and frame with an id was drawn, in the
 	// order drawn (a document's; a presentation has none yet)
 	Boxes []Box
+	// Warnings are what laying out found drawn otherwise than asked (a
+	// picture that cannot be drawn, an SVG element not drawn, a font
+	// not found): each said once, by check's code (check.Codes)
+	Warnings []Warning
+}
+
+// Warning is something drawn otherwise than the document asks: its
+// code (check.Codes) and what happened.
+type Warning struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+// warnings gathers Warnings, each once.
+type warnings struct {
+	list []Warning
+	seen map[Warning]bool
+}
+
+func (w *warnings) warn(code, msg string) {
+	k := Warning{code, msg}
+	if w.seen[k] {
+		return
+	}
+	if w.seen == nil {
+		w.seen = map[Warning]bool{}
+	}
+	w.seen[k] = true
+	w.list = append(w.list, k)
 }
 
 // Box is where a block, frame or table cell is on a page: its id (a
@@ -147,6 +182,17 @@ func PDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
 	}
 	r := &renderer{b: b, o: o}
 	doc := r.document()
+	if r.needPages && o.pages == 0 { // a page's frame shows {{pages}}: count them first
+		first, err := PDF(b, io.Discard, Options{Final: o.Final, Fonts: o.Fonts, pages: -1})
+		if err != nil {
+			return nil, err
+		}
+		o.pages = max(len(first.Pages), 1)
+		r = &renderer{b: b, o: o}
+		doc = r.document()
+	}
+	var warned warnings
+	doc.Warn = warned.warn
 	res := &Result{Words: words(b.Doc), BodyLine: bodyLine(b.Styles)}
 	page := func(n int) *Page {
 		for len(res.Pages) < n {
@@ -179,6 +225,9 @@ func PDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
 	if o.Fonts != nil {
 		fonts = *o.Fonts
 	}
+	if fonts.Face == nil && fonts.Family == nil {
+		fonts.Face = Face
+	}
 	if fonts.Family == nil {
 		fonts.Family = Family
 	}
@@ -188,6 +237,7 @@ func PDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
 	}
 	res.Drawing = d
 	res.Boxes = placed.rounded()
+	res.Warnings = warned.list
 	pages := len(d.Pages) // the text's: a title page is none of them
 	if len(doc.TitlePage) > 0 {
 		pages--
@@ -276,6 +326,14 @@ type renderer struct {
 	lastFloatPage int
 	// everyFloats are those on every page from a page on (headers)
 	everyFloats []pageFloat
+	// numbered are the page frames whose text has a page field
+	// ({{page}}, {{pages}}: a running foot), by float: laid out again on
+	// each page they are on; needPages: one shows {{pages}}
+	numbered  map[*typeset.Float]*model.Block
+	needPages bool
+	// heldPages are the pages frames of their own are anchored to (not
+	// a header or footer): a page break before the text is kept on one
+	heldPages map[int]bool
 	// frameBlocks are the frames' blocks by name; inlineFrames the frames
 	// set as characters that a paragraph has a place for
 	frameBlocks  map[string]*model.Block
@@ -329,16 +387,25 @@ func (r *renderer) document() *typeset.Doc {
 	w, h := PageSize(b)
 	doc := &typeset.Doc{Title: b.Meta.Title, Lang: b.Meta.Lang, Blocks: r.topBlocks(b.Doc.Blocks)}
 	lay := &typeset.Layout{W: w, H: h}
-	m := margins(b, w)
-	area := typeset.Frame{X: m[3], Y: m[0], W: w - m[1] - m[3], H: h - m[0] - m[2]}
-	plain := columns(b.Layout.Page.Columns, b.Layout.Page.ColumnGap.Pt(), area)
+	pageM := func(n int) units.Box { return pageMargins(b, w, n) }
+	plainOf := func(n int) []typeset.Frame {
+		m := pageM(n)
+		area := typeset.Frame{X: m[3], Y: m[0], W: w - m[1] - m[3], H: h - m[0] - m[2]}
+		return columns(b.Layout.Page.Columns, b.Layout.Page.ColumnGap.Pt(), area)
+	}
 	lay.SpaceAtTop = b.Layout.Page.SpaceAtTop
+	ownFoot := !b.Layout.HasRegion(layout.RegionFooter) // a footer of its own has the numbers it shows
+	if b.Layout.Page.PageNumbers != nil {
+		ownFoot = *b.Layout.Page.PageNumbers
+	}
 	if len(b.Layout.Masters) == 0 {
-		lay.Frames = func(int) []typeset.Frame { return plain }
+		lay.Frames = plainOf
 		lay.Over = func(n, pages int) []typeset.Placed {
-			if pages < 2 || b.Layout.Page.PageNumbers != nil && !*b.Layout.Page.PageNumbers {
+			if pages < 2 || !ownFoot ||
+				n == 1 && b.Layout.Page.NumberFirstPage != nil && !*b.Layout.Page.NumberFirstPage {
 				return nil
 			}
+			m := pageM(n)
 			return []typeset.Placed{r.fixed(layout.Frame{X: units.Length(m[3]), Y: units.Length(h - m[2] + m[2]/2 - 10),
 				W: units.Length(w - m[1] - m[3]), H: 20, Text: "{{page}}", Style: "Footer"}, n, pages)}
 		}
@@ -349,7 +416,7 @@ func (r *renderer) document() *typeset.Doc {
 				fs = append(fs, frameOf(f))
 			}
 			if len(fs) == 0 {
-				return plain
+				return plainOf(n)
 			}
 			return fs
 		}
@@ -357,15 +424,25 @@ func (r *renderer) document() *typeset.Doc {
 		lay.Over = func(n, pages int) []typeset.Placed { return r.over(b.Layout.MasterOf(n), n, pages) }
 	}
 	lay.Floats = func(n int) []*typeset.Float {
-		fs := r.pageFloats[n]
+		var fs []*typeset.Float
+		for _, f := range r.pageFloats[n] {
+			fs = append(fs, r.onPage(f, n, false))
+		}
 		for _, e := range r.everyFloats {
 			if n >= e.from {
-				fs = append(fs, e.f)
+				fs = append(fs, r.onPage(e.f, n, n > e.from))
 			}
 		}
 		return fs
 	}
 	lay.MinPages = r.lastFloatPage
+	if _, imported := b.Files[office.IndexFile]; !imported { // a word processor's file prints as the suite prints it
+		lay.Held = func(n int) bool { return r.heldPages[n] }
+	}
+	if b.Layout.Page.FirstNumber != nil {
+		first := *b.Layout.Page.FirstNumber
+		lay.FirstNumber = &first
+	}
 	doc.Layout = lay
 	if b.Layout.Page.TitlePage {
 		doc.TitlePage = b.TitleLines()
@@ -417,7 +494,7 @@ func (r *renderer) over(master string, n, pages int) []typeset.Placed {
 
 // fixed is a frame's fixed text, its fields filled in.
 func (r *renderer) fixed(f layout.Frame, n, pages int) typeset.Placed {
-	r.page, r.pages = strconv.Itoa(n), strconv.Itoa(pages)
+	r.page, r.pages = strconv.Itoa(r.b.Layout.PageNumber(n)), strconv.Itoa(pages)
 	defer func() { r.page, r.pages = "", "" }()
 	st := f.Style
 	if st == "" {
@@ -464,6 +541,25 @@ var Family = func(name string, bold, italic bool) []byte {
 	return canvas.SystemFamily(name, bold, italic)
 }
 
+// Face is the face a family prints in at a weight and slant (the
+// computer's, or its metric-compatible stand-in's: canvas.SystemFace),
+// and which face that is; Noto Sans at 400 or 700 is the PDF's own face
+// (Data nil). (A variable: the tests set their own.)
+var Face = func(name string, weight int, italic bool) (typeset.FaceFound, bool) {
+	base, named, _ := sysfont.SplitStyle(name)
+	if weight == 0 {
+		weight = named
+	}
+	if strings.EqualFold(base, "Noto Sans") && (weight == 0 || weight == 400 || weight == 700) {
+		return typeset.FaceFound{}, true
+	}
+	data, f, ok := canvas.SystemFace(name, weight, italic)
+	if !ok {
+		return typeset.FaceFound{}, false
+	}
+	return typeset.FaceFound{Data: data, Family: f.Family, Sub: f.Sub, Weight: f.Weight, Italic: f.Italic, StandIn: f.StandIn}, true
+}
+
 // Look is the PDF look a paragraph style resolves to.
 func Look(sheet *style.Sheet, name string) *typeset.Look {
 	return LookOf(resolveLine(sheet, name))
@@ -502,6 +598,13 @@ func LookOf(p style.Props) *typeset.Look {
 	}
 	if p.Size != nil {
 		l.Size = p.Size.Pt()
+	}
+	if p.LetterSpacing != nil {
+		ls := p.LetterSpacing.Pt()
+		l.LetterSpacing = &ls
+	}
+	if p.Weight != nil {
+		l.Weight = int(*p.Weight)
 	}
 	if p.Leading != nil {
 		l.Leading = *p.Leading
@@ -748,4 +851,37 @@ func listMarks(b *model.Block) []string {
 		}
 	}
 	return marks
+}
+
+// Margins are the page's margins in points (top, right, bottom, left),
+// as written: with mirror-margins its right is the outside, its left the
+// inside (without the gutter).
+func Margins(b *bundle.Bundle) units.Box {
+	w, _ := PageSize(b)
+	return margins(b, w)
+}
+
+// pageMargins are text page n's margins (from 1): mirrored margins
+// swapped on a verso, the gutter on the inside. A title page before the
+// text is the first page the side is counted from.
+func pageMargins(b *bundle.Bundle, w float64, n int) units.Box {
+	m := margins(b, w)
+	if b.Layout.Page.TitlePage {
+		n++
+	}
+	m[3], m[1] = b.Layout.Page.SideMargins(n, m[3], m[1])
+	return m
+}
+
+// InsideMargin is the margin on the binding's side, in points, and how
+// it comes about: with mirror-margins the inside (left) margin and the
+// gutter; else the smaller of left (with the gutter) and right, since a
+// recto's inside is its left and a verso's its right.
+func InsideMargin(b *bundle.Bundle) (float64, string) {
+	m := Margins(b)
+	g := b.Layout.Page.Gutter.Pt()
+	if b.Layout.Page.MirrorMargins {
+		return m[3] + g, "the inside margin and the gutter, mirrored"
+	}
+	return min(m[1], m[3]+g), "the smaller of left and right: a verso's inside is its right"
 }

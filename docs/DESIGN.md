@@ -683,9 +683,7 @@ families: `paragraph`, `character`, `table`. A style is based on another
 [page]                     # defaults for the whole document
 paper = "a4"
 margins = "2.5cm"          # one value, or "top right bottom left"
-first-number = 1           # the first page's number (0: a title page before page 1; .doc)
-font = "Noto Sans"
-size = 11
+first-number = 1           # read as layout.toml's [page] first-number, where it lives now
 
 [paragraph.Body]
 size = 11
@@ -721,11 +719,13 @@ header-bold = true
 | table name `Lead` | `w:styleId`/`w:name` | `style:name`/`style:display-name` | look of blocks with `.Lead` |
 | `based-on` | `w:basedOn` | `style:parent-style-name` | resolved before layout |
 | `next` | `w:next` | `style:next-style-name` | — |
-| `font` | `w:rFonts` | `style:font-name` (its `svg:font-family`) | the computer's face of the family, else a metric-compatible stand-in (Arial → Liberation Sans/Arimo, Times New Roman → Liberation Serif/Tinos, Courier New → Liberation Mono/Cousine, Calibri → Carlito, Cambria → Caladea), else Noto Sans |
+| `font` | `w:rFonts` | `style:font-name` (its `svg:font-family`) | the computer's face of the family, else a metric-compatible stand-in (Arial → Liberation Sans/Arimo, Times New Roman → Liberation Serif/Tinos, Courier New → Liberation Mono/Cousine, Calibri → Carlito, Cambria → Caladea), else Noto Sans; a name with style words (`"Lato Light"`, `"Lato Regular"`, `"Inter Semi Bold Italic"`) is the family at that weight and slant. The face is chosen by OS/2 weight and slant: plain `"Lato"` is Lato Regular (0.9.0 took the family's first face, Lato Black) |
+| `weight` (100–900, or `thin`, `extra-light`, `light`, `regular`, `medium`, `semibold`, `bold`, `extra-bold`, `black`) | none: the face's name in `w:rFonts` (`Lato Light`, as Word names a family's other weights, of the style's font, its own or inherited; read back as that font, which prints the same); 700 as `w:b`; with no font at all, bold from 600 (said, for a style and for a span) | `fo:font-weight` (`300`) | the family's face nearest the weight; `bold` over it the heavier one (700, or 900 over 600 and more) |
 | `size` | `w:sz` (half-points) | `fo:font-size` | size |
 | `bold`, `italic` | `w:b`, `w:i` | `fo:font-weight`, `fo:font-style` | bold, italic |
 | `underline`, `strike` | `w:u`, `w:strike` | `style:text-underline-style`, `…line-through…` | on character styles; on paragraphs **[designed]** |
 | `color` | `w:color` | `fo:color` | text colour |
+| `letter-spacing` (`"3pt"`, negative tightens) | `w:spacing w:val` in `w:rPr` (twips) | `fo:letter-spacing` | room after each character (PDF `Tc`), measured into line breaking; not in joined Arabic |
 | `background` | `w:shd` | `fo:background-color` | box behind the block |
 | `align` (left, center, right, justify) | `w:jc` | `fo:text-align` | alignment (justify sets as left) |
 | `space-before`, `space-after` | `w:spacing before/after` | `fo:margin-top/bottom` | gaps |
@@ -740,6 +740,22 @@ header-bold = true
 
 Lengths take `pt`, `cm`, `mm`, `in`, `px` (1/96 in); a bare number is
 points. Colours are `#rrggbb`.
+
+A face that is not the one asked is said, never silent: a family the
+computer lacks warns `font_substituted` (it prints in Noto Sans), one
+printed in its metric-compatible stand-in `font_stand_in` (info), a
+weight or slant the family lacks `font_face` naming the face used
+("Lato at weight 100 is not on this computer: prints in Lato Light
+(weight 300)") — said when text is first drawn in it.
+
+A key a style does not have (a typo, CSS's `colour`, `break-before`,
+`padding`) is not read, and never silently: `check` and `render` warn
+`unknown_property` for each, with the property meant
+(`break-before` → `page-break-before`, `colour` → `color`, `tracking` →
+`letter-spacing`); `border`/`header-bold` on a paragraph or character
+style warn `table_only_property` (only table styles draw them); a
+layout.toml key it does not have warns `unknown_layout_key`
+(docs/CHECKS.md lists every code).
 
 Office documents fold their defaults into their root paragraph styles
 (DOCX `w:docDefaults`; ODT `style:default-style` over an office base of
@@ -895,7 +911,36 @@ master = "TwoColumn"       # the rest
 * `[page] columns = 3` and `column-gap` divide the body frame into
   columns the main flow fills in turn (ODT `style:columns`). **[done]**
 * `[page] page-numbers = false`: no page numbers of InQuire's own (office
-  imports set it: their footers print theirs). `space-at-top = true`
+  imports set it: their footers print theirs; a document with a footer
+  region of its own has none either, unless `page-numbers = true`).
+  `first-number = 0` is the number the first page counts as (1 by
+  default; 0 counts a cover 0, so the page after it is 1): `{{page}}`,
+  InQuire's numbers and the PDF's page labels follow it, `{{pages}}`
+  stays the count of pages; ODT writes it as `style:page-number` on the
+  first paragraph (with the Standard page style named), DOCX as
+  `w:pgNumType w:start`, `.doc` as the section's restart, each read
+  back. `number-first-page = false` leaves InQuire's number off the
+  first page (a cover), as Word's different first page and ODF's First
+  Page style do; InQuire's own numbers are not written into an office
+  file's footer, so it travels as the `inquire:number-first-page`
+  property. A footer of the document's own uses a `first` frame (`pages
+  = ""` on page 1, the running one `pages = "after"`) instead. Both are
+  the whole document's part's `numbering` and its master's `first`
+  variant in docs/SECTIONS.md, said before parts exist. A page frame
+  showing `{{page}}`/`{{pages}}` (a running foot) is laid out on each
+  page with its number.
+* `[page] mirror-margins = true`: the margins' right is the outside and
+  their left the inside, swapping on a verso (an even page of the PDF:
+  a recto's inside is its left, a verso's its right), as a bound book's;
+  `gutter = "0.125in"` adds room on the inside for the binding (on the
+  left without mirroring). The text area, InQuire's page number and
+  frames placed against the margins (`hrel = "margin"`) follow the
+  page's side; `hpos = "inside"`/`"outside"` aligns a frame to the
+  binding's side or the other. ODT: `style:page-usage="mirrored"` and
+  LibreOffice's `loext:margin-gutter` (its `fo:margin-left` holds the
+  gutter); DOCX: `w:mirrorMargins` and `w:pgMar w:gutter`; both read
+  back. A master's frames are where they are written on every page (not
+  mirrored); `.doc` gets plain margins (said). `space-at-top = true`
   keeps a paragraph's space before it at the top of a page, column or
   frame, and a box's (a frame's, a cell's) last paragraph's space after
   inside it, as word processors do (ODT imports set it unless the
@@ -991,7 +1036,13 @@ shape kept. A text box whose file gives no size is as wide as its text,
 at most the column, and grows with it (written anew: the column's
 width), never a zero-wide box.
 * `page-break-before` (or `{.PageBreak}`) moves to the next page;
-  `frame-break` to the next frame in the chain.
+  `frame-break` to the next frame in the chain. A break before the
+  text's first block is dropped (no empty first page), except when page
+  1 holds frames anchored to it by number (a cover): there the text
+  starts on page 2, and page-anchored frames keep the pages they name.
+  Office suites drop a break before a document's first paragraph, so
+  the ODT and DOCX writers put an empty paragraph before such text (in
+  DOCX the cover's frame is anchored in it); read back, it goes again.
 
 ### 5.1 Slide masters
 
@@ -1273,6 +1324,26 @@ nested metafiles) are played there, so the two outputs draw the same list:
   `Recorder` records a stand-in picture (the PNG painting) as an Image mark,
   so `render --png` and the desktop show what the PDF prints.
 
+**SVG** is read into the same `Picture` (`DecodeSVG`, kind `svg`), so the
+PDF draws it as vectors too, in the text and in a frame: paths (all
+commands, arcs included), rect (rounded), circle, ellipse, line,
+polyline, polygon; fill, stroke, their opacities and `opacity`, fill
+rule, dashes, caps, joins, `currentColor`; presentation attributes and
+`style="…"`; groups, `transform`, nested `svg` and the `viewBox` with
+`preserveAspectRatio`; `<use>` (of a symbol too); `clip-path`;
+linear and radial gradients (by their first and last stop, through
+`href` chains, either units); text in a standard font of its kind; PNG
+and JPEG pictures it embeds as `data:`. What it does not draw — a CSS
+`<style>` sheet, masks, filters, patterns, markers, text on a path, a
+linked picture, a gradient's middle stops — is named in
+`Picture.Unsupported`, and render and check warn `svg_unsupported` with
+those names; the rest is drawn. An SVG that draws nothing as vectors
+prints as the picture oksvg rasterises it to, and says so. A picture
+that cannot be drawn at all (not a picture, damaged) warns
+`picture_unreadable` (a missing one is check's `missing_asset`): the
+grey placeholder box is never silent. (0.9.0 drew an SVG in the text as
+its raster and one in a frame as an empty box.)
+
 An EMF+ file is drawn by the EMF records it keeps beside its EMF+ ones (a
 dual file, as Office writes them); an EMF+-only file draws nothing
 (`Picture.PlusOnly`). A WMF that carries the EMF it was made from in its
@@ -1297,8 +1368,9 @@ draws nothing here (EMF+ only, damaged) is treated as before.
 3. **PDF out** (documents and slides, through render and typeset): a WMF, EMF or SVM
    picture is drawn as vectors by `Draw` (a block picture, one in a
    line, a master's picture), as wide as the document's `width` says,
-   else at its own size; `render --png` and the desktop show it through
-   the Recorder's stand-in.
+   else at its own size, and in a picture frame (an anchored frame
+   holding one picture) filling it; `render --png` and the desktop show
+   it through the Recorder's stand-in.
 4. **Documents out** (`internal/metaview`, a view of the bundle with the
    drawn PNGs beside the metafiles, the pictures naming them with the
    metafile's own width when they give none; the metafile itself left

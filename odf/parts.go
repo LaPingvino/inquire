@@ -28,6 +28,8 @@ const (
 	Meta     = "urn:oasis:names:tc:opendocument:xmlns:meta:1.0"
 	SVG      = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0"
 	Manifest = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0"
+	// LOExt is LibreOffice's extensions' (a page's gutter)
+	LOExt = "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0"
 )
 
 const mimeODT = "application/vnd.oasis.opendocument.text"
@@ -37,7 +39,7 @@ const xmlHeader = `<?xml version="1.0" encoding="UTF-8"?>` + "\n"
 // rootNS are the declarations content.xml and styles.xml carry.
 const rootNS = `xmlns:office="` + Office + `" xmlns:style="` + Style + `" xmlns:text="` + Text + `" xmlns:table="` + Table +
 	`" xmlns:draw="` + Draw + `" xmlns:fo="` + FO + `" xmlns:xlink="` + XLink + `" xmlns:dc="` + DC + `" xmlns:meta="` + Meta +
-	`" xmlns:svg="` + SVG + `" office:version="1.3"`
+	`" xmlns:svg="` + SVG + `" xmlns:loext="` + LOExt + `" office:version="1.3"`
 
 // manifestXML lists the package's parts.
 func manifestXML(parts []string) []byte {

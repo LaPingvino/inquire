@@ -222,10 +222,74 @@ func (w *writer) body() string {
 	for _, f := range pages {
 		p.WriteString(f.x)
 	}
-	if chain := w.chainXML(s.String()); chain != "" {
+	flow := w.numberedFrom(s.String())
+	if chain := w.chainXML(flow); chain != "" {
 		return p.String() + chain
 	}
-	return p.String() + s.String()
+	return p.String() + flow
+}
+
+// numberedFrom gives the flow's first paragraph (not one in a frame)
+// the page number the first page counts as ([page] first-number): ODF
+// says it as style:page-number on the paragraph that starts the page
+// style (Standard, named on it), LibreOffice's "change page number".
+func (w *writer) numberedFrom(flow string) string {
+	lay := w.b.Layout
+	if lay == nil || lay.Page.FirstNumber == nil {
+		return flow
+	}
+	depth := 0
+	for i := 0; i < len(flow); i++ {
+		if flow[i] != '<' {
+			continue
+		}
+		rest := flow[i:]
+		switch {
+		case strings.HasPrefix(rest, "<draw:frame"):
+			depth++
+		case strings.HasPrefix(rest, "</draw:frame>"):
+			depth--
+		case depth == 0 && (strings.HasPrefix(rest, "<text:p ") || strings.HasPrefix(rest, "<text:h ")):
+			end := strings.IndexByte(rest, '>')
+			tag := rest[:end]
+			const attr = `text:style-name="`
+			at := strings.Index(tag, attr)
+			if at < 0 {
+				return flow
+			}
+			name := tag[at+len(attr):]
+			name = name[:strings.IndexByte(name, '"')]
+			numbered := w.pageNumbered(name, *lay.Page.FirstNumber)
+			tag = tag[:at+len(attr)] + numbered + tag[at+len(attr)+len(name):]
+			return flow[:i] + tag + rest[end:]
+		}
+	}
+	return flow
+}
+
+// pageNumbered is a paragraph style like name (an automatic style
+// copied, a named one its parent) that starts the Standard page style
+// counting from n.
+func (w *writer) pageNumbered(name string, n int) string {
+	props := fmt.Sprintf(` style:page-number="%d"`, n)
+	for _, x := range w.autoXML {
+		if !strings.HasPrefix(x, `<style:style style:name="`+name+`" style:family="paragraph"`) {
+			continue
+		}
+		nn := w.prefix + "PN1"
+		x = strings.Replace(x, `style:name="`+name+`"`, `style:name="`+nn+`" style:master-page-name="Standard"`, 1)
+		if i := strings.Index(x, "<style:paragraph-properties"); i >= 0 {
+			i += len("<style:paragraph-properties")
+			x = x[:i] + props + x[i:]
+		} else {
+			i := strings.IndexByte(x, '>') + 1
+			x = x[:i] + "<style:paragraph-properties" + props + "/>" + x[i:]
+		}
+		w.autoXML = append(w.autoXML, x)
+		return nn
+	}
+	return w.autoStyle("paragraph", ` style:parent-style-name="`+name+`" style:master-page-name="Standard"`,
+		"<style:paragraph-properties"+props+"/>")
 }
 
 func fresh(b *bundle.Bundle, out io.Writer) error {
@@ -294,9 +358,19 @@ func (w *writer) pageLayout(name string, g regions) string {
 	if inner != "" {
 		end = ">" + inner + "</style:page-layout-properties>"
 	}
-	return fmt.Sprintf(`<style:page-layout style:name="%s"><style:page-layout-properties fo:page-width="%s" fo:page-height="%s" `+
+	usage := ""
+	if lay := w.b.Layout; lay != nil {
+		if lay.Page.MirrorMargins { // margin-left the inside, margin-right the outside
+			usage = ` style:page-usage="mirrored"`
+		}
+		if g := lay.Page.Gutter; g > 0 { // LibreOffice's margin-left holds the gutter, which it names beside
+			bgAttrs += ` loext:margin-gutter="` + ptLen(&g) + `"`
+			m[3] += g.Pt()
+		}
+	}
+	return fmt.Sprintf(`<style:page-layout style:name="%s"%s><style:page-layout-properties fo:page-width="%s" fo:page-height="%s" `+
 		`fo:margin-top="%s" fo:margin-right="%s" fo:margin-bottom="%s" fo:margin-left="%s"%s%s%s</style:page-layout>`,
-		name, l(pw), l(ph), l(m[0]), l(m[1]), l(m[2]), l(m[3]), bgAttrs, end, hf.String())
+		name, usage, l(pw), l(ph), l(m[0]), l(m[1]), l(m[2]), l(m[3]), bgAttrs, end, hf.String())
 }
 
 // regionStyle is a header's or footer's style (style:header-style,

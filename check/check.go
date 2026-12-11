@@ -158,6 +158,7 @@ func Run(b *bundle.Bundle) []Problem {
 	}
 	ps = append(ps, passthroughLoss(b)...)
 	ps = append(ps, layerTraps(b)...)
+	ps = append(ps, LayerKeys(b)...)
 	ps = append(ps, shadowedLeading(b.Styles)...)
 	ps = append(ps, spelling(b, addrs)...)
 	ps = append(ps, numbering(b, addrs)...)

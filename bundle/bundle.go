@@ -514,8 +514,8 @@ func (b *Bundle) parseTOMLFront() error {
 	if ok {
 		b.StylesTOML, b.LayoutTOML, b.DataTOML = st, la, da
 		joined, jok := b.joinText()
-		ok = jok && sameTOML(joined, b.Front) && sameTOML(st, primitiveTOML(md, fm.Styles)) &&
-			sameTOML(la, primitiveTOML(md, fm.Layout))
+		ok = jok && sameTOML(joined, checkInLayout(b.Front)) && sameTOML(st, primitiveTOML(md, fm.Styles)) &&
+			sameTOML(la, withFrontCheck(b.Front, primitiveTOML(md, fm.Layout)))
 	}
 	if !ok {
 		b.StylesTOML, b.LayoutTOML = primitiveTOML(md, fm.Styles), primitiveTOML(md, fm.Layout)
@@ -524,7 +524,62 @@ func (b *Bundle) parseTOMLFront() error {
 			b.DataTOML, _ = encodeTOML(b.Data)
 		}
 	}
+	b.LayoutTOML = withFrontCheck(b.Front, b.LayoutTOML)
 	return nil
+}
+
+// checkInLayout is a front matter with its own [check] as
+// [layout.check], as the layers joined write it (for comparing values).
+func checkInLayout(front string) string {
+	var all map[string]any
+	if _, err := toml.Decode(front, &all); err != nil {
+		return front
+	}
+	ck, ok := all["check"]
+	if !ok {
+		return front
+	}
+	delete(all, "check")
+	lay, _ := all["layout"].(map[string]any)
+	if lay == nil {
+		lay = map[string]any{}
+	}
+	if _, has := lay["check"]; !has {
+		lay["check"] = ck
+	}
+	all["layout"] = lay
+	s, err := encodeTOML(all)
+	if err != nil {
+		return front
+	}
+	return s
+}
+
+// withFrontCheck is the layout's text with the front matter's own
+// [check] table (how check checks the document: layout.toml's [check],
+// docs/CHECKS.md) as its [check], when it has none of its own. Written
+// back, it is [layout.check].
+func withFrontCheck(front, layoutTOML string) string {
+	var all map[string]any
+	if _, err := toml.Decode(front, &all); err != nil {
+		return layoutTOML
+	}
+	ck, ok := all["check"].(map[string]any)
+	if !ok {
+		return layoutTOML
+	}
+	var lay map[string]any
+	if _, err := toml.Decode(layoutTOML, &lay); err == nil && lay["check"] != nil {
+		return layoutTOML
+	}
+	s, err := encodeTOML(map[string]any{"check": ck})
+	if err != nil {
+		return layoutTOML
+	}
+	if layoutTOML != "" && !strings.HasSuffix(layoutTOML, "\n") {
+		layoutTOML += "\n"
+	}
+	return layoutTOML + s
 }
 
 // topLevelFront reads the keys of a TOML front matter outside its
@@ -539,7 +594,7 @@ func (b *Bundle) topLevelFront() error {
 	top := map[string]any{}
 	for k, v := range all {
 		switch {
-		case k == "meta" || k == "data" || k == "styles" || k == "layout":
+		case k == "meta" || k == "data" || k == "styles" || k == "layout" || k == "check":
 		case k == "slide-level":
 			top[k] = v
 		case MetaKeys()[k]:
@@ -579,6 +634,12 @@ func (b *Bundle) parseStyles() error {
 	}
 	if b.Layout, err = layout.Parse(b.LayoutTOML); err != nil {
 		return err
+	}
+	// styles.toml's [page] first-number, where it was before layout.toml
+	// had it (the .doc writer's): the page InQuire lays out counts so too
+	if v, ok := b.Styles.Page["first-number"].(int64); ok && b.Layout.Page.FirstNumber == nil {
+		n := int(v)
+		b.Layout.Page.FirstNumber = &n
 	}
 	return nil
 }

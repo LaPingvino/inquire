@@ -42,6 +42,12 @@ type Look struct {
 	// indent; after them a stop every TabDistance points (0: 1.25cm)
 	Tabs        []TabStop
 	TabDistance float64
+	// LetterSpacing is the room added after each character, in points
+	// (tracking; negative tightens); nil: none
+	LetterSpacing *float64
+	// Weight is Font's weight (100–900; 0: what its name says, else
+	// 400): its regular face's, Bold the heavier one
+	Weight int
 }
 
 // LineSpacing is an office line height (a zero one is unset).
@@ -72,6 +78,11 @@ type SpanLook struct {
 	// Rise raises the span by a share of its size (0.35: superscript,
 	// -0.15: subscript); its size is then 0.7 of the paragraph's
 	Rise float64
+	// LetterSpacing is the room added after each character, in points
+	// (nil: the paragraph's)
+	LetterSpacing *float64
+	// Weight is the font's weight (100–900; 0: the paragraph's)
+	Weight int
 }
 
 // Align is a paragraph's alignment.
@@ -156,6 +167,15 @@ type Layout struct {
 	// and the last block's space after it at the foot of a box (a float,
 	// a cell), as office documents do
 	SpaceAtTop bool
+	// Held reports whether page n has frames of its own on it (anchored
+	// to it by number): a first page holding them is not empty, so a
+	// page break before the text's first block is kept there (a cover
+	// of frames, the text from page 2), not dropped as at an empty
+	// document's start.
+	Held func(n int) bool
+	// FirstNumber, if set, is the number the text's first page counts
+	// as: the PDF's page labels say so (nil: from 1)
+	FirstNumber *int
 }
 
 // filled tells the Layout how full the page's frames got.
@@ -229,12 +249,19 @@ func (p *pdfWriter) breakBefore(l *Look) {
 	}
 	switch l.Break {
 	case BreakPage:
-		if !p.pageFresh {
+		if !p.pageFresh || p.heldStart() {
 			p.newPage()
 		}
 	case BreakFrame:
 		p.advance(true)
 	}
+}
+
+// heldStart reports whether the text has not begun and its first page
+// holds frames of its own (Layout.Held): a break there is kept.
+func (p *pdfWriter) heldStart() bool {
+	l := p.doc.Layout
+	return p.pageFresh && p.textPage() == 1 && l.Held != nil && l.Held(1)
 }
 
 // place lays out what is placed on a page, each in its frame, the
@@ -327,6 +354,12 @@ func lookedOver(base style, l *Look) style {
 	if l.Background != nil {
 		base.bg, base.hasBg = *l.Background, true
 	}
+	if l.LetterSpacing != nil {
+		base.track = *l.LetterSpacing
+	}
+	if l.Weight > 0 {
+		base.weight = l.Weight
+	}
 	return base
 }
 
@@ -350,6 +383,12 @@ func spanLooked(st style, l *SpanLook) style {
 	if l.Rise != 0 {
 		st.rise = st.size * l.Rise
 		st.size *= 0.7
+	}
+	if l.LetterSpacing != nil {
+		st.track = *l.LetterSpacing
+	}
+	if l.Weight > 0 {
+		st.weight = l.Weight
 	}
 	return st
 }

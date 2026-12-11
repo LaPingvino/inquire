@@ -64,3 +64,21 @@ func SystemFamily(name string, bold, italic bool) []byte {
 	}
 	return CollectionFace(data, index)
 }
+
+// SystemFace is the computer's face of a family at a weight (100–900; 0:
+// what the name says, else 400) and slant, as a font file of its own,
+// and which face it is (sysfont.Face: "Lato Light" is Lato at 300, a
+// family the computer lacks its metric-compatible stand-in's); ok false
+// if it has none.
+func SystemFace(name string, weight int, italic bool) (data []byte, found sysfont.Found, ok bool) {
+	found, ok = sysfont.Face(name, weight, italic)
+	if !ok {
+		return nil, found, false
+	}
+	path, index := sysfont.SplitFace(found.Face)
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, found, false
+	}
+	return CollectionFace(b, index), found, true
+}

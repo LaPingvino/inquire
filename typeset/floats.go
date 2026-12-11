@@ -59,6 +59,9 @@ type Float struct {
 	// Box names the float to a Layout's Placed: where it is drawn is told
 	// under it ("": not told)
 	Box string
+	// Again: a copy of a float drawn on an earlier page (a running foot
+	// laid out again with the page's number): the page's furniture
+	Again bool
 }
 
 // exclusion is a float's place on the page that text keeps out of.
@@ -192,8 +195,8 @@ func (p *pdfWriter) pageFloats(n int) {
 		if f.VRel == "margin" {
 			along = p.textArea()
 		}
-		x, y = aligned(f, x, y, w, h, across, along)
-		if p.drawn[f] { // again (a header): the page's furniture
+		x, y = aligned(f, x, y, w, h, across, along, p.verso())
+		if p.drawn[f] || f.Again { // again (a header): the page's furniture
 			was, art := p.tag.SetStruct(nil), p.tag.Artifacts(true)
 			p.drawFloat(f, x, y, w, h)
 			p.tag.Artifacts(art)
@@ -210,10 +213,23 @@ func (p *pdfWriter) pageFloats(n int) {
 	p.rebanded()
 }
 
+// verso reports whether the page being laid out is a left-hand one (an
+// even page of the PDF).
+func (p *pdfWriter) verso() bool { return p.d.PageNo()%2 == 0 }
+
 // aligned is a float's place: X and Y, or where HPos and VPos put it in
 // the area (across) and the column (along, for HPos in a column).
-func aligned(f *Float, x, y, w, h float64, across, area Frame) (float64, float64) {
-	switch f.HPos {
+// "inside" and "outside" are the binding's side and the other, which
+// swap on a verso: left and right on a recto, right and left on one.
+func aligned(f *Float, x, y, w, h float64, across, area Frame, verso bool) (float64, float64) {
+	hpos := f.HPos
+	switch {
+	case hpos == "inside" && !verso, hpos == "outside" && verso:
+		hpos = "left"
+	case hpos == "inside", hpos == "outside":
+		hpos = "right"
+	}
+	switch hpos {
 	case "left":
 		x = across.X
 	case "center":
@@ -274,7 +290,7 @@ func (p *pdfWriter) blockFloat(f *Float) {
 	if f.VRel != "" {
 		y0 = along.Y + f.Y
 	}
-	x, y := aligned(f, x0, y0, w, h, across, along)
+	x, y := aligned(f, x0, y0, w, h, across, along, p.verso())
 	if f.Wrap == WrapNone && f.VPos == "" && f.Y == 0 { // the gap over it from where its block starts (a Y places its edge)
 		y += f.Gap[0]
 	}
@@ -495,7 +511,7 @@ func (p *pdfWriter) drawFloat(f *Float, x, y, w, h float64) {
 			if fig != nil {
 				fig.Alt = pc.alt
 			}
-			canvas.DrawImage(p.d, pc.name, x, y, w, h)
+			p.drawPic(pc, x, y, w, h) // (a metafile or an SVG as vectors)
 			p.tag.CloseStruct()
 		} else {
 			p.d.SetDrawColor(190, 190, 190)

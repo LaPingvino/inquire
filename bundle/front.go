@@ -262,6 +262,9 @@ func splitFront(front string) (styles, layout, data string, ok bool) {
 		case "meta":
 			meta.WriteString(lead + c.text)
 			continue
+		case "check": // the front matter's own [check]: layout.toml's, as written
+			out["layout"].WriteString(lead + c.text)
+			continue
 		case "styles", "layout", "data":
 		default:
 			return "", "", "", false

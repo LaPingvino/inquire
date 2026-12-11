@@ -115,7 +115,38 @@ func ExportWarn(b *bundle.Bundle, out io.Writer, warn func(loss string)) error {
 // WriteLosses are what Export loses of b, to be said (convert's
 // warnings): its frame chain's limits.
 func WriteLosses(b *bundle.Bundle) []string {
-	return office.ChainLosses(b, patchable(b), true)
+	out := office.ChainLosses(b, patchable(b), true)
+	for _, fam := range []string{style.Paragraph, style.Character} {
+		for _, n := range b.Styles.Names(fam) {
+			p := b.Styles.Get(fam, n)
+			if p == nil || p.Weight == nil || *p.Weight == 400 || *p.Weight == 700 {
+				continue
+			}
+			if r := b.Styles.Resolve(fam, n); r.Font == nil {
+				out = append(out, fmt.Sprintf("style %s's weight %d: Word has bold only, and the style names no font "+
+					"whose face at that weight could stand for it; written as %s", n, *p.Weight, boldOrNot(*p.Weight)))
+			}
+		}
+	}
+	seen := map[style.Weight]bool{}
+	model.WalkInlines(b.Doc.Blocks, func(in *model.Inline) { // a span's weight with no font of its own
+		w, err := style.ParseWeight(in.Attr.Get("weight"))
+		if in.Kind != model.Span || err != nil || w == 400 || w == 700 || in.Attr.Get("font") != "" || seen[w] {
+			return
+		}
+		seen[w] = true
+		out = append(out, fmt.Sprintf("a span's weight %d: Word has bold only, and the span names no font whose face "+
+			"at that weight could stand for it; written as %s", w, boldOrNot(w)))
+	})
+	return out
+}
+
+// boldOrNot is how a weight Word cannot name is written: bold from 600.
+func boldOrNot(w style.Weight) string {
+	if w >= 600 {
+		return "bold"
+	}
+	return "regular"
 }
 
 // patchable reports whether Export patches b's own DOCX.
@@ -182,18 +213,16 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 	body := w.body()
 	pw, ph, _ := office.Page(w.b, w.sheet)
 	hdrRef, titlePg, hdrParts := w.regionParts(pw, ph)
-	if titlePg {
-		hdrRef += "<w:titlePg/>"
-	}
 	bg := w.masterBackground()
-	doc := xmlHeader + `<w:document ` + docNS + `>` + bg + `<w:body>` + body + w.sectPr(hdrRef) + `</w:body></w:document>`
+	doc := xmlHeader + `<w:document ` + docNS + `>` + bg + `<w:body>` + body + w.sectPr(hdrRef, titlePg) + `</w:body></w:document>`
 	parts := []office.Part{{Name: "word/document.xml", Data: []byte(doc)}}
 	parts = append(parts, hdrParts...)
 	w.docRels.id(relStyles, "styles.xml", false)
 	ink := needsInk(w.b.Layout)
-	parts = append(parts, office.Part{Name: "word/styles.xml", Data: stylesXML(w.sheet, w.b.Meta.Lang, ink)})
+	parts = append(parts, office.Part{Name: "word/styles.xml", Data: stylesXML(weighted(w.sheet), w.b.Meta.Lang, ink)})
 	w.docRels.id(relSettings, "settings.xml", false)
-	parts = append(parts, office.Part{Name: "word/settings.xml", Data: settingsXML(w.b.Meta.Lang, bg != "")})
+	mirror := w.b.Layout != nil && w.b.Layout.Page.MirrorMargins
+	parts = append(parts, office.Part{Name: "word/settings.xml", Data: settingsXML(w.b.Meta.Lang, bg != "", mirror)})
 	if len(w.num.nums) > 0 {
 		w.docRels.id(relNumbering, "numbering.xml", false)
 		parts = append(parts, office.Part{Name: "word/numbering.xml", Data: w.num.xml()})
@@ -250,15 +279,25 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 
 // sectPr is the page: its size and margins (office.Page: layout.toml's
 // [page], styles.toml's, the document's paper), its header.
-func (w *writer) sectPr(hdrRef string) string {
+func (w *writer) sectPr(hdrRef string, titlePg bool) string {
 	pw, ph, m := office.Page(w.b, w.sheet)
 	tw := func(pt float64) int { return int(pt*20 + 0.5) }
-	cols := ""
+	rest := "" // in the schema's order: pgNumType, cols, titlePg
+	if lay := w.b.Layout; lay != nil && lay.Page.FirstNumber != nil {
+		rest += fmt.Sprintf(`<w:pgNumType w:start="%d"/>`, *lay.Page.FirstNumber)
+	}
 	if lay := w.b.Layout; lay != nil && lay.Page.Columns > 1 {
-		cols = fmt.Sprintf(`<w:cols w:num="%d" w:space="%d"/>`, lay.Page.Columns, tw(lay.Page.ColumnGap.Pt()))
+		rest += fmt.Sprintf(`<w:cols w:num="%d" w:space="%d"/>`, lay.Page.Columns, tw(lay.Page.ColumnGap.Pt()))
+	}
+	if titlePg {
+		rest += "<w:titlePg/>"
+	}
+	gutter := 0
+	if lay := w.b.Layout; lay != nil {
+		gutter = tw(lay.Page.Gutter.Pt())
 	}
 	return fmt.Sprintf(`<w:sectPr>`+hdrRef+`<w:pgSz w:w="%d" w:h="%d"/><w:pgMar w:top="%d" w:right="%d" w:bottom="%d" w:left="%d" `+
-		`w:header="708" w:footer="708" w:gutter="0"/>%s</w:sectPr>`, tw(pw), tw(ph), tw(m[0]), tw(m[1]), tw(m[2]), tw(m[3]), cols)
+		`w:header="708" w:footer="708" w:gutter="%d"/>%s</w:sectPr>`, tw(pw), tw(ph), tw(m[0]), tw(m[1]), tw(m[2]), tw(m[3]), gutter, rest)
 }
 
 // footnotesXML is the footnotes part: the separators and the notes.

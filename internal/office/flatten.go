@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	"github.com/LaPingvino/inquire/model"
+	"github.com/LaPingvino/inquire/style"
 )
 
 // Piece is one step of a paragraph's inlines laid flat for a writer:
@@ -106,7 +107,13 @@ func FormatsOf(marks []Mark) Formats {
 
 // DirectSpanKey are the attributes of a span that are its direct
 // formatting (style.DirectKeys(true)).
-var DirectSpanKey = map[string]bool{"font": true, "size": true, "underline": true, "color": true, "background": true}
+var DirectSpanKey = func() map[string]bool {
+	m := map[string]bool{}
+	for _, k := range style.DirectKeys(true) {
+		m[k] = true
+	}
+	return m
+}()
 
 // Innermost is the innermost mark of a kind (nil if none).
 func Innermost(marks []Mark, kinds ...model.InlineKind) *Mark {

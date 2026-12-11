@@ -76,10 +76,16 @@ func describe(p style.Props) string {
 	if p.Leading != nil {
 		parts = append(parts, fmt.Sprintf("leading=%g", *p.Leading))
 	}
+	if p.Weight != nil {
+		parts = append(parts, fmt.Sprintf("weight=%d", *p.Weight))
+	}
 	flag("bold", p.Bold)
 	flag("italic", p.Italic)
 	flag("underline", p.Underline)
 	flag("strike", p.Strike)
+	if p.LetterSpacing != nil {
+		num("letter-spacing", *p.LetterSpacing, true)
+	}
 	flag("mono", p.Mono)
 	str("color", p.Color)
 	str("background", p.Background)
@@ -107,7 +113,7 @@ func describe(p style.Props) string {
 
 // renderProblems are what laying the document out finds (slides that
 // overflow); filled in by the renderer.
-var renderProblems = func(*bundle.Bundle) []check.Problem { return nil }
+var renderProblems = func(*bundle.Bundle, check.Settings) []check.Problem { return nil }
 
 // formatOptions are the registry's options for convert: its defaults,
 // with the office package kept (passthrough) only when out can use it.

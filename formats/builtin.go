@@ -47,8 +47,8 @@ func init() {
 	Register(Format{Name: "html", Title: "HTML (one XHTML5 file)", Extensions: []string{".html", ".htm", ".xhtml"}, MIME: "text/html", Read: readHTML, Write: titled(viewed(biblio.Resolve, false, writeHTML))})
 	Register(Format{Name: "epub", Title: "EPUB 3 (reads EPUB 2)", Extensions: []string{".epub"}, MIME: "application/epub+zip", Read: readEPUB, Write: viewed(biblio.Resolve, false, writeEPUB)})
 	Register(Format{Name: "fb2", Title: "FictionBook 2", Extensions: []string{".fb2"}, MIME: "application/x-fictionbook+xml", Read: readFB2, Write: viewed(biblio.Resolve, false, writeFB2)})
-	Register(Format{Name: "docx", Title: "Word (OOXML)", Extensions: []string{".docx"}, MIME: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", Read: readDOCX, Write: inFlow(titled(viewed(biblio.ResolveWord, true, writeDOCX))), Lossy: lossyDOCX})
-	Register(Format{Name: "odt", Title: "OpenDocument text", Extensions: []string{".odt"}, MIME: "application/vnd.oasis.opendocument.text", Read: readODT, Write: inFlow(titled(viewed(biblio.Resolve, true, writeODT))), Lossy: lossyODT})
+	Register(Format{Name: "docx", Title: "Word (OOXML)", Extensions: []string{".docx"}, MIME: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", Read: readDOCX, Write: coverKept(inFlow(titled(viewed(biblio.ResolveWord, true, writeDOCX)))), Lossy: lossyDOCX})
+	Register(Format{Name: "odt", Title: "OpenDocument text", Extensions: []string{".odt"}, MIME: "application/vnd.oasis.opendocument.text", Read: readODT, Write: coverKept(inFlow(titled(viewed(biblio.Resolve, true, writeODT)))), Lossy: lossyODT})
 	Register(Format{Name: "pptx", Title: "PowerPoint (OOXML)", Extensions: []string{".pptx"}, MIME: "application/vnd.openxmlformats-officedocument.presentationml.presentation", Read: readPPTX, Write: viewed(biblio.Resolve, true, writePPTX)})
 	Register(Format{Name: "odp", Title: "OpenDocument presentation", Extensions: []string{".odp"}, MIME: "application/vnd.oasis.opendocument.presentation", Read: readODP, Write: viewed(biblio.Resolve, true, writeODP)})
 	Register(Format{Name: "latex", Title: "LaTeX (Beamer for slides)", Extensions: []string{".tex", ".latex"}, MIME: "application/x-tex", Read: readLaTeX, Write: viewed(biblio.KeepLaTeX, false, writeLaTeX)})
@@ -322,8 +322,16 @@ func writeLaTeX(b *bundle.Bundle, w io.Writer, opt Options) error {
 var (
 	lossyODT  = []string{office.ChainFixedLoss, office.ChainKeptLoss}
 	lossyDOCX = []string{office.ChainFixedLoss, office.ChainKeptLoss, office.ChainNotesLoss, office.ChainNotesKeptLoss,
-		"a frame placed on a page keeps its place, not its page number (Word anchors it in a paragraph): read back, it goes with its paragraph"}
+		"a frame placed on a page keeps its place, not its page number (Word anchors it in a paragraph): read back, it goes with its paragraph",
+		WeightLoss}
 )
+
+// WeightLoss is what DOCX does with a font weight: Word has bold only, so
+// a weight other than 400 and 700 is written as the name Word gives the
+// family's face ("Lato Light"), which prints the same and reads back as
+// that font; a weight on a style with no font of its own cannot be said.
+const WeightLoss = "a font weight other than regular and bold is written as the face's name (font \"Lato Light\" for " +
+	"Lato at weight 300), read back so; a weight without a font of its own is lost"
 
 var lossyRTF = []string{"layout", "passthrough (office parts kept for export)", "colours", "comments"}
 
@@ -397,6 +405,10 @@ var lossyDoc = []string{
 }
 
 func writeDoc(b *bundle.Bundle, w io.Writer, opt Options) error {
+	if l := b.Layout; l != nil && (l.Page.MirrorMargins || l.Page.Gutter > 0) {
+		opt.warn([]string{"mirror-margins and the gutter: a .doc is written with plain left and right margins (the " +
+			"gutter not in them); DOCX and ODT keep both"})
+	}
 	return doc.Write(b, w, doc.Options{ShowChanges: opt.ShowChanges})
 }
 

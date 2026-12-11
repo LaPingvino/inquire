@@ -101,7 +101,14 @@ var props = []prop{
 		}
 	}},
 	{true, "rFonts", putFonts, getFonts},
-	flagProp(true, "b", func(p *style.Props) **bool { return &p.Bold }),
+	{true, "b", func(p *style.Props) string {
+		b := p.Bold
+		if b == nil && p.Weight != nil && (*p.Weight == 700 || p.Font == nil && *p.Weight >= 600) {
+			t := true // bold itself, or a weight with no face to name: bold
+			b = &t
+		}
+		return flagProp(true, "b", func(*style.Props) **bool { return &b }).put(p)
+	}, flagProp(true, "b", func(p *style.Props) **bool { return &p.Bold }).get},
 	flagProp(true, "i", func(p *style.Props) **bool { return &p.Italic }),
 	flagProp(true, "strike", func(p *style.Props) **bool { return &p.Strike }),
 	{true, "color", func(p *style.Props) string {
@@ -113,6 +120,16 @@ var props = []prop{
 		if c := n.Child(W, "color"); c != nil && c.Get(W, "val") != "auto" && c.Get(W, "val") != "" {
 			s := "#" + c.Get(W, "val")
 			p.Color = &s
+		}
+	}},
+	{true, "spacing", func(p *style.Props) string { // in w:rPr: letter spacing, in twips
+		if p.LetterSpacing == nil {
+			return ""
+		}
+		return `<w:spacing w:val="` + twips(p.LetterSpacing) + `"/>`
+	}, func(n *office.Node, p *style.Props) {
+		if s := n.Child(W, "spacing"); s != nil && s.Get(W, "val") != "" {
+			p.LetterSpacing = fromTwips(s.Get(W, "val"))
 		}
 	}},
 	{true, "sz", func(p *style.Props) string {
@@ -275,6 +292,9 @@ func putFonts(p *style.Props) string {
 	switch {
 	case p.Font != nil:
 		f = *p.Font
+		if p.Weight != nil { // Word's name of the family's face at the weight ("Lato Light")
+			f = p.Weight.FaceName(f)
+		}
 	case p.Mono != nil && *p.Mono:
 		f = monoFont
 	default:
@@ -497,4 +517,45 @@ func propsHash(p *style.Props) string {
 	s := style.Sheet{Paragraph: map[string]*style.Props{"x": p}, Own: map[string]map[string]bool{style.Paragraph: {"x": true}}}
 	t, _ := s.HashText()
 	return office.Key(t)
+}
+
+// weighted is the sheet as Word is given it: a style with a weight and
+// a font it inherits names that font itself, so its face at the weight
+// can be named ("Lato Light": putFonts). The sheet itself is not
+// changed.
+func weighted(s *style.Sheet) *style.Sheet {
+	type fill struct {
+		fam, name string
+		font      string
+	}
+	var fills []fill
+	for _, fam := range []string{style.Paragraph, style.Character} {
+		for _, n := range s.Names(fam) {
+			p := s.Get(fam, n)
+			if p == nil || p.Weight == nil || p.Font != nil {
+				continue
+			}
+			if r := s.Resolve(fam, n); r.Font != nil {
+				fills = append(fills, fill{fam, n, *r.Font})
+			}
+		}
+	}
+	if len(fills) == 0 {
+		return s
+	}
+	text, err := s.Encode()
+	if err != nil {
+		return s
+	}
+	c, err := style.Parse(text)
+	if err != nil {
+		return s
+	}
+	for _, f := range fills {
+		p := *c.Get(f.fam, f.name)
+		font := f.font
+		p.Font = &font
+		c.Set(f.fam, f.name, &p)
+	}
+	return c
 }

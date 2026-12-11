@@ -281,3 +281,16 @@ func FuzzWriteRead(f *testing.F) {
 		}
 	})
 }
+
+// layout.toml's first-number is written as the section's restart and
+// read back into it.
+func TestFirstNumberRoundTrip(t *testing.T) {
+	b, err := bundle.Parse("+++\n[layout.page]\nfirst-number = 0\n+++\nCover.\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, back := writeRead(t, b)
+	if back.Layout == nil || back.Layout.Page.FirstNumber == nil || *back.Layout.Page.FirstNumber != 0 {
+		t.Errorf("first-number read back: %+v", back.Layout)
+	}
+}

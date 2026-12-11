@@ -6,7 +6,9 @@ import (
 	"bytes"
 	"cmp"
 	_ "embed"
+	"errors"
 	"fmt"
+	"image/png"
 	"io"
 	"math"
 	"net/url"
@@ -115,6 +117,13 @@ type PDFFonts struct {
 	// in the text's)
 	Family func(name string, bold, italic bool) []byte
 
+	// Face, if set, is used in place of Family: a family's face at a
+	// weight (100–900; 0: what the name says, "Lato Light", else 400)
+	// and slant, and which face it is; ok false when the computer has
+	// none of the family (the text's face prints, and Doc.Warn is told).
+	// Data nil with ok: the text's own face.
+	Face func(name string, weight int, italic bool) (found FaceFound, ok bool)
+
 	// arabic, if set, are the Arabic face's files (regular, bold) in
 	// place of the computer's (systemArabic): a test's choice of face
 	arabic [2][]byte
@@ -123,7 +132,7 @@ type PDFFonts struct {
 func (f PDFFonts) orGo() PDFFonts {
 	if f.Regular == nil {
 		return PDFFonts{Regular: goregular.TTF, Bold: gobold.TTF, Italic: goitalic.TTF, BoldItalic: gobolditalic.TTF,
-			Family: f.Family, arabic: f.arabic}
+			Family: f.Family, Face: f.Face, arabic: f.arabic}
 	}
 	if f.Bold == nil {
 		f.Bold = f.Regular
@@ -326,7 +335,7 @@ func (d *Doc) WritePDF(w io.Writer, f PDFFonts) (canvas.Drawing, error) {
 		}
 	}
 	p.finishPage()
-	if p.skip > 0 {
+	if p.skip > 0 || d.Layout != nil && d.Layout.FirstNumber != nil {
 		p.pageLabels()
 	}
 	p.overPages()
@@ -418,9 +427,10 @@ type pdfWriter struct {
 
 	// families' faces (PDFFonts.Family), by family ("": none), and their
 	// files by face and style; faces' ascent and descent, by face and style
-	famFace  map[string]string
-	famData  map[string]map[string][]byte
-	faceMets map[string][2]float64
+	famFace   map[string]string
+	famData   map[string]map[string][]byte
+	faceNotes map[string]faceNote // a face slot printed otherwise than asked (weights.go)
+	faceMets  map[string][2]float64
 	// baseline, when set, is where drawLine puts the line's baseline (an
 	// office line's); tabStart is where line i of the paragraph being
 	// broken starts from its indent (tabs count from there)
@@ -436,7 +446,10 @@ type pdfWriter struct {
 
 // familyFace is the PDF's face for a family ("" if PDFFonts.Family has
 // none), added when first asked for.
-func (p *pdfWriter) familyFace(name string) string {
+func (p *pdfWriter) familyFace(name string, weight int) string {
+	if name != "" && p.f.Face != nil {
+		return p.weightedFace(name, weight)
+	}
 	if name == "" || p.f.Family == nil {
 		return ""
 	}
@@ -477,7 +490,11 @@ func (p *pdfWriter) familyFace(name string) string {
 
 // resolved is a style with its family's face and the face's metrics.
 func (p *pdfWriter) resolved(st style) style {
-	st.family = p.familyFace(st.fontName)
+	st.family = p.familyFace(st.fontName, st.weight)
+	if st.fontName == "" && st.weight > 0 && st.weight != 400 && st.weight != 700 && !st.mono {
+		p.doc.warn("font_face", fmt.Sprintf("weight %d asked of the text's own face, which has 400 and 700 only: "+
+			"name a family (font) to print other weights", st.weight))
+	}
 	face := faceText
 	if st.mono {
 		face = faceMono
@@ -537,8 +554,32 @@ func (p *pdfWriter) pic(img *Image) *pic {
 		alt: cmp.Or(strings.TrimSpace(img.Alt), strings.TrimSpace(img.Title))}
 	p.pics[key] = pc
 	got := p.doc.picture(img)
+	if v := p.svg(img, got); v != nil { // an SVG: drawn as vectors, what is not drawn said
+		w := v.W
+		if img.W > 0 {
+			w = img.W
+		}
+		pc.vec, pc.err = v, nil
+		pc.w, pc.h = max(1, int(math.Round(w/0.75))), max(1, int(math.Round(w*v.H/v.W/0.75)))
+		return pc
+	}
+	defer func() {
+		// (one on the web is never fetched; one missing is check's missing_asset)
+		if pc.err != nil && !errors.Is(pc.err, images.ErrRemote) && images.Why(pc.err) != "not found" {
+			p.doc.warn("picture_unreadable", fmt.Sprintf("%s cannot be drawn (%s): a placeholder box prints instead",
+				cmp.Or(img.Src, "a picture"), images.Why(pc.err)))
+		}
+	}()
 	if pc.err = got.Err; pc.err == nil {
-		pc.w, pc.h, pc.err = canvas.AddImage(p.d, pc.name, got.Data)
+		data := got.Data
+		if got.Image != nil && metafile.IsSVG(data) { // an SVG not drawn as vectors: the picture it rasterises to
+			var buf bytes.Buffer
+			if err := png.Encode(&buf, got.Image); err == nil {
+				data = buf.Bytes()
+			}
+		}
+		pc.w, pc.h, pc.err = canvas.AddImage(p.d, pc.name, data)
+		canvas.SourceImage(p.d, pc.name, img.Src)
 	} else if mf := metafile.Drawable(got.Data); mf != nil {
 		w := mf.W
 		if img.W > 0 {
@@ -548,6 +589,27 @@ func (p *pdfWriter) pic(img *Image) *pic {
 		pc.w, pc.h = max(1, int(math.Round(w/0.75))), max(1, int(math.Round(w*mf.H/mf.W/0.75)))
 	}
 	return pc
+}
+
+// svg is an SVG picture read as vectors (nil: no SVG, or one that draws
+// nothing, which then prints as the picture it rasterises to, if any):
+// what of it is not drawn is said.
+func (p *pdfWriter) svg(img *Image, got *images.Picture) *metafile.Picture {
+	if got == nil || len(got.Data) == 0 || !metafile.IsSVG(got.Data) {
+		return nil
+	}
+	name := cmp.Or(img.Src, "an SVG picture")
+	v, err := metafile.DecodeSVG(got.Data)
+	if err != nil || v.Empty() {
+		if got.Err == nil {
+			p.doc.warn("svg_unsupported", name+": nothing in it is drawn as vectors; it prints as a picture of itself")
+		}
+		return nil
+	}
+	if len(v.Unsupported) > 0 {
+		p.doc.warn("svg_unsupported", name+": not drawn: "+strings.Join(v.Unsupported, ", ")+"; the rest is")
+	}
+	return v
 }
 
 // drawPic draws a picture into the rectangle x, y, w, h: a metafile as
@@ -1160,6 +1222,12 @@ type style struct {
 	lh        LineSpacing
 	asc, desc float64
 	tabs      *tabSet // the paragraph's tab stops (nil: every 1.25cm)
+	// track is the room added after each character, in points (letter
+	// spacing; not in Arabic, whose letters join)
+	track float64
+	// weight is the family's weight asked (100–900; 0: what its name
+	// says, else 400): its regular face's, bold the heavier one
+	weight int
 }
 
 // tabSet is a paragraph's tab stops and the default stops' distance.
@@ -1314,7 +1382,7 @@ func (p *pdfWriter) pieces(spans []Span, base style) []piece {
 			st.href, st.color = s.Link, [3]int{26, 13, 171}
 		}
 		st = spanLooked(st, s.Look)
-		if s.Look != nil && s.Look.Font != "" || st.mono != base.mono {
+		if s.Look != nil && (s.Look.Font != "" || s.Look.Weight > 0) || st.mono != base.mono {
 			st = p.resolved(st)
 		}
 		if s.Break {
@@ -1696,7 +1764,33 @@ func (p *pdfWriter) width(pc piece) float64 {
 	if pc.glyphs {
 		return p.shaper(pc.face, pc.st).ArabicWidth(p.d, pc.text)
 	}
-	return p.shaper(pc.face, pc.st).Width(p.d, pc.text)
+	w := p.shaper(pc.face, pc.st).Width(p.d, pc.text)
+	if pc.st.track != 0 {
+		w += pc.st.track * float64(utf8.RuneCountInString(pc.text))
+	}
+	return w
+}
+
+// tracked sets the drawer's letter spacing to the piece's (Arabic,
+// which joins, none), and gives back what puts it back.
+func (p *pdfWriter) tracked(pc piece) func() {
+	if pc.st.track == 0 || pc.glyphs {
+		return func() {}
+	}
+	d := p.d
+	for {
+		s, ok := d.(shifted)
+		if !ok {
+			break
+		}
+		d = s.Drawer
+	}
+	doc := canvas.DocOf(d)
+	if doc == nil {
+		return func() {}
+	}
+	doc.SetCharSpacing(pc.st.track)
+	return func() { doc.SetCharSpacing(0) }
 }
 
 // lines breaks pieces into lines width wide: at spaces, a word longer
@@ -2369,7 +2463,9 @@ func (p *pdfWriter) draw(pc piece, x, y, lh float64) {
 	}
 	defer p.standIn(pc)()
 	defer p.readAs(pc)()
+	defer p.tracked(pc)()
 	p.setFont(pc.face, pc.st)
+	p.faceUsed(pc.face, pc.st.fontStyle())
 	d.SetTextColor(pc.st.color[0], pc.st.color[1], pc.st.color[2])
 	d.SetXY(x, y-pc.st.rise)
 	// shaped, its text read back as written; right to left turned around
@@ -2897,16 +2993,29 @@ func (p *pdfWriter) noteBlocks(bs []*Block, indent float64) {
 	}
 }
 
-// pageLabels number the pages in a reader as they are printed after a
-// title page: the title page "Title", the rest from 1.
+// pageLabels number the pages in a reader as they are printed: a title
+// page "Title", the text's pages from its first number (Layout's
+// FirstNumber, else 1); a number under 1 (a cover counted 0), which page
+// labels cannot count from, as its own label.
 func (p *pdfWriter) pageLabels() {
 	pages := p.tag.PDF().Pages()
 	if len(pages) == 0 {
 		return
 	}
-	p.tag.PDF().SetPageLabel(pdfw.PageLabel{Page: pages[0], Prefix: "Title"})
-	if len(pages) > 1 {
-		p.tag.PDF().SetPageLabel(pdfw.PageLabel{Page: pages[1], Style: "D"})
+	if p.skip > 0 {
+		p.tag.PDF().SetPageLabel(pdfw.PageLabel{Page: pages[0], Prefix: "Title"})
+		pages = pages[1:]
+	}
+	first := 1
+	if l := p.doc.Layout; l != nil && l.FirstNumber != nil {
+		first = *l.FirstNumber
+	}
+	for ; len(pages) > 0 && first < 1; first++ {
+		p.tag.PDF().SetPageLabel(pdfw.PageLabel{Page: pages[0], Prefix: strconv.Itoa(first)})
+		pages = pages[1:]
+	}
+	if len(pages) > 0 {
+		p.tag.PDF().SetPageLabel(pdfw.PageLabel{Page: pages[0], Style: "D", First: first})
 	}
 }
 

@@ -1,0 +1,79 @@
+# Changelog
+
+What changed between releases, newest first. (Started with 0.9.x; the
+releases before it are described by their tags' messages.)
+
+## [Unreleased]
+
+### Added
+
+- `letter-spacing` (tracking) as a style property and direct formatting
+  on paragraphs and spans: drawn in the PDF (`Tc`) and measured into line
+  breaking, written as ODF `fo:letter-spacing` and DOCX `w:spacing` in
+  `w:rPr`, and read back from both; CSS `letter-spacing` in HTML.
+- SVG pictures are drawn as vectors in the PDF (`metafile.DecodeSVG`):
+  paths, shapes, fills and strokes with opacities and dashes, groups,
+  transforms, the viewBox, `<use>`, clip paths, linear and radial
+  gradients, text, embedded PNG/JPEG. What is not drawn (CSS `<style>`,
+  masks, filters, markers…) is named in an `svg_unsupported` warning.
+- `weight` (100–900 or a name) as a style property and direct
+  formatting: the family's face nearest it in the PDF, `bold` over it
+  the heavier one; ODF `fo:font-weight` with its number; DOCX (bold
+  only) the face's name, "Lato Light". A font name with style words
+  ("Lato Light", "Lato Regular") is the family at that weight.
+- `[page] first-number` (the number the first page counts as: 0 for a
+  cover) and `number-first-page = false` (no number on the first page)
+  in layout.toml: `{{page}}`, InQuire's page numbers and the PDF's page
+  labels follow them; ODT `style:page-number`, DOCX `w:pgNumType
+  w:start` and `.doc`'s restart written and read back.
+- `inquire check --strict` (a warning fails), `--error CODE,...`,
+  `--ignore CODE,...` and `--profile print|kdp`; the same settings in
+  layout.toml's `[check]` (front matter `[check]`), the flags over
+  them. Profiles: `print` measures the pages as laid out (pictures
+  under 300 dpi as placed, ink outside the safe margin measured on the
+  drawn page, art stopping short in the bleed or with no bleed, frames
+  past the trim, any font substitution a warning); `kdp` adds KDP's
+  margins as the safe margin and its least gutter for the page count.
+- `[page] mirror-margins` and `gutter` in layout.toml: inside and
+  outside margins that swap on a verso, room for the binding; the text
+  area, page numbers and margin-placed frames follow, `hpos = "inside"`
+  / `"outside"` aligns a frame to a side of the binding. ODT
+  (`style:page-usage="mirrored"`, `loext:margin-gutter`) and DOCX
+  (`w:mirrorMargins`, `w:gutter`) written and read back.
+- docs/CHECKS.md: every problem code `check` gives, in one list
+  (`check.Codes`).
+
+### Fixed
+
+- A style property InQuire does not have (a typo, CSS's `colour`,
+  `break-before`, `padding`) was ignored silently: `check` and `render`
+  now warn `unknown_property` for each, with the property meant;
+  `border`/`header-bold` on a paragraph or character style warn
+  `table_only_property`; an unknown layout.toml key warns
+  `unknown_layout_key`. `render` prints its warnings on stderr (and in
+  `--json` as `problems`).
+- An SVG (or a metafile) in a picture frame printed as an empty box, an
+  SVG in the text as "not a picture" (its bytes were handed to the
+  raster decoder); a picture that cannot be drawn now warns
+  `picture_unreadable` instead of printing a silent placeholder.
+- A family's regular face was its first one found (`"Lato"` printed
+  Lato Black) and "Lato Regular/Light/Medium" fell back to Noto Sans
+  silently: faces are chosen by OS/2 weight and slant, style words in
+  the name are read, and a face other than the one asked warns
+  (`font_substituted`, `font_stand_in`, `font_face`).
+- A first page holding only page-anchored frames (a cover) took the
+  next page's text: the page break before the text's first block was
+  dropped as at an empty document's start, so the text and every frame
+  anchored to a later page came a page early. It is kept now, and ODT
+  and DOCX get an empty paragraph before the text so LibreOffice and
+  Word keep it too.
+- A page frame's `{{page}}` and `{{pages}}` (a footer region of the
+  document's own, an office import's running foot) printed as written
+  in the PDF; they are filled in on each page now, and InQuire's own
+  number is not added beside a footer region of the document's own.
+- DOCX `w:titlePg` was written before `w:pgSz`, against the schema's
+  order.
+- A frame aligned `inside` or `outside` in an ODT or DOCX was read as
+  left or right; the sides are kept.
+- ODF `fo:font-weight="700"` was read as not bold; a number other than
+  400/700 is read as the weight.

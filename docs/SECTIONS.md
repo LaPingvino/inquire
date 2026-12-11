@@ -80,6 +80,11 @@ expanded into copies, so both survive a round trip.
 
 ### Counters: how pages are numbered
 
+**[done for the one part a document has today]** layout.toml's `[page]
+first-number` is the document's `numbering.restart`, and `[page]
+number-first-page = false` is its master's `first` variant without the
+page number; when parts come, they become the first part's.
+
 `numbering` on a part restarts or continues the page counter and sets its
 form (`decimal`, `lower-roman`, `upper-roman`, `lower-alpha`, `upper-alpha`).
 `{{page}}` shows the part's form; `{{pages}}` the document's total;
