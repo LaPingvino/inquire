@@ -189,6 +189,7 @@ func decls(p, normal style.Props, base float64) []string {
 	em("margin-left", p.IndentLeft)
 	em("margin-right", p.IndentRight)
 	em("text-indent", p.IndentFirst)
+	em("letter-spacing", p.LetterSpacing)
 	if p.KeepWithNext != nil && *p.KeepWithNext {
 		out = append(out, "page-break-after: avoid", "break-after: avoid")
 	}
@@ -319,6 +320,10 @@ func readDecls(p *style.Props, body string) {
 			p.IndentRight = length(v)
 		case "text-indent":
 			p.IndentFirst = length(v)
+		case "letter-spacing":
+			if v != "normal" {
+				p.LetterSpacing = length(v)
+			}
 		case "page-break-after", "break-after":
 			if v == "avoid" {
 				p.KeepWithNext = &t

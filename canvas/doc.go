@@ -49,6 +49,7 @@ type Doc struct {
 	lasth                                       float64
 	lineWidth                                   float64
 	ws                                          float64 // word spacing, a standard font's, in the unit
+	cs                                          float64 // letter spacing (after each character), in the unit
 
 	fonts           map[string]*cellFont
 	font            *cellFont
@@ -724,8 +725,13 @@ func (d *Doc) cellText(w, h float64, text, align string, link int, linkURL strin
 }
 
 func (d *Doc) textOptions() pdfw.TextOptions {
-	return pdfw.TextOptions{Render: d.render, WordSpacing: d.ws * d.k}
+	return pdfw.TextOptions{Render: d.render, WordSpacing: d.ws * d.k, CharSpacing: d.cs * d.k}
 }
+
+// SetCharSpacing sets the room added after each character shown, in
+// the unit (letter spacing, PDF's Tc; 0: none). The caller measures it
+// in: a string's width does not count it.
+func (d *Doc) SetCharSpacing(cs float64) { d.cs = cs }
 
 // show prints text from x on the baseline y, in its runs of fonts.
 func (d *Doc) show(x, y float64, text string, width float64) {
@@ -740,7 +746,7 @@ func (d *Doc) show(x, y float64, text string, width float64) {
 		})
 		if d.record && d.render != 3 && d.render != 7 {
 			d.add(Text{X: x * d.k, Y: y * d.k, Font: f.key, Size: d.sizePt,
-				Width: (width + d.ws*float64(strings.Count(text, " "))) * d.k,
+				Width: (width + d.ws*float64(strings.Count(text, " ")) + d.cs*float64(utf8.RuneCountInString(text))) * d.k,
 				Color: rgbaOf(d.txt), Paint: d.paint(), Text: fromCP1252(text)})
 		}
 		return
@@ -754,10 +760,11 @@ func (d *Doc) show(x, y float64, text string, width float64) {
 			if run.file != f.file {
 				key = d.fallbackKey(run.file)
 			}
-			d.add(Text{X: at * d.k, Y: y * d.k, Font: key, Size: d.sizePt, Width: run.width * d.size / 1000 * d.k,
+			d.add(Text{X: at * d.k, Y: y * d.k, Font: key, Size: d.sizePt,
+				Width: (run.width*d.size/1000 + d.cs*float64(len(run.glyphs))) * d.k,
 				Color: rgbaOf(d.txt), Paint: d.paint(), Text: run.text})
 		}
-		at += run.width * d.size / 1000
+		at += run.width*d.size/1000 + d.cs*float64(len(run.glyphs))
 	}
 }
 

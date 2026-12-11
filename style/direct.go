@@ -19,8 +19,8 @@ import (
 var (
 	paraKeys = []string{"font", "size", "bold", "italic", "underline", "strike", "color", "background", "align",
 		"space-before", "space-after", "indent-left", "indent-right", "indent-first", "line-height", "tabs", "tab-distance",
-		"keep-with-next", "page-break-before"}
-	spanKeys = []string{"font", "size", "underline", "color", "background"}
+		"letter-spacing", "keep-with-next", "page-break-before"}
+	spanKeys = []string{"font", "size", "underline", "color", "background", "letter-spacing"}
 )
 
 // DirectKeys are the attribute keys of direct formatting a block (span
@@ -97,6 +97,8 @@ func setDirect(p *Props, k, v string) bool {
 		return str(&p.Tabs)
 	case "tab-distance":
 		return length(&p.TabDistance)
+	case "letter-spacing":
+		return length(&p.LetterSpacing)
 	}
 	return false
 }
@@ -125,7 +127,8 @@ func DirectOnly(top, base Props) Props {
 
 func directValue(p Props, k string) string {
 	lengths := map[string]*units.Length{"size": p.Size, "space-before": p.SpaceBefore, "space-after": p.SpaceAfter,
-		"indent-left": p.IndentLeft, "indent-right": p.IndentRight, "indent-first": p.IndentFirst, "tab-distance": p.TabDistance}
+		"indent-left": p.IndentLeft, "indent-right": p.IndentRight, "indent-first": p.IndentFirst, "tab-distance": p.TabDistance,
+		"letter-spacing": p.LetterSpacing}
 	bools := map[string]*bool{"bold": p.Bold, "italic": p.Italic, "underline": p.Underline, "strike": p.Strike,
 		"keep-with-next": p.KeepWithNext, "page-break-before": p.PageBreakBefore}
 	strs := map[string]*string{"font": p.Font, "color": p.Color, "background": p.Background, "align": p.Align,

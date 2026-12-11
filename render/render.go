@@ -64,6 +64,35 @@ type Result struct {
 	// Boxes are where each block and frame with an id was drawn, in the
 	// order drawn (a document's; a presentation has none yet)
 	Boxes []Box
+	// Warnings are what laying out found drawn otherwise than asked (a
+	// picture that cannot be drawn, an SVG element not drawn, a font
+	// not found): each said once, by check's code (check.Codes)
+	Warnings []Warning
+}
+
+// Warning is something drawn otherwise than the document asks: its
+// code (check.Codes) and what happened.
+type Warning struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+// warnings gathers Warnings, each once.
+type warnings struct {
+	list []Warning
+	seen map[Warning]bool
+}
+
+func (w *warnings) warn(code, msg string) {
+	k := Warning{code, msg}
+	if w.seen[k] {
+		return
+	}
+	if w.seen == nil {
+		w.seen = map[Warning]bool{}
+	}
+	w.seen[k] = true
+	w.list = append(w.list, k)
 }
 
 // Box is where a block, frame or table cell is on a page: its id (a
@@ -147,6 +176,8 @@ func PDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
 	}
 	r := &renderer{b: b, o: o}
 	doc := r.document()
+	var warned warnings
+	doc.Warn = warned.warn
 	res := &Result{Words: words(b.Doc), BodyLine: bodyLine(b.Styles)}
 	page := func(n int) *Page {
 		for len(res.Pages) < n {
@@ -188,6 +219,7 @@ func PDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
 	}
 	res.Drawing = d
 	res.Boxes = placed.rounded()
+	res.Warnings = warned.list
 	pages := len(d.Pages) // the text's: a title page is none of them
 	if len(doc.TitlePage) > 0 {
 		pages--
@@ -502,6 +534,10 @@ func LookOf(p style.Props) *typeset.Look {
 	}
 	if p.Size != nil {
 		l.Size = p.Size.Pt()
+	}
+	if p.LetterSpacing != nil {
+		ls := p.LetterSpacing.Pt()
+		l.LetterSpacing = &ls
 	}
 	if p.Leading != nil {
 		l.Leading = *p.Leading

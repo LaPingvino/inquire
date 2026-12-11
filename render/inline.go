@@ -191,6 +191,10 @@ func (r *renderer) withProps(f fmtState, p style.Props) fmtState {
 		if p.Underline != nil && *p.Underline {
 			l.Underline = true
 		}
+		if p.LetterSpacing != nil {
+			ls := p.LetterSpacing.Pt()
+			l.LetterSpacing = &ls
+		}
 	})
 }
 

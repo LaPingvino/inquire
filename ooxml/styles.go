@@ -115,6 +115,16 @@ var props = []prop{
 			p.Color = &s
 		}
 	}},
+	{true, "spacing", func(p *style.Props) string { // in w:rPr: letter spacing, in twips
+		if p.LetterSpacing == nil {
+			return ""
+		}
+		return `<w:spacing w:val="` + twips(p.LetterSpacing) + `"/>`
+	}, func(n *office.Node, p *style.Props) {
+		if s := n.Child(W, "spacing"); s != nil && s.Get(W, "val") != "" {
+			p.LetterSpacing = fromTwips(s.Get(W, "val"))
+		}
+	}},
 	{true, "sz", func(p *style.Props) string {
 		if p.Size == nil {
 			return ""

@@ -13,6 +13,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
+	"github.com/LaPingvino/inquire/internal/tomlkeys"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/units"
 )
@@ -28,6 +29,9 @@ type Props struct {
 	Italic          *bool         `toml:"italic,omitempty"`
 	Underline       *bool         `toml:"underline,omitempty"`
 	Strike          *bool         `toml:"strike,omitempty"`
+	// LetterSpacing is the room added after each character (tracking;
+	// negative tightens): ODF fo:letter-spacing, DOCX w:spacing in w:rPr
+	LetterSpacing *units.Length `toml:"letter-spacing,omitempty"`
 	Mono            *bool         `toml:"mono,omitempty"`
 	Color           *string       `toml:"color,omitempty"`
 	Background      *string       `toml:"background,omitempty"`
@@ -70,6 +74,9 @@ type Sheet struct {
 	// headings, captions, appendices; docs/DESIGN.md §3.9)
 	Numbering map[string]model.Counter   `toml:"numbering"`
 	Own       map[string]map[string]bool `toml:"-"` // the styles styles.toml defines, by family
+	// Unknown are the keys styles.toml has that InQuire does not read
+	// (a typo, another program's name): check and render say them
+	Unknown []tomlkeys.Key `toml:"-"`
 }
 
 //go:embed defaults.toml
@@ -85,9 +92,11 @@ func Parse(src string) (*Sheet, error) {
 		return nil, fmt.Errorf("default styles: %w", err)
 	}
 	own := &Sheet{}
-	if _, err := toml.Decode(src, own); err != nil {
+	md, err := toml.Decode(src, own)
+	if err != nil {
 		return nil, fmt.Errorf("styles: %w", err)
 	}
+	s.Unknown = unknownKeys(md, own)
 	s.Own = map[string]map[string]bool{Paragraph: {}, Character: {}, Table: {}}
 	merge := func(fam string, dst *map[string]*Props, src map[string]*Props) {
 		if *dst == nil {
@@ -211,6 +220,7 @@ func Over(base, top Props) Props {
 	setB(&o.Italic, top.Italic)
 	setB(&o.Underline, top.Underline)
 	setB(&o.Strike, top.Strike)
+	set(&o.LetterSpacing, top.LetterSpacing)
 	setB(&o.Mono, top.Mono)
 	setS(&o.Color, top.Color)
 	setS(&o.Background, top.Background)

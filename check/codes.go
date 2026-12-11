@@ -1,0 +1,98 @@
+package check
+
+import "sort"
+
+// The codes of the problems this batch of checks added (the others are
+// written where they are found); every code is in Codes, and
+// docs/CHECKS.md lists them all.
+const (
+	CodeUnknownProperty   = "unknown_property"
+	CodeTableOnlyProperty = "table_only_property"
+	CodeUnknownLayoutKey  = "unknown_layout_key"
+	CodePictureUnreadable = "picture_unreadable"
+	CodeSVGUnsupported    = "svg_unsupported"
+	CodeFontSubstituted   = "font_substituted"
+	CodeFontStandIn       = "font_stand_in"
+	CodeFontFace          = "font_face"
+	CodeEmptyFirstPage    = "frames_only_first_page"
+	CodeUnknownCheckCode  = "unknown_check_code"
+	CodeUnknownProfile    = "unknown_profile"
+	CodeCheckSetting      = "check_setting"
+	CodeLowResolution     = "low_resolution"
+	CodeInBleed           = "in_bleed"
+	CodeOutsideSafe       = "outside_safe_margin"
+	CodePastTrim          = "past_trim"
+	CodeGutter            = "gutter_too_small"
+)
+
+// CodeInfo is a problem code: its usual severity and what it means.
+// Profile names the profile that finds it ("" every check).
+type CodeInfo struct {
+	Code     string `json:"code"`
+	Severity string `json:"severity"`
+	Profile  string `json:"profile,omitempty"`
+	Means    string `json:"means"`
+}
+
+// Codes are every problem code check gives, by code.
+var Codes = func() map[string]CodeInfo {
+	m := map[string]CodeInfo{}
+	for _, c := range []CodeInfo{
+		{"duplicate_id", Error, "", "an id used by more than one block"},
+		{"duplicate_note", Error, "", "a footnote label defined twice"},
+		{"missing_note", Error, "", "a footnote reference without its note"},
+		{"unused_note", Warning, "", "a footnote no text refers to"},
+		{"missing_asset", Error, "", "a picture or file the document names that is not there"},
+		{"broken_link", Error, "", "a #link to no id"},
+		{"unknown_style", Warning, "", "a block or table in a style the styles do not have (a div: info)"},
+		{"unknown_field", Warning, "", "a {{field}} with no value"},
+		{"unknown_layer", Warning, "", "a .toml file in a bundle that is no layer"},
+		{"unknown_meta", Warning, "", "a [meta] key that is no metadata"},
+		{"unmapped", Warning, "", "an office element InQuire does not model, kept as a plain paragraph"},
+		{"raw_text", Warning, "", "a passthrough block holding text other formats lose"},
+		{"raw_block", Warning, "", "a raw block of another format"},
+		{"passthrough_missing", Warning, "", "a passthrough block whose source is gone"},
+		{"passthrough_lost", Warning, "", "passthrough content an edit drops"},
+		{"passthrough_index", Warning, "", "an unreadable passthrough index"},
+		{"tracked_changes", Info, "", "tracked changes left open"},
+		{"shadowed_leading", Warning, "", "a leading a line height in the same style overrides"},
+		{"list_continues", Warning, "", "a list continuing one that does not exist"},
+		{"list_name_once", Warning, "", "a named list used once"},
+		{"counter_once", Warning, "", "a counter used once"},
+		{"dialect_spelling", Warning, "", "a word in another dialect's spelling"},
+		{"glossary", Warning, "", "a translation not using a glossary's term (check --glossary)"},
+		{"glossary_language", Warning, "", "a glossary without the translation's language"},
+		{"overflow", Warning, "", "a slide's text or a fixed frame's text that does not fit"},
+		{"render_failed", Error, "", "the document could not be laid out"},
+		{CodeUnknownProperty, Warning, "", "a style property InQuire does not have: ignored (with the one meant)"},
+		{CodeTableOnlyProperty, Warning, "", "a table style's property (border, header-bold) on a paragraph or character style"},
+		{CodeUnknownLayoutKey, Warning, "", "a layout.toml key InQuire does not have: ignored (with the one meant)"},
+		{CodePictureUnreadable, Warning, "", "a picture that cannot be drawn: a placeholder box prints instead"},
+		{CodeSVGUnsupported, Warning, "", "an SVG element or feature the PDF does not draw (named); the rest is drawn"},
+		{CodeFontSubstituted, Warning, "", "a font family the computer lacks: another family prints"},
+		{CodeFontStandIn, Info, "", "a family printed in its metric-compatible stand-in (Arial in Liberation Sans)"},
+		{CodeFontFace, Warning, "", "a weight or style of a family the computer lacks: another face of it prints"},
+		{CodeEmptyFirstPage, Info, "", "a first page holding only page-anchored frames, kept as a page of its own"},
+		{CodeUnknownCheckCode, Warning, "", "a code in --error, --ignore or [check] that check does not have"},
+		{CodeUnknownProfile, Warning, "", "a check profile that does not exist"},
+		{CodeCheckSetting, Warning, "", "a [check] setting that cannot be read"},
+		{CodeLowResolution, Warning, "print", "a picture under the profile's resolution (300 dpi) at its placed size"},
+		{CodeInBleed, Warning, "print", "ink in the bleed that does not reach the trim (cut off, or a hairline left)"},
+		{CodeOutsideSafe, Warning, "print", "ink between the trim and the safe margin, which a cut may take"},
+		{CodePastTrim, Warning, "print", "a frame running past the trim (and its bleed)"},
+		{CodeGutter, Warning, "kdp", "an inside margin under KDP's least gutter for the page count"},
+	} {
+		m[c.Code] = c
+	}
+	return m
+}()
+
+// CodeList is Codes sorted by code.
+func CodeList() []CodeInfo {
+	var out []CodeInfo
+	for _, c := range Codes {
+		out = append(out, c)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Code < out[j].Code })
+	return out
+}

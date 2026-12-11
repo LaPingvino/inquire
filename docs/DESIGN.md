@@ -684,8 +684,6 @@ families: `paragraph`, `character`, `table`. A style is based on another
 paper = "a4"
 margins = "2.5cm"          # one value, or "top right bottom left"
 first-number = 1           # the first page's number (0: a title page before page 1; .doc)
-font = "Noto Sans"
-size = 11
 
 [paragraph.Body]
 size = 11
@@ -726,6 +724,7 @@ header-bold = true
 | `bold`, `italic` | `w:b`, `w:i` | `fo:font-weight`, `fo:font-style` | bold, italic |
 | `underline`, `strike` | `w:u`, `w:strike` | `style:text-underline-style`, `…line-through…` | on character styles; on paragraphs **[designed]** |
 | `color` | `w:color` | `fo:color` | text colour |
+| `letter-spacing` (`"3pt"`, negative tightens) | `w:spacing w:val` in `w:rPr` (twips) | `fo:letter-spacing` | room after each character (PDF `Tc`), measured into line breaking; not in joined Arabic |
 | `background` | `w:shd` | `fo:background-color` | box behind the block |
 | `align` (left, center, right, justify) | `w:jc` | `fo:text-align` | alignment (justify sets as left) |
 | `space-before`, `space-after` | `w:spacing before/after` | `fo:margin-top/bottom` | gaps |
@@ -740,6 +739,15 @@ header-bold = true
 
 Lengths take `pt`, `cm`, `mm`, `in`, `px` (1/96 in); a bare number is
 points. Colours are `#rrggbb`.
+
+A key a style does not have (a typo, CSS's `colour`, `break-before`,
+`padding`) is not read, and never silently: `check` and `render` warn
+`unknown_property` for each, with the property meant
+(`break-before` → `page-break-before`, `colour` → `color`, `tracking` →
+`letter-spacing`); `border`/`header-bold` on a paragraph or character
+style warn `table_only_property` (only table styles draw them); a
+layout.toml key it does not have warns `unknown_layout_key`
+(docs/CHECKS.md lists every code).
 
 Office documents fold their defaults into their root paragraph styles
 (DOCX `w:docDefaults`; ODT `style:default-style` over an office base of

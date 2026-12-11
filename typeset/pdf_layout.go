@@ -42,6 +42,9 @@ type Look struct {
 	// indent; after them a stop every TabDistance points (0: 1.25cm)
 	Tabs        []TabStop
 	TabDistance float64
+	// LetterSpacing is the room added after each character, in points
+	// (tracking; negative tightens); nil: none
+	LetterSpacing *float64
 }
 
 // LineSpacing is an office line height (a zero one is unset).
@@ -72,6 +75,9 @@ type SpanLook struct {
 	// Rise raises the span by a share of its size (0.35: superscript,
 	// -0.15: subscript); its size is then 0.7 of the paragraph's
 	Rise float64
+	// LetterSpacing is the room added after each character, in points
+	// (nil: the paragraph's)
+	LetterSpacing *float64
 }
 
 // Align is a paragraph's alignment.
@@ -327,6 +333,9 @@ func lookedOver(base style, l *Look) style {
 	if l.Background != nil {
 		base.bg, base.hasBg = *l.Background, true
 	}
+	if l.LetterSpacing != nil {
+		base.track = *l.LetterSpacing
+	}
 	return base
 }
 
@@ -350,6 +359,9 @@ func spanLooked(st style, l *SpanLook) style {
 	if l.Rise != 0 {
 		st.rise = st.size * l.Rise
 		st.size *= 0.7
+	}
+	if l.LetterSpacing != nil {
+		st.track = *l.LetterSpacing
 	}
 	return st
 }

@@ -1160,6 +1160,9 @@ type style struct {
 	lh        LineSpacing
 	asc, desc float64
 	tabs      *tabSet // the paragraph's tab stops (nil: every 1.25cm)
+	// track is the room added after each character, in points (letter
+	// spacing; not in Arabic, whose letters join)
+	track float64
 }
 
 // tabSet is a paragraph's tab stops and the default stops' distance.
@@ -1696,7 +1699,33 @@ func (p *pdfWriter) width(pc piece) float64 {
 	if pc.glyphs {
 		return p.shaper(pc.face, pc.st).ArabicWidth(p.d, pc.text)
 	}
-	return p.shaper(pc.face, pc.st).Width(p.d, pc.text)
+	w := p.shaper(pc.face, pc.st).Width(p.d, pc.text)
+	if pc.st.track != 0 {
+		w += pc.st.track * float64(utf8.RuneCountInString(pc.text))
+	}
+	return w
+}
+
+// tracked sets the drawer's letter spacing to the piece's (Arabic,
+// which joins, none), and gives back what puts it back.
+func (p *pdfWriter) tracked(pc piece) func() {
+	if pc.st.track == 0 || pc.glyphs {
+		return func() {}
+	}
+	d := p.d
+	for {
+		s, ok := d.(shifted)
+		if !ok {
+			break
+		}
+		d = s.Drawer
+	}
+	doc := canvas.DocOf(d)
+	if doc == nil {
+		return func() {}
+	}
+	doc.SetCharSpacing(pc.st.track)
+	return func() { doc.SetCharSpacing(0) }
 }
 
 // lines breaks pieces into lines width wide: at spaces, a word longer
@@ -2369,6 +2398,7 @@ func (p *pdfWriter) draw(pc piece, x, y, lh float64) {
 	}
 	defer p.standIn(pc)()
 	defer p.readAs(pc)()
+	defer p.tracked(pc)()
 	p.setFont(pc.face, pc.st)
 	d.SetTextColor(pc.st.color[0], pc.st.color[1], pc.st.color[2])
 	d.SetXY(x, y-pc.st.rise)

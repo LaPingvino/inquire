@@ -116,6 +116,7 @@ var props = []prop{
 	boolProp(true, Style, "text-underline-style", "solid", "none", func(p *style.Props) **bool { return &p.Underline }),
 	boolProp(true, Style, "text-line-through-style", "solid", "none", func(p *style.Props) **bool { return &p.Strike }),
 	strProp(true, FO, "color", func(p *style.Props) **string { return &p.Color }),
+	lenProp(true, FO, "letter-spacing", func(p *style.Props) **units.Length { return &p.LetterSpacing }),
 }
 
 // putLeading writes an office line height, else InQuire's leading as a

@@ -4,10 +4,12 @@ package layout
 
 import (
 	"fmt"
+	"reflect"
 	"slices"
 
 	"github.com/BurntSushi/toml"
 
+	"github.com/LaPingvino/inquire/internal/tomlkeys"
 	"github.com/LaPingvino/inquire/units"
 )
 
@@ -118,14 +120,37 @@ type Layout struct {
 	// Frames are the anchored frames: placed by the blocks that name
 	// them (frame=name), not by a master
 	AnchoredFrames []Frame `toml:"frames"`
+	// Unknown are the keys layout.toml has that InQuire does not read (a
+	// typo, another program's name): check and render say them
+	Unknown []tomlkeys.Key `toml:"-"`
 }
+
+// Aliases are other programs' names for layout.toml's keys, for the key
+// a warning suggests.
+var Aliases = map[string]string{
+	"width": "w", "height": "h", "left": "x", "top": "y",
+	"background-color": "background", "bg": "background", "fill": "background", "colour": "background", "color": "background",
+	"border-radius": "radius", "corner-radius": "radius", "rounded": "radius",
+	"z-index": "z", "layer": "z", "src": "image", "picture": "image",
+	"anchor-page": "page", "on-page": "page",
+	"paper-size": "paper", "page-size": "paper", "size": "paper", "format": "paper",
+	"margin": "margins", "page-margins": "margins",
+	"page-numbering": "page-numbers", "numbers": "page-numbers", "numbering": "page-numbers", "folio": "page-numbers",
+	"cols": "columns", "column-count": "columns", "gap": "column-gap", "gutter-width": "column-gap",
+	"mirror": "mirror-margins", "mirrored": "mirror-margins", "mirrored-margins": "mirror-margins",
+	"facing-pages": "mirror-margins", "binding": "gutter", "binding-offset": "gutter",
+	"wrapping": "wrap", "text-wrap": "wrap", "auto-height": "grow",
+}
+
 
 // Parse reads layout.toml ("" is no layout: flow on plain pages).
 func Parse(src string) (*Layout, error) {
 	l := &Layout{}
-	if _, err := toml.Decode(src, l); err != nil {
+	md, err := toml.Decode(src, l)
+	if err != nil {
 		return nil, fmt.Errorf("layout: %w", err)
 	}
+	l.Unknown = tomlkeys.Unknown(md, reflect.TypeFor[Layout](), Aliases)
 	if l.Masters == nil {
 		l.Masters = map[string]*Master{}
 	}

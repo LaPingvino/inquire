@@ -25,10 +25,31 @@ func init() {
 	}
 }
 
+// renderWarnings are the problems render says on its own: the styles'
+// and layout's keys it ignores, and what it drew otherwise than asked.
+func renderWarnings(b *bundle.Bundle, res *render.Result) []check.Problem {
+	ps := check.LayerKeys(b)
+	for _, w := range res.Warnings {
+		ps = append(ps, check.Problem{Severity: severityOf(w.Code), Code: w.Code, Message: w.Message})
+	}
+	return ps
+}
+
+// severityOf is a code's usual severity (a warning if not known).
+func severityOf(code string) string {
+	if c, ok := check.Codes[code]; ok {
+		return c.Severity
+	}
+	return check.Warning
+}
+
 // layoutProblems are what laying the document out found: slides that
 // overflow, fixed frames whose text runs past them.
 func layoutProblems(res *render.Result) []check.Problem {
 	var ps []check.Problem
+	for _, w := range res.Warnings {
+		ps = append(ps, check.Problem{Severity: severityOf(w.Code), Code: w.Code, Message: w.Message})
+	}
 	for _, n := range res.Overflow { // slides only: a document flows on
 		ps = append(ps, check.Problem{Severity: check.Warning, Code: "overflow",
 			Message: "slide " + strconv.Itoa(slideOf(res.Slides, n)) + ": the text does not fit the body frame and runs onto a page of its own"})
@@ -115,6 +136,14 @@ func cmdRender(e *Env, c *ctx) error {
 	}
 	if fitRes != nil {
 		text.WriteString(fitRes.Message + "\n")
+	}
+	if ps := renderWarnings(b, res); len(ps) > 0 {
+		result["problems"] = ps
+		if !c.json {
+			for _, p := range ps {
+				fmt.Fprintln(e.Stderr, "inquire:", p)
+			}
+		}
 	}
 	if err := c.ok(e, result, text.String()); err != nil {
 		return err

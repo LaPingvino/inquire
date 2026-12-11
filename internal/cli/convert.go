@@ -80,6 +80,9 @@ func describe(p style.Props) string {
 	flag("italic", p.Italic)
 	flag("underline", p.Underline)
 	flag("strike", p.Strike)
+	if p.LetterSpacing != nil {
+		num("letter-spacing", *p.LetterSpacing, true)
+	}
 	flag("mono", p.Mono)
 	str("color", p.Color)
 	str("background", p.Background)
