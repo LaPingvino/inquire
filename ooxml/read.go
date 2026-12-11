@@ -194,6 +194,9 @@ func (r *reader) readStyles(data []byte) {
 	var defaults style.Props
 	if dd := t.Root().Child(W, "docDefaults"); dd != nil {
 		readProps(dd.Path(W, "pPrDefault", "pPr"), dd.Path(W, "rPrDefault", "rPr"), &defaults)
+		if c := defaults.Color; c != nil && r.props[inkProp] != "" && strings.EqualFold(*c, "#"+r.props[inkProp]) {
+			defaults.Color = nil // InQuire's black for text without a colour (inkProp)
+		}
 		r.defLang = dd.Path(W, "rPrDefault", "rPr", "lang").Get(W, "val")
 	}
 	for _, s := range t.Root().Children(W, "style") {

@@ -186,7 +186,8 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 	parts := []office.Part{{Name: "word/document.xml", Data: []byte(doc)}}
 	parts = append(parts, hdrParts...)
 	w.docRels.id(relStyles, "styles.xml", false)
-	parts = append(parts, office.Part{Name: "word/styles.xml", Data: stylesXML(w.sheet, w.b.Meta.Lang)})
+	ink := needsInk(w.b.Layout)
+	parts = append(parts, office.Part{Name: "word/styles.xml", Data: stylesXML(w.sheet, w.b.Meta.Lang, ink)})
 	w.docRels.id(relSettings, "settings.xml", false)
 	parts = append(parts, office.Part{Name: "word/settings.xml", Data: settingsXML(w.b.Meta.Lang, bg != "")})
 	if len(w.num.nums) > 0 {
@@ -214,7 +215,11 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 	pkgRels.id(relDoc, "word/document.xml", false)
 	pkgRels.id(relCore, "docProps/core.xml", false)
 	pkgRels.id(relApp, "docProps/app.xml", false)
-	if props := append(office.Props(b), office.LeadingMarks(w.sheet)...); len(props)+len(w.lifted) > 0 {
+	props := append(office.Props(b), office.LeadingMarks(w.sheet)...)
+	if ink {
+		props = append(props, office.Prop{Name: inkProp, Value: inkColor})
+	}
+	if len(props)+len(w.lifted) > 0 {
 		props = append(props, office.LiftedProps(w.lifted)...)
 		props = append(props, w.liftedZ...)
 		pkgRels.id(relCustom, "docProps/custom.xml", false)

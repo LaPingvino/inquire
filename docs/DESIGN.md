@@ -895,7 +895,11 @@ region = "header"      # header | footer: kept in the master page when patched; 
                        # it, and grows the region rather than clip its text); a
                        # fresh DOCX as a header/footer part, a frame with a fill,
                        # border or corners as a text box on the page in it (read
-                       # back as the frame)
+                       # back as the frame); text without a colour is black (a DOCX
+                       # with a filled frame says so in docDefaults, as Word's
+                       # automatic colour came out white on a dark fill in
+                       # LibreOffice 24.2; custom property inquire:ink, read back
+                       # as no colour)
 x = "13.54cm"          # from the page (page anchor), else from the column
 y = "6.86cm"           # and the anchoring paragraph's top
 w = "5.5cm"

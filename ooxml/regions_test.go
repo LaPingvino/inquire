@@ -7,6 +7,7 @@ import (
 
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/edit"
+	"github.com/LaPingvino/inquire/internal/office"
 	"github.com/LaPingvino/inquire/internal/office/officetest"
 	"github.com/LaPingvino/inquire/layout"
 )
@@ -125,5 +126,52 @@ func TestRegionBoxesDOCX(t *testing.T) {
 				t.Errorf("header edited:\n%.1500s", h)
 			}
 		}
+	}
+}
+
+// Text without a colour in a DOCX with a filled frame (a header on a
+// dark fill) is black, as in InQuire, not Word's automatic colour
+// (LibreOffice 24.2 drew it white on the fill, Normal without a
+// colour); the colour reads back as none, unless changed.
+func TestInkDOCX(t *testing.T) {
+	src := "+++\n[styles.paragraph.Normal]\nfont = \"Arial\"\n[[layout.frames]]\nname = \"Head\"\nanchor = \"page\"\npage = 1\npages = \"all\"\nregion = \"header\"\n" +
+		"x = \"2cm\"\ny = \"1cm\"\nw = \"17cm\"\nh = \"1cm\"\nbackground = \"#3366cc\"\n+++\n\n::: {#Head frame=Head}\nHEADER\n:::\n\nBody.\n"
+	b, err := bundle.Parse(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := export(t, b)
+	names, parts := officetest.Parts(t, out)
+	st := string(parts["word/styles.xml"])
+	if !strings.Contains(st, `<w:rPrDefault><w:rPr><w:color w:val="000000"/>`) {
+		t.Errorf("no black in docDefaults:\n%.600s", st)
+	}
+	back, err := Read(out, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := back.Styles.Resolve("paragraph", "Normal").Color; c != nil {
+		t.Errorf("the black read back: %s", *c)
+	}
+	plain, err := bundle.Parse("Body.\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, p := officetest.Parts(t, export(t, plain)); strings.Contains(string(p["word/styles.xml"]), "<w:rPrDefault><w:rPr><w:color") {
+		t.Error("black written without a filled frame")
+	}
+	var ps []office.Part
+	for _, n := range names {
+		d := parts[n]
+		if n == "word/styles.xml" {
+			d = []byte(strings.Replace(st, `<w:rPrDefault><w:rPr><w:color w:val="000000"/>`, `<w:rPrDefault><w:rPr><w:color w:val="333333"/>`, 1))
+		}
+		ps = append(ps, office.Part{Name: n, Data: d})
+	}
+	if back, err = Read(officetest.Zip(t, false, ps...), Options{}); err != nil {
+		t.Fatal(err)
+	}
+	if c := back.Styles.Resolve("paragraph", "Normal").Color; c == nil || *c != "#333333" {
+		t.Errorf("a changed default colour read back as %v", c)
 	}
 }
