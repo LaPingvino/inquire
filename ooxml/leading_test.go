@@ -56,13 +56,17 @@ func TestLeadingForeignPatch(t *testing.T) {
 	}
 	name := ""
 	for _, n := range b.Styles.Names(style.Paragraph) {
-		if p := b.Styles.Get(style.Paragraph, n); p != nil && p.Leading != nil && b.Styles.Own[style.Paragraph][n] {
+		if p := b.Styles.Get(style.Paragraph, n); p != nil && p.LineHeight != nil && strings.HasSuffix(*p.LineHeight, "%") &&
+			b.Styles.Own[style.Paragraph][n] {
 			name = n
 			break
 		}
 	}
-	if name == "" {
-		t.Skip("no style with a line spacing of its own")
+	if name == "" { // Word's auto line is a share of the font's line: an office line height
+		t.Fatalf("no style with an auto line spacing read as a share:\n%s", b.StylesTOML)
+	}
+	if p := b.Styles.Get(style.Paragraph, name); p.Leading != nil {
+		t.Errorf("an auto line read as leading too: %+v", p)
 	}
 	p := *b.Styles.Get(style.Paragraph, name)
 	red := "#aa0000"

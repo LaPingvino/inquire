@@ -190,10 +190,12 @@ func getSpacing(n *office.Node, p *style.Props) {
 		p.SpaceAfter = fromTwips(v)
 	}
 	readLineHeight(s, p)
+	// Word's auto line is a share of the font's own line (its ascent,
+	// descent and line gap), as ODT's percent: an office line height
 	if v := s.Get(W, "line"); v != "" && (s.Get(W, "lineRule") == "auto" || s.Get(W, "lineRule") == "") {
-		if f, err := strconv.ParseFloat(v, 64); err == nil {
-			l := math.Round(f/240*1000) / 1000
-			p.Leading = &l
+		if f, err := strconv.ParseFloat(v, 64); err == nil && f > 0 {
+			lh := strconv.FormatFloat(math.Round(f/240*1000)/10, 'f', -1, 64) + "%"
+			p.LineHeight = &lh
 		}
 	}
 }

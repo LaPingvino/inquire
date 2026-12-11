@@ -730,7 +730,7 @@ header-bold = true
 | `align` (left, center, right, justify) | `w:jc` | `fo:text-align` | alignment (justify sets as left) |
 | `space-before`, `space-after` | `w:spacing before/after` | `fo:margin-top/bottom` | gaps |
 | `leading` | `w:spacing line` exact (size × leading; at least that in a paragraph holding a picture) | `fo:line-height` exact (the same; `style:line-height-at-least` with a picture) | line height: size × leading |
-| `line-height` (`150%`, `12pt`, `at-least 12pt`) | `w:spacing line` + `lineRule` exact/atLeast | `fo:line-height`, `style:line-height-at-least` | an office line: the font's own ascent, descent and line gap (hhea; by the tallest piece on it) times the share, or the height exactly or at least; overrides `leading` |
+| `line-height` (`150%`, `12pt`, `at-least 12pt`) | `w:spacing line` + `lineRule` auto (a share)/exact/atLeast | `fo:line-height`, `style:line-height-at-least` | an office line: the font's own ascent, descent and line gap (hhea; by the tallest piece on it) times the share, or the height exactly or at least; overrides `leading` |
 | `tabs` (`"8.5cm center; 17cm right ."`) | `w:tabs` (`w:leader`) | `style:tab-stops` (`style:leader-text`) | stops from the text's left: left, center, right, decimal(`,`), an optional leader drawn up to them |
 | `tab-distance` | — | `style:tab-stop-distance` | the default stops past the last (1.25cm) |
 | `indent-left`, `indent-right`, `indent-first` | `w:ind left/right/firstLine` | `fo:margin-left/right`, `fo:text-indent` | indents |
@@ -770,7 +770,8 @@ makes as tall as it). A custom property per style
 `leading` while the style's size and line are still those; edited in
 the office, it stays the office's `line-height`. The paragraphs' own
 lines the writer added are dropped on reading back. A Word `auto` line
-(a share of the font's line, as ODT's percent) still reads as `leading`. The block form is canonical in
+is a share of the font's own line, as ODT's percent: it reads as
+`line-height = "115%"`, an office line height, not as `leading`. The block form is canonical in
 the same way: a quote in the default `Quote` style is `> text`, so
 `{.Quote}` on a paragraph reads back as a quote; a quote in another
 style keeps its class.
