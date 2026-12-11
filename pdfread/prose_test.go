@@ -7,11 +7,17 @@ import (
 func TestJoinLine(t *testing.T) {
 	for _, c := range []struct{ a, b, want string }{
 		{"the light-", "house", "the lighthouse"},
-		{"a well-", "Known", "a well- Known"},
+		{"a well-", "Known", "a well-Known"},   // a hyphenated name broken at its hyphen
+		{"the self-", "made", "the self-made"}, // spelt so elsewhere
+		{"Dutch-", "speaking", "Dutch-speaking"},
+		{"at https://x.org/a-", "b", "at https://x.org/a-b"},
+		{"a 20-", "year", "a 20-year"},
+		{"ends -", "next", "ends - next"},
 		{"broken\u00ad", "word", "brokenword"},
 		{"a", "b", "a b"},
 	} {
-		if got := joinLine(c.a, c.b); got != c.want {
+		ws := words("a self-made man, the self-made woman, a selfmade one", "Dutch")
+		if got := joinLine(c.a, c.b, ws); got != c.want {
 			t.Errorf("joinLine(%q, %q) = %q, want %q", c.a, c.b, got, c.want)
 		}
 	}
@@ -72,5 +78,64 @@ func TestHOCRSizes(t *testing.T) {
 			t.Logf("%q %.1f", l.Text(), lineSize(l))
 		}
 		t.Fatal("sizes not read")
+	}
+}
+
+// A tagged PDF's paragraph joins a word broken at a line's end with a
+// word processor's hyphen, and keeps a hyphenated word's.
+func TestTaggedHyphens(t *testing.T) {
+	tg := &tagged{words: words("example")}
+	ls := []Line{ln(1, 1, at(1, "an ex-")), ln(1, 1.2, at(1, "ample of Anglo-")), ln(1, 1.4, at(1, "Saxon text"))}
+	if got := plain(tg.inlines(ls)); got != "an example of Anglo-Saxon text" {
+		t.Errorf("got %q", got)
+	}
+}
+
+// In a tagged PDF that tags no headings (a word processor's paragraphs
+// set large or bold by hand), headings are told by their looks.
+func TestLooksLevel(t *testing.T) {
+	sized := func(size float64, bold bool, text string) Line {
+		r := at(1, text)
+		r.Size, r.Bold = size, bold
+		return ln(1, 1, r)
+	}
+	var all []Line
+	for range 20 {
+		all = append(all, sized(10, false, "body text that goes on and on for a while, as text does"))
+	}
+	all = append(all, sized(16, false, "Banner"), sized(14, true, "Article"), sized(12, true, "Short"))
+	k := looksOf(all)
+	for _, c := range []struct {
+		l    Line
+		want int
+	}{
+		{sized(16, false, "In the News:"), 1},
+		{sized(14, true, "A New Channel"), 2},
+		{sized(12, true, "Report Published"), 3},
+		{sized(10, true, "Back at the castle"), 4},
+		{sized(10, true, "A bold sentence."), 0},
+		{sized(10, false, "plain text"), 0},
+		{sized(9, true, "a bold caption"), 0},
+	} {
+		if got := k.level([]Line{c.l}); got != c.want {
+			t.Errorf("%q: level %d, want %d", c.l.Text(), got, c.want)
+		}
+	}
+	if tagsHeadings(&Elem{Type: "Document", Kids: []Kid{{Elem: &Elem{Type: "P"}}}}, 0) ||
+		!tagsHeadings(&Elem{Type: "Document", Kids: []Kid{{Elem: &Elem{Type: "H2"}}}}, 0) {
+		t.Error("tagsHeadings")
+	}
+}
+
+// A heading is told by its looks in the text's flow only: a short bold
+// list item is no heading.
+func TestLooksInFlow(t *testing.T) {
+	doc := &Elem{Type: "Document"}
+	p := &Elem{Type: "P", Parent: doc}
+	item := &Elem{Type: "P", Parent: &Elem{Type: "LBody", Parent: &Elem{Type: "LI", Parent: &Elem{Type: "L", Parent: doc}}}}
+	// a frame anchored in a paragraph is a flow of its own
+	framed := &Elem{Type: "P", Parent: &Elem{Type: "Div", Parent: &Elem{Type: "P", Parent: doc}}}
+	if !inFlow(p) || inFlow(item) || !inFlow(framed) {
+		t.Errorf("inFlow: paragraph %v, list item %v, in a frame %v", inFlow(p), inFlow(item), inFlow(framed))
 	}
 }

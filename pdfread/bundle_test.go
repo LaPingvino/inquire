@@ -7,6 +7,7 @@ import (
 
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/djot"
+	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/render"
 )
 
@@ -187,5 +188,61 @@ func TestTaggedMixedDirection(t *testing.T) {
 	got := readBack(t, pdfOf(t, "استخدمْ XeLaTeX أو LuaLaTeX لتشغيلِ Beamer العربيّ.\n"), Options{})
 	if !strings.Contains(got, "استخدمْ XeLaTeX أو LuaLaTeX لتشغيلِ Beamer العربيّ.") {
 		t.Errorf("got\n%s", got)
+	}
+}
+
+// A link's text is what its annotation's rectangle covers: text the
+// structure puts in the link elsewhere on the page is not linked.
+func TestLinkCovers(t *testing.T) {
+	areas := []Area{{Page: 2, Box: Box{Left: 4.2, Top: 1.1, Right: 5.5, Bottom: 1.4}}}
+	l := Line{Page: 2, Y: 1.33}
+	in := Span{X: 4.23, End: 5.49, Size: 16}
+	if !covers(areas, l, in) {
+		t.Error("the text under the rectangle is not linked")
+	}
+	if covers(areas, l, Span{X: 1, End: 3, Size: 16}) {
+		t.Error("text beside the rectangle is linked")
+	}
+	if covers(areas, Line{Page: 2, Y: 3}, in) || covers(areas, Line{Page: 3, Y: 1.33}, in) {
+		t.Error("text below the rectangle, or on another page, is linked")
+	}
+	if !covers(nil, l, Span{X: 1, End: 3}) {
+		t.Error("a link without a rectangle links its text")
+	}
+}
+
+// A frame tagged after its page's text (a banner over the columns)
+// goes where it stands: before the blocks under it. One beside the text
+// before it, or under it, stays.
+func TestFrameInPlace(t *testing.T) {
+	blk := func(s string) *model.Block {
+		return &model.Block{Kind: model.Para, Inlines: []model.Inline{model.T(s)}}
+	}
+	prev, left, right, banner, low := blk("prev"), blk("left"), blk("right"), blk("banner"), blk("low")
+	tg := &tagged{place: map[*model.Block]Area{
+		prev:   {Page: 2, Box: Box{Left: 1, Top: 5, Right: 4, Bottom: 6}},
+		left:   {Page: 3, Box: Box{Left: 0.8, Top: 1.6, Right: 4, Bottom: 9}},
+		right:  {Page: 3, Box: Box{Left: 4.2, Top: 1.6, Right: 7.5, Bottom: 9}},
+		banner: {Page: 3, Box: Box{Left: 0.8, Top: 1, Right: 3.6, Bottom: 1.3}},
+		low:    {Page: 3, Box: Box{Left: 0.8, Top: 9.5, Right: 3.6, Bottom: 10}},
+	}, frame: map[*model.Block]*Elem{banner: {Type: "Div"}, low: {Type: "Div"}}}
+	got := tg.inPlace([]*model.Block{prev, left, right, banner, low})
+	var names []string
+	for _, b := range got {
+		names = append(names, plain(b.Inlines))
+	}
+	if strings.Join(names, " ") != "prev banner left right low" {
+		t.Errorf("got %v", names)
+	}
+}
+
+// A heading a word processor set as two paragraphs is one.
+func TestJoinHeadings(t *testing.T) {
+	h := func(s string) *model.Block {
+		return &model.Block{Kind: model.Heading, Level: 2, Inlines: []model.Inline{model.T(s)}}
+	}
+	got := joinHeadings([]*model.Block{h("A message on the day of peace,"), h("the 21st of September"), h("Next")})
+	if len(got) != 2 || plain(got[0].Inlines) != "A message on the day of peace, the 21st of September" {
+		t.Errorf("got %d: %q", len(got), plain(got[0].Inlines))
 	}
 }

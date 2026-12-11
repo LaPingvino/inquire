@@ -78,6 +78,11 @@ func proseOf(pages [][]Line) Prose {
 	text := bodySize(body)
 	levels := headingSizes(body, text)
 	width := right - margin
+	texts := make([]string, 0, len(body))
+	for _, l := range body {
+		texts = append(texts, l.Text())
+	}
+	ws := words(texts...)
 	level := func(l Line) int {
 		s := lineSize(l)
 		if text > 0 && s >= text*1.15 {
@@ -135,7 +140,7 @@ func proseOf(pages [][]Line) Prose {
 			out = append(out, Block{Heading: lv, List: mark, Text: t, Page: l.Page, Y: l.Y})
 			cur = &out[len(out)-1]
 		} else {
-			cur.Text = joinLine(cur.Text, t)
+			cur.Text = joinLine(cur.Text, t, ws)
 		}
 		prev, prevLevel = &body[i], lv
 	}
@@ -148,21 +153,21 @@ func endsParagraph(l Line, right, width float64) bool {
 	return l.End() < right-0.12*width
 }
 
-// joinLine adds a wrapped line to the text before it: a word broken with
-// a hyphen at the end of the line is joined again.
-func joinLine(text, next string) string {
+// joinLine adds a wrapped line to the text before it: a word broken
+// at the end of the line is joined again (a soft hyphen's always, a
+// hyphen's as lineJoin reads it in the document's words).
+func joinLine(text, next string, words map[string]int) string {
 	if next == "" {
 		return text
 	}
-	r, _ := utf8.DecodeRuneInString(next)
 	if strings.HasSuffix(text, "\u00ad") { // a soft hyphen: always a broken word
 		return strings.TrimSuffix(text, "\u00ad") + next
 	}
-	if n := len(text); n >= 2 && text[n-1] == '-' && unicode.IsLower(r) {
-		before, _ := utf8.DecodeLastRuneInString(text[:n-1])
-		if unicode.IsLetter(before) {
-			return text[:n-1] + next
-		}
+	switch lineJoin(text, next, words) {
+	case joinBroken:
+		return strings.TrimSuffix(text, "-") + next
+	case joinHyphen:
+		return text + next
 	}
 	return text + " " + next
 }
@@ -171,6 +176,13 @@ func joinLine(text, next string) string {
 // headers and footers: a line at the top or bottom of a page that comes
 // back (its numbers aside) on a third of the pages or more.
 func proseBody(pages [][]Line) []Line {
+	body, _ := proseSplit(pages)
+	return body
+}
+
+// proseSplit is the pages' lines as proseBody's, and those it leaves out
+// (the pages' furniture).
+func proseSplit(pages [][]Line) (body, furniture []Line) {
 	edge := func(p []Line, i int) bool { return i < 2 || i >= len(p)-2 }
 	counts := map[string]int{}
 	for _, p := range pages {
@@ -193,17 +205,17 @@ func proseBody(pages [][]Line) []Line {
 	text := bodySize(all)
 	// a number in large or bold type is a chapter's (3, IV), not the page's
 	heading := func(l Line) bool { return allBold(l) || (text > 0 && lineSize(l) >= text*1.15) }
-	var out []Line
 	for _, p := range pages {
 		for i, l := range p {
 			t := strings.TrimSpace(l.Text())
 			if edge(p, i) && ((prosePageNumber.MatchString(t) && !heading(l)) || running(l)) {
+				furniture = append(furniture, l)
 				continue
 			}
-			out = append(out, l)
+			body = append(body, l)
 		}
 	}
-	return out
+	return body, furniture
 }
 
 // proseRunningKey is a line's text without its numbers, upper case, and

@@ -26,9 +26,18 @@ type Elem struct {
 	// associated file of URL kind (/AF; InQuire's figure for a picture on
 	// the web it did not draw)
 	Source string
+	// Areas are where a link's annotations (its OBJR kids) are clickable
+	// on the pages: its text is what they cover.
+	Areas []Area
 	// Kids are its content and its child elements, in reading order.
 	Kids   []Kid
 	Parent *Elem
+}
+
+// Area is a rectangle on a page (from 1; 0: the page not known).
+type Area struct {
+	Page int
+	Box  Box
 }
 
 // Kid is an element's child: an element, or content marked on a page.
@@ -36,6 +45,27 @@ type Kid struct {
 	Elem *Elem
 	Page int // the content's page, from 1 (0: an element)
 	MCID int
+}
+
+// areaOf is an annotation's rectangle (Rect, in the PDF's points) on
+// page p of all, in inches from the page's top left (p 0: the page not
+// known, Letter's paper).
+func areaOf(rect pdfparse.Value, p int, all []pdfparse.Page) (Area, bool) {
+	if rect.Len() != 4 {
+		return Area{}, false
+	}
+	x0, y0, h := 0.0, 0.0, 11.0
+	if p > 0 && p <= len(all) {
+		if all[p-1].Rotate() == 180 { // its text turned the right way up: not where Rect says
+			return Area{}, false
+		}
+		if bx, by, _, bh, ok := MediaBox(all[p-1]); ok {
+			x0, y0, h = bx, by, bh
+		}
+	}
+	a, b, c, d := rect.Index(0).Float64()/72, rect.Index(1).Float64()/72, rect.Index(2).Float64()/72, rect.Index(3).Float64()/72
+	return Area{Page: p, Box: Box{Left: min(a, c) - x0, Right: max(a, c) - x0,
+		Top: h - (max(b, d) - y0), Bottom: h - (min(b, d) - y0)}}, true
 }
 
 // maxStructDepth bounds the tree walked (a broken or looping tree).
@@ -91,8 +121,18 @@ func readStruct(doc *pdfparse.Reader, all []pdfparse.Page) *Elem {
 						e.Kids = append(e.Kids, Kid{Page: p, MCID: int(x.Key("MCID").Int64())})
 					}
 				case "OBJR":
-					if uri := x.Key("Obj").Key("A").Key("URI"); uri.Kind() == pdfparse.String && e.URI == "" {
+					annot := x.Key("Obj")
+					if uri := annot.Key("A").Key("URI"); uri.Kind() == pdfparse.String && e.URI == "" {
 						e.URI = uri.Text()
+					}
+					p := pg
+					if q := pageOf(x); q > 0 {
+						p = q
+					} else if id, gen := annot.KeyRef("P"); id != 0 {
+						p = pages[[2]uint64{uint64(id), uint64(gen)}]
+					}
+					if a, ok := areaOf(annot.Key("Rect"), p, all); ok {
+						e.Areas = append(e.Areas, a)
 					}
 				default:
 					if c := walk(x, e, pg, depth+1); c != nil {
