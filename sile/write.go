@@ -28,6 +28,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/BurntSushi/toml"
 	"github.com/LaPingvino/inquire/bundle"
@@ -61,6 +62,7 @@ type writer struct {
 	margin units.Box
 	width  float64 // the narrowest of the flow's frames: what pictures fit
 	cjk    bool    // the text has CJK, in its fonts
+	eoCJK  bool    // Esperanto set beside CJK: SILE 0.15 cannot write that PDF
 }
 
 // Write writes the document as SIL. The pictures it names are the
@@ -102,6 +104,12 @@ func Write(b *bundle.Bundle, out io.Writer, opt Options) error {
 	}
 
 	body := w.blocks(main, ctx{})
+	// SILE 0.15 (libtexpdf) fails on a CJK font's CFF data once Esperanto
+	// is set, for the document or a span, whatever the font that asks
+	var styles strings.Builder
+	w.styles(&styles)
+	w.eoCJK = (w.cjk || hasCJK(body) || strings.Contains(styles.String(), "CJK")) &&
+		(langOf(b.Meta.Lang) == "eo" || strings.Contains(body, "lang=eo"))
 	var s strings.Builder
 	s.WriteString("% " + oneLine(b.Meta.Title) + "\n")
 	s.WriteString("% Written by InQuire: typeset it with `sile` (a second run fills in the number of pages).\n")
@@ -114,10 +122,9 @@ func Write(b *bundle.Bundle, out io.Writer, opt Options) error {
 		s.WriteString("\\lua{inquire.showChanges = true}\n")
 	}
 	w.meta(&s)
-	w.styles(&s)
+	s.WriteString(styles.String())
 	w.layout(&s, lay, masters)
-	if w.cjk && strings.Contains(body, "lang=eo") {
-		// SILE 0.15 cannot write a PDF with a CJK font and text in Esperanto
+	if w.eoCJK {
 		s.WriteString("\\lua{inquire.skipLanguage.eo = true}\n")
 		w.warn("Esperanto set without its hyphenation beside CJK text (SILE 0.15 fails to write the PDF with both)")
 	}
@@ -136,13 +143,13 @@ func (w *writer) meta(s *strings.Builder) {
 			s.WriteString(`\pdf:metadata` + params("key", kv[0], "value", kv[1]) + "\n")
 		}
 	}
-	if m.Lang != "" {
+	if m.Lang != "" && (!w.eoCJK || langOf(m.Lang) != "eo") {
 		s.WriteString(`\language` + params("main", langOf(m.Lang)) + "\n")
 	}
 	// the rest of the metadata and the data, kept for InQuire
 	rest := m
 	rest.Title, rest.Author, rest.Kind = "", "", ""
-	if rest.Lang == langOf(rest.Lang) {
+	if rest.Lang == langOf(rest.Lang) && (!w.eoCJK || rest.Lang != "eo") { // a language not set is kept
 		rest.Lang = ""
 	}
 	var buf bytes.Buffer
@@ -365,3 +372,13 @@ func PNGView(b *bundle.Bundle) *bundle.Bundle {
 }
 
 func isSVG(src string) bool { return strings.EqualFold(path.Ext(src), ".svg") }
+
+// hasCJK says whether text has Han, kana or hangul in it.
+func hasCJK(text string) bool {
+	for _, r := range text {
+		if unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Hangul) {
+			return true
+		}
+	}
+	return false
+}

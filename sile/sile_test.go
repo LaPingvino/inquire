@@ -246,3 +246,50 @@ func TestOptionsInHex(t *testing.T) {
 		t.Error("IsXML")
 	}
 }
+
+// Esperanto set for the whole document beside a CJK font (in the
+// styles, with Latin text only) or CJK text: SILE 0.15 cannot write
+// that PDF, so the language is not set for SILE, kept for InQuire, and
+// the file typesets.
+func TestEsperantoBesideCJK(t *testing.T) {
+	cases := map[string]string{
+		"font": "+++\n[meta]\nlang = \"eo\"\n\n[styles.paragraph.Normal]\nfont = \"Noto Sans CJK JP\"\n+++\n\nĈi tio estas teksto en Esperanto.\n",
+		"text": "+++\n[meta]\nlang = \"eo\"\n+++\n\nĈi tio estas teksto en Esperanto. 日本語のテキスト。\n",
+	}
+	for name, src := range cases {
+		dir := t.TempDir()
+		in := filepath.Join(dir, "doc.dj")
+		if err := os.WriteFile(in, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		b, err := bundle.Load(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sil := write(t, b)
+		if bytes.Contains(sil, []byte(`\language[main=eo]`)) || !bytes.Contains(sil, []byte("skipLanguage.eo = true")) {
+			t.Errorf("%s: Esperanto still set for SILE", name)
+		}
+		back, err := Read(sil, ReadOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if back.Meta.Lang != "eo" {
+			t.Errorf("%s: the language read back is %q", name, back.Meta.Lang)
+		}
+		if testing.Short() {
+			continue
+		}
+		if _, err := exec.LookPath("sile"); err != nil {
+			continue
+		}
+		if err := os.WriteFile(filepath.Join(dir, "doc.sil"), sil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("sile", "-q", "-o", "doc.pdf", "doc.sil")
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Errorf("%s: sile: %v\n%s", name, err, out)
+		}
+	}
+}
