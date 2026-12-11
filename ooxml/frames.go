@@ -434,6 +434,13 @@ func (w *writer) textBoxGraphic(b *model.Block, f layout.Frame) string {
 	if inner.Len() == 0 {
 		inner.WriteString("<w:p/>")
 	}
+	return wspGraphic(f, `<wps:txbx><w:txbxContent>`+inner.String()+`</w:txbxContent></wps:txbx>`)
+}
+
+// wspGraphic is the a:graphic of a wps text box shaped as the frame,
+// around its text (txbx: a wps:txbx, or a wps:linkedTxbx going on with
+// another box's).
+func wspGraphic(f layout.Frame, txbx string) string {
 	fill := `<a:noFill/>`
 	if f.Background != "" {
 		fill = `<a:solidFill><a:srgbClr val="` + strings.TrimPrefix(f.Background, "#") + `"/></a:solidFill>`
@@ -464,9 +471,9 @@ func (w *writer) textBoxGraphic(b *model.Block, f layout.Frame) string {
 			min(int64(math.Round(float64(f.Radius/short)*100000)), 50000))
 	}
 	return fmt.Sprintf(`<a:graphic><a:graphicData uri="%s"><wps:wsp><wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/>`+
-		`<a:ext cx="%d" cy="%d"/></a:xfrm>%s%s%s</wps:spPr><wps:txbx><w:txbxContent>%s`+
-		`</w:txbxContent></wps:txbx><wps:bodyPr wrap="square" lIns="%d" tIns="%d" rIns="%d" bIns="%d">%s</wps:bodyPr></wps:wsp>`+
-		`</a:graphicData></a:graphic>`, WPS, toEMU(f.W), toEMU(f.H), geom, fill, line, inner.String(), pad[3], pad[0], pad[1], pad[2], fit)
+		`<a:ext cx="%d" cy="%d"/></a:xfrm>%s%s%s</wps:spPr>%s`+
+		`<wps:bodyPr wrap="square" lIns="%d" tIns="%d" rIns="%d" bIns="%d">%s</wps:bodyPr></wps:wsp>`+
+		`</a:graphicData></a:graphic>`, WPS, toEMU(f.W), toEMU(f.H), geom, fill, line, txbx, pad[3], pad[0], pad[1], pad[2], fit)
 }
 
 // withPending puts the frames waiting for a paragraph in a run at its

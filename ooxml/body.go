@@ -3,6 +3,7 @@ package ooxml
 import (
 	"cmp"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -58,6 +59,20 @@ func majors(body *office.Node) []*office.Node {
 		}
 		out = append(out, e)
 	}
+	if body.Is(W, "body") {
+		if c := mainChain(out); c != nil { // the text in a chain of text boxes: its first box's, the rest glue
+			var flow []*office.Node
+			for _, e := range out {
+				switch {
+				case e == c.first:
+					flow = append(flow, majors(c.head)...)
+				case !c.hosts[e]:
+					flow = append(flow, e)
+				}
+			}
+			return flow
+		}
+	}
 	return out
 }
 
@@ -108,6 +123,11 @@ func (r *reader) body(body *office.Node) []*model.Block {
 		if items[i].bm == "" {
 			items[i].bm = glueBM[e]
 		}
+	}
+	if c := mainChain(slices.DeleteFunc(body.Elements(), func(e *office.Node) bool {
+		return e.Is(W, "sectPr") || e.Name.Space == W && minor[e.Name.Local]
+	})); c != nil {
+		r.layout.SetFlow(c.flowPages()) // its boxes: the masters' flow frames
 	}
 	return r.group(items)
 }

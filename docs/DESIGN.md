@@ -810,8 +810,24 @@ master = "TwoColumn"       # the rest
   part of the main story: text fills the frames of a flow in order (left
   then right, page after page), which is the SLA frame chain. A frame
   with `text` holds fixed text with fields (running heads, footers).
+  A fresh ODT or DOCX writes the flow as a chain of linked text boxes
+  (ODT `draw:text-box` with `draw:chain-next-name`; DOCX a `wps:txbx`
+  with an `id` and `wps:linkedTxbx` boxes going on with it), one for each
+  flow frame on each page InQuire's own layout takes, named
+  `master/frame/page`, the text in the first box. (DOCX has no frame
+  anchored to a page number: its body is a paragraph for each page, a
+  page break before it, holding that page's boxes, the page's frames in
+  a paragraph after it.) Read back, a chain that holds the document's
+  text (its body has no text of its own) is the body again, its boxes
+  the masters' flow frames and the `[[sequence]]` (the same as the SLA
+  reader makes of its chains); unchanged, the file is written back as it
+  was, and an edit patches the text inside the first box. The boxes are
+  as many as InQuire's pages: an office suite whose lines are taller
+  keeps the text that does not fit in the last box, out of sight; a
+  patched file gets no more boxes when an edit adds text. **[done]**
 * `background = "#…"` or `image = "assets/…"` on a master or frame draws
-  behind its text.
+  behind its text (an anchored frame's `image`: stretched over it in the
+  PDF, the ODT frame's `style:background-image`).
 * A block with `frame=name` goes into that named frame instead of the
   main flow (a sidebar, a pull quote). **[done for anchored frames, below;
   for a master's named frames designed]**
@@ -830,7 +846,9 @@ Frames a word processor anchors (ODT `draw:frame`, DOCX `wp:anchor` and
 text boxes) are `[[frames]]` entries; their content is the block named
 by `frame=name`, standing in `content.dj` before the paragraph that
 anchors it: a div for a text frame, a paragraph holding one picture for
-a picture.
+a picture (a div holding only such a paragraph is a picture frame too:
+ODT `draw:frame` with `draw:image`, DOCX a picture, the picture filling
+the frame in the PDF).
 
 ```toml
 [[frames]]
@@ -838,8 +856,10 @@ name = "Sidebar"
 anchor = "page"        # page | paragraph | char
 page = 1               # for anchor = "page"
 pages = "all"          # or "after" (pages after page): a running frame
-region = "header"      # header | footer: kept in the master page when patched;
-                       # a fresh ODT/DOCX has it as a page frame [designed: a master header]
+region = "header"      # header | footer: kept in the master page when patched; a
+                       # fresh ODT has it as the page style's header/footer (page 1
+                       # only: a first page style going on to one without), read back
+                       # as the same frame; a fresh DOCX as a header/footer part
 x = "13.54cm"          # from the page (page anchor), else from the column
 y = "6.86cm"           # and the anchoring paragraph's top
 w = "5.5cm"
@@ -854,9 +874,10 @@ wrap = "left"          # none | left | right | around | through
 z = 2                  # drawing order; negative is behind the text
 background = "#e4f2f4"
 border = "0.035cm #469fbe"
-padding = "0.15cm"
-radius = "0.3cm"       # rounded corners (DOCX: a rounded rectangle; ODT
-                       # keeps draw:corner-radius, LibreOffice's frames do not draw it)
+padding = "0.15cm"     # one to four lengths, CSS order (top right bottom left)
+radius = "0.3cm"       # rounded corners (DOCX: a roundRect shape; ODT: a text frame
+                       # is a draw:custom-shape rounded rectangle holding the text,
+                       # LibreOffice's text frames cannot round; read back as the frame)
 margin = "0.2cm"       # the space kept around it when text wraps
 ```
 
@@ -870,7 +891,11 @@ The PDF/PNG renderer places them: a page frame on its page, a paragraph
 frame at its paragraph (on the next column or page when it does not
 fit); text keeps out of a frame's rectangle line by line (`wrap = left`:
 text on its left only, `none`: above and below only, `through`: over
-it); frames draw in `z` order. A frame anchored as a character
+it); frames draw in `z` order. A page frame with `wrap = none` at the foot
+of the page (a colophon) keeps the text above it, the next column or
+page taking the rest. A text frame without a background is written to
+an ODT as transparent (LibreOffice paints one without white, hiding
+a picture under it). A frame anchored as a character
 (`anchor = "char"`, a picture in the line) stays an inline picture with
 its `width`/`height`; a text frame set as a character is a block before
 its paragraph, and the paragraph marks its place with `[]{frame=Name}`:
@@ -924,13 +949,14 @@ first slide defaults to `Title`, the rest to `Content`.
 |---|---|---|---|---|
 | `[page] paper`, margins | `style:page-layout-properties` | `w:sectPr/w:pgSz`, `w:pgMar` | `p:sldSz` | `<DOCUMENT PAGEWIDTH…>` |
 | master | `style:master-page` | section (header/footer refs) | `p:sldLayout` (+ `p:sldMaster`) | `<MASTERPAGE>` |
-| frame with `flow` | text body area / frame chain via `draw:chain-next-name` | body (only one flow) | placeholder `p:sp` with `p:ph` | text frame `<PAGEOBJECT PTYPE=4 NEXTITEM>` |
+| frame with `flow` | text body area; masters' flow frames: linked text boxes (`draw:chain-next-name`) | body; masters' flow frames: linked text boxes (`wps:linkedTxbx`) | placeholder `p:sp` with `p:ph` | text frame `<PAGEOBJECT PTYPE=4 NEXTITEM>` |
 | fixed-text frame | `style:header`/`style:footer` or `draw:frame` | header/footer part | shape on the layout | text frame on master |
 | frame `background` | `draw:fill-color` | — | `p:bg` | `PCOLOR` |
 | `sequence` | pages' `style:master-page-name` | sections | slides' layout relationship | pages' `MNAM` |
 
 DOCX has one flow per section: extra frames export as text boxes
-(`wp:anchor`) **[done]**; columns as `w:cols` **[done]**.
+(`wp:anchor`) **[done]**; columns as `w:cols` **[done]**; masters' flow
+frames as a chain of linked text boxes **[done]**.
 
 ### 5.3 Overflow, the page report and fitting **[done]**
 
