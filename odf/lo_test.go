@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -85,31 +86,43 @@ func TestReservePhotoLibreOffice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := bundle.Parse(string(src))
-	if err != nil {
-		t.Fatal(err)
-	}
-	b.Files = map[string][]byte{"photo.png": solidPNG(50, 40, color.RGBA{20, 40, 200, 255})}
-	img := loPNG(t, b, "36")
-	cm := func(v float64) int { return int(v / 2.54 * 36) }
-	blue := func(c color.Color) bool { r, g, bl, _ := c.RGBA(); return bl > 0x9000 && r < 0x6000 && g < 0x6000 }
-	for y := cm(3); y < cm(6.8); y++ { // the reserve below its label: its pink only
-		for x := cm(2.3); x < cm(18.7); x++ {
-			if r, g, bl, _ := img.At(x, y).RGBA(); r < 0xe000 || g < 0xa000 || bl < 0xa000 {
-				t.Fatalf("the reserve covered at %.1fcm, %.1fcm", float64(x)/36*2.54, float64(y)/36*2.54)
+	for name, doc := range map[string]string{"in the flow": string(src), "first": photoFirst(string(src))} {
+		t.Run(name, func(t *testing.T) {
+			b, err := bundle.Parse(doc)
+			if err != nil {
+				t.Fatal(err)
 			}
-		}
-	}
-	found := false
-	for y := cm(7); y < cm(27.7) && !found; y++ {
-		for x := cm(2); x < cm(19); x++ {
-			if blue(img.At(x, y)) {
-				found = true
-				break
+			b.Files = map[string][]byte{"photo.png": solidPNG(50, 40, color.RGBA{20, 40, 200, 255})}
+			img := loPNG(t, b, "36")
+			cm := func(v float64) int { return int(v / 2.54 * 36) }
+			blue := func(c color.Color) bool { r, g, bl, _ := c.RGBA(); return bl > 0x9000 && r < 0x6000 && g < 0x6000 }
+			for y := cm(3); y < cm(6.8); y++ { // the reserve below its label: its pink only
+				for x := cm(2.3); x < cm(18.7); x++ {
+					if r, g, bl, _ := img.At(x, y).RGBA(); r < 0xe000 || g < 0xa000 || bl < 0xa000 {
+						t.Fatalf("the reserve covered at %.1fcm, %.1fcm", float64(x)/36*2.54, float64(y)/36*2.54)
+					}
+				}
 			}
-		}
+			found := false
+			for y := cm(7); y < cm(27.7) && !found; y++ {
+				for x := cm(2); x < cm(19); x++ {
+					if blue(img.At(x, y)) {
+						found = true
+						break
+					}
+				}
+			}
+			if !found {
+				t.Error("the picture is not below the reserve")
+			}
+		})
 	}
-	if !found {
-		t.Error("the picture is not below the reserve")
-	}
+}
+
+// photoFirst is the fixture with its picture frame the body's first
+// block.
+func photoFirst(src string) string {
+	const photo = "::: {#Photo frame=Photo}\n![](photo.png){width=5cm}\n:::\n\n"
+	src = strings.Replace(src, photo, "", 1)
+	return strings.Replace(src, ":::\n\nLorem", ":::\n\n"+photo+"Lorem", 1)
 }

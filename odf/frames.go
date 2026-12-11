@@ -139,6 +139,9 @@ func (r *reader) geometry(f *office.Node, name string) layout.Frame {
 		lf.Anchor, lf.Page = layout.AnchorPage, max(atoi(f.Get(Text, "anchor-page-number")), 1)
 	case "as-char":
 		lf.Anchor = layout.AnchorChar
+		if r.props[liftedProp(f.Get(Draw, "name"))] == "paragraph" { // a paragraph frame written so (liftedFrame)
+			lf.Anchor = layout.AnchorParagraph
+		}
 	default:
 		lf.Anchor = layout.AnchorParagraph
 	}

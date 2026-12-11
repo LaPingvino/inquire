@@ -983,6 +983,17 @@ DOCX has one flow per section: extra frames export as text boxes
 (`wp:anchor`) **[done]**; columns as `w:cols` **[done]**; masters' flow
 frames as a chain of linked text boxes **[done]**.
 
+A paragraph frame that is the body's first block, under a page frame
+that keeps the text off the top of page 1 (a masthead reserve, `wrap =
+"none"`), is drawn by LibreOffice at the column's top, over the
+reserve: the paragraph's area starts there, only its lines are pushed
+below. The ODT writer sets such a frame (wrap none, no offset of its
+own) as a character in a paragraph of its own, aligned as the frame,
+and names it in a custom property (`inquire:lifted:Photo =
+"paragraph"`); reading back makes it the paragraph frame it was and
+drops the holding paragraph, so the model does not change. Elsewhere a
+paragraph frame stays one.
+
 ### 5.3 Overflow, the page report and fitting **[done]**
 
 A document's text going on to the next page, or to the next frame of its

@@ -21,9 +21,12 @@ const Source = office.SourcePrefix + "odt"
 
 // writer is the state of one export.
 type writer struct {
-	b     *bundle.Bundle
-	sheet *style.Sheet
-	nums  *model.Numbers // the document's named lists and counters
+	// lifted are the frames written as a character in a paragraph of
+	// their own (liftedFrame), by name
+	lifted []string
+	b      *bundle.Bundle
+	sheet  *style.Sheet
+	nums   *model.Numbers // the document's named lists and counters
 	// listXMLIDs are the named lists' xml:ids, listLevels their levels
 	listXMLIDs map[*model.Block]string
 	listLevels map[*model.Block][10]listLevel
@@ -193,6 +196,10 @@ func (w *writer) body() string {
 				pages.WriteString(w.unitXML(u, nil))
 				continue
 			}
+			if s.Len() == 0 && len(w.pending) == 0 && isFrame(u.b) && w.liftable(u.b) {
+				s.WriteString(w.liftedFrame(u.b))
+				continue
+			}
 			if !isFrame(u.b) && u.b.Kind != model.Para && u.b.Kind != model.Heading {
 				s.WriteString(w.flushPending())
 			}
@@ -224,7 +231,8 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 	parts := []office.Part{
 		{Name: "content.xml", Data: []byte(c.String())},
 		{Name: "styles.xml", Data: stylesXML(w.sheet, layouts+regionAutos, w.b.Meta.Lang, masters, w.outlineXML())},
-		{Name: "meta.xml", Data: metaXML(b.Meta, slices.Concat(office.Props(b), regionProps, office.LeadingMarks(w.sheet)))},
+		{Name: "meta.xml", Data: metaXML(b.Meta,
+			slices.Concat(office.Props(b), regionProps, office.LeadingMarks(w.sheet), liftedProps(w.lifted)))},
 	}
 	parts = append(parts, w.newMedia...)
 	parts = append(parts, regionMedia...)
