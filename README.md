@@ -381,7 +381,7 @@ visible instead of accepting them):
 | `.doc` (Word 97–2003) | yes | yes |
 | `.epub`, `.fb2`, `.html` | yes | yes |
 | `.sla`, `.sla.gz` (Scribus 1.6) | yes: frames, linked chains as one flow, masters, styles, pictures; the rest kept (passthrough) | yes |
-| `.sil` (SILE) | yes: what maps onto the model, other commands kept as SILE source | yes, for `sile` to typeset (frames, masters, notes, tables) |
+| `.sil` (SILE; `.xml` in SILE's XML form) | yes: what maps onto the model, other commands kept as SILE source | yes, for `sile` to typeset (frames, masters, notes, tables) |
 | `.txt` | — | yes: the text, links' addresses after them, notes numbered at the end |
 | `.pdf` | yes: a tagged PDF by its structure (InQuire's own, accessible ones), another by how it looks (headings, paragraphs, lists, columns; page numbers and running heads dropped) | yes (render) |
 | `.png` (render) | — | yes |
