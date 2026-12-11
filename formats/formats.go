@@ -13,6 +13,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"fmt"
+	"github.com/LaPingvino/inquire/sile"
 	"io"
 	"os"
 	"path/filepath"
@@ -186,12 +187,24 @@ func ReadFile(path string, opt Options) (*bundle.Bundle, error) {
 		return bundle.Load(path)
 	}
 	f, ok := ForPath(path)
+	var data []byte
+	if !ok && strings.EqualFold(filepath.Ext(path), ".xml") { // XML is many formats: SILE's by its root
+		var err error
+		if data, err = os.ReadFile(path); err != nil {
+			return nil, err
+		}
+		if sile.IsXML(data) {
+			f, ok = Lookup("sile")
+		}
+	}
 	if !ok || !f.CanRead() {
 		return nil, fmt.Errorf("cannot read %s files", strings.ToLower(filepath.Ext(path)))
 	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
+	if data == nil {
+		var err error
+		if data, err = os.ReadFile(path); err != nil {
+			return nil, err
+		}
 	}
 	if opt.ReadAsset == nil {
 		opt.ReadAsset = assets.Beside(filepath.Dir(path))

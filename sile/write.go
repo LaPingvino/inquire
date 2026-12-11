@@ -16,10 +16,11 @@ package sile
 import (
 	"bytes"
 	_ "embed"
+	"encoding/hex"
 	"image"
 	_ "image/gif"  // pictures' sizes
 	_ "image/jpeg" // pictures' sizes
-	_ "image/png"  // pictures' sizes
+	"image/png"
 	"io"
 	"math"
 	"path"
@@ -30,6 +31,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/images"
 	"github.com/LaPingvino/inquire/internal/office"
 	"github.com/LaPingvino/inquire/layout"
 	"github.com/LaPingvino/inquire/model"
@@ -104,8 +106,7 @@ func Write(b *bundle.Bundle, out io.Writer, opt Options) error {
 	s.WriteString("% " + oneLine(b.Meta.Title) + "\n")
 	s.WriteString("% Written by InQuire: typeset it with `sile` (a second run fills in the number of pages).\n")
 	s.WriteString(`\begin` + params("class", "plain", "papersize", num(w.pw)+"pt x "+num(w.ph)+"pt") + "{document}\n")
-	for _, p := range []string{"masters", "frametricks", "counters", "color", "raiselower", "rules", "lists", "footnotes",
-		"url", "image", "svg", "verbatim", "pdf"} {
+	for _, p := range ownPackages {
 		s.WriteString(`\use[module=packages.` + p + "]\n")
 	}
 	s.WriteString("\\lua{\n" + support + "}\n")
@@ -247,6 +248,13 @@ func Escape(s string) string {
 	return strings.NewReplacer(`\`, `\\`, "{", `\{`, "}", `\}`, "%", `\%`).Replace(s)
 }
 
+// ownPackages are the packages every file InQuire writes uses.
+var ownPackages = []string{"masters", "frametricks", "counters", "color", "raiselower", "rules", "lists", "footnotes",
+	"url", "image", "svg", "verbatim", "pdf"}
+
+// hexKey starts an option whose key and value are written in hex.
+const hexKey = "inquire-hex-"
+
 var (
 	plainValue = regexp.MustCompile(`^[\p{L}\p{N}._#:/+@-]*$`)
 	identifier = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_:-]*$`)
@@ -270,11 +278,16 @@ func params(kv ...string) string {
 	}
 	var parts []string
 	for i := 0; i+1 < len(kv); i += 2 {
-		v := kv[i+1]
+		k, v := kv[i], kv[i+1]
+		if !identifier.MatchString(k) || strings.HasSuffix(v, `\`) || strings.Contains(v, `\"`) {
+			// SIL cannot say it (a key is letters, digits, _ : -; a value's
+			// one escape is \"): both in hex, read back as they were
+			k, v = hexKey+hex.EncodeToString([]byte(k)), hex.EncodeToString([]byte(v))
+		}
 		if !plainValue.MatchString(v) {
 			v = `"` + strings.ReplaceAll(v, `"`, `\"`) + `"`
 		}
-		parts = append(parts, kv[i]+"="+v)
+		parts = append(parts, k+"="+v)
 	}
 	return "[" + strings.Join(parts, ",") + "]"
 }
@@ -297,6 +310,58 @@ func (w *writer) pictureSize(src string) float64 {
 		return 0
 	}
 	return float64(cfg.Width) * 0.75
+}
+
+// shows reports whether SILE shows a picture of this kind.
+func shows(src string) bool {
+	switch strings.ToLower(path.Ext(src)) {
+	case ".png", ".jpg", ".jpeg", ".pdf", ".svg":
+		return true
+	}
+	return false
+}
+
+// PNGView is b with the pictures SILE cannot show (GIF, BMP, TIFF, WebP
+// …) as PNGs beside them, which the pictures name instead; b itself when
+// there are none.
+func PNGView(b *bundle.Bundle) *bundle.Bundle {
+	drawn := map[string]string{}
+	model.WalkInlines(b.Doc.Blocks, func(in *model.Inline) {
+		data, ok := b.Files[in.URL]
+		if in.Kind != model.Image || !ok || shows(in.URL) || drawn[in.URL] != "" {
+			return
+		}
+		img, err := images.Decode(data, in.URL)
+		if err != nil {
+			return
+		}
+		var buf bytes.Buffer
+		if png.Encode(&buf, img) == nil {
+			drawn[in.URL] = buf.String()
+		}
+	})
+	if len(drawn) == 0 {
+		return b
+	}
+	nb := *b
+	nb.Files = make(map[string][]byte, len(b.Files)+len(drawn))
+	for k, v := range b.Files {
+		nb.Files[k] = v
+	}
+	names := map[string]string{}
+	for u, data := range drawn {
+		name := u + ".png"
+		nb.Files[name] = []byte(data)
+		delete(nb.Files, u)
+		names[u] = name
+	}
+	nb.Doc = &model.Doc{Blocks: model.CloneBlocks(b.Doc.Blocks)}
+	model.WalkInlines(nb.Doc.Blocks, func(in *model.Inline) {
+		if name, ok := names[in.URL]; ok && in.Kind == model.Image {
+			in.URL = name
+		}
+	})
+	return &nb
 }
 
 func isSVG(src string) bool { return strings.EqualFold(path.Ext(src), ".svg") }

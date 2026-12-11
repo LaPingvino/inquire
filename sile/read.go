@@ -129,7 +129,7 @@ var blankLine = regexp.MustCompile(`\n[ \t]*\n`)
 
 // ignored are commands of InQuire's own support that say nothing of the
 // document, and what SILE needs that InQuire writes anew.
-var ignored = map[string]bool{"use": true, "nofolios": true, "inquire:start": true, "inquire:end": true,
+var ignored = map[string]bool{"nofolios": true, "inquire:start": true, "inquire:end": true,
 	"font:add-fallback": true, "pdf:bookmark": true}
 
 // blockCmds are the commands that are blocks of their own.
@@ -167,7 +167,8 @@ func (rd *reader) blocks(nodes []*node, def string) []*model.Block {
 			}
 			continue
 		}
-		if ignored[n.cmd] || n.cmd == "lua" && strings.Contains(n.text, "InQuire's support") {
+		if ignored[n.cmd] || n.cmd == "lua" && strings.Contains(n.text, "InQuire's support") ||
+			n.cmd == "use" && slices.Contains(ownPackages, strings.TrimPrefix(n.opt("module"), "packages.")) {
 			continue
 		}
 		if n.cmd == "lua" && strings.HasPrefix(strings.TrimSpace(n.text), "inquire.") && !strings.Contains(n.text, "\n") {

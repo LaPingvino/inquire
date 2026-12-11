@@ -3,6 +3,7 @@ package formats
 import (
 	"errors"
 	"fmt"
+	"github.com/LaPingvino/inquire/internal/metaview"
 	"io"
 	"path/filepath"
 	"regexp"
@@ -341,11 +342,12 @@ func readSLA(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
 // changes (shown accepted), raw content for other formats, grid tables'
 // layout and pictures linked by URL stay in the .sil for InQuire.
 var lossySILE = []string{"comments (kept, not typeset)", "tracked changes (typeset accepted, kept)",
-	"pictures linked by URL (kept, not typeset)", "grid tables (cells typeset one after another)",
+	"pictures linked by URL or not found (kept, not typeset)", "grid tables (cells typeset one after another)",
 	"footnote formatting (SILE's own)", "frames anchored to the text (set in it)", "frames' borders",
 	"syntax highlighting", "tab stops", "paragraph backgrounds and borders"}
 
 func writeSILE(b *bundle.Bundle, w io.Writer, opt Options) error {
+	b = sile.PNGView(metaview.View(b, metaview.Any)) // SILE shows PNG, JPEG, PDF and SVG: others as PNGs
 	b, err := handOut(b, opt)
 	if err != nil {
 		return err

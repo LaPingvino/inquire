@@ -291,8 +291,16 @@ func onlyPicture(bl *model.Block) (model.Inline, bool) {
 // picture is \img (\svg) at the picture's width: its own (a share of the
 // line, or a length), else its natural one up to the column's.
 func (w *writer) picture(in model.Inline) string {
-	if in.Linked() || strings.Contains(in.URL, "://") { // kept, not shown
-		w.warn("pictures linked by URL left out of the PDF (SILE reads pictures from files)")
+	_, have := w.b.Files[in.URL]
+	if in.Linked() || strings.Contains(in.URL, "://") || !have || !shows(in.URL) { // kept, not shown
+		switch {
+		case in.Linked() || strings.Contains(in.URL, "://"):
+			w.warn("pictures linked by URL left out of the PDF (SILE reads pictures from files)")
+		case !have:
+			w.warn("pictures not found left out of the PDF")
+		default:
+			w.warn("pictures SILE cannot show left out of the PDF")
+		}
 		kv := []string{"src", in.URL}
 		if in.Text != "" {
 			kv = append(kv, "alt", in.Text)

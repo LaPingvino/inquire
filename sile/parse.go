@@ -2,6 +2,7 @@ package sile
 
 import (
 	"bytes"
+	"encoding/hex"
 	"encoding/xml"
 	"errors"
 	"io"
@@ -227,7 +228,7 @@ func (p *parser) options() []kv {
 			}
 		}
 		if k != "" {
-			out = append(out, kv{k, v})
+			out = append(out, unhex(k, v))
 		}
 	}
 	p.i++ // ]
@@ -258,6 +259,34 @@ func (p *parser) peekGroup() string {
 
 // parseXML reads SILE's XML form: elements are commands, attributes
 // their options.
+// unhex is an option written in hex (hexKey) as it was.
+func unhex(k, v string) kv {
+	if h, ok := strings.CutPrefix(k, hexKey); ok {
+		hk, err1 := hex.DecodeString(h)
+		hv, err2 := hex.DecodeString(v)
+		if err1 == nil && err2 == nil {
+			return kv{string(hk), string(hv)}
+		}
+	}
+	return kv{k, v}
+}
+
+// IsXML reports whether data is a document in SILE's XML form: its root
+// element <sile> or <document>.
+func IsXML(data []byte) bool {
+	d := xml.NewDecoder(bytes.NewReader(data))
+	d.Strict = false
+	for {
+		tok, err := d.Token()
+		if err != nil {
+			return false
+		}
+		if t, ok := tok.(xml.StartElement); ok {
+			return t.Name.Local == "sile" || t.Name.Local == "document"
+		}
+	}
+}
+
 func parseXML(data []byte) ([]*node, error) {
 	d := xml.NewDecoder(bytes.NewReader(data))
 	d.Strict = false

@@ -227,3 +227,22 @@ func TestSILE(t *testing.T) {
 		t.Errorf("%d of %d words missing from the PDF", missing, total)
 	}
 }
+
+// An option SIL cannot say (a key with a dot, a value ending in a
+// backslash) is written in hex and read back as it was.
+func TestOptionsInHex(t *testing.T) {
+	src := `\inquire:div` + params("data.x", "1", "path", `C:\dir\`, "q", `a\"b`) + "{}"
+	nodes, err := parse([]byte(src))
+	if err != nil || len(nodes) != 1 {
+		t.Fatalf("%v %+v", err, nodes)
+	}
+	want := []kv{{"data.x", "1"}, {"path", `C:\dir\`}, {"q", `a\"b`}}
+	for i, w := range want {
+		if i >= len(nodes[0].opts) || nodes[0].opts[i] != w {
+			t.Errorf("option %d: %+v, want %+v", i, nodes[0].opts, w)
+		}
+	}
+	if !IsXML([]byte(`<?xml version="1.0"?><sile>x</sile>`)) || IsXML([]byte(`<html></html>`)) {
+		t.Error("IsXML")
+	}
+}
