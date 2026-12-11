@@ -75,6 +75,16 @@ sha256 = "78570fd62f864ebc7c15cf027a1cf5e69a57a5131c73315334a699efc4865b8a"
 size = 2204
 notes = "synthetic: every feature of its kind, for golden tests"
 known.pdf = "writer: a PDF prints a deck's slides, not its speaker notes; their words are not in it to read back"
+
+[[file]]
+name = "dj/newsletter-chain.dj"
+source = "InQuire corpus, hand-made"
+licence = "InQuire"
+stresses = ["layout", "masters", "frame-chains", "frames", "pictures", "tables", "headers-footers"]
+sha256 = "ee388bcd786d5797a7b8c4a7fe4b7e6e75d397a516e58a291f93c5bdbc0a1684"
+size = 17973
+notes = "own work of the project, lorem ipsum; placeholder pictures generated: a newsletter whose text flows through master frames"
+
 [[file]]
 name = "pptx/pptxlib-slide-masters.pptx"
 url = "https://raw.githubusercontent.com/scanny/python-pptx/278b47b1dedd5b46ee84c286e77cdfb0bf4594be/features/steps/test_files/prs-slide-masters.pptx"
