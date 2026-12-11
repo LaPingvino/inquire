@@ -1922,3 +1922,43 @@ sha256 = "531c414fccf92b07b08255c171c9815a9fef1529119df08306c32577fcf30f75"
 size = 79204
 notes = "committed decompressed from the .sla.gz at url (Scribus 1.6.1); its linked picture Tomato_Clipart.png is not committed"
 known.check = "its linked picture Tomato_Clipart.png is not committed beside it (its licence is not stated), so check reports it missing"
+
+[[file]]
+name = "sil/hand-features.sil"
+source = "InQuire corpus, hand-made: the commands a SILE user writes by hand (book class)"
+licence = "InQuire"
+stresses = ["headings", "lists", "footnotes", "code", "quotes", "links", "styles", "prose"]
+sha256 = "acd7f3fca8fd8e28b7d76d9e42f992053a686aa54c4ee439dad925da20ed9cc6"
+size = 1529
+notes = "commands InQuire has no model for (a \\define, \\hrule) stay SILE source"
+
+[[file]]
+name = "sil/dtp-newsletter.sil"
+source = "InQuire corpus, hand-made: the newsletter of sla/dtp-newsletter.sla written by InQuire as SILE, checked with sile 0.15.13"
+licence = "InQuire"
+stresses = ["masters", "columns", "headers-footers", "footnotes", "tables", "images-png", "nested-lists", "styles"]
+sha256 = "181ed7278278480fc4321bb1ad60809530e89e9dd6fd1b813591ecd3e0008619"
+size = 28258
+notes = "masters with fixed text and a fill, a page frame the flow goes around, a table, a note"
+
+[[file]]
+name = "sil/sile-doc-whatis.sil"
+url = "https://raw.githubusercontent.com/sile-typesetter/sile/675afeb4cdde1087280c0197a302f2cd767b7278/documentation/c01-whatis.sil"
+source = "SILE's manual (https://github.com/sile-typesetter/sile, v0.15.13), chapter 1"
+licence = "MIT"
+attribution = "Copyright 2012-2023 Simon Cozens, Caleb Maclennan"
+stresses = ["headings", "prose"]
+sha256 = "d820efd88cd2fb043cbe966b69e3fcd34ea51530c699d8885e43eb95b3c758de"
+size = 9879
+notes = "chapter and sections of the book class, prose; \\set-counter stays SILE source"
+
+[[file]]
+name = "sil/sile-test-masters.sil"
+url = "https://raw.githubusercontent.com/sile-typesetter/sile/675afeb4cdde1087280c0197a302f2cd767b7278/tests/masters.sil"
+source = "SILE's tests (https://github.com/sile-typesetter/sile, v0.15.13)"
+licence = "MIT"
+attribution = "Copyright 2012-2023 Simon Cozens, Caleb Maclennan"
+stresses = ["masters", "columns"]
+sha256 = "87687e8bc9b90a02b1b140af569c00ade93d15ba3d89e2fc20b04277d73b8893"
+size = 1506
+notes = "master templates whose frames are measured from each other (bottom(t)+2em): kept as SILE source, the text read"

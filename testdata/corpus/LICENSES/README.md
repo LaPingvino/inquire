@@ -2,7 +2,7 @@
 
 Every committed file of `testdata/corpus/` keeps the licence of its source,
 named in its `MANIFEST.toml` entry (`licence`, `attribution`, `source`, which links the licence file it was checked against).
-The hand-made files (`dj/`, licence `InQuire`) are MIT like the rest of the repository.
+The hand-made files (`dj/`, `sla/dtp-newsletter.sla`, `sil/hand-features.sil`, `sil/dtp-newsletter.sil`, licence `InQuire`) are MIT like the rest of the repository.
 
 Texts here: `Apache-2.0.txt` (with the NOTICE files of Apache POI, Tika and the ODF Toolkit), `MIT.txt` (with each file's copyright notice).
 CC-BY-4.0: https://creativecommons.org/licenses/by/4.0/legalcode ; CC0-1.0, Unlicense and public-domain files need no notice;
@@ -92,3 +92,5 @@ W3C documents: https://www.w3.org/copyright/software-license-2023/ (and W3C-2015
 | epub/versone-typical-epub3.epub | Unlicense |  |
 | html/w3c-ilreq.html | W3C-20150513 | Copyright © 2014-2020 W3C® (MIT, ERCIM, Keio, Beihang) |
 | sla/scribus-lulu-6x9-book.sla | CC-BY-4.0 | Copyright 2016 IndieImprint (Scribus template "Lulu and Createspace 6x9 paper book") |
+| sil/sile-doc-whatis.sil | MIT | Copyright 2012-2023 Simon Cozens, Caleb Maclennan |
+| sil/sile-test-masters.sil | MIT | Copyright 2012-2023 Simon Cozens, Caleb Maclennan |

@@ -220,7 +220,7 @@ func (rd *reader) para(nodes []*node, def string) *model.Block {
 				s.WriteString(" ")
 			}
 		}
-		return &model.Block{Kind: model.Raw, Lang: "sile", Text: strings.TrimSpace(s.String())}
+		return &model.Block{Kind: model.Code, Lang: "=sile", Text: strings.TrimSpace(s.String()) + "\n"}
 	}
 	b := &model.Block{Kind: model.Para, Inlines: ins}
 	b.Attr.ID = id
@@ -268,7 +268,7 @@ func trimInlines(ins []model.Inline) []model.Inline {
 // keep is a command kept as SILE source.
 func (rd *reader) keep(n *node) []*model.Block {
 	rd.raw++
-	return []*model.Block{{Kind: model.Raw, Lang: "sile", Text: rd.source(n)}}
+	return []*model.Block{{Kind: model.Code, Lang: "=sile", Text: rd.source(n) + "\n"}}
 }
 
 var headingStyle = regexp.MustCompile(`^Heading([1-6])$`)
@@ -323,9 +323,14 @@ func (rd *reader) block(n *node, def string) []*model.Block {
 		if c := n.opt("class"); c != "" {
 			b.Attr.Classes = strings.Fields(c)
 		}
-		b.Attr.ID = n.opt("id")
-		if f := n.opt("frame"); f != "" {
-			b.Attr.Set("frame", f)
+		for _, o := range n.opts {
+			switch o.k {
+			case "class":
+			case "id":
+				b.Attr.ID = o.v
+			default:
+				b.Attr.Set(o.k, o.v)
+			}
 		}
 		return []*model.Block{b}
 	case "inquire:style":

@@ -189,13 +189,17 @@ func (w *writer) div(b *model.Block, c ctx) string {
 	if b.Attr.Get("frame") != "" {
 		w.warn("frames anchored to the text are set in it (SILE has no floats)")
 	}
+	if b.Attr.Get("table") == "grid" {
+		w.warn("grid tables set as their cells' text, one cell after another (kept for InQuire)")
+	}
 	st := b.Attr.Style()
+	plain := b.Attr.ID == "" && len(b.Attr.KV) == 0
 	switch {
-	case st == "center":
+	case st == "center" && plain:
 		return `\center{` + strings.TrimRight(w.blocks(b.Children, c), "\n") + "}\n\n"
-	case st != "" && w.sheet.Has(style.Paragraph, st):
+	case st != "" && w.sheet.Has(style.Paragraph, st) && plain:
 		return w.blocks(b.Children, ctx{style: st})
-	case st == "" && b.Attr.ID == "" && b.Attr.Get("frame") == "":
+	case st == "" && plain:
 		return w.blocks(b.Children, c)
 	}
 	var kv []string
@@ -205,8 +209,8 @@ func (w *writer) div(b *model.Block, c ctx) string {
 	if b.Attr.ID != "" {
 		kv = append(kv, "id", b.Attr.ID)
 	}
-	if f := b.Attr.Get("frame"); f != "" {
-		kv = append(kv, "frame", f)
+	for _, k := range b.Attr.KV { // a frame's name, a grid table's columns and spans …
+		kv = append(kv, k.Key, k.Value)
 	}
 	return `\inquire:div` + params(kv...) + "{\n" + w.blocks(b.Children, c) + "}\n\n"
 }

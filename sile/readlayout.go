@@ -301,7 +301,7 @@ func (rd *reader) finishLayout() error {
 		}
 	}
 	if lay.Empty() {
-		rd.b.Layout, rd.b.LayoutTOML = nil, ""
+		rd.b.Layout, rd.b.LayoutTOML = lay, ""
 		return nil
 	}
 	rd.b.LayoutTOML = lay.Encode()

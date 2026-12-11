@@ -337,9 +337,13 @@ func readSLA(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
 }
 
 // lossySILE is what a SILE document cannot keep.
-var lossySILE = []string{"comments", "tracked changes (accepted)", "link titles", "raw blocks for other formats",
-	"footnote formatting (SILE's own)", "frames anchored to the text (set in it)", "frames' borders", "syntax highlighting",
-	"tab stops", "paragraph backgrounds and borders"}
+// lossySILE: what the typeset PDF does not show. Comments, tracked
+// changes (shown accepted), raw content for other formats, grid tables'
+// layout and pictures linked by URL stay in the .sil for InQuire.
+var lossySILE = []string{"comments (kept, not typeset)", "tracked changes (typeset accepted, kept)",
+	"pictures linked by URL (kept, not typeset)", "grid tables (cells typeset one after another)",
+	"footnote formatting (SILE's own)", "frames anchored to the text (set in it)", "frames' borders",
+	"syntax highlighting", "tab stops", "paragraph backgrounds and borders"}
 
 func writeSILE(b *bundle.Bundle, w io.Writer, opt Options) error {
 	b, err := handOut(b, opt)

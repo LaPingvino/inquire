@@ -1,0 +1,49 @@
+% A hand-written SILE document for InQuire's corpus: the commands a
+% SILE user writes by hand, InQuire's own aside.
+\begin[class=book,papersize=a5]{document}
+\use[module=packages.lists]
+\use[module=packages.url]
+\use[module=packages.color]
+\use[module=packages.raiselower]
+\use[module=packages.rules]
+\use[module=packages.verbatim]
+\define[command=keyword]{\font[weight=600]{\color[color=#225588]{\process}}}
+\chapter{Ships and harbours}
+
+A harbour is a sheltered stretch of water where \em{ships}, \strong{boats} and
+barges can be moored. The word comes from Old English \font[style=italic]{herebeorg},
+a shelter.\footnote{See any dictionary of English, under \em{harbour}.}
+Water is H\lower[height=0.2em]{\font[size=0.7em]{2}}O; the area is in m\raise[height=0.35em]{\font[size=0.7em]{2}}.
+
+\section{Kinds of harbour}
+
+\begin{itemize}
+\item{Natural harbours, sheltered by the land around them.}
+\item{Artificial harbours, built with \keyword{breakwaters} and moles.}
+\end{itemize}
+
+\begin[start=3]{enumerate}
+\item{Fishing harbours}
+\item{Ferry ports}
+\end{enumerate}
+
+\subsection{A note on tides}
+
+The tide tables are kept online at \href[src=https://example.org/tides]{the tide service},
+and a percent sign (50\%) and braces \{like these\} need escaping.
+
+\begin{verbatim}
+high water  06:12
+low water   12:30
+\end{verbatim}
+
+\begin{blockquote}
+The sea gives what it gives.
+\end{blockquote}
+
+\center{* * *}
+
+\hrule[width=5cm,height=0.4pt]
+
+\font[family=Noto Serif,size=12pt]{A paragraph in a font of its own.}
+\end{document}
