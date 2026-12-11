@@ -128,8 +128,11 @@ Publishing's paperback rules, "Set trim size, bleed, and margins"):
   | 701–828 | 0.875in |
 
   The inside margin is the smaller of left and right, or with
-  `mirror-margins` the inside margin plus the `gutter`. A one-page
-  document (a cover) is not checked for a gutter.
+  `mirror-margins` the inside margin plus the `gutter`; and the ink on
+  the binding's side of each page (a recto's left, a verso's right) is
+  measured against the least gutter, so a frame or a border reaching
+  into it is said even when the margins are right. A one-page document
+  (a cover) is not checked for a gutter.
 
 Designed, not built:
 
