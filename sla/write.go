@@ -675,11 +675,11 @@ func (w *writer) font(family string, bold, italic bool) string {
 
 // fontOf is a style's family: a monospaced one for code.
 func fontOf(p style.Props) string {
+	if p.Mono != nil && *p.Mono { // as InQuire's PDF has it: over the font
+		return "Liberation Mono"
+	}
 	if p.Font != nil && *p.Font != "" {
 		return *p.Font
-	}
-	if p.Mono != nil && *p.Mono {
-		return "Liberation Mono"
 	}
 	return "Noto Sans"
 }

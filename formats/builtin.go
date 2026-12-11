@@ -28,6 +28,7 @@ import (
 	"github.com/LaPingvino/inquire/pptx"
 	"github.com/LaPingvino/inquire/render"
 	"github.com/LaPingvino/inquire/rtf"
+	"github.com/LaPingvino/inquire/sile"
 	"github.com/LaPingvino/inquire/sla"
 	"github.com/LaPingvino/inquire/xliff"
 )
@@ -54,6 +55,7 @@ func init() {
 	Register(Format{Name: "doc", Title: "Word 97–2003", Extensions: []string{".doc"}, MIME: "application/msword", Read: readDoc, Write: inFlow(titled(viewed(biblio.Resolve, true, writeDoc))), Lossy: lossyDoc})
 	Register(Format{Name: "pdf", Title: "PDF (reads tagged PDFs by their structure, others by how they look)", Extensions: []string{".pdf"}, MIME: "application/pdf", Read: readPDF, Write: writePDF, Lossy: lossyPDF})
 	Register(Format{Name: "sla", Title: "Scribus 1.6", Extensions: []string{".sla", ".sla.gz"}, MIME: "application/vnd.scribus", Read: readSLA, Write: writeSLA, Lossy: lossySLA})
+	Register(Format{Name: "sile", Title: "SILE (SIL)", Extensions: []string{".sil"}, MIME: "text/x-sile", Read: readSILE, Write: inFlow(titled(viewed(biblio.Resolve, true, writeSILE))), Lossy: lossySILE})
 	Register(Format{Name: "xliff", Title: "XLIFF 2.1 (for translation)", Extensions: []string{".xlf", ".xliff"}, MIME: "application/xliff+xml", Read: readXLIFF, Write: writeXLIFF, Lossy: lossyXLIFF})
 	Register(Format{Name: "text", Title: "Plain text", Extensions: []string{".txt"}, MIME: "text/plain", Write: viewed(biblio.Resolve, false, writeText)})
 }
@@ -328,6 +330,31 @@ func readSLA(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
 		return nil, err
 	}
 	b, err := sla.Read(data, sla.ReadOptions{Passthrough: opt.Passthrough})
+	if err == nil {
+		readLinked(b, opt.ReadAsset)
+	}
+	return b, err
+}
+
+// lossySILE is what a SILE document cannot keep.
+var lossySILE = []string{"comments", "tracked changes (accepted)", "link titles", "raw blocks for other formats",
+	"footnote formatting (SILE's own)", "frames anchored to the text (set in it)", "frames' borders", "syntax highlighting",
+	"tab stops", "paragraph backgrounds and borders"}
+
+func writeSILE(b *bundle.Bundle, w io.Writer, opt Options) error {
+	b, err := handOut(b, opt)
+	if err != nil {
+		return err
+	}
+	return sile.Write(b, w, sile.Options{ShowChanges: opt.ShowChanges})
+}
+
+func readSILE(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
+	data, err := all(r, size)
+	if err != nil {
+		return nil, err
+	}
+	b, err := sile.Read(data, sile.ReadOptions{Passthrough: opt.Passthrough})
 	if err == nil {
 		readLinked(b, opt.ReadAsset)
 	}
