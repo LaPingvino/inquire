@@ -335,7 +335,7 @@ func (d *Doc) WritePDF(w io.Writer, f PDFFonts) (canvas.Drawing, error) {
 		}
 	}
 	p.finishPage()
-	if p.skip > 0 {
+	if p.skip > 0 || d.Layout != nil && d.Layout.FirstNumber != nil {
 		p.pageLabels()
 	}
 	p.overPages()
@@ -2992,16 +2992,29 @@ func (p *pdfWriter) noteBlocks(bs []*Block, indent float64) {
 	}
 }
 
-// pageLabels number the pages in a reader as they are printed after a
-// title page: the title page "Title", the rest from 1.
+// pageLabels number the pages in a reader as they are printed: a title
+// page "Title", the text's pages from its first number (Layout's
+// FirstNumber, else 1); a number under 1 (a cover counted 0), which page
+// labels cannot count from, as its own label.
 func (p *pdfWriter) pageLabels() {
 	pages := p.tag.PDF().Pages()
 	if len(pages) == 0 {
 		return
 	}
-	p.tag.PDF().SetPageLabel(pdfw.PageLabel{Page: pages[0], Prefix: "Title"})
-	if len(pages) > 1 {
-		p.tag.PDF().SetPageLabel(pdfw.PageLabel{Page: pages[1], Style: "D"})
+	if p.skip > 0 {
+		p.tag.PDF().SetPageLabel(pdfw.PageLabel{Page: pages[0], Prefix: "Title"})
+		pages = pages[1:]
+	}
+	first := 1
+	if l := p.doc.Layout; l != nil && l.FirstNumber != nil {
+		first = *l.FirstNumber
+	}
+	for ; len(pages) > 0 && first < 1; first++ {
+		p.tag.PDF().SetPageLabel(pdfw.PageLabel{Page: pages[0], Prefix: strconv.Itoa(first)})
+		pages = pages[1:]
+	}
+	if len(pages) > 0 {
+		p.tag.PDF().SetPageLabel(pdfw.PageLabel{Page: pages[0], Style: "D", First: first})
 	}
 }
 

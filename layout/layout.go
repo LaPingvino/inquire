@@ -90,6 +90,17 @@ type Page struct {
 	// PageNumbers false: no page numbers of InQuire's own at the foot (an
 	// office document prints those its footer has)
 	PageNumbers *bool `toml:"page-numbers,omitempty"`
+	// FirstNumber is the number the first page counts as (nil: 1; 0: a
+	// cover before page 1): {{page}}, InQuire's page numbers, the PDF's
+	// page labels; ODF style:page-number, DOCX w:pgNumType w:start. The
+	// document's part's numbering restart (docs/SECTIONS.md), said
+	// for the whole document.
+	FirstNumber *int `toml:"first-number,omitempty"`
+	// NumberFirstPage false: InQuire's own page number is not printed on
+	// the first page (a cover), as Word's "different first page" and
+	// ODF's First Page style leave it off (SECTIONS.md: the master's
+	// first variant without the number)
+	NumberFirstPage *bool `toml:"number-first-page,omitempty"`
 	// SpaceAtTop: a paragraph's space before it is kept at the top of a
 	// page or column too, as office suites keep it
 	SpaceAtTop bool `toml:"space-at-top,omitempty"`
@@ -257,3 +268,15 @@ frames = [
   { name = "number", x = "12.2in", y = "7.0in", w = "0.8in", h = "0.35in", text = "{{page}}", style = "Footer" },
 ]
 `
+
+// FirstNumber is the number the first page counts as: [page]
+// first-number, else 1.
+func (l *Layout) FirstNumber() int {
+	if l != nil && l.Page.FirstNumber != nil {
+		return *l.Page.FirstNumber
+	}
+	return 1
+}
+
+// PageNumber is page n's (from 1) number as printed.
+func (l *Layout) PageNumber(n int) int { return n - 1 + l.FirstNumber() }

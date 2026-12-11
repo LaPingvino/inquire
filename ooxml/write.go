@@ -203,11 +203,8 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 	body := w.body()
 	pw, ph, _ := office.Page(w.b, w.sheet)
 	hdrRef, titlePg, hdrParts := w.regionParts(pw, ph)
-	if titlePg {
-		hdrRef += "<w:titlePg/>"
-	}
 	bg := w.masterBackground()
-	doc := xmlHeader + `<w:document ` + docNS + `>` + bg + `<w:body>` + body + w.sectPr(hdrRef) + `</w:body></w:document>`
+	doc := xmlHeader + `<w:document ` + docNS + `>` + bg + `<w:body>` + body + w.sectPr(hdrRef, titlePg) + `</w:body></w:document>`
 	parts := []office.Part{{Name: "word/document.xml", Data: []byte(doc)}}
 	parts = append(parts, hdrParts...)
 	w.docRels.id(relStyles, "styles.xml", false)
@@ -271,15 +268,21 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 
 // sectPr is the page: its size and margins (office.Page: layout.toml's
 // [page], styles.toml's, the document's paper), its header.
-func (w *writer) sectPr(hdrRef string) string {
+func (w *writer) sectPr(hdrRef string, titlePg bool) string {
 	pw, ph, m := office.Page(w.b, w.sheet)
 	tw := func(pt float64) int { return int(pt*20 + 0.5) }
-	cols := ""
+	rest := "" // in the schema's order: pgNumType, cols, titlePg
+	if lay := w.b.Layout; lay != nil && lay.Page.FirstNumber != nil {
+		rest += fmt.Sprintf(`<w:pgNumType w:start="%d"/>`, *lay.Page.FirstNumber)
+	}
 	if lay := w.b.Layout; lay != nil && lay.Page.Columns > 1 {
-		cols = fmt.Sprintf(`<w:cols w:num="%d" w:space="%d"/>`, lay.Page.Columns, tw(lay.Page.ColumnGap.Pt()))
+		rest += fmt.Sprintf(`<w:cols w:num="%d" w:space="%d"/>`, lay.Page.Columns, tw(lay.Page.ColumnGap.Pt()))
+	}
+	if titlePg {
+		rest += "<w:titlePg/>"
 	}
 	return fmt.Sprintf(`<w:sectPr>`+hdrRef+`<w:pgSz w:w="%d" w:h="%d"/><w:pgMar w:top="%d" w:right="%d" w:bottom="%d" w:left="%d" `+
-		`w:header="708" w:footer="708" w:gutter="0"/>%s</w:sectPr>`, tw(pw), tw(ph), tw(m[0]), tw(m[1]), tw(m[2]), tw(m[3]), cols)
+		`w:header="708" w:footer="708" w:gutter="0"/>%s</w:sectPr>`, tw(pw), tw(ph), tw(m[0]), tw(m[1]), tw(m[2]), tw(m[3]), rest)
 }
 
 // footnotesXML is the footnotes part: the separators and the notes.

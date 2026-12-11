@@ -683,7 +683,7 @@ families: `paragraph`, `character`, `table`. A style is based on another
 [page]                     # defaults for the whole document
 paper = "a4"
 margins = "2.5cm"          # one value, or "top right bottom left"
-first-number = 1           # the first page's number (0: a title page before page 1; .doc)
+first-number = 1           # read as layout.toml's [page] first-number, where it lives now
 
 [paragraph.Body]
 size = 11
@@ -911,7 +911,24 @@ master = "TwoColumn"       # the rest
 * `[page] columns = 3` and `column-gap` divide the body frame into
   columns the main flow fills in turn (ODT `style:columns`). **[done]**
 * `[page] page-numbers = false`: no page numbers of InQuire's own (office
-  imports set it: their footers print theirs). `space-at-top = true`
+  imports set it: their footers print theirs; a document with a footer
+  region of its own has none either, unless `page-numbers = true`).
+  `first-number = 0` is the number the first page counts as (1 by
+  default; 0 counts a cover 0, so the page after it is 1): `{{page}}`,
+  InQuire's numbers and the PDF's page labels follow it, `{{pages}}`
+  stays the count of pages; ODT writes it as `style:page-number` on the
+  first paragraph (with the Standard page style named), DOCX as
+  `w:pgNumType w:start`, `.doc` as the section's restart, each read
+  back. `number-first-page = false` leaves InQuire's number off the
+  first page (a cover), as Word's different first page and ODF's First
+  Page style do; InQuire's own numbers are not written into an office
+  file's footer, so it travels as the `inquire:number-first-page`
+  property. A footer of the document's own uses a `first` frame (`pages
+  = ""` on page 1, the running one `pages = "after"`) instead. Both are
+  the whole document's part's `numbering` and its master's `first`
+  variant in docs/SECTIONS.md, said before parts exist. A page frame
+  showing `{{page}}`/`{{pages}}` (a running foot) is laid out on each
+  page with its number. `space-at-top = true`
   keeps a paragraph's space before it at the top of a page, column or
   frame, and a box's (a frame's, a cell's) last paragraph's space after
   inside it, as word processors do (ODT imports set it unless the

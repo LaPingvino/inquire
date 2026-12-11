@@ -1,6 +1,7 @@
 package render
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/LaPingvino/inquire/layout"
@@ -113,6 +114,55 @@ func (r *renderer) box(name string) *typeset.Float {
 	return f
 }
 
+// noteFields keeps a page frame whose text shows a page field to lay it
+// out again on each page it is on (onPage). A frame holding frames of
+// its own is not (its text says the field as written).
+func (r *renderer) noteFields(f *typeset.Float, b *model.Block) {
+	fields, nested := false, false
+	for _, c := range layout.FrameBlocks(b) {
+		model.Walk([]*model.Block{c}, func(bl, _ *model.Block) bool {
+			nested = nested || layout.FrameOf(bl) != ""
+			return true
+		})
+	}
+	model.WalkInlines(layout.FrameBlocks(b), func(in *model.Inline) {
+		if in.Kind == model.Field && (in.Text == "page" || in.Text == "pages") {
+			fields = true
+			r.needPages = r.needPages || in.Text == "pages"
+		}
+	})
+	if !fields || nested || f.Image != nil && len(f.Blocks) == 0 {
+		return
+	}
+	if r.numbered == nil {
+		r.numbered = map[*typeset.Float]*model.Block{}
+	}
+	r.numbered[f] = b
+}
+
+// onPage is a page frame as page n has it: one showing a page field
+// laid out again with page n's number (a copy; again: drawn on an
+// earlier page, so the page's furniture).
+func (r *renderer) onPage(f *typeset.Float, n int, again bool) *typeset.Float {
+	b, ok := r.numbered[f]
+	if !ok {
+		return f
+	}
+	r.page = strconv.Itoa(r.b.Layout.PageNumber(n))
+	if r.o.pages > 0 {
+		r.pages = strconv.Itoa(r.o.pages)
+	}
+	defer func() { r.page, r.pages = "", "" }()
+	nf := *f
+	nf.Blocks, nf.Again = nil, again
+	for _, c := range layout.FrameBlocks(b) {
+		if !r.inLine(c) {
+			nf.Blocks = append(nf.Blocks, r.blocks([]*model.Block{c}, "")...)
+		}
+	}
+	return &nf
+}
+
 // pageFloat is a float on every page from page from on.
 type pageFloat struct {
 	f    *typeset.Float
@@ -144,6 +194,7 @@ func (r *renderer) framed(b *model.Block) ([]*typeset.Block, bool) {
 			r.pageFloats = map[int][]*typeset.Float{}
 		}
 		n := max(lf.Page, 1)
+		r.noteFields(f, b)
 		switch lf.Pages {
 		case "all":
 			r.everyFloats = append(r.everyFloats, pageFloat{f, 1})

@@ -59,6 +59,9 @@ type Float struct {
 	// Box names the float to a Layout's Placed: where it is drawn is told
 	// under it ("": not told)
 	Box string
+	// Again: a copy of a float drawn on an earlier page (a running foot
+	// laid out again with the page's number): the page's furniture
+	Again bool
 }
 
 // exclusion is a float's place on the page that text keeps out of.
@@ -193,7 +196,7 @@ func (p *pdfWriter) pageFloats(n int) {
 			along = p.textArea()
 		}
 		x, y = aligned(f, x, y, w, h, across, along)
-		if p.drawn[f] { // again (a header): the page's furniture
+		if p.drawn[f] || f.Again { // again (a header): the page's furniture
 			was, art := p.tag.SetStruct(nil), p.tag.Artifacts(true)
 			p.drawFloat(f, x, y, w, h)
 			p.tag.Artifacts(art)

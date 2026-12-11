@@ -173,6 +173,9 @@ type Layout struct {
 	// of frames, the text from page 2), not dropped as at an empty
 	// document's start.
 	Held func(n int) bool
+	// FirstNumber, if set, is the number the text's first page counts
+	// as: the PDF's page labels say so (nil: from 1)
+	FirstNumber *int
 }
 
 // filled tells the Layout how full the page's frames got.

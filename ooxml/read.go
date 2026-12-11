@@ -163,6 +163,7 @@ func (r *reader) load() error {
 		r.nums, _ = readNumbering(d)
 	}
 	r.readSources()
+	r.layout.Page.NumberFirstPage = office.NumberFirstPage(r.props)
 	if pn, top, ok := office.PageFlags(r.props); ok { // InQuire's own file: as its layout had them
 		r.layout.Page.PageNumbers, r.layout.Page.SpaceAtTop = pn, top
 	}
@@ -389,6 +390,11 @@ func (r *reader) readPage(sect *office.Node) {
 	r.page["paper"] = office.PaperName(w, h)
 	if m := sect.Child(W, "pgMar"); m != nil {
 		r.page["margins"] = office.Margins(pt(m.Get(W, "top")), pt(m.Get(W, "right")), pt(m.Get(W, "bottom")), pt(m.Get(W, "left")))
+	}
+	if pn := sect.Child(W, "pgNumType"); pn != nil {
+		if n, err := strconv.Atoi(pn.Get(W, "start")); err == nil {
+			r.layout.Page.FirstNumber = &n
+		}
 	}
 	if c := sect.Child(W, "cols"); c != nil {
 		if n, _ := strconv.Atoi(c.Get(W, "num")); n > 1 {

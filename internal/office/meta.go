@@ -45,6 +45,9 @@ func Props(b *bundle.Bundle) []Prop {
 		top = strconv.FormatBool(l.Page.SpaceAtTop)
 	}
 	ps = append(ps, Prop{PropPrefix + "page-numbers", pn}, Prop{PropPrefix + "space-at-top", top})
+	if l := b.Layout; l != nil && l.Page.NumberFirstPage != nil { // InQuire's own numbers: no footer to say it in
+		ps = append(ps, Prop{PropPrefix + "number-first-page", strconv.FormatBool(*l.Page.NumberFirstPage)})
+	}
 	if l := b.Layout; l != nil { // the name of page 1's master, when it has a background to carry
 		if n := l.MasterOf(1); n != "" && n != "Default" && l.Masters[n] != nil && (l.Masters[n].Image != "" || l.Masters[n].Background != "") {
 			add("master", n)
@@ -72,6 +75,18 @@ func PageFlags(props map[string]string) (pageNumbers *bool, spaceAtTop, ok bool)
 		pageNumbers = &v
 	}
 	return pageNumbers, props[PropPrefix+"space-at-top"] == "true", true
+}
+
+// NumberFirstPage is layout.toml's number-first-page as the custom
+// properties give it (nil: not said). InQuire's own page numbers are
+// not written into a word processor's footer, so whether page 1 has one
+// travels as a property.
+func NumberFirstPage(props map[string]string) *bool {
+	v, err := strconv.ParseBool(props[PropPrefix+"number-first-page"])
+	if err != nil {
+		return nil
+	}
+	return &v
 }
 
 // StandIn is the block an element InQuire does not model becomes when

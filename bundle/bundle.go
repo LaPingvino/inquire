@@ -580,6 +580,12 @@ func (b *Bundle) parseStyles() error {
 	if b.Layout, err = layout.Parse(b.LayoutTOML); err != nil {
 		return err
 	}
+	// styles.toml's [page] first-number, where it was before layout.toml
+	// had it (the .doc writer's): the page InQuire lays out counts so too
+	if v, ok := b.Styles.Page["first-number"].(int64); ok && b.Layout.Page.FirstNumber == nil {
+		n := int(v)
+		b.Layout.Page.FirstNumber = &n
+	}
 	return nil
 }
 

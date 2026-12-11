@@ -124,6 +124,12 @@ func (l *Layout) Encode() string {
 		if l.Page.PageNumbers != nil {
 			fmt.Fprintf(&b, "page-numbers = %t\n", *l.Page.PageNumbers)
 		}
+		if l.Page.FirstNumber != nil {
+			fmt.Fprintf(&b, "first-number = %d\n", *l.Page.FirstNumber)
+		}
+		if l.Page.NumberFirstPage != nil {
+			fmt.Fprintf(&b, "number-first-page = %t\n", *l.Page.NumberFirstPage)
+		}
 		if l.Page.SpaceAtTop {
 			b.WriteString("space-at-top = true\n")
 		}
@@ -154,7 +160,8 @@ func (l *Layout) Encode() string {
 }
 
 func (p Page) empty() bool {
-	return p.Paper == "" && p.Margins == nil && p.Columns == 0 && p.ColumnGap == 0 && p.PageNumbers == nil && !p.SpaceAtTop
+	return p.Paper == "" && p.Margins == nil && p.Columns == 0 && p.ColumnGap == 0 && p.PageNumbers == nil && !p.SpaceAtTop &&
+		p.FirstNumber == nil && p.NumberFirstPage == nil
 }
 
 func sortedMasters(m map[string]*Master) []string {
@@ -241,4 +248,18 @@ func CmBox(b units.Box) string {
 func Cm(l units.Length) string {
 	v := math.Round(l.Pt()/72*2.54*1000) / 1000
 	return strconv.FormatFloat(v, 'f', -1, 64) + "cm"
+}
+
+// HasRegion reports whether a frame anchored to the page is the
+// region's (a header or footer: RegionHeader, RegionFooter).
+func (l *Layout) HasRegion(region string) bool {
+	if l == nil {
+		return false
+	}
+	for _, f := range l.AnchoredFrames {
+		if f.Region == region {
+			return true
+		}
+	}
+	return false
 }

@@ -151,6 +151,8 @@ func (r *reader) load() (*office.Node, error) {
 		return nil, fmt.Errorf("odt: no office:text")
 	}
 	r.readRegions(text.Child(Text, "tracked-changes"))
+	r.layout.Page.FirstNumber = r.firstNumber(text)
+	r.layout.Page.NumberFirstPage = office.NumberFirstPage(r.props)
 	if pn, top, ok := office.PageFlags(r.props); ok { // InQuire's own file: as its layout had them
 		r.layout.Page.PageNumbers, r.layout.Page.SpaceAtTop = pn, top
 		return text, nil

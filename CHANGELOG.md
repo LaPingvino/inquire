@@ -21,6 +21,11 @@ releases before it are described by their tags' messages.)
   the heavier one; ODF `fo:font-weight` with its number; DOCX (bold
   only) the face's name, "Lato Light". A font name with style words
   ("Lato Light", "Lato Regular") is the family at that weight.
+- `[page] first-number` (the number the first page counts as: 0 for a
+  cover) and `number-first-page = false` (no number on the first page)
+  in layout.toml: `{{page}}`, InQuire's page numbers and the PDF's page
+  labels follow them; ODT `style:page-number`, DOCX `w:pgNumType
+  w:start` and `.doc`'s restart written and read back.
 - docs/CHECKS.md: every problem code `check` gives, in one list
   (`check.Codes`).
 
@@ -48,5 +53,11 @@ releases before it are described by their tags' messages.)
   anchored to a later page came a page early. It is kept now, and ODT
   and DOCX get an empty paragraph before the text so LibreOffice and
   Word keep it too.
+- A page frame's `{{page}}` and `{{pages}}` (a footer region of the
+  document's own, an office import's running foot) printed as written
+  in the PDF; they are filled in on each page now, and InQuire's own
+  number is not added beside a footer region of the document's own.
+- DOCX `w:titlePg` was written before `w:pgSz`, against the schema's
+  order.
 - ODF `fo:font-weight="700"` was read as not bold; a number other than
   400/700 is read as the weight.

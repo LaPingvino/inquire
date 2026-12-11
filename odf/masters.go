@@ -2,6 +2,7 @@ package odf
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/LaPingvino/inquire/internal/office"
@@ -35,6 +36,35 @@ func (r *reader) masterOf(fam, name string) string {
 		name = s.Get(Style, "parent-style-name")
 	}
 	return ""
+}
+
+// firstNumber is the number the body's first paragraph's page style
+// counts from (style:page-number, through its styles), nil when it does
+// not restart the count.
+func (r *reader) firstNumber(text *office.Node) *int {
+	for _, e := range majors(text) {
+		if !e.Is(Text, "p") && !e.Is(Text, "h") {
+			continue
+		}
+		name := e.Get(Text, "style-name")
+		for i := 0; i < 20 && name != ""; i++ {
+			s := r.auto("paragraph/" + name)
+			if s == nil {
+				s = r.named["paragraph/"+name]
+			}
+			if s == nil {
+				return nil
+			}
+			if pp := s.Child(Style, "paragraph-properties"); pp != nil {
+				if n, err := strconv.Atoi(pp.Get(Style, "page-number")); err == nil {
+					return &n
+				}
+			}
+			name = s.Get(Style, "parent-style-name")
+		}
+		return nil
+	}
+	return nil
 }
 
 // firstMaster is the master page the body's first paragraph starts.

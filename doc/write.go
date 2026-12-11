@@ -387,7 +387,11 @@ func (w *writer) sepx() []byte {
 	if len(w.regions) > 0 && w.titlePage() {
 		g.b(sprmSFTitlePage, 1)
 	}
-	if n, ok := firstNumber(w.sheet.Page["first-number"]); ok {
+	n, ok := firstNumber(w.sheet.Page["first-number"]) // styles' [page], as before layout had it
+	if lay := w.b.Layout; lay != nil && lay.Page.FirstNumber != nil {
+		n, ok = *lay.Page.FirstNumber, true
+	}
+	if ok {
 		g.b(sprmSFPgnRestart, 1)
 		g.w(sprmSPgnStart97, n)
 	}
