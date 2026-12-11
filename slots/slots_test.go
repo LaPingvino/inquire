@@ -81,7 +81,9 @@ func TestWorkbookSlots(t *testing.T) {
 		t.Errorf("the body slot is not p4–p5, elastic: %+v", body)
 	}
 	side := s.Slot("Sidebar-p1")
-	if side == nil || side.Capacity.Elastic || side.Capacity.Words < 20 || side.Capacity.Words > 120 || side.Frame != "Sidebar" {
+	// the frame has no height of its own: it is measured from its text in
+	// the system's fonts (20 words on Linux's, 10 on macOS's and Windows')
+	if side == nil || side.Capacity.Elastic || side.Capacity.Words < 8 || side.Capacity.Words > 120 || side.Frame != "Sidebar" {
 		t.Errorf("the sidebar holds a fixed number of words: %+v", side)
 	}
 	if pic := s.Slot("p6"); pic == nil || pic.Capacity.W != 216 || pic.Capacity.H != 144 {
