@@ -91,3 +91,4 @@ W3C documents: https://www.w3.org/copyright/software-license-2023/ (and W3C-2015
 | epub/versone-typical-epub2.epub | Unlicense |  |
 | epub/versone-typical-epub3.epub | Unlicense |  |
 | html/w3c-ilreq.html | W3C-20150513 | Copyright © 2014-2020 W3C® (MIT, ERCIM, Keio, Beihang) |
+| sla/scribus-lulu-6x9-book.sla | CC-BY-4.0 | Copyright 2016 IndieImprint (Scribus template "Lulu and Createspace 6x9 paper book") |

@@ -28,6 +28,7 @@ import (
 	"github.com/LaPingvino/inquire/pptx"
 	"github.com/LaPingvino/inquire/render"
 	"github.com/LaPingvino/inquire/rtf"
+	"github.com/LaPingvino/inquire/sla"
 	"github.com/LaPingvino/inquire/xliff"
 )
 
@@ -52,6 +53,7 @@ func init() {
 	Register(Format{Name: "rtf", Title: "Rich Text Format", Extensions: []string{".rtf"}, MIME: "application/rtf", Read: readRTF, Write: inFlow(titled(viewed(biblio.Resolve, true, writeRTF))), Lossy: lossyRTF})
 	Register(Format{Name: "doc", Title: "Word 97–2003", Extensions: []string{".doc"}, MIME: "application/msword", Read: readDoc, Write: inFlow(titled(viewed(biblio.Resolve, true, writeDoc))), Lossy: lossyDoc})
 	Register(Format{Name: "pdf", Title: "PDF (reads tagged PDFs by their structure, others by how they look)", Extensions: []string{".pdf"}, MIME: "application/pdf", Read: readPDF, Write: writePDF, Lossy: lossyPDF})
+	Register(Format{Name: "sla", Title: "Scribus 1.6 (reads .sla.gz too)", Extensions: []string{".sla"}, MIME: "application/vnd.scribus", Read: readSLA, Write: inFlow(titled(viewed(biblio.Resolve, true, writeSLA))), Lossy: lossySLA})
 	Register(Format{Name: "xliff", Title: "XLIFF 2.1 (for translation)", Extensions: []string{".xlf", ".xliff"}, MIME: "application/xliff+xml", Read: readXLIFF, Write: writeXLIFF, Lossy: lossyXLIFF})
 	Register(Format{Name: "text", Title: "Plain text", Extensions: []string{".txt"}, MIME: "text/plain", Write: viewed(biblio.Resolve, false, writeText)})
 }
@@ -311,6 +313,29 @@ func readRTF(r io.ReaderAt, size int64, _ Options) (*bundle.Bundle, error) { ret
 
 func writeRTF(b *bundle.Bundle, w io.Writer, opt Options) error {
 	return rtf.Write(b, w, rtf.Options{ShowChanges: opt.ShowChanges})
+}
+
+// lossySLA is what a Scribus document written anew cannot say (one read
+// from an .sla keeps the rest of its source).
+var lossySLA = []string{
+	"link targets (links keep their look)", "comments", "tracked changes (accepted)", "raw blocks for other formats",
+	"footnote formatting (plain text in Scribus's notes)", "cell-level table styles",
+}
+
+func readSLA(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
+	data, err := all(r, size)
+	if err != nil {
+		return nil, err
+	}
+	b, err := sla.Read(data, sla.ReadOptions{Passthrough: opt.Passthrough})
+	if err == nil {
+		readLinked(b, opt.ReadAsset)
+	}
+	return b, err
+}
+
+func writeSLA(b *bundle.Bundle, w io.Writer, opt Options) error {
+	return sla.Write(b, w, sla.Options{ShowChanges: opt.ShowChanges})
 }
 
 var lossyDoc = []string{

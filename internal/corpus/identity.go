@@ -34,7 +34,7 @@ func sameTree(b *bundle.Bundle) error {
 
 // office are the formats whose package a bundle keeps (passthrough/),
 // for a faithful export.
-var office = map[string]bool{"docx": true, "odt": true, "pptx": true, "odp": true}
+var office = map[string]bool{"docx": true, "odt": true, "pptx": true, "odp": true, "sla": true}
 
 // sameBundles is the bundle cell: sameBundle of the file as read; for
 // an office file read with its package kept too, and its export through
