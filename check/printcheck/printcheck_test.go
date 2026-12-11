@@ -148,3 +148,32 @@ func TestKDPGutter(t *testing.T) {
 		t.Errorf("an inside margin of 18pt and an 18pt gutter said too small:\n%s", got)
 	}
 }
+
+// A frame's border is ink where it is drawn: a frame 1pt outside the
+// safe line is said, by how far its stroke goes (findings 091: borders
+// ran ~1pt past the nominal margins).
+func TestBorderStrokePastSafe(t *testing.T) {
+	src := `+++
+[layout.page]
+paper = "432pt×648pt"
+page-numbers = false
+[[layout.frames]]
+name = "Box"
+anchor = "page"
+page = 1
+x = "36pt"
+y = "200pt"
+w = "100pt"
+h = "50pt"
+border = "2pt solid #000000"
++++
+::: {#Box frame=Box}
+:::
+
+Text.
+`
+	got := run(t, src, nil, check.Settings{Profile: "print", Safe: 37})
+	if !strings.Contains(got, "at the left on page 1, by up to 1.") {
+		t.Errorf("the stroke past the safe line not said:\n%s", got)
+	}
+}
