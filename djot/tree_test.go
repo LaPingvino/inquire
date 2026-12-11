@@ -50,6 +50,18 @@ func TestTreesReadBack(t *testing.T) {
 		"backslashes in an address": {para(model.Inline{Kind: model.Link, URL: `..\..\SAUCES\Dip, Caesar (1).doc`, Children: []model.Inline{T("dip")}})},
 		// a line of a no-break space inside a paragraph is text, not a blank line
 		"no-break space line": {para(T("a"), soft, T("\u00a0"), soft, T("b"))},
+		// a ] in an address closed the span around the link
+		"bracket in an address": {para(model.Inline{Kind: model.Span, Attr: model.Attr{ID: "r"}, Children: []model.Inline{{Kind: model.Link, URL: "#note-]x-1", Children: []model.Inline{T("1")}}}})},
+		// emphasis inside emphasis, not at its edge: _a _b_ c_ closed early
+		"emph mid emph": {para(emph(T("Stipp (2017). "), emph(T("A Most Elegant Equation")), T(". Basic.")))},
+		// two superscripts side by side: ^\[^^x^ read as one with "[^"
+		"sup beside sup": {para(T("a"), model.Inline{Kind: model.Sup, Children: []model.Inline{T("[")}}, model.Inline{Kind: model.Sup, Children: []model.Inline{T("1]")}})},
+		// code with a space at both edges lost them: the parser takes one off each
+		"code with spaces": {para(T("a "), model.Inline{Kind: model.CodeSpan, Text: " + "}, T(" b"))},
+		// an escaped backtick in a cell opened a code span over the next |
+		"backtick in a cell": {{Kind: model.Table, Rows: [][][]model.Inline{{{T("` U+0060")}, {T("block")}, {model.Inline{Kind: model.CodeSpan, Text: "0"}}}}}},
+		// two code spans side by side: `a``b` read as one span "a``b"
+		"code beside code": {para(model.Inline{Kind: model.CodeSpan, Text: "f"}, model.Inline{Kind: model.CodeSpan, Text: "()"})},
 		// a comment and its reply on the same words: a mark in a mark
 		"mark in mark": {para(model.Inline{Kind: model.Mark, Children: []model.Inline{{Kind: model.Mark, Children: []model.Inline{T("x")}}}},
 			model.Inline{Kind: model.Comment, Text: "c"}, model.Inline{Kind: model.Comment, Text: "reply"})},

@@ -558,6 +558,9 @@ func splitCells(t string) []string {
 		case c == '\\' && i+1 < len(t) && t[i+1] == '|':
 			cur.WriteString(`\|`)
 			i++
+		case c == '\\' && i+1 < len(t) && code == 0: // \` is a backtick, no code span
+			cur.WriteString(t[i : i+2])
+			i++
 		case c == '`':
 			code ^= 1
 			cur.WriteByte(c)

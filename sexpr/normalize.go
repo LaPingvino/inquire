@@ -22,12 +22,15 @@ import (
 //     are trimmed, an empty one is no paragraph);
 //  4. a table's alignment that leaves every column as it is, is none;
 //  5. a list with an item of more than one block is loose (Djot's
-//     definition: the blocks are apart, so the list is);
+//     definition: the blocks are apart, so the list is), and a list of
+//     one item of one block is tight (no blank line can say otherwise);
 //  6. a line break in a heading or a table cell is a space (they are one
 //     line in Djot);
 //  7. a list with no items is none (Djot has no empty list);
 //  8. a code or raw block's text ends with one line end, its trailing
-//     blank lines none (a fence closes on its own line).
+//     blank lines none (a fence closes on its own line);
+//  9. adjacent emphasis, strong, sub, superscript or code of one kind
+//     without attributes are one (model.Joined).
 //
 // The source range (Src) and a heading's automatic id (AutoID) are
 // derived, not written, so they need no rule.
@@ -56,6 +59,9 @@ func Normalize(bs []*model.Block) []*model.Block {
 				if len(it.Children) > 1 {
 					b.Loose = true
 				}
+			}
+			if len(b.Children) == 1 && len(b.Children[0].Children) <= 1 {
+				b.Loose = false // no blank line can make it loose
 			}
 		}
 		return true
@@ -94,7 +100,7 @@ func plain(in model.Inline) bool {
 
 func mergeText(ins []model.Inline) []model.Inline {
 	var out []model.Inline
-	for _, in := range ins {
+	for _, in := range model.Joined(ins) {
 		in.Children = mergeText(in.Children)
 		switch n := len(out); {
 		case plain(in) && in.Text == "":

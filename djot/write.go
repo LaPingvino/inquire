@@ -214,6 +214,7 @@ func WriteInlines(ins []model.Inline) string { return writeInlines(ins, false) }
 //
 //nolint:gocyclo,funlen // one case a kind of inline
 func writeInlines(ins []model.Inline, top bool) string {
+	ins = model.Joined(ins)
 	var b strings.Builder
 	for i := 0; i < len(ins); i++ {
 		in := ins[i]
@@ -240,7 +241,8 @@ func writeInlines(ins []model.Inline, top bool) string {
 				fence += "`"
 			}
 			t := in.Text
-			if strings.HasPrefix(t, "`") || strings.HasSuffix(t, "`") {
+			if strings.HasPrefix(t, "`") || strings.HasSuffix(t, "`") ||
+				strings.HasPrefix(t, " ") && strings.HasSuffix(t, " ") && strings.Trim(t, " ") != "" { // the parser takes one space off each side
 				t = " " + t + " "
 			}
 			b.WriteString(fence + t + fence)
@@ -300,7 +302,7 @@ func writeInlines(ins []model.Inline, top bool) string {
 }
 
 func dest(url, title string) string {
-	u := strings.NewReplacer(`\`, `\\`, `)`, `\)`, `(`, `\(`, `>`, `\>`).Replace(url)
+	u := strings.NewReplacer(`\`, `\\`, `)`, `\)`, `(`, `\(`, `>`, `\>`, `[`, `\[`, `]`, `\]`).Replace(url)
 	if strings.ContainsAny(u, " ") {
 		u = "<" + u + ">" // escaped as well: the parser unescapes it (..\..\a b.doc)
 	}
@@ -442,10 +444,16 @@ func inWord(before string, rest []model.Inline) bool {
 	return false
 }
 
-// kindAtEdge reports whether inlines start or end with one of kind:
-// emphasis in emphasis at its edge is written {__x__}, as __x__ is text.
+// kindAtEdge reports whether inlines hold one of kind (at their top):
+// emphasis in emphasis is written {__x__}, as __x__ is text, and
+// _a _b_ c_ closes at the first _ it can.
 func kindAtEdge(ins []model.Inline, k model.InlineKind) bool {
-	return len(ins) > 0 && (ins[0].Kind == k || ins[len(ins)-1].Kind == k)
+	for _, in := range ins {
+		if in.Kind == k {
+			return true
+		}
+	}
+	return false
 }
 
 // trailingBreaks reports whether inlines are only line breaks: what is
