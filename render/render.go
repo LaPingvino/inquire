@@ -466,7 +466,17 @@ var Family = func(name string, bold, italic bool) []byte {
 
 // Look is the PDF look a paragraph style resolves to.
 func Look(sheet *style.Sheet, name string) *typeset.Look {
-	return LookOf(sheet.Resolve(style.Paragraph, name))
+	return LookOf(resolveLine(sheet, name))
+}
+
+// resolveLine is the paragraph style name resolved, its line at least
+// the exact one it inherits when its size is bigger (style.Sheet.GrownLine).
+func resolveLine(sheet *style.Sheet, name string) style.Props {
+	p := sheet.Resolve(style.Paragraph, name)
+	if g := sheet.GrownLine(name); g != "" {
+		p.LineHeight = &g
+	}
+	return p
 }
 
 // LookOf is the PDF look of a paragraph's properties.
@@ -545,9 +555,9 @@ func (r *renderer) styleOf(b *model.Block, def string) string {
 }
 
 func (r *renderer) look(b *model.Block, def string) *typeset.Look {
-	p := r.b.Styles.Resolve(style.Paragraph, r.styleOf(b, def))
+	p := resolveLine(r.b.Styles, r.styleOf(b, def))
 	if d, ok := style.Direct(b.Attr, false); ok { // its direct formatting over its style
-		p = style.Over(p, d)
+		p = style.GrownBy(p, d) // (a bigger size under an exact line: at least it)
 	}
 	l := LookOf(p)
 	if b.Attr.HasClass("PageBreak") || b.Attr.Get("page-break-before") == "true" {

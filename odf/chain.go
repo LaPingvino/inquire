@@ -62,7 +62,7 @@ func (w *writer) chainXML(flow string) string {
 		f := layout.Frame{Name: bx.name, Anchor: layout.AnchorPage, Page: bx.page, X: bx.f.X, Y: bx.f.Y, W: bx.f.W, H: bx.f.H,
 			Wrap: layout.WrapThrough, Background: bx.f.Background}
 		s.WriteString(`<draw:frame draw:style-name="` + w.graphicStyle(f, false) + `"` + placeOf(f) + w.frameSize(f, false) +
-			` draw:z-index="0"><draw:text-box`)
+			zAttr(&bx.f.Z) + `><draw:text-box`)
 		if i+1 < len(boxes) {
 			s.WriteString(` draw:chain-next-name="` + office.Attr(boxes[i+1].name) + `"`)
 		}

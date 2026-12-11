@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/LaPingvino/inquire/internal/office"
+	"github.com/LaPingvino/inquire/layout"
 	"github.com/LaPingvino/inquire/style"
 	"github.com/LaPingvino/inquire/units"
 )
@@ -425,16 +426,51 @@ var plumbingXML = map[string]string{
 		`<w:rPr><w:vertAlign w:val="superscript"/></w:rPr></w:style>`,
 }
 
+// InQuire has no automatic colour: text whose styles give it none is
+// black. In a DOCX such text has Word's automatic colour, which a word
+// processor may draw white on a dark fill (LibreOffice 24.2 did, in a
+// header's text box with a fill, the root style without a colour). A
+// fresh DOCX with a frame with a fill says black in docDefaults
+// (inkColor), a custom property saying so (inkProp), and reading back
+// leaves that colour out of the styles while it is still the one
+// InQuire wrote.
+const inkColor = "000000"
+
+// inkProp is the custom property saying docDefaults' colour is InQuire's
+// black for text without one.
+var inkProp = office.PropPrefix + "ink"
+
+// needsInk reports whether a layout has a frame with a fill.
+func needsInk(l *layout.Layout) bool {
+	if l == nil {
+		return false
+	}
+	for _, f := range l.AnchoredFrames {
+		if f.Background != "" {
+			return true
+		}
+	}
+	return false
+}
+
 func plumbingStyles() string { return plumbingXML["Hyperlink"] + plumbingXML["FootnoteReference"] }
 
 // stylesXML is a fresh styles.xml from a sheet; lang (meta's) is the
-// document's language.
-func stylesXML(s *style.Sheet, lang string) []byte {
+// document's language; ink: text without a colour of its own black
+// (inkProp), not Word's automatic colour.
+func stylesXML(s *style.Sheet, lang string, ink bool) []byte {
 	var b strings.Builder
 	b.WriteString(xmlHeader + `<w:styles xmlns:w="` + W + `">`)
-	rPr := `<w:rPr/>`
+	rPr := ""
+	if ink {
+		rPr += `<w:color w:val="` + inkColor + `"/>`
+	}
 	if lang != "" {
-		rPr = `<w:rPr><w:lang w:val="` + office.Attr(lang) + `"/></w:rPr>`
+		rPr += `<w:lang w:val="` + office.Attr(lang) + `"/>`
+	}
+	rPr = `<w:rPr>` + rPr + `</w:rPr>`
+	if rPr == `<w:rPr></w:rPr>` {
+		rPr = `<w:rPr/>`
 	}
 	b.WriteString(`<w:docDefaults><w:rPrDefault>` + rPr + `</w:rPrDefault><w:pPrDefault><w:pPr/></w:pPrDefault></w:docDefaults>`)
 	for _, fam := range []string{style.Paragraph, style.Character, style.Table} {

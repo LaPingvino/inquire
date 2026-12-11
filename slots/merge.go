@@ -274,13 +274,16 @@ func reimport(format string, data []byte) (*bundle.Bundle, error) {
 	return ooxml.Read(data, ooxml.Options{Passthrough: true})
 }
 
-func export(format string, b *bundle.Bundle) ([]byte, error) {
+// export writes the bundle patched back into its package, what the
+// patch cannot keep said in the report.
+func export(format string, b *bundle.Bundle, rep *Report) ([]byte, error) {
 	var buf bytes.Buffer
 	var err error
+	warn := func(loss string) { rep.warn("%s", loss) }
 	if format == "odt" {
-		err = odf.Export(b, &buf)
+		err = odf.ExportWarn(b, &buf, warn)
 	} else {
-		err = ooxml.Export(b, &buf)
+		err = ooxml.ExportWarn(b, &buf, warn)
 	}
 	return buf.Bytes(), err
 }
@@ -323,7 +326,7 @@ func mergeDocument(s *Sample, content *bundle.Bundle, o Options, values map[stri
 		if edit() {
 			m.b.Data = mergeData(m.b.Data, content.Data)
 			before := data
-			if data, err = export(s.Format, m.b); err != nil {
+			if data, err = export(s.Format, m.b, m.rep); err != nil {
 				return nil, err
 			}
 			if err := patchedOnly(before, data); err != nil {

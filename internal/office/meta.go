@@ -309,6 +309,9 @@ func LeadingLineChanged(was, now *style.Sheet, name string) bool {
 	if own == nil {
 		return false
 	}
+	if own.LineHeight == nil && now.GrownLine(name) != was.GrownLine(name) {
+		return true // the exact line over it, grown for its bigger size, changed (style.Sheet.GrownLine)
+	}
 	pt, ok := style.ExactLeading(*own, now.Resolve(style.Paragraph, name))
 	if !ok {
 		return false
@@ -319,24 +322,4 @@ func LeadingLineChanged(was, now *style.Sheet, name string) bool {
 	}
 	wpt, wok := style.ExactLeading(*old, was.Resolve(style.Paragraph, name))
 	return !wok || wpt != pt
-}
-
-// LineOnly reports whether a style's props now differ from those it
-// was imported as (their hash h) only in its line (leading, line
-// height), was its props as the file has them: a patch then changes
-// just the line's attributes in the style as it stands, keeping what
-// InQuire does not model.
-func LineOnly(was, now *style.Props, h string, hash func(*style.Props) string) bool {
-	if now == nil {
-		return false
-	}
-	if hash(now) == h { // unchanged: its line changes with a style it is based on
-		return true
-	}
-	if was == nil {
-		return false
-	}
-	q := *now
-	q.Leading, q.LineHeight = was.Leading, was.LineHeight
-	return hash(&q) == h
 }

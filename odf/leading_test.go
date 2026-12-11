@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -180,7 +181,8 @@ func TestLeadingPatchChildren(t *testing.T) {
 		return s
 	}
 	norm := func(s string) string {
-		return strings.ReplaceAll(odfLineAttrRE.ReplaceAllString(s, ""), "<style:paragraph-properties/>", "")
+		line := regexp.MustCompile(`\s+(fo:line-height|style:line-height-at-least|style:line-spacing)="[^"]*"`)
+		return strings.ReplaceAll(line.ReplaceAllString(s, ""), "<style:paragraph-properties/>", "")
 	}
 	back, err := Read(out, Options{})
 	if err != nil {

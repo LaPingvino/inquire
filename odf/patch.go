@@ -3,7 +3,6 @@ package odf
 import (
 	"fmt"
 	"io"
-	"regexp"
 	"strings"
 
 	"github.com/LaPingvino/inquire/bundle"
@@ -16,7 +15,8 @@ import (
 // patcher is an export over the imported package (docs/DESIGN.md §7).
 type patcher struct {
 	*writer
-	marks   []office.Prop // the custom properties the edit needs (office.PatchLeading)
+	warn    func(loss string) // hears what the patch loses (a style written anew)
+	marks   []office.Prop     // the custom properties the edit needs (office.PatchLeading)
 	pkg     *office.Package
 	r       *reader
 	idx     *office.Index
@@ -29,7 +29,8 @@ type patcher struct {
 	hostDone map[int]bool
 }
 
-func patch(b *bundle.Bundle, src []byte, idx *office.Index, out io.Writer) error {
+//nolint:gocyclo // one step of the patch after another
+func patch(b *bundle.Bundle, src []byte, idx *office.Index, out io.Writer, warn func(string)) error {
 	pkg, err := office.OpenPackage(src)
 	if err != nil {
 		return fmt.Errorf("odt passthrough: %w", err)
@@ -43,7 +44,7 @@ func patch(b *bundle.Bundle, src []byte, idx *office.Index, out io.Writer) error
 	if len(els) != idx.Elements {
 		return fresh(b, out) // not the package the index was made for
 	}
-	p := &patcher{writer: newWriter(b), pkg: pkg, r: r, idx: idx, els: els, changed: map[string][]byte{},
+	p := &patcher{warn: office.Warner(warn), writer: newWriter(b), pkg: pkg, r: r, idx: idx, els: els, changed: map[string][]byte{},
 		hostXML: map[int]string{}, hostDone: map[int]bool{}}
 	p.picOf = r.pictureOf
 	p.keepRegions = true
@@ -88,7 +89,7 @@ func patch(b *bundle.Bundle, src []byte, idx *office.Index, out io.Writer) error
 	if _, err := office.Parse([]byte(content)); err != nil {
 		return fresh(b, out) // an edit took a section's start or end tag with it
 	}
-	content = p.withAutoStyles(content)
+	content = plainZ(p.withAutoStyles(content))
 	content = p.withChanges(content)
 	if content != string(r.content) {
 		p.changed["content.xml"] = []byte(content)
@@ -219,29 +220,40 @@ func (p *patcher) patchStyles() []byte {
 	if err != nil || t.Root() == nil {
 		return nil
 	}
+	p.tableStylesEdited()
 	s := string(orig)
+	prefixed := strings.Contains(s, `xmlns:fo="`+FO+`"`) && strings.Contains(s, `xmlns:style="`+Style+`"`)
 	defined := map[string]bool{}
 	for _, el := range t.Root().Path(Office, "styles").Children(Style, "style") {
 		fam := map[string]string{"paragraph": style.Paragraph, "text": style.Character, "table": style.Table}[el.Get(Style, "family")]
 		name := p.r.styleName(fam, el.Get(Style, "name"))
 		defined[fam+"/"+name] = true
+		if fam == style.Table {
+			continue // (said by tableStylesEdited)
+		}
 		h, ok := p.idx.Styles[fam+"/"+name]
 		cur := p.sheet.Get(fam, name)
+		if !ok && cur != nil && fam != "" && propsHash(cur) != propsHash(p.r.sheet.Get(fam, name)) {
+			p.warn("style " + name + " is edited but not written: the file's style is not one InQuire read")
+			continue
+		}
 		if (!ok || cur == nil || propsHash(cur) == h) &&
 			(fam != style.Paragraph || !office.LeadingLineChanged(p.r.sheet, p.sheet, name)) {
 			continue
 		}
 		if fam == style.Paragraph {
-			lineOnly := ok && office.LineOnly(p.r.sheet.Get(fam, name), cur, h, propsHash)
 			cur = office.PatchLeading(p.r.sheet, p.sheet, p.r.props, name, cur, &p.marks)
-			if lineOnly { // its line only: changed in place, all else kept
-				was := string(orig[el.Start:el.End])
-				s = strings.Replace(s, was, odfLine(was, cur), 1)
-				continue
-			}
 		}
-		x := styleXML(fam, name, cur, el.Get(Style, "display-name"), p.xname)
-		s = strings.Replace(s, string(orig[el.Start:el.End]), x, 1)
+		was := string(orig[el.Start:el.End])
+		x, lost := patchStyle(was, fam, p.r.sheet.Get(fam, name), cur, p.xname) // in place, all else in it kept
+		if !prefixed {
+			lost = append(lost, "a file whose fo: and style: prefixes are not the usual ones")
+		}
+		if len(lost) > 0 {
+			x = styleXML(fam, name, cur, el.Get(Style, "display-name"), p.xname)
+			p.warn(office.StyleRewritten(name, lost))
+		}
+		s = strings.Replace(s, was, x, 1)
 	}
 	var add strings.Builder
 	for _, k := range p.missingStyles(defined) {
@@ -288,33 +300,15 @@ func (p *patcher) missingStyles(defined map[string]bool) []string {
 	return out
 }
 
-var (
-	odfLineAttrRE = regexp.MustCompile(`\s+(fo:line-height|style:line-height-at-least|style:line-spacing)="[^"]*"`)
-	paraPropsRE   = regexp.MustCompile(`<style:paragraph-properties\b[^>]*>`)
-)
-
-// odfLine is a style:style element with its line set to p's
-// (fo:line-height on its style:paragraph-properties, made when
-// missing), every other element and attribute as it was.
-func odfLine(x string, p *style.Props) string {
-	line := putLeading(p)
-	if m := paraPropsRE.FindStringIndex(x); m != nil {
-		const open = "<style:paragraph-properties"
-		tag := open + line + odfLineAttrRE.ReplaceAllString(x[m[0]+len(open):m[1]], "")
-		return x[:m[0]] + tag + x[m[1]:]
+// tableStylesEdited says the table styles an edit changed: an ODT keeps
+// a table style's look (its borders, its header row's bold) on each
+// table, so a patch gives it only to the tables it writes anew; the
+// others keep the old look.
+func (p *patcher) tableStylesEdited() {
+	for _, n := range p.sheet.Names(style.Table) {
+		if propsHash(p.sheet.Get(style.Table, n)) != propsHash(p.r.sheet.Get(style.Table, n)) {
+			p.warn("table style " + n + " is edited, but an ODT keeps a table style's look on each table: " +
+				"the tables the edit did not touch keep their old look")
+		}
 	}
-	if line == "" {
-		return x
-	}
-	pp := "<style:paragraph-properties" + line + "/>"
-	if strings.HasSuffix(x, "/>") && !strings.Contains(x, "</style:style>") {
-		return strings.TrimSuffix(x, "/>") + ">" + pp + "</style:style>"
-	}
-	if i := strings.Index(x, "<style:text-properties"); i >= 0 {
-		return x[:i] + pp + x[i:]
-	}
-	if i := strings.LastIndex(x, "</style:style>"); i >= 0 {
-		return x[:i] + pp + x[i:]
-	}
-	return x
 }

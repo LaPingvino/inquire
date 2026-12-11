@@ -334,7 +334,7 @@ func (w *writer) picture(in *model.Inline) string {
 			`<style:graphic-properties style:wrap="`+wrap+`" style:vertical-pos="from-top" style:vertical-rel="paragraph"`+
 				` style:horizontal-pos="from-left" style:horizontal-rel="paragraph"/>`) + `"`
 	}
-	fmt.Fprintf(&b, `<draw:frame draw:name="%sPicture%d" %s svg:width="%s" svg:height="%s" draw:z-index="0">`+
+	fmt.Fprintf(&b, `<draw:frame draw:name="%sPicture%d" %s svg:width="%s" svg:height="%s"`+zAttr(nil)+`>`+
 		`<draw:image xlink:href="%s" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>`,
 		w.prefix, w.picN, anchor, ptLen(&cw), ptLen(&ch), office.Attr(href))
 	if in.Title != "" {

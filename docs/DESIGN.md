@@ -766,20 +766,50 @@ paragraph style that sets its size or leading, and on a paragraph whose
 direct size is its own; a paragraph holding a picture gets at least that
 line instead (an exact one would clip the picture, whose line InQuire
 makes as tall as it); with no size set anywhere the line is the body
-size's (11pt). A leading under a line height the style inherits (which
-rules over it) is written as no line of its own, kept in the mark
-(`"1.1 shadowed"`). A custom property per style
+size's (11pt). A `line-height` and a `leading` in one style: the line
+height rules and the leading does nothing (`check` warns,
+`shadowed_leading`); a leading rules over a line height its style
+inherits. An exact `line-height` (`"14pt"`, a body grid) is the line of
+the style that sets it: a style based on it that sets a bigger size
+gets at least that line (`"at-least 14pt"`) instead, in InQuire's layout
+and in the office files (written on the style, its mark
+`"line at-least 14pt"` reading it back as inherited), else its lines
+would be set over each other and clipped; a smaller size keeps the
+exact line. A paragraph whose direct size is bigger than its style's
+under such a line gets at least it as its own (dropped again on
+reading back, as the leading's); a patch that gives a style an exact
+line writes the grown line of the styles under it in place. A custom property per style
 (`inquire:leading:Normal = "1.04 12pt"`) reads the exact line back as
 `leading` while the style's size and line are still those; edited in
 the office, it stays the office's `line-height`. A patch of someone
 else's file writes a style's leading so only where the edit gave it
 one, and rewrites the styles whose exact line that changed (a size of
 their own under the new leading: an inherited exact line would clip
-their bigger text). A style whose change is its line only has just
-its line attributes changed in place (DOCX `w:spacing`'s `w:line` and
-`w:lineRule`, ODT `fo:line-height`), all else in it kept, what InQuire
-does not model included; a style edited otherwise is written anew
-from its props. The patch adds just those custom properties (meta.xml's
+their bigger text). A style a patch changes, whatever the edit, is
+changed in place: only what the changed properties are written as
+changes (an attribute of DOCX `w:spacing`, `w:rFonts`, `w:color`, an
+element of `w:pPr`/`w:rPr` put in its schema place; an attribute of
+ODT `style:paragraph-properties`/`style:text-properties`, the tab stops
+whole), all else in it kept, what InQuire does not model included
+(`w:link`, `w:keepLines`, `w:uiPriority`, `loext:linked-style-name`,
+`fo:keep-together`, the fonts of Asian and complex scripts). An
+attribute that would override the new value goes with it (a theme font
+over `w:ascii`, a theme colour over `w:val`, spacing in lines or
+`w:beforeAutospacing` over `w:before`, `style:font-name` over
+`fo:font-family`, `style:use-window-font-color` over `fo:color`); the
+complex script's twin follows where the style has one (`w:szCs`,
+`w:bCs`, `w:iCs`; ODT's `-asian`/`-complex` size, weight, posture).
+A style InQuire's own stands for (DOCX's default table style, the
+plumbing ones) is indexed as the model has it, so an edit to it is
+patched in too (a DOCX table style's header row bold in its
+`w:tblStylePr w:type="firstRow"`, read back over InQuire's own); an
+edited style the patch still cannot reach is said ("edited but not
+written"), and so is an edited ODT table style (an ODT keeps its look
+on each table: the tables the patch leaves keep the old one). What cannot change in place (a file whose namespace
+prefixes are not the usual ones) is written anew
+from its props, and `convert` says so (Options.Warn: "style X is
+written anew …: what InQuire does not model in it is dropped"); nothing
+is dropped silently. The patch adds just those custom properties (meta.xml's
 `meta:user-defined`, `docProps/custom.xml`, made when missing); a
 patch without such an edit leaves the file's parts as they were. The paragraphs' own
 lines the writer added are dropped on reading back. A Word `auto` line
@@ -895,7 +925,11 @@ region = "header"      # header | footer: kept in the master page when patched; 
                        # it, and grows the region rather than clip its text); a
                        # fresh DOCX as a header/footer part, a frame with a fill,
                        # border or corners as a text box on the page in it (read
-                       # back as the frame)
+                       # back as the frame); text without a colour is black (a DOCX
+                       # with a filled frame says so in docDefaults, as Word's
+                       # automatic colour came out white on a dark fill in
+                       # LibreOffice 24.2; custom property inquire:ink, read back
+                       # as no colour)
 x = "13.54cm"          # from the page (page anchor), else from the column
 y = "6.86cm"           # and the anchoring paragraph's top
 w = "5.5cm"
@@ -913,9 +947,12 @@ border = "0.035cm #469fbe"
 padding = "0.15cm"     # one to four lengths, CSS order (top right bottom left)
 radius = "0.3cm"       # rounded corners (DOCX: a roundRect shape; ODT: a text frame
                        # is a draw:custom-shape rounded rectangle holding the text,
-                       # LibreOffice's text frames cannot round; a table in it stands
-                       # in a text box in the shape's one paragraph, as a shape's text
-                       # holds only paragraphs and lists; read back as the frame)
+                       # LibreOffice's text frames cannot round; its paragraphs and
+                       # lists are the shape's text, and each table stands in a text
+                       # box of its own in a paragraph of its own, as a shape's text
+                       # holds only paragraphs and lists (LibreOffice 24.2 drew no
+                       # table after a paragraph in one box holding all the text, as
+                       # 0.9.0 wrote it); read back as the frame, 0.9.0's form too)
 margin = "0.2cm"       # the space kept around it when text wraps
 ```
 
@@ -1003,10 +1040,37 @@ reserve: the paragraph's area starts there, only its lines are pushed
 below. A fresh ODT or DOCX sets such a frame (wrap none, no offset of
 its own) as a character in a paragraph of its own (DOCX: an inline
 drawing, its margins the drawing's), aligned as the frame, and names it
-in a custom property (`inquire:lifted:Photo = "paragraph"`); reading
-back makes it the paragraph frame it was and drops the holding
-paragraph, so the model does not change. Elsewhere, and in a patch, a
+in a custom property (`inquire:lifted:Photo = "paragraph"`; a DOCX
+inline drawing has no z, so another keeps it: `inquire:lifted-z:Photo
+= "5"`); reading back makes it the paragraph frame it was, aligned as
+its paragraph, and drops the holding paragraph, so the model does not
+change. The frames waiting for a paragraph (the page frames a DOCX
+anchors in the first one) stand in the holding paragraph before it, never
+in the text of a text frame written there (0.9.0 put them in the lifted
+frame's text box, and they read back inside it). Elsewhere, and in a patch, a
 paragraph frame stays one.
+
+Stacking in a fresh ODT: a word processor keeps one stack of all its
+drawing objects, and `draw:z-index` is an object's place in it. InQuire
+writes each object's rank as its index, unique and dense from 0, in
+InQuire's own order (`z`, ties in the document's order, as the PDF
+stacks them; pictures in lines and the box inside a rounded frame above
+the frames, in the document's order). The page frames, which open the
+body, are written in that order, so an importer that takes objects as
+they come, one that sets each index as it comes, and one that sorts by
+index afterwards all agree. Every frame's style says
+`style:run-through="foreground"` (or `"background"` below z 0):
+LibreOffice puts a shape that does not say so behind the text, so a
+rounded frame (a `draw:custom-shape`) sank under every other frame
+(26.8: a colophon under the white reserve; 24.2 reportedly drew the
+reserve over the masthead once such a shape came after it). Where an
+index is not the frame's `z`, a custom property keeps it
+(`inquire:z:Title = "3 8"`: z 3, written at rank 8), and reading back
+gives `z = 3` while the frame is still at rank 8 (moved in a word
+processor, the new rank is its z). Read back, the page frames come in
+their stacking order, which is how they stack anyway. A patched ODT
+keeps its objects' indices; a frame written fresh into it gets its `z`
+as before.
 
 ### 5.3 Overflow, the page report and fitting **[done]**
 

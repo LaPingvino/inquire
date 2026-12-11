@@ -23,9 +23,10 @@ const Source = office.SourcePrefix + "docx"
 type writer struct {
 	// lifted are the frames written as a character in a paragraph of
 	// their own (liftedFrame), by name
-	lifted []string
-	b      *bundle.Bundle
-	sheet  *style.Sheet
+	lifted  []string
+	liftedZ []office.Prop // their z (an inline drawing has none)
+	b       *bundle.Bundle
+	sheet   *style.Sheet
 	docRels, noteRels,
 	cur *rels // the relationships of the part being written
 	num     *numbering
@@ -96,11 +97,15 @@ func newWriter(b *bundle.Bundle) *writer {
 
 // Export writes a bundle as DOCX: the imported package patched when the
 // bundle came from one (docs/DESIGN.md §7), else a fresh package.
-func Export(b *bundle.Bundle, out io.Writer) error {
+func Export(b *bundle.Bundle, out io.Writer) error { return ExportWarn(b, out, nil) }
+
+// ExportWarn is Export, warn hearing what a patch loses (a style it
+// cannot change in place, written anew); nil: not said.
+func ExportWarn(b *bundle.Bundle, out io.Writer, warn func(loss string)) error {
 	if src, ok := b.Files[Source]; ok {
 		if idxData, ok := b.Files[office.IndexFile]; ok {
 			if idx, err := office.ReadIndex(idxData); err == nil && idx.Format == "docx" {
-				return patch(b, src, idx, out)
+				return patch(b, src, idx, out, warn)
 			}
 		}
 	}
@@ -185,7 +190,8 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 	parts := []office.Part{{Name: "word/document.xml", Data: []byte(doc)}}
 	parts = append(parts, hdrParts...)
 	w.docRels.id(relStyles, "styles.xml", false)
-	parts = append(parts, office.Part{Name: "word/styles.xml", Data: stylesXML(w.sheet, w.b.Meta.Lang)})
+	ink := needsInk(w.b.Layout)
+	parts = append(parts, office.Part{Name: "word/styles.xml", Data: stylesXML(w.sheet, w.b.Meta.Lang, ink)})
 	w.docRels.id(relSettings, "settings.xml", false)
 	parts = append(parts, office.Part{Name: "word/settings.xml", Data: settingsXML(w.b.Meta.Lang, bg != "")})
 	if len(w.num.nums) > 0 {
@@ -213,8 +219,13 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 	pkgRels.id(relDoc, "word/document.xml", false)
 	pkgRels.id(relCore, "docProps/core.xml", false)
 	pkgRels.id(relApp, "docProps/app.xml", false)
-	if props := append(office.Props(b), office.LeadingMarks(w.sheet)...); len(props)+len(w.lifted) > 0 {
+	props := append(office.Props(b), office.LeadingMarks(w.sheet)...)
+	if ink {
+		props = append(props, office.Prop{Name: inkProp, Value: inkColor})
+	}
+	if len(props)+len(w.lifted) > 0 {
 		props = append(props, office.LiftedProps(w.lifted)...)
+		props = append(props, w.liftedZ...)
 		pkgRels.id(relCustom, "docProps/custom.xml", false)
 		parts = append(parts, office.Part{Name: "docProps/custom.xml", Data: customXML(props)})
 	}
