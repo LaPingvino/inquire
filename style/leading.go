@@ -21,13 +21,25 @@ import (
 // none of its own (it sets neither size nor leading, it inherits the
 // line height, or an office line height rules).
 func ExactLeading(own, res Props) (float64, bool) {
-	if res.LineHeight != nil || res.Leading == nil || res.Size == nil || *res.Leading <= 0 {
+	if res.LineHeight != nil || res.Leading == nil || *res.Leading <= 0 {
 		return 0, false
 	}
 	if own.Leading == nil && own.Size == nil {
 		return 0, false
 	}
-	return math.Round(res.Size.Pt()**res.Leading*100) / 100, true
+	return math.Round(sizeOf(res)**res.Leading*100) / 100, true
+}
+
+// BodySize is the size of text no style sizes (typeset's), in points.
+const BodySize = 11.0
+
+// sizeOf is a resolved style's size in points, BodySize when none sets
+// one.
+func sizeOf(res Props) float64 {
+	if res.Size != nil {
+		return res.Size.Pt()
+	}
+	return BodySize
 }
 
 // WithExactLeading is the style own as an office file writes it: its
@@ -40,12 +52,20 @@ func (s *Sheet) WithExactLeading(name string, own *Props) (*Props, string) {
 	res := s.Resolve(Paragraph, name)
 	pt, ok := ExactLeading(*own, res)
 	if !ok {
+		if own.Leading != nil && own.LineHeight == nil && res.LineHeight != nil {
+			// a line height it inherits rules over its leading: none
+			// written (an office line would rule), the leading kept in
+			// the mark
+			q := *own
+			q.Leading = nil
+			return &q, strconv.FormatFloat(*own.Leading, 'f', -1, 64) + " shadowed"
+		}
 		return own, ""
 	}
 	q := *own
 	lh := strconv.FormatFloat(pt, 'f', -1, 64) + "pt"
 	q.LineHeight = &lh
-	return &q, LeadingMark(*res.Leading, res.Size.Pt(), own.Leading != nil)
+	return &q, LeadingMark(*res.Leading, sizeOf(res), own.Leading != nil)
 }
 
 // LeadingMarkProp is the name of the custom property marking a paragraph
@@ -68,6 +88,14 @@ func LeadingMark(leading, size float64, own bool) string {
 // it set one, else none (inherited). It reports whether it did.
 func ReadLeadingMark(p *Props, mark string) bool {
 	f := strings.Fields(mark)
+	if p != nil && len(f) == 2 && f[1] == "shadowed" { // a leading under an inherited line height (WithExactLeading)
+		lead, err := strconv.ParseFloat(f[0], 64)
+		if err != nil || p.LineHeight != nil || p.Leading != nil {
+			return false
+		}
+		p.Leading = &lead
+		return true
+	}
 	if p == nil || p.LineHeight == nil || len(f) < 2 {
 		return false
 	}
@@ -97,14 +125,14 @@ func (s *Sheet) DirectLeading(st string, d Props, picture bool) string {
 	if d.LineHeight != nil || res.LineHeight != nil || res.Leading == nil || *res.Leading <= 0 {
 		return ""
 	}
-	size := res.Size
+	size := sizeOf(res)
 	if d.Size != nil {
-		size = d.Size
+		size = d.Size.Pt()
 	}
-	if size == nil || !picture && d.Size == nil {
+	if !picture && d.Size == nil {
 		return ""
 	}
-	v := strconv.FormatFloat(math.Round(size.Pt()**res.Leading*100)/100, 'f', -1, 64) + "pt"
+	v := strconv.FormatFloat(math.Round(size**res.Leading*100)/100, 'f', -1, 64) + "pt"
 	if picture {
 		v = "at-least " + v
 	}

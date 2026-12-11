@@ -1,6 +1,7 @@
 package ooxml
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -42,6 +43,47 @@ A picture ![](pic.png){width=3cm} in a line.
 	if !strings.Contains(back.StylesTOML, "leading = 1.04") || strings.Contains(back.StylesTOML, "line-height") ||
 		strings.Contains(back.Content, "line-height") {
 		t.Errorf("back:\n%s\n%s", back.StylesTOML, back.Content)
+	}
+}
+
+// No leading becomes a Word auto line (a share of the font's line, read
+// as an office line height): one with no size anywhere is exact for
+// the body size, one under an inherited line height is kept in its
+// mark; all read back as they were.
+func TestLeadingNoAutoDOCX(t *testing.T) {
+	b, err := bundle.Parse(`+++
+[styles.paragraph.Normal]
+leading = 1.3
+[styles.paragraph.Tall]
+based-on = "Normal"
+line-height = "150%"
+[styles.paragraph.Child]
+based-on = "Tall"
+leading = 1.1
++++
+
+Text.
+
+{.Child}
+More.
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := export(t, b)
+	_, parts := officetest.Parts(t, out)
+	if s := string(parts["word/styles.xml"]); strings.Count(s, `w:lineRule="auto"`) != 1 { // Tall's 150%
+		t.Errorf("auto lines:\n%.3000s", s)
+	}
+	back, err := Read(out, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ name, leading string }{{"Normal", "1.3"}, {"Child", "1.1"}} {
+		p := back.Styles.Get(style.Paragraph, c.name)
+		if p == nil || p.Leading == nil || p.LineHeight != nil || strconv.FormatFloat(*p.Leading, 'f', -1, 64) != c.leading {
+			t.Errorf("%s back as %+v:\n%s", c.name, p, back.StylesTOML)
+		}
 	}
 }
 

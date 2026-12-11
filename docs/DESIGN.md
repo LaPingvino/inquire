@@ -765,7 +765,10 @@ leading: `fo:line-height="12.48pt"`, `w:lineRule="exact"`) on every
 paragraph style that sets its size or leading, and on a paragraph whose
 direct size is its own; a paragraph holding a picture gets at least that
 line instead (an exact one would clip the picture, whose line InQuire
-makes as tall as it). A custom property per style
+makes as tall as it); with no size set anywhere the line is the body
+size's (11pt). A leading under a line height the style inherits (which
+rules over it) is written as no line of its own, kept in the mark
+(`"1.1 shadowed"`). A custom property per style
 (`inquire:leading:Normal = "1.04 12pt"`) reads the exact line back as
 `leading` while the style's size and line are still those; edited in
 the office, it stays the office's `line-height`. The paragraphs' own
