@@ -94,9 +94,38 @@ func (w *writer) freshShape(b *model.Block, f layout.Frame) string {
 	s.WriteString(`<draw:custom-shape draw:style-name="` + w.shapeStyle(f) + `"` + placeOf(f))
 	s.WriteString(` svg:width="` + ptLen(&f.W) + `" svg:height="` + ptLen(&f.H) + `"`)
 	s.WriteString(` draw:z-index="` + strconv.Itoa(zIndex(f.Z)) + `">`)
-	s.WriteString(w.frameText(b, true))
+	text, plain := w.frameTextPlain(b, false)
+	switch {
+	case !plain: // a table (a section…): a shape's text holds paragraphs and lists only, so a box in a paragraph holds it
+		text = w.shapeBox(f, text)
+	case strings.HasSuffix(text, "</text:list>"):
+		text += "<text:p/>" // (LibreOffice's shape text ends with a paragraph)
+	}
+	s.WriteString(text)
 	s.WriteString(roundGeometry(f.W, f.H, f.Radius) + `</draw:custom-shape>`)
 	return s.String()
+}
+
+// shapeBoxSuffix ends the name of the text box a shape's text stands in
+// when it holds more than paragraphs and lists (shapeBox).
+const shapeBoxSuffix = " text"
+
+// shapeBox is a rounded frame's text that is not all paragraphs and
+// lists (a table) as a shape's text may hold it: a transparent text box
+// as a character in its one paragraph, as wide as the shape inside its
+// padding, the frame's name and " text" its name.
+func (w *writer) shapeBox(f layout.Frame, text string) string {
+	inner := units.Length(max(f.W.Pt()-f.Padding[1]-f.Padding[3], 1))
+	h := units.Length(max(f.H.Pt()-f.Padding[0]-f.Padding[2], 1))
+	st := w.autoStyle("graphic", ` style:parent-style-name="Frame"`, `<style:graphic-properties style:wrap="none" `+
+		`style:vertical-pos="top" style:vertical-rel="baseline" style:background-transparency="100%" fo:border="none" fo:padding="0pt"/>`)
+	w.useStyle("paragraph", "Normal")
+	// its paragraph as tall as the box
+	para := w.autoStyle("paragraph", ` style:parent-style-name="`+office.Attr(w.xname("paragraph", "Normal"))+`"`,
+		`<style:paragraph-properties fo:line-height="100%" fo:margin-top="0pt" fo:margin-bottom="0pt" fo:text-indent="0pt"/>`)
+	return `<text:p text:style-name="` + office.Attr(para) + `"><draw:frame draw:style-name="` + st +
+		`" draw:name="` + office.Attr(f.Name+shapeBoxSuffix) + `" text:anchor-type="as-char" svg:width="` + ptLen(&inner) +
+		`" draw:z-index="0"><draw:text-box fo:min-height="` + ptLen(&h) + `">` + text + `</draw:text-box></draw:frame></text:p>`
 }
 
 // isShapeFrame reports whether a custom shape is a text frame: a
@@ -123,6 +152,13 @@ func shapeText(n *office.Node) []*office.Node {
 			continue
 		}
 		out = append(out, e)
+	}
+	if len(out) == 1 && out[0].Is(Text, "p") { // its text in a box of its own (shapeBox): the box's
+		if k := out[0].Elements(); len(k) == 1 && k[0].Is(Draw, "frame") && k[0].Get(Draw, "name") == n.Get(Draw, "name")+shapeBoxSuffix {
+			if tb := k[0].Child(Draw, "text-box"); tb != nil {
+				return majors(tb)
+			}
+		}
 	}
 	if k := len(out); k > 1 && out[k-1].Is(Text, "p") && len(out[k-1].Kids) == 0 && !out[k-2].Is(Text, "p") && !out[k-2].Is(Text, "h") {
 		out = out[:k-1]

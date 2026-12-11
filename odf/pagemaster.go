@@ -169,6 +169,9 @@ func (w *writer) mastersXML() (layouts, masters, autos string, media []office.Pa
 			}
 			f := w.frameOf(b)
 			props = append(props, office.Prop{Name: office.PropPrefix + "region:" + name + "/" + region, Value: f.Name})
+			if !f.Grow && f.H > 0 { // its height fixed (written as a least one: regionStyle)
+				props = append(props, office.Prop{Name: office.PropPrefix + "region-fixed:" + name + "/" + region, Value: "true"})
+			}
 			s.WriteString("<style:" + region + ">" + w.regionXML(hw, b, f) + "</style:" + region + ">")
 		}
 		s.WriteString("</style:master-page>")

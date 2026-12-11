@@ -19,6 +19,7 @@ import (
 // patcher is an export over the imported package (docs/DESIGN.md §7).
 type patcher struct {
 	*writer
+	marks    []office.Prop // the custom properties the edit needs (office.PatchLeading)
 	pkg      *office.Package
 	r        *reader // the source read again, for templates
 	idx      *office.Index
@@ -231,6 +232,9 @@ func (p *patcher) parts() error {
 	if st := p.patchMeta(p.patchStyles()); st != nil {
 		p.changed["word/styles.xml"] = st
 	}
+	if len(p.marks) > 0 {
+		ct = p.patchCustom(ct)
+	}
 	p.patchRels("word/_rels/document.xml.rels", p.docRels)
 	p.patchRels("word/_rels/footnotes.xml.rels", p.noteRels)
 	if ct != ct0 {
@@ -324,8 +328,18 @@ func (p *patcher) patchStyles() []byte {
 		defined[fam+"/"+id] = true
 		h, ok := p.idx.Styles[fam+"/"+id]
 		cur := p.sheet.Get(fam, id)
-		if !ok || cur == nil || propsHash(cur) == h {
+		if (!ok || cur == nil || propsHash(cur) == h) &&
+			(fam != style.Paragraph || !office.LeadingLineChanged(p.r.sheet, p.sheet, id)) {
 			continue
+		}
+		if fam == style.Paragraph {
+			lineOnly := ok && office.LineOnly(p.r.sheet.Get(fam, id), cur, h, propsHash)
+			cur = office.PatchLeading(p.r.sheet, p.sheet, p.r.props, id, cur, &p.marks)
+			if lineOnly { // its line only: changed in place, all else kept
+				was := string(orig[el.Start:el.End])
+				s = strings.Replace(s, was, docxLine(was, cur), 1)
+				continue
+			}
 		}
 		x := styleXML(fam, id, cur, el.Get(W, "default") == "1", el.Child(W, "name").Get(W, "val"))
 		s = strings.Replace(s, string(orig[el.Start:el.End]), x, 1)
@@ -334,6 +348,9 @@ func (p *patcher) patchStyles() []byte {
 	for _, k := range p.missingStyles(defined) {
 		fam, name, _ := strings.Cut(k, "/")
 		if pr := p.sheet.Get(fam, name); pr != nil {
+			if fam == style.Paragraph {
+				pr = office.PatchLeading(p.r.sheet, p.sheet, p.r.props, name, pr, &p.marks)
+			}
 			add.WriteString(styleXML(fam, name, pr, false, displayNames[name]))
 		}
 	}
@@ -374,4 +391,88 @@ func (p *patcher) missingStyles(defined map[string]bool) []string {
 		}
 	}
 	return out
+}
+
+// patchCustom sets the custom properties the edit needs (p.marks) in
+// docProps/custom.xml, or adds the part (with its relationship and
+// content type); it returns the content types.
+func (p *patcher) patchCustom(ct string) string {
+	const part = "docProps/custom.xml"
+	if p.pkg.Has(part) {
+		p.changed[part] = []byte(withCustomProps(string(p.read(part)), p.marks))
+		return ct
+	}
+	p.added = append(p.added, office.Part{Name: part, Data: customXML(p.marks)})
+	r := readRels(p.read("_rels/.rels"), "rIdInq")
+	r.id(relCustom, part, false)
+	p.patchRels("_rels/.rels", r)
+	s := string(contentTypes([]string{part}))
+	i, j := strings.Index(s, "<Override"), strings.Index(s, "</Types>")
+	return insertString(ct, "</Types>", s[i:j])
+}
+
+var pidRE = regexp.MustCompile(`\bpid="(\d+)"`)
+
+// withCustomProps is docProps/custom.xml with the properties props set
+// (each replacing one of its name, else added after the last).
+func withCustomProps(s string, props []office.Prop) string {
+	pid := 1
+	for _, m := range pidRE.FindAllStringSubmatch(s, -1) {
+		if n, err := strconv.Atoi(m[1]); err == nil {
+			pid = max(pid, n)
+		}
+	}
+	for _, pr := range props {
+		re := regexp.MustCompile(`(<property\b[^>]*\bname="` + regexp.QuoteMeta(office.Attr(pr.Name)) + `"[^>]*>)[\s\S]*?</property>`)
+		if re.MatchString(s) {
+			s = re.ReplaceAllString(s, "${1}<vt:lpwstr>"+strings.ReplaceAll(office.Esc(pr.Value), "$", "$$")+"</vt:lpwstr></property>")
+			continue
+		}
+		pid++
+		s = insertString(s, "</Properties>", fmt.Sprintf(`<property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="%d" name="%s">`+
+			`<vt:lpwstr>%s</vt:lpwstr></property>`, pid, office.Attr(pr.Name), office.Esc(pr.Value)))
+	}
+	return s
+}
+
+var (
+	lineAttrRE = regexp.MustCompile(`\s+w:line(Rule)?="[^"]*"`)
+	spacingRE  = regexp.MustCompile(`<w:spacing\b[^>]*?/>`)
+	// pPrAfterSpacing are the w:pPr children that come after w:spacing
+	pPrAfterSpacing = regexp.MustCompile(`<w:(ind|contextualSpacing|mirrorIndents|suppressOverlap|jc|textDirection|textAlignment|` +
+		`textboxTightWrap|outlineLvl|divId|cnfStyle|rPr|sectPr|pPrChange)\b|</w:pPr>`)
+	// styleAfterPPr are the w:style children that come after w:pPr
+	styleAfterPPr = regexp.MustCompile(`<w:(rPr|tblPr|trPr|tcPr|tblStylePr)\b|</w:style>`)
+)
+
+// docxLine is a w:style element with its line set to p's (w:spacing's
+// w:line and w:lineRule, the element made when missing), every other
+// element and attribute as it was.
+func docxLine(x string, p *style.Props) string {
+	line := lineSpacing(p)
+	if m := spacingRE.FindStringIndex(x); m != nil {
+		const open = "<w:spacing"
+		sp := lineAttrRE.ReplaceAllString(x[m[0]+len(open):m[1]], "")
+		if line != "" {
+			sp = " " + line + sp
+		}
+		return x[:m[0]] + open + sp + x[m[1]:]
+	}
+	if line == "" {
+		return x
+	}
+	sp := "<w:spacing " + line + "/>"
+	if i := strings.Index(x, "<w:pPr/>"); i >= 0 {
+		return x[:i] + "<w:pPr>" + sp + "</w:pPr>" + x[i+len("<w:pPr/>"):]
+	}
+	if i := strings.Index(x, "<w:pPr>"); i >= 0 {
+		j := i + len("<w:pPr>")
+		if m := pPrAfterSpacing.FindStringIndex(x[j:]); m != nil {
+			return x[:j+m[0]] + sp + x[j+m[0]:]
+		}
+	}
+	if m := styleAfterPPr.FindStringIndex(x); m != nil {
+		return x[:m[0]] + "<w:pPr>" + sp + "</w:pPr>" + x[m[0]:]
+	}
+	return x
 }

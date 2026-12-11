@@ -194,8 +194,15 @@ func placeOf(f layout.Frame) string {
 // paragraph at least); endPara: ending with a paragraph (a shape's text
 // cannot end with a table in LibreOffice).
 func (w *writer) frameText(b *model.Block, endPara bool) string {
+	x, _ := w.frameTextPlain(b, endPara)
+	return x
+}
+
+// frameTextPlain is frameText, and whether its elements are all
+// paragraphs, headings and lists (what a shape's text may hold).
+func (w *writer) frameTextPlain(b *model.Block, endPara bool) (string, bool) {
 	var s strings.Builder
-	n, last := 0, ""
+	n, last, plain := 0, "", true
 	hold, waiting := w.holdFrames, w.pending
 	w.holdFrames, w.pending = false, nil                       // a frame in a frame stands in a paragraph of its own;
 	defer func() { w.holdFrames, w.pending = hold, waiting }() // those waiting wait for one after it
@@ -205,6 +212,7 @@ func (w *writer) frameText(b *model.Block, endPara bool) string {
 			s.WriteString(x)
 			if x != "" {
 				last = x
+				plain = plain && (strings.HasPrefix(x, "<text:p") || strings.HasPrefix(x, "<text:h") || strings.HasPrefix(x, "<text:list"))
 			}
 			n++
 		}
@@ -212,7 +220,7 @@ func (w *writer) frameText(b *model.Block, endPara bool) string {
 	if n == 0 || endPara && !strings.HasPrefix(last, "<text:p") && !strings.HasPrefix(last, "<text:h") {
 		s.WriteString("<text:p/>") // a text box holds a paragraph at least
 	}
-	return s.String()
+	return s.String(), plain
 }
 
 // frameUnit is a frame's block where the body has it: a frame on the
@@ -227,7 +235,15 @@ func (w *writer) frameUnit(b *model.Block) string {
 		w.pending = append(w.pending, x)
 		return ""
 	}
-	return `<text:p text:style-name="` + office.Attr(w.xname("paragraph", "Normal")) + `">` + x + `</text:p>`
+	return `<text:p text:style-name="` + office.Attr(w.hostStyle([]string{x})) + `">` + x + `</text:p>`
+}
+
+// hostStyle is the style of a paragraph of its own holding frames: Normal,
+// its line at least the leading's when one stands in it as a character
+// (an exact line would clip it).
+func (w *writer) hostStyle(frames []string) string {
+	w.useStyle("paragraph", "Normal")
+	return w.paraStyleName("Normal", office.LeadingAttr(w.sheet, "Normal", &model.Block{Kind: model.Para}, office.AsChar(frames)))
 }
 
 // withPending puts the frames waiting for a paragraph at its start.
@@ -246,8 +262,7 @@ func (w *writer) flushPending() string {
 	if len(w.pending) == 0 {
 		return ""
 	}
-	w.useStyle("paragraph", "Normal")
-	x := `<text:p text:style-name="` + office.Attr(w.xname("paragraph", "Normal")) + `">` + strings.Join(w.pending, "") + `</text:p>`
+	x := `<text:p text:style-name="` + office.Attr(w.hostStyle(w.pending)) + `">` + strings.Join(w.pending, "") + `</text:p>`
 	w.pending = nil
 	return x
 }

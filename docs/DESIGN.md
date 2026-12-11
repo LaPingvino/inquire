@@ -729,8 +729,8 @@ header-bold = true
 | `background` | `w:shd` | `fo:background-color` | box behind the block |
 | `align` (left, center, right, justify) | `w:jc` | `fo:text-align` | alignment (justify sets as left) |
 | `space-before`, `space-after` | `w:spacing before/after` | `fo:margin-top/bottom` | gaps |
-| `leading` | `w:spacing line` (auto) | `fo:line-height` (%) | line height |
-| `line-height` (`150%`, `12pt`, `at-least 12pt`) | `w:spacing line` + `lineRule` exact/atLeast | `fo:line-height`, `style:line-height-at-least` | an office line: the font's own ascent, descent and line gap (hhea; by the tallest piece on it) times the share, or the height exactly or at least; overrides `leading` |
+| `leading` | `w:spacing line` exact (size × leading; at least that in a paragraph holding a picture) | `fo:line-height` exact (the same; `style:line-height-at-least` with a picture) | line height: size × leading |
+| `line-height` (`150%`, `12pt`, `at-least 12pt`) | `w:spacing line` + `lineRule` auto (a share)/exact/atLeast | `fo:line-height`, `style:line-height-at-least` | an office line: the font's own ascent, descent and line gap (hhea; by the tallest piece on it) times the share, or the height exactly or at least; overrides `leading` |
 | `tabs` (`"8.5cm center; 17cm right ."`) | `w:tabs` (`w:leader`) | `style:tab-stops` (`style:leader-text`) | stops from the text's left: left, center, right, decimal(`,`), an optional leader drawn up to them |
 | `tab-distance` | — | `style:tab-stop-distance` | the default stops past the last (1.25cm) |
 | `indent-left`, `indent-right`, `indent-first` | `w:ind left/right/firstLine` | `fo:margin-left/right`, `fo:text-indent` | indents |
@@ -757,9 +757,34 @@ the defaults (a default style as InQuire writes it to the office file
 is not repeated); the properties in the order the table above has them;
 a length always with a unit, in the shortest one that gives it exactly
 enough for an office file (`"1cm"` read back as 28.35 points is `"1cm"`
-again, `13` is `"13pt"`, `"6pt"` stays `"6pt"`); `leading` as written,
-except that ODT has only its `fo:line-height` share, which reads back as
-`line-height = "130%"` (the same line). The block form is canonical in
+again, `13` is `"13pt"`, `"6pt"` stays `"6pt"`); `leading` as written.
+An office's proportional line height is a share of the font's own line
+(its ascent, descent and line gap, some 15% taller than the size), so a
+fresh ODT or DOCX writes `leading` as the exact line it is (size ×
+leading: `fo:line-height="12.48pt"`, `w:lineRule="exact"`) on every
+paragraph style that sets its size or leading, and on a paragraph whose
+direct size is its own; a paragraph holding a picture gets at least that
+line instead (an exact one would clip the picture, whose line InQuire
+makes as tall as it); with no size set anywhere the line is the body
+size's (11pt). A leading under a line height the style inherits (which
+rules over it) is written as no line of its own, kept in the mark
+(`"1.1 shadowed"`). A custom property per style
+(`inquire:leading:Normal = "1.04 12pt"`) reads the exact line back as
+`leading` while the style's size and line are still those; edited in
+the office, it stays the office's `line-height`. A patch of someone
+else's file writes a style's leading so only where the edit gave it
+one, and rewrites the styles whose exact line that changed (a size of
+their own under the new leading: an inherited exact line would clip
+their bigger text). A style whose change is its line only has just
+its line attributes changed in place (DOCX `w:spacing`'s `w:line` and
+`w:lineRule`, ODT `fo:line-height`), all else in it kept, what InQuire
+does not model included; a style edited otherwise is written anew
+from its props. The patch adds just those custom properties (meta.xml's
+`meta:user-defined`, `docProps/custom.xml`, made when missing); a
+patch without such an edit leaves the file's parts as they were. The paragraphs' own
+lines the writer added are dropped on reading back. A Word `auto` line
+is a share of the font's own line, as ODT's percent: it reads as
+`line-height = "115%"`, an office line height, not as `leading`. The block form is canonical in
 the same way: a quote in the default `Quote` style is `> text`, so
 `{.Quote}` on a paragraph reads back as a quote; a quote in another
 style keeps its class.
@@ -824,10 +849,13 @@ master = "TwoColumn"       # the rest
   was, and an edit patches the text inside the first box. The boxes are
   as many as InQuire's pages: an office suite whose lines are taller
   keeps the text that does not fit in the last box, out of sight; a
-  patched file gets no more boxes when an edit adds text. Footnotes in
-  the flow stay notes inside the first box (LibreOffice shows them, from
-  ODT and DOCX; Word does not let one insert a note in a text box, so a
-  DOCX with notes in a chain is untried there). **[done]**
+  patched file gets no more boxes when an edit adds text. Both are said
+  by `convert` (the formats' `Lossy` lists; `WriteLosses` for the
+  document at hand), as is a DOCX frame placed on the page losing its
+  page number when read (Word anchors it in a paragraph). Footnotes in
+  the flow stay notes inside the first box of an ODT; Word allows no
+  note in a text box, so a DOCX whose flow has notes is written as a
+  plain body, the chain left out, and `convert` says so. **[done]**
 * `background = "#…"` or `image = "assets/…"` on a master or frame draws
   behind its text (an anchored frame's `image`: stretched over it in the
   PDF, the ODT frame's `style:background-image`).
@@ -862,7 +890,12 @@ pages = "all"          # or "after" (pages after page): a running frame
 region = "header"      # header | footer: kept in the master page when patched; a
                        # fresh ODT has it as the page style's header/footer (page 1
                        # only: a first page style going on to one without), read back
-                       # as the same frame; a fresh DOCX as a header/footer part
+                       # as the same frame (its height written with the room to
+                       # the text, as a least one: LibreOffice counts that room in
+                       # it, and grows the region rather than clip its text); a
+                       # fresh DOCX as a header/footer part, a frame with a fill,
+                       # border or corners as a text box on the page in it (read
+                       # back as the frame)
 x = "13.54cm"          # from the page (page anchor), else from the column
 y = "6.86cm"           # and the anchoring paragraph's top
 w = "5.5cm"
@@ -880,7 +913,9 @@ border = "0.035cm #469fbe"
 padding = "0.15cm"     # one to four lengths, CSS order (top right bottom left)
 radius = "0.3cm"       # rounded corners (DOCX: a roundRect shape; ODT: a text frame
                        # is a draw:custom-shape rounded rectangle holding the text,
-                       # LibreOffice's text frames cannot round; read back as the frame)
+                       # LibreOffice's text frames cannot round; a table in it stands
+                       # in a text box in the shape's one paragraph, as a shape's text
+                       # holds only paragraphs and lists; read back as the frame)
 margin = "0.2cm"       # the space kept around it when text wraps
 ```
 
@@ -960,6 +995,18 @@ first slide defaults to `Title`, the rest to `Content`.
 DOCX has one flow per section: extra frames export as text boxes
 (`wp:anchor`) **[done]**; columns as `w:cols` **[done]**; masters' flow
 frames as a chain of linked text boxes **[done]**.
+
+A paragraph frame that is the body's first block, under a page frame
+that keeps the text off the top of page 1 (a masthead reserve, `wrap =
+"none"`), is drawn by LibreOffice at the column's top, over the
+reserve: the paragraph's area starts there, only its lines are pushed
+below. A fresh ODT or DOCX sets such a frame (wrap none, no offset of
+its own) as a character in a paragraph of its own (DOCX: an inline
+drawing, its margins the drawing's), aligned as the frame, and names it
+in a custom property (`inquire:lifted:Photo = "paragraph"`); reading
+back makes it the paragraph frame it was and drops the holding
+paragraph, so the model does not change. Elsewhere, and in a patch, a
+paragraph frame stays one.
 
 ### 5.3 Overflow, the page report and fitting **[done]**
 
@@ -1717,6 +1764,7 @@ type Options struct {
     ShowChanges bool // show tracked changes and comments, not accept them
     ReadAsset  func(name string) ([]byte, bool)    // files the input names (pictures); nil: none
     WriteAsset func(name string, data []byte) (string, error) // files the output names (assets/…) → the address to name them by ("" keeps it); nil: dropped
+    Warn       func(loss string)  // hears what the writer loses of this document (its Lossy list as it applies); convert says it
 }
 type ReadFunc func(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error)
 type WriteFunc func(b *bundle.Bundle, w io.Writer, opt Options) error

@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/LaPingvino/inquire/bundle"
@@ -20,9 +21,12 @@ const Source = office.SourcePrefix + "odt"
 
 // writer is the state of one export.
 type writer struct {
-	b     *bundle.Bundle
-	sheet *style.Sheet
-	nums  *model.Numbers // the document's named lists and counters
+	// lifted are the frames written as a character in a paragraph of
+	// their own (liftedFrame), by name
+	lifted []string
+	b      *bundle.Bundle
+	sheet  *style.Sheet
+	nums   *model.Numbers // the document's named lists and counters
 	// listXMLIDs are the named lists' xml:ids, listLevels their levels
 	listXMLIDs map[*model.Block]string
 	listLevels map[*model.Block][10]listLevel
@@ -122,6 +126,19 @@ func Export(b *bundle.Bundle, out io.Writer) error {
 	return fresh(b, out)
 }
 
+// WriteLosses are what Export loses of b, to be said (convert's
+// warnings): its frame chain's limits.
+func WriteLosses(b *bundle.Bundle) []string {
+	patched := false
+	if _, ok := b.Files[Source]; ok {
+		if idxData, ok := b.Files[office.IndexFile]; ok {
+			idx, err := office.ReadIndex(idxData)
+			patched = err == nil && idx.Format == "odt"
+		}
+	}
+	return office.ChainLosses(b, patched, false)
+}
+
 func (w *writer) useStyle(fam, name string) {
 	if name != "" {
 		w.used[fam+"/"+name] = true
@@ -179,6 +196,10 @@ func (w *writer) body() string {
 				pages.WriteString(w.unitXML(u, nil))
 				continue
 			}
+			if s.Len() == 0 && len(w.pending) == 0 && isFrame(u.b) && w.liftable(u.b) {
+				s.WriteString(w.liftedFrame(u.b))
+				continue
+			}
 			if !isFrame(u.b) && u.b.Kind != model.Para && u.b.Kind != model.Heading {
 				s.WriteString(w.flushPending())
 			}
@@ -210,7 +231,8 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 	parts := []office.Part{
 		{Name: "content.xml", Data: []byte(c.String())},
 		{Name: "styles.xml", Data: stylesXML(w.sheet, layouts+regionAutos, w.b.Meta.Lang, masters, w.outlineXML())},
-		{Name: "meta.xml", Data: metaXML(b.Meta, append(office.Props(b), regionProps...))},
+		{Name: "meta.xml", Data: metaXML(b.Meta,
+			slices.Concat(office.Props(b), regionProps, office.LeadingMarks(w.sheet), office.LiftedProps(w.lifted)))},
 	}
 	parts = append(parts, w.newMedia...)
 	parts = append(parts, regionMedia...)
@@ -266,38 +288,43 @@ func (w *writer) pageLayout(name string, g regions) string {
 // from the page's margins, the room between it and the text; the page's
 // margin to its top (foot) moved to the frame's (m), so the text keeps
 // to the page's margin or the frame's, whichever leaves it less room.
+// LibreOffice counts that room in the region's height (its box is the
+// height less the room): the height written is the frame's and the
+// room's together, a least one (fo:min-height), so a frame whose text
+// runs taller in an office's lines grows rather than losing its text.
 func (w *writer) regionStyle(region string, f layout.Frame, m *units.Box, pw, ph float64) string {
 	l := func(f float64) string { x := units.Length(f); return ptLen(&x) }
 	var gap [4]float64
 	if box, err := units.ParseBox(f.Margin); err == nil && f.Margin != nil {
 		gap = box
 	}
-	h := f.H.Pt()
+	h := max(f.H.Pt(), 0)
 	var a strings.Builder
-	if f.Grow || h <= 0 {
-		a.WriteString(` fo:min-height="` + l(max(h, 0)) + `"`)
-	} else {
-		a.WriteString(` svg:height="` + l(h) + `"`)
-	}
 	if f.W > 0 && f.HPos == "" { // its sides from the margins'
 		a.WriteString(` fo:margin-left="` + l(f.X.Pt()-m[3]) + `" fo:margin-right="` + l(pw-m[1]-f.X.Pt()-f.W.Pt()) + `"`)
 	}
 	placed := f.VPos == "" && f.Y > 0
+	var room float64
 	switch {
 	case region == layout.RegionHeader && placed:
 		top := f.Y.Pt()
 		body := max(m[0], top+h+gap[2])
 		m[0] = top
-		a.WriteString(` fo:margin-bottom="` + l(body-top-h) + `"`)
+		room = body - top - h
+		a.WriteString(` fo:margin-bottom="` + l(room) + `"`)
 	case region == layout.RegionHeader:
-		a.WriteString(` fo:margin-bottom="` + l(gap[2]) + `"`)
+		room = gap[2]
+		a.WriteString(` fo:margin-bottom="` + l(room) + `"`)
 	case placed:
 		body := min(ph-m[2], f.Y.Pt()-gap[0])
 		m[2] = ph - f.Y.Pt() - h
-		a.WriteString(` fo:margin-top="` + l(f.Y.Pt()-body) + `"`)
+		room = f.Y.Pt() - body
+		a.WriteString(` fo:margin-top="` + l(room) + `"`)
 	default:
-		a.WriteString(` fo:margin-top="` + l(gap[0]) + `"`)
+		room = gap[0]
+		a.WriteString(` fo:margin-top="` + l(room) + `"`)
 	}
+	a.WriteString(` fo:min-height="` + l(h+room) + `"`)
 	if f.Radius <= 0 { // (a rounded one's look is its shape's)
 		if f.Background != "" {
 			a.WriteString(` fo:background-color="` + office.Attr(f.Background) + `"`)

@@ -122,6 +122,16 @@ func (r *reader) masterRegions(m *office.Node, page int, pages string) []*model.
 		if h := readLen(hf.Get(SVG, "height")); lf.H == 0 && h != nil {
 			lf.H, lf.Grow = *h, false
 		}
+		// the height counts the room to the text (LibreOffice's box is
+		// the height less it)
+		room := l(hf, "margin-bottom")
+		if region == layout.RegionFooter {
+			room = l(hf, "margin-top")
+		}
+		lf.H = max(lf.H-room, 0)
+		if r.props[office.PropPrefix+"region-fixed:"+m.Get(Style, "name")+"/"+region] == "true" {
+			lf.Grow = false // InQuire's frame of a fixed height
+		}
 		look(&lf, func(space, local string) string { return hf.Get(space, local) }, func(s string) units.Length {
 			if v := readLen(s); v != nil {
 				return *v

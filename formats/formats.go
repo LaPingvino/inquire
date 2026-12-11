@@ -54,6 +54,20 @@ type Options struct {
 	// nil: the files are left out and the output names them as they
 	// are.
 	WriteAsset func(name string, data []byte) (string, error)
+	// Warn hears what a writer loses of this document (the limits its
+	// format's Lossy list names, as they apply): convert says them.
+	// nil: not said.
+	Warn func(loss string)
+}
+
+// warn says each loss to opt.Warn.
+func (opt Options) warn(losses []string) {
+	if opt.Warn == nil {
+		return
+	}
+	for _, l := range losses {
+		opt.Warn(l)
+	}
 }
 
 // SetGenerator names the program that writes Word and OpenDocument

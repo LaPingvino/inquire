@@ -104,3 +104,24 @@ func setDefaultLang(styles, lang string) string {
 	}
 	return styles[:m[0]] + def + styles[m[1]:]
 }
+
+// withUserDefined is meta.xml with the custom properties props set (each
+// replacing one of its name, else added); "" when it has no office:meta.
+func withUserDefined(meta string, props []office.Prop) string {
+	for _, pr := range props {
+		x := `<meta:user-defined meta:name="` + office.Attr(pr.Name) + `">` + office.Esc(pr.Value) + "</meta:user-defined>"
+		re := regexp.MustCompile(`<meta:user-defined meta:name="` + regexp.QuoteMeta(office.Attr(pr.Name)) +
+			`"[^>]*?(/>|>[^<]*</meta:user-defined>)`)
+		switch {
+		case re.MatchString(meta):
+			meta = re.ReplaceAllLiteralString(meta, x)
+		case strings.Contains(meta, "</office:meta>"):
+			meta = strings.Replace(meta, "</office:meta>", x+"</office:meta>", 1)
+		case strings.Contains(meta, "<office:meta/>"):
+			meta = strings.Replace(meta, "<office:meta/>", "<office:meta>"+x+"</office:meta>", 1)
+		default:
+			return ""
+		}
+	}
+	return meta
+}

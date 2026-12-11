@@ -2,7 +2,6 @@ package odf
 
 import (
 	"io"
-	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -28,9 +27,7 @@ import (
 // flow frames ("" when they have none).
 func (w *writer) chainXML(flow string) string {
 	lay := w.b.Layout
-	if lay == nil || !slices.ContainsFunc(slices.Collect(maps.Keys(lay.Masters)), func(m string) bool {
-		return len(lay.FlowFrames(m, "main")) > 0
-	}) {
+	if !office.HasMainFlow(lay) {
 		return ""
 	}
 	n := 1

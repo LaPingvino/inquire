@@ -6,6 +6,7 @@ import (
 
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/model"
+	"github.com/LaPingvino/inquire/style"
 )
 
 // PropPrefix starts the names of the custom document properties (DOCX
@@ -85,6 +86,18 @@ func StandIn(kind, text string) *model.Block {
 	b := &model.Block{Kind: model.Para, Inlines: []model.Inline{model.T(text)}}
 	b.Attr.Set("unmapped", kind)
 	return b
+}
+
+// LeadingMarks are the custom properties naming the paragraph styles'
+// exact line heights as InQuire's leading (style.WithExactLeading).
+func LeadingMarks(s *style.Sheet) []Prop {
+	var out []Prop
+	for _, n := range s.Names(style.Paragraph) {
+		if _, mark := s.WithExactLeading(n, s.Get(style.Paragraph, n)); mark != "" {
+			out = append(out, Prop{Name: style.LeadingMarkProp(n), Value: mark})
+		}
+	}
+	return out
 }
 
 // FrameIDProp is the custom property that keeps the id of the block of
@@ -186,4 +199,144 @@ func JoinLang(lang, script, country string) string {
 func SourceStyle(name string) bool {
 	n := strings.ToLower(name)
 	return strings.Contains(n, "attribution") || strings.Contains(n, "source")
+}
+
+// LeadingAttr is a paragraph's attributes with the line height an office
+// file gives it for its style's leading (style.DirectLeading) set
+// directly: a size of its own, a picture in its lines, or (tall) a frame
+// standing in them as a character.
+func LeadingAttr(s *style.Sheet, st string, b *model.Block, tall bool) model.Attr {
+	a := b.Attr
+	d, _ := style.Direct(a, false)
+	model.WalkInlines([]*model.Block{b}, func(in *model.Inline) { tall = tall || in.Kind == model.Image })
+	lh := s.DirectLeading(st, d, tall)
+	if lh == "" {
+		return a
+	}
+	a.KV = append([]model.KV(nil), a.KV...)
+	a.Set("line-height", lh)
+	return a
+}
+
+// AsChar reports whether a frame written into a paragraph stands in its
+// lines as a character (ODT as-char, DOCX wp:inline).
+func AsChar(frames []string) bool {
+	for _, x := range frames {
+		if strings.Contains(x, `text:anchor-type="as-char"`) || strings.Contains(x, "<wp:inline") {
+			return true
+		}
+	}
+	return false
+}
+
+// DropLeadingAttrs takes back the line heights LeadingAttr gave the
+// paragraphs of a file InQuire wrote (its styles' leading marks among
+// props): a line height a paragraph has that is the one LeadingAttr
+// gives it again (after a frame: as a tall one) was not the document's
+// own.
+func DropLeadingAttrs(s *style.Sheet, props map[string]string, blocks []*model.Block) {
+	if !HasLeadingMarks(props) {
+		return
+	}
+	var drop func(bs []*model.Block)
+	drop = func(bs []*model.Block) {
+		for i, b := range bs {
+			drop(b.Children)
+			lh := b.Attr.Get("line-height")
+			if lh == "" || b.Kind != model.Para && b.Kind != model.Heading {
+				continue
+			}
+			without := *b
+			without.Attr.KV = append([]model.KV(nil), b.Attr.KV...)
+			without.Attr.Delete("line-height")
+			afterFrame := i > 0 && bs[i-1].Attr.Get("frame") != ""
+			if sameLineHeight(LeadingAttr(s, b.Attr.Style(), &without, afterFrame).Get("line-height"), lh) {
+				b.Attr.Delete("line-height")
+			}
+		}
+	}
+	drop(blocks)
+}
+
+// sameLineHeight reports whether two line heights are one, a DOCX's
+// rounding to twentieths of a point aside.
+func sameLineHeight(a, b string) bool {
+	x, ok := style.ParseLineHeight(a)
+	y, ok2 := style.ParseLineHeight(b)
+	near := func(p, q float64) bool { return p-q < 0.06 && q-p < 0.06 }
+	return ok && ok2 && (x.Exact > 0) == (y.Exact > 0) && (x.AtLeast > 0) == (y.AtLeast > 0) && x.Pct == y.Pct &&
+		near(x.Exact, y.Exact) && near(x.AtLeast, y.AtLeast)
+}
+
+// HasLeadingMarks reports whether a package's custom properties mark
+// its styles' exact lines as InQuire's leading (a file InQuire wrote
+// so): only then do a patch's styles get their leading so (a foreign
+// file's line heights stay as its program has them).
+func HasLeadingMarks(props map[string]string) bool {
+	for k := range props {
+		if strings.HasPrefix(k, style.LeadingMarkProp("")) {
+			return true
+		}
+	}
+	return false
+}
+
+// PatchLeading is the paragraph style own as a patch writes it: its
+// leading as an exact line (style.Sheet.WithExactLeading) in a file that
+// marks leading, or where the edit gave the style a leading (an office
+// file read has none: its line heights are the office's), or whose
+// exact line the edit changed (LeadingLineChanged); a mark that is
+// new or changed is added to marks. Other styles stay as they were.
+func PatchLeading(was, s *style.Sheet, props map[string]string, name string, own *style.Props, marks *[]Prop) *style.Props {
+	if own == nil || !HasLeadingMarks(props) && own.Leading == nil && !LeadingLineChanged(was, s, name) {
+		return own
+	}
+	q, mark := s.WithExactLeading(name, own)
+	if mark != "" && props[style.LeadingMarkProp(name)] != mark {
+		*marks = append(*marks, Prop{Name: style.LeadingMarkProp(name), Value: mark})
+	}
+	return q
+}
+
+// LeadingLineChanged reports whether the exact line a paragraph style
+// gets from its leading (style.ExactLeading: the leading it inherits
+// times a size of its own) differs in now from was, the sheet the file
+// was read as: an edit to a style it is based on changed it, and a
+// patch rewrites it (else it would keep its parent's line, too short for
+// a bigger size, and clip).
+func LeadingLineChanged(was, now *style.Sheet, name string) bool {
+	own := now.Get(style.Paragraph, name)
+	if own == nil {
+		return false
+	}
+	pt, ok := style.ExactLeading(*own, now.Resolve(style.Paragraph, name))
+	if !ok {
+		return false
+	}
+	old := was.Get(style.Paragraph, name)
+	if old == nil {
+		return true
+	}
+	wpt, wok := style.ExactLeading(*old, was.Resolve(style.Paragraph, name))
+	return !wok || wpt != pt
+}
+
+// LineOnly reports whether a style's props now differ from those it
+// was imported as (their hash h) only in its line (leading, line
+// height), was its props as the file has them: a patch then changes
+// just the line's attributes in the style as it stands, keeping what
+// InQuire does not model.
+func LineOnly(was, now *style.Props, h string, hash func(*style.Props) string) bool {
+	if now == nil {
+		return false
+	}
+	if hash(now) == h { // unchanged: its line changes with a style it is based on
+		return true
+	}
+	if was == nil {
+		return false
+	}
+	q := *now
+	q.Leading, q.LineHeight = was.Leading, was.LineHeight
+	return hash(&q) == h
 }

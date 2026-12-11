@@ -92,6 +92,8 @@ type reader struct {
 	frameNodes   map[string]*office.Node
 	unpatched    []string // the text boxes in text boxes, written with their host
 	losses       []string // what the read could not keep (bundle.Notes)
+	pagePlaced   int      // frames placed on the page (their page number not known)
+	liftAlign    string   // the alignment of the paragraph holding a lifted frame (liftedDrawing)
 }
 
 // Read reads DOCX bytes into a bundle.
@@ -151,6 +153,7 @@ func (r *reader) load() error {
 	} else {
 		r.rels = newRels("rId")
 	}
+	r.props = office.PackageProps(r.pkg) // (the styles' leading marks among them)
 	if d, err := r.pkg.Read("word/styles.xml"); err == nil {
 		r.readStyles(d)
 	} else {
@@ -159,7 +162,6 @@ func (r *reader) load() error {
 	if d, err := r.pkg.Read("word/numbering.xml"); err == nil {
 		r.nums, _ = readNumbering(d)
 	}
-	r.props = office.PackageProps(r.pkg)
 	r.readSources()
 	if pn, top, ok := office.PageFlags(r.props); ok { // InQuire's own file: as its layout had them
 		r.layout.Page.PageNumbers, r.layout.Page.SpaceAtTop = pn, top
@@ -212,6 +214,9 @@ func (r *reader) readStyles(data []byte) {
 		if si.id == r.defPara || si.basedOn == "" && fam == style.Paragraph {
 			p = style.Over(defaults, p)
 			p.BasedOn, p.Next = r.styleRef(si.basedOn), r.styleRef(si.n.Child(W, "next").Get(W, "val"))
+		}
+		if mark := r.props[style.LeadingMarkProp(si.id)]; fam == style.Paragraph && mark != "" {
+			style.ReadLeadingMark(&p, mark) // InQuire's leading, written as an exact line
 		}
 		r.idx.Styles[fam+"/"+si.id] = propsHash(style.Rounded(&p))
 		if d := r.sheet.Get(fam, si.id); d != nil && propsHash(d) == propsHash(&p) {
@@ -278,7 +283,14 @@ func (r *reader) finish(blocks []*model.Block, src []byte) (*bundle.Bundle, erro
 	r.nameLists()
 	model.SeqAsText(blocks)
 	b := bundle.New("")
+	if _, _, own := office.PageFlags(r.props); own && r.pagePlaced > 0 { // (a file InQuire wrote: its frames had pages)
+		r.losses = append(r.losses, fmt.Sprintf("%d frame(s) placed on the page keep their place, not their page number "+
+			"(a DOCX anchors them in a paragraph): they go with their paragraph", r.pagePlaced))
+	}
 	b.Notes = r.losses
+	if !r.opt.Passthrough { // (a patch keeps the paragraphs' properties as they were)
+		office.DropLeadingAttrs(r.sheet, r.props, blocks)
+	}
 	b.SetBlocks(blocks)
 	b.Meta.Lang = r.defLang
 	r.readMeta(b)

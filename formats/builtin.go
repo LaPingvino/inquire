@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/LaPingvino/inquire/internal/metaview"
+	"github.com/LaPingvino/inquire/internal/office"
 	"io"
 	"path/filepath"
 	"regexp"
@@ -46,8 +47,8 @@ func init() {
 	Register(Format{Name: "html", Title: "HTML (one XHTML5 file)", Extensions: []string{".html", ".htm", ".xhtml"}, MIME: "text/html", Read: readHTML, Write: titled(viewed(biblio.Resolve, false, writeHTML))})
 	Register(Format{Name: "epub", Title: "EPUB 3 (reads EPUB 2)", Extensions: []string{".epub"}, MIME: "application/epub+zip", Read: readEPUB, Write: viewed(biblio.Resolve, false, writeEPUB)})
 	Register(Format{Name: "fb2", Title: "FictionBook 2", Extensions: []string{".fb2"}, MIME: "application/x-fictionbook+xml", Read: readFB2, Write: viewed(biblio.Resolve, false, writeFB2)})
-	Register(Format{Name: "docx", Title: "Word (OOXML)", Extensions: []string{".docx"}, MIME: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", Read: readDOCX, Write: inFlow(titled(viewed(biblio.ResolveWord, true, writeDOCX)))})
-	Register(Format{Name: "odt", Title: "OpenDocument text", Extensions: []string{".odt"}, MIME: "application/vnd.oasis.opendocument.text", Read: readODT, Write: inFlow(titled(viewed(biblio.Resolve, true, writeODT)))})
+	Register(Format{Name: "docx", Title: "Word (OOXML)", Extensions: []string{".docx"}, MIME: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", Read: readDOCX, Write: inFlow(titled(viewed(biblio.ResolveWord, true, writeDOCX))), Lossy: lossyDOCX})
+	Register(Format{Name: "odt", Title: "OpenDocument text", Extensions: []string{".odt"}, MIME: "application/vnd.oasis.opendocument.text", Read: readODT, Write: inFlow(titled(viewed(biblio.Resolve, true, writeODT))), Lossy: lossyODT})
 	Register(Format{Name: "pptx", Title: "PowerPoint (OOXML)", Extensions: []string{".pptx"}, MIME: "application/vnd.openxmlformats-officedocument.presentationml.presentation", Read: readPPTX, Write: viewed(biblio.Resolve, true, writePPTX)})
 	Register(Format{Name: "odp", Title: "OpenDocument presentation", Extensions: []string{".odp"}, MIME: "application/vnd.oasis.opendocument.presentation", Read: readODP, Write: viewed(biblio.Resolve, true, writeODP)})
 	Register(Format{Name: "latex", Title: "LaTeX (Beamer for slides)", Extensions: []string{".tex", ".latex"}, MIME: "application/x-tex", Read: readLaTeX, Write: viewed(biblio.KeepLaTeX, false, writeLaTeX)})
@@ -185,7 +186,10 @@ func readDOCX(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
 	return b, err
 }
 
-func writeDOCX(b *bundle.Bundle, w io.Writer, _ Options) error { return ooxml.Export(b, w) }
+func writeDOCX(b *bundle.Bundle, w io.Writer, opt Options) error {
+	opt.warn(ooxml.WriteLosses(b))
+	return ooxml.Export(b, w)
+}
 
 func readODT(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
 	data, err := all(r, size)
@@ -224,7 +228,10 @@ func readLinked(b *bundle.Bundle, read func(name string) ([]byte, bool)) {
 	})
 }
 
-func writeODT(b *bundle.Bundle, w io.Writer, _ Options) error { return odf.Export(b, w) }
+func writeODT(b *bundle.Bundle, w io.Writer, opt Options) error {
+	opt.warn(odf.WriteLosses(b))
+	return odf.Export(b, w)
+}
 
 func readPPTX(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
 	data, err := all(r, size)
@@ -309,6 +316,14 @@ func writeLaTeX(b *bundle.Bundle, w io.Writer, opt Options) error {
 	}
 	return latex.Write(b, w, latex.Options{ShowChanges: opt.ShowChanges})
 }
+
+// lossyODT, lossyDOCX: the limits of a frame chain in a word processor
+// (docs/DESIGN.md §5), said by convert where they apply (WriteLosses).
+var (
+	lossyODT  = []string{office.ChainFixedLoss, office.ChainKeptLoss}
+	lossyDOCX = []string{office.ChainFixedLoss, office.ChainKeptLoss, office.ChainNotesLoss, office.ChainNotesKeptLoss,
+		"a frame placed on a page keeps its place, not its page number (Word anchors it in a paragraph): read back, it goes with its paragraph"}
+)
 
 var lossyRTF = []string{"layout", "passthrough (office parts kept for export)", "colours", "comments"}
 

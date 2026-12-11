@@ -2,7 +2,6 @@ package ooxml
 
 import (
 	"io"
-	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -36,9 +35,7 @@ type chainBox struct {
 // they have none), and the number of pages.
 func (w *writer) chainBoxes() ([]chainBox, int) {
 	lay := w.b.Layout
-	if lay == nil || !slices.ContainsFunc(slices.Collect(maps.Keys(lay.Masters)), func(m string) bool {
-		return len(lay.FlowFrames(m, "main")) > 0
-	}) {
+	if !office.HasMainFlow(lay) || office.FlowHasNotes(w.b) { // Word allows no notes in a text box: a plain body (WriteLosses)
 		return nil, 0
 	}
 	n := 1

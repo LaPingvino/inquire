@@ -227,6 +227,9 @@ func (r *reader) styles(root *office.Node) {
 		if p.Next == name {
 			p.Next = ""
 		}
+		if mark := r.props[style.LeadingMarkProp(name)]; fam == style.Paragraph && mark != "" {
+			style.ReadLeadingMark(&p, mark) // InQuire's leading, written as an exact line
+		}
 		r.idx.Styles[fam+"/"+name] = propsHash(style.Rounded(&p))
 		if d := r.sheet.Get(fam, name); d != nil && (propsHash(d) == propsHash(&p) || sameStyle(fam, name, d, &p)) {
 			// the default style as InQuire writes it: styles.toml need not
@@ -363,6 +366,9 @@ func (r *reader) finish(blocks []*model.Block, src []byte) (*bundle.Bundle, erro
 	model.SeqAsText(blocks)
 	b := bundle.New("")
 	b.Notes = r.losses
+	if !r.opt.Passthrough { // (a patch keeps the paragraphs' properties as they were)
+		office.DropLeadingAttrs(r.sheet, r.props, blocks)
+	}
 	b.SetBlocks(blocks)
 	b.Meta.Lang = r.defLang
 	r.readMeta(b)

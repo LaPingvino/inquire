@@ -21,8 +21,11 @@ const Source = office.SourcePrefix + "docx"
 
 // writer is the state of one export.
 type writer struct {
-	b     *bundle.Bundle
-	sheet *style.Sheet
+	// lifted are the frames written as a character in a paragraph of
+	// their own (liftedFrame), by name
+	lifted []string
+	b      *bundle.Bundle
+	sheet  *style.Sheet
 	docRels, noteRels,
 	cur *rels // the relationships of the part being written
 	num     *numbering
@@ -104,6 +107,23 @@ func Export(b *bundle.Bundle, out io.Writer) error {
 	return fresh(metaview.View(b, isSVM), out) // Word shows WMF and EMF, not SVM: its PNG drawing
 }
 
+// WriteLosses are what Export loses of b, to be said (convert's
+// warnings): its frame chain's limits.
+func WriteLosses(b *bundle.Bundle) []string {
+	return office.ChainLosses(b, patchable(b), true)
+}
+
+// patchable reports whether Export patches b's own DOCX.
+func patchable(b *bundle.Bundle) bool {
+	if _, ok := b.Files[Source]; ok {
+		if idxData, ok := b.Files[office.IndexFile]; ok {
+			idx, err := office.ReadIndex(idxData)
+			return err == nil && idx.Format == "docx"
+		}
+	}
+	return false
+}
+
 func isSVM(k metafile.Kind) bool { return k == metafile.SVM }
 
 // body is the document's blocks as body elements.
@@ -128,6 +148,12 @@ func (w *writer) body() string {
 					page := min(max(f.Page, 1), pages)
 					pageFrames[page] = append(pageFrames[page], w.pending...)
 					w.pending = waiting
+					continue
+				}
+			}
+			if boxes == nil && s.Len() == 0 && isFrame(u.b) && office.Liftable(w.b, w.sheet, w.frameOf(u.b)) {
+				if x := w.liftedFrame(u.b); x != "" {
+					s.WriteString(x)
 					continue
 				}
 			}
@@ -187,7 +213,8 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 	pkgRels.id(relDoc, "word/document.xml", false)
 	pkgRels.id(relCore, "docProps/core.xml", false)
 	pkgRels.id(relApp, "docProps/app.xml", false)
-	if props := office.Props(b); len(props) > 0 {
+	if props := append(office.Props(b), office.LeadingMarks(w.sheet)...); len(props)+len(w.lifted) > 0 {
+		props = append(props, office.LiftedProps(w.lifted)...)
 		pkgRels.id(relCustom, "docProps/custom.xml", false)
 		parts = append(parts, office.Part{Name: "docProps/custom.xml", Data: customXML(props)})
 	}

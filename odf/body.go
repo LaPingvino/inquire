@@ -87,7 +87,13 @@ func (r *reader) body(text *office.Node) []*model.Block {
 // block before it); a paragraph that holds nothing else is kept raw.
 func (r *reader) hostParagraph(e *office.Node) item {
 	var frames []item
-	for _, f := range hostedFrames(e) {
+	hosted := hostedFrames(e)
+	lifted := false
+	if k := e.Elements(); len(k) == 1 && len(e.Kids) == 1 && k[0].Is(Draw, "frame") &&
+		office.Lifted(r.props, k[0].Get(Draw, "name")) {
+		hosted, lifted = k, true // a paragraph frame written as a character (liftedFrame): the paragraph only its holder
+	}
+	for _, f := range hosted {
 		if r.inFrame && frameKind(f) != "text" {
 			continue // a picture in a frame's text stays in its line
 		}
@@ -98,6 +104,9 @@ func (r *reader) hostParagraph(e *office.Node) item {
 		}
 	}
 	it := r.paragraph(e)
+	if lifted {
+		it = rawItem(e) // dropped, its frame a block (kept in a patch)
+	}
 	it.frames = frames
 	return it
 }

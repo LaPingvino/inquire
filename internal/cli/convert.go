@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/LaPingvino/inquire/bundle"
@@ -177,11 +178,13 @@ func writeOut(e *Env, c *ctx, b *bundle.Bundle, out string, opt formats.Options)
 	if c.dryrun {
 		return c.ok(e, map[string]any{"out": out, "written": false}, fmt.Sprintf("would write %s\n", out))
 	}
+	var losses []string
+	opt.Warn = func(l string) { losses = append(losses, l) }
 	if err := formats.WriteFile(b, out, opt); err != nil {
 		return err
 	}
 	res := map[string]any{"out": out, "written": true}
-	notes := b.Notes
+	notes := append(slices.Clone(b.Notes), losses...) // what the read could not keep, and the write
 	if f := bundle.FormOf(out); formats.IsBundle(out) && f != bundle.Inqs && f != bundle.Zip {
 		if d := b.TextLoss(); d != "" { // the text is the source now: what it cannot hold of the tree is lost here
 			notes = append(append([]string{}, notes...), "the text cannot hold the document as it is: "+d)

@@ -3,6 +3,7 @@ package odf
 import (
 	"fmt"
 	"io"
+	"regexp"
 	"strings"
 
 	"github.com/LaPingvino/inquire/bundle"
@@ -15,6 +16,7 @@ import (
 // patcher is an export over the imported package (docs/DESIGN.md §7).
 type patcher struct {
 	*writer
+	marks   []office.Prop // the custom properties the edit needs (office.PatchLeading)
 	pkg     *office.Package
 	r       *reader
 	idx     *office.Index
@@ -93,6 +95,15 @@ func patch(b *bundle.Bundle, src []byte, idx *office.Index, out io.Writer) error
 	}
 	if st := p.patchMeta(p.patchStyles()); st != nil {
 		p.changed["styles.xml"] = st
+	}
+	if len(p.marks) > 0 {
+		meta, ok := p.changed["meta.xml"]
+		if !ok {
+			meta, _ = pkg.Read("meta.xml")
+		}
+		if m := withUserDefined(string(meta), p.marks); m != "" {
+			p.changed["meta.xml"] = []byte(m)
+		}
 	}
 	if len(p.newMedia) > 0 {
 		p.added = append(p.added, p.newMedia...)
@@ -216,8 +227,18 @@ func (p *patcher) patchStyles() []byte {
 		defined[fam+"/"+name] = true
 		h, ok := p.idx.Styles[fam+"/"+name]
 		cur := p.sheet.Get(fam, name)
-		if !ok || cur == nil || propsHash(cur) == h {
+		if (!ok || cur == nil || propsHash(cur) == h) &&
+			(fam != style.Paragraph || !office.LeadingLineChanged(p.r.sheet, p.sheet, name)) {
 			continue
+		}
+		if fam == style.Paragraph {
+			lineOnly := ok && office.LineOnly(p.r.sheet.Get(fam, name), cur, h, propsHash)
+			cur = office.PatchLeading(p.r.sheet, p.sheet, p.r.props, name, cur, &p.marks)
+			if lineOnly { // its line only: changed in place, all else kept
+				was := string(orig[el.Start:el.End])
+				s = strings.Replace(s, was, odfLine(was, cur), 1)
+				continue
+			}
 		}
 		x := styleXML(fam, name, cur, el.Get(Style, "display-name"), p.xname)
 		s = strings.Replace(s, string(orig[el.Start:el.End]), x, 1)
@@ -226,6 +247,9 @@ func (p *patcher) patchStyles() []byte {
 	for _, k := range p.missingStyles(defined) {
 		fam, name, _ := strings.Cut(k, "/")
 		if pr := p.sheet.Get(fam, name); pr != nil {
+			if fam == style.Paragraph {
+				pr = office.PatchLeading(p.r.sheet, p.sheet, p.r.props, name, pr, &p.marks)
+			}
 			add.WriteString(styleXML(fam, name, pr, displayNames[name], p.xname))
 		}
 	}
@@ -262,4 +286,35 @@ func (p *patcher) missingStyles(defined map[string]bool) []string {
 		}
 	}
 	return out
+}
+
+var (
+	odfLineAttrRE = regexp.MustCompile(`\s+(fo:line-height|style:line-height-at-least|style:line-spacing)="[^"]*"`)
+	paraPropsRE   = regexp.MustCompile(`<style:paragraph-properties\b[^>]*>`)
+)
+
+// odfLine is a style:style element with its line set to p's
+// (fo:line-height on its style:paragraph-properties, made when
+// missing), every other element and attribute as it was.
+func odfLine(x string, p *style.Props) string {
+	line := putLeading(p)
+	if m := paraPropsRE.FindStringIndex(x); m != nil {
+		const open = "<style:paragraph-properties"
+		tag := open + line + odfLineAttrRE.ReplaceAllString(x[m[0]+len(open):m[1]], "")
+		return x[:m[0]] + tag + x[m[1]:]
+	}
+	if line == "" {
+		return x
+	}
+	pp := "<style:paragraph-properties" + line + "/>"
+	if strings.HasSuffix(x, "/>") && !strings.Contains(x, "</style:style>") {
+		return strings.TrimSuffix(x, "/>") + ">" + pp + "</style:style>"
+	}
+	if i := strings.Index(x, "<style:text-properties"); i >= 0 {
+		return x[:i] + pp + x[i:]
+	}
+	if i := strings.LastIndex(x, "</style:style>"); i >= 0 {
+		return x[:i] + pp + x[i:]
+	}
+	return x
 }

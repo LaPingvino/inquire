@@ -361,7 +361,11 @@ func stylesXML(s *style.Sheet, page, lang, masters, outline string) []byte {
 	}
 	for _, fam := range []string{style.Paragraph, style.Character, style.Table} {
 		for _, n := range s.Names(fam) {
-			b.WriteString(styleXML(fam, n, s.Get(fam, n), displayNames[n], nil))
+			own := s.Get(fam, n)
+			if fam == style.Paragraph {
+				own, _ = s.WithExactLeading(n, own)
+			}
+			b.WriteString(styleXML(fam, n, own, displayNames[n], nil))
 		}
 	}
 	b.WriteString(extraStyles + outline)

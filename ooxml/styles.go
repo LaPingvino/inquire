@@ -167,10 +167,10 @@ func putSpacing(p *style.Props) string {
 	if p.SpaceAfter != nil {
 		a = append(a, `w:after="`+twips(p.SpaceAfter)+`"`)
 	}
-	if p.Leading != nil {
-		a = append(a, fmt.Sprintf(`w:line="%d" w:lineRule="auto"`, int(math.Round(*p.Leading*240))))
-	} else if l := lineSpacing(p); l != "" {
+	if l := lineSpacing(p); l != "" { // an office line height first, as the ODT has it
 		a = append(a, l)
+	} else if p.Leading != nil {
+		a = append(a, fmt.Sprintf(`w:line="%d" w:lineRule="auto"`, int(math.Round(*p.Leading*240))))
 	}
 	if len(a) == 0 {
 		return ""
@@ -190,10 +190,12 @@ func getSpacing(n *office.Node, p *style.Props) {
 		p.SpaceAfter = fromTwips(v)
 	}
 	readLineHeight(s, p)
+	// Word's auto line is a share of the font's own line (its ascent,
+	// descent and line gap), as ODT's percent: an office line height
 	if v := s.Get(W, "line"); v != "" && (s.Get(W, "lineRule") == "auto" || s.Get(W, "lineRule") == "") {
-		if f, err := strconv.ParseFloat(v, 64); err == nil {
-			l := math.Round(f/240*1000) / 1000
-			p.Leading = &l
+		if f, err := strconv.ParseFloat(v, 64); err == nil && f > 0 {
+			lh := strconv.FormatFloat(math.Round(f/240*1000)/10, 'f', -1, 64) + "%"
+			p.LineHeight = &lh
 		}
 	}
 }
@@ -439,7 +441,11 @@ func stylesXML(s *style.Sheet, lang string) []byte {
 		names := s.Names(fam)
 		sort.Strings(names)
 		for _, n := range names {
-			b.WriteString(styleXML(fam, n, s.Get(fam, n), fam == style.Paragraph && n == "Normal", displayNames[n]))
+			own := s.Get(fam, n)
+			if fam == style.Paragraph {
+				own, _ = s.WithExactLeading(n, own)
+			}
+			b.WriteString(styleXML(fam, n, own, fam == style.Paragraph && n == "Normal", displayNames[n]))
 		}
 	}
 	b.WriteString(plumbingStyles())
