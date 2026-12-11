@@ -33,3 +33,35 @@ func TestDialectSpelling(t *testing.T) {
 		}
 	}
 }
+
+// Named lists and counters (docs/DESIGN.md §3.9): a name used once, an
+// undefined counter used once, a continued list written from another
+// number than it goes on with.
+func TestNumberingWarnings(t *testing.T) {
+	for _, c := range []struct {
+		src   string
+		codes []string
+	}{
+		{"{list=steps}\n1. a\n2. b\n\nText.\n\n{list=steps}\n3. c\n", nil},
+		{"{list=steps}\n1. a\n2. b\n\nText.\n\n{list=step}\n3. c\n", []string{"list_name_once", "list_name_once"}},
+		{"{list=steps}\n1. a\n2. b\n\nText.\n\n{list=steps}\n1. c\n", []string{"list_continues"}},
+		{"{numbering=figur}\nA cat.\n", []string{"counter_once"}},
+		{"+++\n[styles.numbering.figur]\nformat = [\"Fig. %1\"]\n+++\n{numbering=figur}\nA cat.\n", nil},
+		{"{numbering=figure}\nA cat.\n\n{numbering=figure}\nA dog.\n", nil},
+	} {
+		b, err := bundle.ParseAs(c.src, bundle.Djot)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, p := range Run(b) {
+			switch p.Code {
+			case "list_name_once", "counter_once", "list_continues":
+				got = append(got, p.Code)
+			}
+		}
+		if strings.Join(got, " ") != strings.Join(c.codes, " ") {
+			t.Errorf("%q: %v, want %v", c.src, got, c.codes)
+		}
+	}
+}

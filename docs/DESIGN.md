@@ -622,7 +622,9 @@ Let it rest.
 
 The numbers a list is written with stay its own (the marker rule,
 §3.1): a continued list says where it goes on (`3.`), the name says
-that it is the same list. `check` warns when the two disagree (§11).
+that it is the same list. `check` warns when the two disagree
+(`list_continues`), and of a list name used once or a counter used
+once that styles.toml does not define, likely misspelt (§11).
 
 A **counter** numbers headings and paragraphs: `{numbering=chapters}`
 on a heading or a paragraph draws its number from the counter
@@ -1526,7 +1528,7 @@ prints a unified diff of what would change and exits 0 without writing.
 | `inquire accept DOC ID...` / `--all` | accepts tracked changes by id; comments are removed (§3.2) |
 | `inquire reject DOC ID...` / `--all` | rejects tracked changes by id; comments are removed |
 | `inquire styles DOC` | the resolved styles (after based-on), with where each is used |
-| `inquire check DOC` | problems: duplicate ids, unknown styles, missing assets, unknown fields, broken `#links`, footnotes without text, overflow (§5.3) |
+| `inquire check DOC` | problems: duplicate ids, unknown styles, missing assets, unknown fields, broken `#links`, footnotes without text, overflow (§5.3); a list name used once (`list_name_once`), a counter used once that styles.toml does not define (`counter_once`), a continued list written from another number than it goes on with (`list_continues`, §3.9) |
 | `inquire check DOC --glossary TERMS [--source SRC] [--lang L]` | a translation against its glossary (TOML, per target language: source term = target term or list, `*` for inflected forms): warns where a place's translation lacks the term; an `.xlf` has both sides, a document is paired with `--source` by place (TEMPLATES.md) |
 | `inquire diff A B` | block-level diff keyed by id: moved, changed, added, removed |
 | `inquire render DOC [-o out.pdf] [--report] [--fit N]` | PDF; the pages and words, `--report` what each page holds, `--fit N` a page budget (§5.3) |
