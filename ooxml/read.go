@@ -210,7 +210,22 @@ func (r *reader) readStyles(data []byte) {
 	}
 	for _, si := range r.styles {
 		fam := map[string]string{"paragraph": style.Paragraph, "character": style.Character, "table": style.Table}[si.typ]
-		if fam == "" || plumbing[si.id] || si.isDefault && fam != style.Paragraph {
+		if fam == "" {
+			continue
+		}
+		if plumbing[si.id] || si.isDefault && fam != style.Paragraph {
+			// InQuire's own stands for it, what the file says of what
+			// InQuire models over it (a header row's bold an edit wrote
+			// there); indexed as the model has it, so an edit to it is
+			// patched in
+			if d := r.sheet.Get(fam, si.id); d != nil {
+				if p := r.styleProps(si, fam); !plumbing[si.id] && (p.Border != nil || p.HeaderBold != nil) {
+					q := style.Over(*d, style.Props{Border: p.Border, HeaderBold: p.HeaderBold})
+					r.sheet.Set(fam, si.id, &q)
+					d = &q
+				}
+				r.idx.Styles[fam+"/"+si.id] = propsHash(d)
+			}
 			continue
 		}
 		p := r.styleProps(si, fam)

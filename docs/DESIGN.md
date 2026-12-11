@@ -799,8 +799,14 @@ over `w:ascii`, a theme colour over `w:val`, spacing in lines or
 `fo:font-family`, `style:use-window-font-color` over `fo:color`); the
 complex script's twin follows where the style has one (`w:szCs`,
 `w:bCs`, `w:iCs`; ODT's `-asian`/`-complex` size, weight, posture).
-What cannot change in place (a DOCX table style's header row bold, a
-file whose namespace prefixes are not the usual ones) is written anew
+A style InQuire's own stands for (DOCX's default table style, the
+plumbing ones) is indexed as the model has it, so an edit to it is
+patched in too (a DOCX table style's header row bold in its
+`w:tblStylePr w:type="firstRow"`, read back over InQuire's own); an
+edited style the patch still cannot reach is said ("edited but not
+written"), and so is an edited ODT table style (an ODT keeps its look
+on each table: the tables the patch leaves keep the old one). What cannot change in place (a file whose namespace
+prefixes are not the usual ones) is written anew
 from its props, and `convert` says so (Options.Warn: "style X is
 written anew …: what InQuire does not model in it is dropped"); nothing
 is dropped silently. The patch adds just those custom properties (meta.xml's

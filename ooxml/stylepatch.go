@@ -108,8 +108,8 @@ func patchStyle(x, fam string, was, now *style.Props) (out string, lost []string
 			}
 			x = setChild(x, []string{"tblPr"}, tblPrOrder, "tblBorders", inner(b), inner(c))
 		}
-		if (was.HeaderBold != nil && *was.HeaderBold) != (now.HeaderBold != nil && *now.HeaderBold) {
-			lost = append(lost, "its header row's bold")
+		if bold := now.HeaderBold != nil && *now.HeaderBold; (was.HeaderBold != nil && *was.HeaderBold) != bold {
+			x = setHeaderBold(x, bold)
 		}
 	}
 	return x, lost
@@ -251,4 +251,57 @@ func insertChild(x string, box *office.Node, off int, order map[string]int, name
 	}
 	close := strings.LastIndex(x[:end], "</")
 	return x[:close] + el + x[close:]
+}
+
+// setHeaderBold is the table style x with its first row's bold set
+// (w:tblStylePr w:type="firstRow", its w:rPr's w:b), in place: the
+// elements made when missing, in their schema place (pPr, rPr, …).
+func setHeaderBold(x string, bold bool) string {
+	b := "<w:b/>"
+	if !bold {
+		b = `<w:b w:val="0"/>`
+	}
+	st, off := styleNode(x)
+	if st == nil {
+		return x
+	}
+	var row *office.Node
+	for _, c := range st.Children(W, "tblStylePr") {
+		if c.Get(W, "type") == "firstRow" {
+			row = c
+		}
+	}
+	if row == nil {
+		i := strings.LastIndex(x, "</w:style>")
+		return x[:i] + `<w:tblStylePr w:type="firstRow"><w:rPr>` + b + `</w:rPr></w:tblStylePr>` + x[i:]
+	}
+	at := func(n *office.Node) (int, int) { return n.Start - off, n.End - off }
+	if rp := row.Child(W, "rPr"); rp != nil {
+		if el := rp.Child(W, "b"); el != nil {
+			i, j := at(el)
+			return x[:i] + b + x[j:]
+		}
+		i, j := at(rp)
+		tag := office.StartTag(x[i:j])
+		if strings.HasSuffix(tag, "/>") {
+			return x[:i] + "<w:rPr>" + b + "</w:rPr>" + x[j:]
+		}
+		k := i + len(tag)
+		for _, n := range []string{"rStyle", "rFonts"} { // (before w:b)
+			if el := rp.Child(W, n); el != nil {
+				_, k = at(el)
+			}
+		}
+		return x[:k] + b + x[k:]
+	}
+	i, j := at(row)
+	tag := office.StartTag(x[i:j])
+	if strings.HasSuffix(tag, "/>") {
+		return x[:i] + strings.TrimSuffix(tag, "/>") + "><w:rPr>" + b + "</w:rPr></w:tblStylePr>" + x[j:]
+	}
+	k := i + len(tag)
+	if pp := row.Child(W, "pPr"); pp != nil {
+		_, k = at(pp)
+	}
+	return x[:k] + "<w:rPr>" + b + "</w:rPr>" + x[k:]
 }

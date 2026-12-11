@@ -220,6 +220,7 @@ func (p *patcher) patchStyles() []byte {
 	if err != nil || t.Root() == nil {
 		return nil
 	}
+	p.tableStylesEdited()
 	s := string(orig)
 	prefixed := strings.Contains(s, `xmlns:fo="`+FO+`"`) && strings.Contains(s, `xmlns:style="`+Style+`"`)
 	defined := map[string]bool{}
@@ -227,8 +228,15 @@ func (p *patcher) patchStyles() []byte {
 		fam := map[string]string{"paragraph": style.Paragraph, "text": style.Character, "table": style.Table}[el.Get(Style, "family")]
 		name := p.r.styleName(fam, el.Get(Style, "name"))
 		defined[fam+"/"+name] = true
+		if fam == style.Table {
+			continue // (said by tableStylesEdited)
+		}
 		h, ok := p.idx.Styles[fam+"/"+name]
 		cur := p.sheet.Get(fam, name)
+		if !ok && cur != nil && fam != "" && propsHash(cur) != propsHash(p.r.sheet.Get(fam, name)) {
+			p.warn("style " + name + " is edited but not written: the file's style is not one InQuire read")
+			continue
+		}
 		if (!ok || cur == nil || propsHash(cur) == h) &&
 			(fam != style.Paragraph || !office.LeadingLineChanged(p.r.sheet, p.sheet, name)) {
 			continue
@@ -290,4 +298,17 @@ func (p *patcher) missingStyles(defined map[string]bool) []string {
 		}
 	}
 	return out
+}
+
+// tableStylesEdited says the table styles an edit changed: an ODT keeps
+// a table style's look (its borders, its header row's bold) on each
+// table, so a patch gives it only to the tables it writes anew; the
+// others keep the old look.
+func (p *patcher) tableStylesEdited() {
+	for _, n := range p.sheet.Names(style.Table) {
+		if propsHash(p.sheet.Get(style.Table, n)) != propsHash(p.r.sheet.Get(style.Table, n)) {
+			p.warn("table style " + n + " is edited, but an ODT keeps a table style's look on each table: " +
+				"the tables the edit did not touch keep their old look")
+		}
+	}
 }

@@ -211,7 +211,15 @@ func (r *reader) styles(root *office.Node) {
 		s := r.named[k]
 		fam := map[string]string{"paragraph": style.Paragraph, "text": style.Character}[s.Get(Style, "family")]
 		name := r.styleName(fam, s.Get(Style, "name"))
-		if fam == "" || plumbing[name] {
+		if fam == "" {
+			continue
+		}
+		if plumbing[name] {
+			// not read (InQuire's own stands for it), but indexed as the
+			// model has it, so an edit to it is patched in
+			if d := r.sheet.Get(fam, name); d != nil {
+				r.idx.Styles[fam+"/"+name] = propsHash(d)
+			}
 			continue
 		}
 		var p style.Props

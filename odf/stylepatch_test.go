@@ -154,3 +154,31 @@ func TestGrownLinePatch(t *testing.T) {
 		t.Errorf("Heading back with a line of its own: %s", *q.LineHeight)
 	}
 }
+
+// An ODT keeps a table style's look on each table: an edit to it cannot
+// reach the tables a patch leaves, and the export says so.
+func TestStylePatchTableODT(t *testing.T) {
+	src, err := os.ReadFile("../internal/office/testdata/client.odt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := Read(src, Options{Passthrough: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := style.Props{}
+	if q := b.Styles.Get(style.Table, "Table"); q != nil {
+		p = *q
+	}
+	border := "2pt #FF0000"
+	p.Border = &border
+	b.Styles.Set(style.Table, "Table", &p)
+	var out bytes.Buffer
+	var warned []string
+	if err := ExportWarn(b, &out, func(l string) { warned = append(warned, l) }); err != nil {
+		t.Fatal(err)
+	}
+	if len(warned) != 1 || !strings.Contains(warned[0], "table style Table is edited") {
+		t.Errorf("warned: %q", warned)
+	}
+}

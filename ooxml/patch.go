@@ -330,6 +330,10 @@ func (p *patcher) patchStyles() []byte {
 		defined[fam+"/"+id] = true
 		h, ok := p.idx.Styles[fam+"/"+id]
 		cur := p.sheet.Get(fam, id)
+		if !ok && cur != nil && fam != "" && propsHash(cur) != propsHash(p.r.sheet.Get(fam, id)) {
+			p.warn("style " + id + " is edited but not written: the file's style is not one InQuire read")
+			continue
+		}
 		if (!ok || cur == nil || propsHash(cur) == h) &&
 			(fam != style.Paragraph || !office.LeadingLineChanged(p.r.sheet, p.sheet, id)) {
 			continue

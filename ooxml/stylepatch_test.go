@@ -80,14 +80,14 @@ func TestStylePatchInPlace(t *testing.T) {
 	}
 }
 
-// What cannot change in place (a table style's header row) is written
-// anew, and said.
-func TestStylePatchWarns(t *testing.T) {
+// A table style's borders and header row change in place.
+func TestStylePatchTable(t *testing.T) {
 	x := `<w:style w:type="table" w:styleId="Grid"><w:name w:val="Grid"/><w:uiPriority w:val="59"/></w:style>`
 	was := &style.Props{}
 	bold := true
-	if _, lost := patchStyle(x, style.Table, was, &style.Props{HeaderBold: &bold}); len(lost) == 0 {
-		t.Error("the header row's bold changed in place")
+	if out, lost := patchStyle(x, style.Table, was, &style.Props{HeaderBold: &bold}); len(lost) > 0 ||
+		!strings.HasSuffix(out, `<w:uiPriority w:val="59"/><w:tblStylePr w:type="firstRow"><w:rPr><w:b/></w:rPr></w:tblStylePr></w:style>`) {
+		t.Errorf("the header row's bold not in place (%v):\n%s", lost, out)
 	}
 	border := "0.5pt #888888"
 	out, lost := patchStyle(x, style.Table, was, &style.Props{Border: &border})
@@ -128,5 +128,43 @@ func TestStylePatchWarnsExport(t *testing.T) {
 	}
 	if len(warned) != 1 || !strings.Contains(warned[0], "style Heading1 is written anew") {
 		t.Errorf("warned: %q", warned)
+	}
+}
+
+// client.docx's default table style "Table" stands for InQuire's own,
+// yet an edit to it reaches the file: indexed as the model has it, its
+// header row's bold changed in place (the cell margins and the row's
+// border kept), and read back.
+func TestStylePatchDefaultTable(t *testing.T) {
+	src, err := os.ReadFile("../internal/office/testdata/client.docx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := Read(src, Options{Passthrough: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := *b.Styles.Get(style.Table, "Table")
+	bold := p.HeaderBold == nil || !*p.HeaderBold
+	p.HeaderBold = &bold
+	b.Styles.Set(style.Table, "Table", &p)
+	var out bytes.Buffer
+	var warned []string
+	if err := ExportWarn(b, &out, func(l string) { warned = append(warned, l) }); err != nil {
+		t.Fatal(err)
+	}
+	back, err := Read(out.Bytes(), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := back.Styles.Get(style.Table, "Table")
+	if q == nil || (q.HeaderBold != nil && *q.HeaderBold) != bold {
+		_, parts := officetest.Parts(t, out.Bytes())
+		t.Errorf("header bold %v not written (warned %q):\n%s", bold, warned, styleEl(string(parts["word/styles.xml"]), "Table"))
+	}
+	_, parts := officetest.Parts(t, out.Bytes())
+	tb := styleEl(string(parts["word/styles.xml"]), "Table")
+	if len(warned) > 0 || !strings.Contains(tb, "<w:tblCellMar>") || !strings.Contains(tb, `<w:bottom w:val="single" />`) {
+		t.Errorf("warned %q:\n%s", warned, tb)
 	}
 }
