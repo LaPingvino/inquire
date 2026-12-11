@@ -562,7 +562,7 @@ func regroup(bs []*model.Block) []*model.Block {
 					lines = append(lines, "")
 				}
 			}
-			out = append(out, &model.Block{Kind: model.Code, Text: strings.Join(lines, "\n")})
+			out = append(out, &model.Block{Kind: model.Code, Text: strings.Join(lines, "\n") + "\n"})
 			i = j - 1
 			continue
 		}

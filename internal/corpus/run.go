@@ -288,10 +288,7 @@ func clone(b *bundle.Bundle) *bundle.Bundle {
 	for k, v := range b.Files {
 		c.Files[k] = v
 	}
-	c.Doc = &model.Doc{Blocks: b.Doc.Blocks}
-	if b.Content != "" {
-		c.Reparse()
-	}
+	c.Doc = &model.Doc{Blocks: model.CloneBlocks(b.Doc.Blocks)}
 	return &c
 }
 

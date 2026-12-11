@@ -340,6 +340,9 @@ func (c *conv) table(n *east.Table) *model.Block {
 				if ins[i].Kind == model.CodeSpan {
 					ins[i].Text = strings.ReplaceAll(ins[i].Text, `\|`, "|")
 				}
+				if ins[i].Kind == model.RawInline && ins[i].URL == "html" && brTag(ins[i].Text) {
+					ins[i] = model.Inline{Kind: model.HardBreak} // a line break in a cell, as the writer spells it
+				}
 			}
 			row = append(row, trimSpace(ins))
 		}
@@ -353,6 +356,12 @@ func (c *conv) table(n *east.Table) *model.Block {
 		}
 	}
 	return b
+}
+
+// brTag reports whether raw HTML is a <br> tag.
+func brTag(s string) bool {
+	s = strings.ToLower(strings.Join(strings.Fields(s), ""))
+	return s == "<br>" || s == "<br/>"
 }
 
 // trimSpace is inlines without the spaces at their ends (a cell's, as

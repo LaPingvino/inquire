@@ -147,6 +147,11 @@ type Bundle struct {
 	Built []*model.Block
 
 	original string // Content as loaded
+
+	// tree: the document is a tree (a reader's, a .inqs file's), not
+	// its text parsed; docText is the Content Doc stands for
+	tree    bool
+	docText string
 }
 
 // New is an empty document.
@@ -217,9 +222,6 @@ func ParseAs(text string, d Dialect) (*Bundle, error) {
 	b.Reparse()
 	return b, nil
 }
-
-// Reparse parses Content again (after an edit).
-func (b *Bundle) Reparse() { b.Doc = b.ParseText(b.Content) }
 
 // Changed reports whether Content differs from what was loaded.
 func (b *Bundle) Changed() bool { return b.Content != b.original }

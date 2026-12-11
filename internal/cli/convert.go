@@ -181,10 +181,16 @@ func writeOut(e *Env, c *ctx, b *bundle.Bundle, out string, opt formats.Options)
 		return err
 	}
 	res := map[string]any{"out": out, "written": true}
-	if len(b.Notes) > 0 { // what the read could not keep: said, never silent
-		res["warnings"] = b.Notes
+	notes := b.Notes
+	if f := bundle.FormOf(out); formats.IsBundle(out) && f != bundle.Inqs && f != bundle.Zip {
+		if d := b.TextLoss(); d != "" { // the text is the source now: what it cannot hold of the tree is lost here
+			notes = append(append([]string{}, notes...), "the text cannot hold the document as it is: "+d)
+		}
+	}
+	if len(notes) > 0 { // what the read could not keep: said, never silent
+		res["warnings"] = notes
 		if !c.json {
-			for _, n := range b.Notes {
+			for _, n := range notes {
 				fmt.Fprintln(e.Stderr, "inquire: warning:", n)
 			}
 		}

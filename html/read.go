@@ -1003,7 +1003,9 @@ func (im *Importer) pre(n *xhtml.Node) *model.Block {
 		}
 	}
 	text := strings.ReplaceAll(strings.ReplaceAll(textOf(n), "\r\n", "\n"), "\r", "\n") // a line end is one
-	b.Text = strings.TrimSuffix(strings.TrimPrefix(text, "\n"), "\n")
+	if b.Text = strings.TrimPrefix(text, "\n"); b.Text != "" && !strings.HasSuffix(b.Text, "\n") {
+		b.Text += "\n" // a code block's lines each end with one, as the model has them
+	}
 	return b
 }
 

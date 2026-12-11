@@ -102,7 +102,8 @@ func (b *Bundle) SetDialect(d Dialect) {
 	if d == b.Dialect {
 		return
 	}
-	b.Content = WriteIn(b.Doc.Blocks, d)
+	bs := b.Doc.Blocks
+	b.Content = WriteIn(bs, d)
 	b.Dialect = d
 	if b.FrontYAML || b.kindGuessed && b.Front == "" {
 		b.Front = b.encodedFront()
@@ -112,6 +113,10 @@ func (b *Bundle) SetDialect(d Dialect) {
 		b.FrontYAML = false
 		b.kindGuessed = false
 		b.metaRead = b.Meta
+	}
+	if b.tree { // the same tree, spelled anew
+		b.setTree(bs)
+		return
 	}
 	b.Reparse()
 }

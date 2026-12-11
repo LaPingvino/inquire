@@ -78,7 +78,7 @@ func TestReadItemIDOnItsBlock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d := sexpr.TreeDiff(b.Built, b.Doc.Blocks); d != "" {
+	if d := sexpr.TreeDiff(b.Built, b.TextTree()); d != "" {
 		t.Error(d)
 	}
 	if !strings.Contains(b.Content, "{#note-1}") {

@@ -9,19 +9,24 @@ import (
 
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/formats"
+	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/sexpr"
 )
 
-// sameTree is the model-identity check of a reader (docs/DESIGN.md
-// §3.8): the tree it built and the tree its Djot text parses to must be
-// the same, but for what Normalize says no writer can see. A difference
-// is a tree the Djot encodes flat and reads back slightly wrong; the
-// error is its one-line structural path.
+// sameTree is the model-identity checks of a reader (docs/DESIGN.md
+// §3.8): its document is the tree it built, exactly; and the tree its
+// Djot text parses to is that tree, but for what Normalize says no
+// writer can see. A difference in the second is a tree the Djot encodes
+// flat and reads back slightly wrong; the error is its one-line
+// structural path.
 func sameTree(b *bundle.Bundle) error {
 	if b.Built == nil {
 		return nil // read from text: there is no other tree
 	}
-	if d := sexpr.TreeDiff(b.Built, b.Doc.Blocks); d != "" {
+	if d := sexpr.Diff(sexpr.DocNode(b.Built), sexpr.DocNode(b.Doc.Blocks)); d != "" {
+		return errors.New("the reader's tree ≠ the document: " + d)
+	}
+	if d := sexpr.TreeDiff(b.Built, b.TextTree()); d != "" {
 		return errors.New("the reader's tree ≠ its Djot's: " + d)
 	}
 	return nil
@@ -68,8 +73,10 @@ func sameBundles(b *bundle.Bundle, p, format, dir string) error {
 }
 
 // sameBundle is the bundle-level identity check: the bundle written as
-// .inqs, as a zipped .inq and as a folder, and read back, is the same
-// bundle (document, meta, every layer, every file).
+// .inqs and as a zipped .inq, and read back, is the same bundle
+// (document, meta, every layer, every file), with no normalising; as a
+// folder, its document is the one its Djot reads back (Djot is the
+// folder's source), the rest the same.
 func sameBundle(b *bundle.Bundle, dir string) error {
 	want := b.Node(bundle.Hashed)
 	back, err := bundle.ParseInqs(b.Inqs(bundle.Embedded))
@@ -97,7 +104,9 @@ func sameBundle(b *bundle.Bundle, dir string) error {
 	if back, err = bundle.Load(folder); err != nil {
 		return errors.New("folder: " + err.Error())
 	}
-	if d := sexpr.Diff(want, back.Node(bundle.Hashed)); d != "" {
+	asText := *b
+	asText.Doc = &model.Doc{Blocks: b.TextTree()}
+	if d := sexpr.Diff(asText.Node(bundle.Hashed), back.Node(bundle.Hashed)); d != "" {
 		return errors.New("folder: " + d)
 	}
 	return nil

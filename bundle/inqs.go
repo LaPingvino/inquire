@@ -35,16 +35,6 @@ const (
 	Hashed
 )
 
-// SetBlocks makes the document these blocks: Content is them written
-// in the bundle's dialect, Doc that text parsed, and Built keeps the
-// tree itself (a reader's last step), for the identity check to compare
-// with Doc.
-func (b *Bundle) SetBlocks(bs []*model.Block) {
-	b.Content = b.WriteBlocks(bs)
-	b.Reparse()
-	b.Built = bs
-}
-
 // Node is the bundle as one s-expression: (inqs (meta …) (doc …)
 // (data …) (styles …) (layout …) (assets …)), the document near the top
 // and the files last.
@@ -56,7 +46,7 @@ func (b *Bundle) Node(files Files) sexpr.Node {
 	if m := metaNode(b.Meta); len(m.Items) > 1 {
 		n.Items = append(n.Items, m)
 	}
-	var blocks []*model.Block // the document as the commands see it: its text parsed
+	var blocks []*model.Block // the document: the tree itself, or its text parsed
 	if b.Doc != nil {
 		blocks = b.Doc.Blocks
 	}
@@ -262,9 +252,6 @@ func (b *Bundle) loadInqs(text string, zip map[string][]byte) error {
 	b.metaRead = b.Meta
 	b.SetBlocks(blocks)
 	b.original = b.Content
-	if d := sexpr.TreeDiff(blocks, b.Doc.Blocks); d != "" {
-		b.Notes = append(b.Notes, "a tree its text cannot hold as it is: "+d)
-	}
 	return nil
 }
 

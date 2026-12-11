@@ -177,7 +177,7 @@ func (mw *mdWriter) attrLine(a model.Attr) string {
 }
 
 func (mw *mdWriter) heading(bl *model.Block) string {
-	text := strings.ReplaceAll(mw.inlines(bl.Inlines), "\n", " ")
+	text := strings.ReplaceAll(mw.inlines(onOneLine(bl.Inlines, model.T(" "))), "\n", " ")
 	h := strings.Repeat("#", min(max(bl.Level, 1), 6)) + " " + text
 	a := bl.Attr
 	if !mw.opt.Attributes && a.ID != "" && a.ID == model.Slug(model.PlainText(bl.Inlines)) {
@@ -336,18 +336,25 @@ func (mw *mdWriter) table(bl *model.Block) string {
 	return out.String()
 }
 
-// cell is a table cell's inlines on one line, | escaped.
+// cell is a table cell's inlines on one line, | escaped: a line break
+// in it, at any depth, is <br>.
 func (mw *mdWriter) cell(ins []model.Inline) string {
-	var flat []model.Inline
-	for _, in := range ins {
+	return strings.ReplaceAll(mw.inlines(onOneLine(ins, model.Inline{Kind: model.RawInline, URL: "html", Text: "<br>"})), "|", `\|`)
+}
+
+// onOneLine is inlines with their soft breaks spaces and their hard
+// breaks hard, at any depth: for what Markdown writes on one line.
+func onOneLine(ins []model.Inline, hard model.Inline) []model.Inline {
+	out := make([]model.Inline, len(ins))
+	for i, in := range ins {
 		switch in.Kind {
 		case model.SoftBreak:
-			flat = append(flat, model.T(" "))
+			in = model.T(" ")
 		case model.HardBreak:
-			flat = append(flat, model.Inline{Kind: model.RawInline, URL: "html", Text: "<br>"})
-		default:
-			flat = append(flat, in)
+			in = hard
 		}
+		in.Children = onOneLine(in.Children, hard)
+		out[i] = in
 	}
-	return strings.ReplaceAll(mw.inlines(flat), "|", `\|`)
+	return out
 }

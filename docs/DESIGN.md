@@ -551,24 +551,34 @@ form for each tree, a list on one line when it fits in 100 columns and
 holds no blocks (a paragraph always on one line, as its text is), else a
 child to a line. Writing and reading back gives the same model, field
 for field (`sexpr` tests every kind with every field set, and fails when
-the model gains a field the form does not know). A bundle holds its
-document as Djot (the commands edit that text in place), so the tree a
-`.inqs` or `.inq` gives is the one its Djot reads back, which paths,
-`get --inqs` and the next write see; where Djot cannot hold a tree read
-from one as it is, the read says so in its notes, with the path.
+the model gains a field the form does not know).
+
+A `.inqs` file and a zipped `.inq` (its `content.inqs`) have no Djot
+source: their document is the tree they say, exactly, with nothing
+normalised, and so is the document a reader builds (`Bundle.SetBlocks`).
+Djot is the source only of a folder and a single `.dj` (or `.md`) file.
+Such a bundle still keeps its tree written as Djot (`Content`), for the
+commands that edit text: an edit reads back only the blocks whose text it
+changed, and every other block stays the tree's own. Writing the tree as
+Djot (a folder, a `.dj`, a `.md`) is where what Djot cannot hold is lost,
+and `convert` says so, with the path (`Bundle.TextLoss`, principle 7);
+any reader → `.inqs` → model gives the reader's tree back unchanged.
 
 **The identity check.** The corpus (docs/CORPUS.md) checks every file,
 by every reader, twice:
 
-* `tree`: the tree the reader built (`Bundle.Built`, kept by
-  `SetBlocks`) is the tree its Djot reads back. A difference is one
-  structural path, not a dump:
+* `tree`: the document is the tree the reader built (`Bundle.Built`),
+  exactly; and the tree its Djot reads back is that tree, but for the
+  differences below. A difference is one structural path, not a dump:
   `doc/list[2]/item[0]/list[1]: :number "i" ≠ "a"`.
-* `bundle`: the bundle written as `.inqs`, as `.inq` and as a folder and
-  read back is the same bundle: document, meta, every layer, every file.
+* `bundle`: the bundle written as `.inqs` and as `.inq` and read back is
+  the same bundle, with nothing normalised: document, meta, every layer,
+  every file; written as a folder, its document is the one its Djot
+  reads back, and the rest the same.
 
-A few differences are let through, each a place Djot has no way to say
-something or no writer could see it (`sexpr.Normalize`): text runs side
+In the Djot comparison only (never for `.inqs`) a few differences are
+let through, each a place Djot has no way to say something or no
+writer could see it (`sexpr.Normalize`): text runs side
 by side are one run; a soft break right after a hard break is none;
 line breaks at a block's end, spaces at its start and end, and a
 paragraph left with nothing in it are none; an alignment that leaves
