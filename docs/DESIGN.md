@@ -573,9 +573,11 @@ by side are one run; a soft break right after a hard break is none;
 line breaks at a block's end, spaces at its start and end, and a
 paragraph left with nothing in it are none; an alignment that leaves
 every column as it is, is none; a list with an item of more than one
-block is loose (Djot's definition); a line break in a heading or a
-table cell is a space (they are one line in Djot); a list with no items
-is none; a code block's text ends with one line end. What the check
+block is loose (Djot's definition), and one of one item of one block
+tight; a line break in a heading or a table cell is a space (they are
+one line in Djot); a list with no items is none; a code block's text
+ends with one line end; adjacent emphasis, strong, sub, superscript or
+code of one kind without attributes are one (`^a^^b^` is `^ab^`). What the check
 found when it was built, each fixed with a test: a hard break and a
 line end that split a paragraph; a break at a paragraph's end, in a
 heading or in a cell written as a stray `\`; emphasis in emphasis
@@ -585,8 +587,13 @@ comment and its reply on the same words (`{=={==x==}==}`) closed early;
 the emphasis around the link; a cell or a paragraph of a no-break space
 read as empty; code in a footnote losing its indentation; a class that
 is no name (CSS in a class attribute) not read back; a link's address
-with a space losing its backslashes (`..\..\Dip, Caesar.doc`); and an
-`<li>`'s attributes moving to its paragraph. Known: a tab at the start
+with a space losing its backslashes (`..\..\Dip, Caesar.doc`), or with
+a `]` closing the span around it; emphasis inside emphasis closing
+early; a code span with a space at both edges losing them; an escaped
+backtick in a table cell opening a code span over the next `|`; a
+`<pre>`'s CRLF line ends and an `alt`'s line indentation, which Djot
+cannot hold; and an `<li>`'s attributes moving to its paragraph (or,
+with an id of its own, to a div around its blocks). Known: a tab at the start
 of a line of text, which Djot strips and cannot escape.
 
 ## 4. Layer 2: styles (`styles.toml`)
