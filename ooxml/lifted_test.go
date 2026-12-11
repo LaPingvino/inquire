@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/internal/office"
 	"github.com/LaPingvino/inquire/internal/office/officetest"
 	"github.com/LaPingvino/inquire/layout"
 )
@@ -98,5 +99,41 @@ func TestLiftedTextFrameDOCX(t *testing.T) {
 	f, ok := back.Layout.Anchored("Photo")
 	if !ok || f.Anchor != layout.AnchorParagraph || f.HPos != "center" || f.Z != 5 {
 		t.Errorf("frame back as %+v", f)
+	}
+}
+
+// 0.9.0 wrote the page frames waiting for the first paragraph in the
+// lifted text frame's text box: they read back before it, not inside.
+func TestLiftedTextFrame090DOCX(t *testing.T) {
+	doc := strings.Replace(officetest.ReservePhotoDocs()["first"], "![](photo.png){width=5cm}\n", "![](photo.png){width=5cm}\n\nCaption.\n", 1)
+	out := export(t, officetest.ReservePhotoBundle(t, doc))
+	names, parts := officetest.Parts(t, out)
+	d := string(parts["word/document.xml"])
+	body := strings.Index(d, "<w:body>")
+	run := strings.Index(d[body:], "<w:r>") + body
+	end := strings.Index(d[run:], "</w:r><w:r><mc:AlternateContent") + run + len("</w:r>")
+	box := strings.Index(d[end:], "<w:txbxContent><w:p>") + end + len("<w:txbxContent><w:p>") // the photo's
+	if run < body || end < run || box < end || !strings.Contains(d[run:end], `name="Reserve"`) {
+		t.Fatalf("not the form expected:\n%.3000s", d)
+	}
+	if i := strings.Index(d[box:], "</w:pPr>"); i >= 0 && i < strings.Index(d[box:], "<w:r>") {
+		box += i + len("</w:pPr>")
+	}
+	d = d[:run] + d[end:box] + d[run:end] + d[box:]
+	var ps []office.Part
+	for _, n := range names {
+		data := parts[n]
+		if n == "word/document.xml" {
+			data = []byte(d)
+		}
+		ps = append(ps, office.Part{Name: n, Data: data})
+	}
+	back, err := Read(officetest.Zip(t, false, ps...), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if layout.FrameOf(back.Doc.Blocks[0]) != "Reserve" || layout.FrameOf(back.Doc.Blocks[1]) != "Photo" ||
+		len(back.Doc.Blocks[1].Children) != 2 {
+		t.Errorf("read back:\n%s", back.Content)
 	}
 }

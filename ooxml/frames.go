@@ -366,7 +366,16 @@ func (r *reader) hostParagraph(e *office.Node, slot int) item {
 	if lifted != nil && !slices.Contains(hosted, lifted) { // (a text box is hosted as such)
 		hosted = append(hosted, lifted)
 	}
+	if lifted != nil && !r.inFrame {
+		if stray := strayPageFrames(lifted); len(stray) > 0 { // 0.9.0's: before it, as they were meant
+			i := slices.Index(hosted, lifted)
+			hosted = slices.Concat(hosted[:i], stray, hosted[i:])
+		}
+	}
 	for _, c := range hosted {
+		if r.hosted[c] {
+			continue // read already (strayPageFrames)
+		}
 		if r.inFrame && drawingKind(frameDrawing(c)) != "text" {
 			continue // a picture in a text box's text stays in its line
 		}
@@ -390,6 +399,29 @@ func (r *reader) hostParagraph(e *office.Node, slot int) item {
 		it.block.Text = "" // its text is its frames'
 	}
 	return it
+}
+
+// strayPageFrames are the frames placed on the page that a lifted text
+// box's first paragraph anchors: 0.9.0 wrote the page frames waiting for
+// the body's first paragraph there, in the text of the frame it lifted
+// into it; they are read as the holding paragraph's.
+func strayPageFrames(lifted *office.Node) []*office.Node {
+	d := frameDrawing(lifted)
+	if d == nil || drawingKind(d) != "text" {
+		return nil
+	}
+	els := majors(d.Find(W, "txbxContent"))
+	if len(els) == 0 || !els[0].Is(W, "p") {
+		return nil
+	}
+	var out []*office.Node
+	for _, c := range hostedFrames(els[0]) {
+		a := frameDrawing(c).Child(WP, "anchor")
+		if a != nil && a.Child(WP, "positionH").Get("", "relativeFrom") == "page" && a.Child(WP, "positionV").Get("", "relativeFrom") == "page" {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 func isFrame(b *model.Block) bool {
