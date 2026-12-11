@@ -278,10 +278,10 @@ func readDecls(p *style.Props, body string) {
 				p.Font = str(first)
 			}
 		case "font-weight":
-			switch {
-			case v == "bold" || v == "bolder" || v == "700":
+			switch v {
+			case "bold", "bolder", "700":
 				p.Bold = &t
-			case v == "normal" || v == "400":
+			case "normal", "400":
 				p.Bold = &f
 			default:
 				if w, err := style.ParseWeight(v); err == nil {

@@ -72,6 +72,19 @@ func (p *pdfWriter) weightedFace(name string, weight int) string {
 	}
 	face := "fam" + strconv.Itoa(len(p.famData)+1)
 	p.famFace[key] = face
+	data := p.slots(face, name, reg, weight, named, asked, namedItalic)
+	p.famData[face] = data
+	for st, d := range data {
+		canvas.AddFont(p.d, face, st, d)
+	}
+	p.has[face] = glyphs(data[""])
+	return face
+}
+
+// slots are a family's four PDF faces (regular, bold, italic, bold
+// italic) from its face nearest the weight asked, each said when it is
+// not the one asked (faceNotes).
+func (p *pdfWriter) slots(face, name string, reg FaceFound, weight, named, asked int, namedItalic bool) map[string][]byte {
 	data := map[string][]byte{}
 	for _, sl := range []struct {
 		style  string
@@ -80,6 +93,7 @@ func (p *pdfWriter) weightedFace(name string, weight int) string {
 	}{{"", asked, namedItalic}, {"B", boldOf(asked), namedItalic}, {"I", asked, true}, {"BI", boldOf(asked), true}} {
 		got := reg
 		if sl.style != "" {
+			var ok bool
 			if got, ok = p.f.Face(name, sl.weight, sl.italic); !ok || got.Data == nil || canvas.ShaperOf(got.Data) == nil {
 				got = reg // as before: bold as the regular face when there is none
 			}
@@ -102,12 +116,7 @@ func (p *pdfWriter) weightedFace(name string, weight int) string {
 				familyOf(name, reg), weightName(sl.weight, sl.italic), got.Family, got.Sub, weightName(got.Weight, got.Italic))}
 		}
 	}
-	p.famData[face] = data
-	for st, d := range data {
-		canvas.AddFont(p.d, face, st, d)
-	}
-	p.has[face] = glyphs(data[""])
-	return face
+	return data
 }
 
 // familyOf is the family a name asks for ("Lato" of "Lato Light").

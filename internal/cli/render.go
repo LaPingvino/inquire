@@ -11,17 +11,18 @@ import (
 
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/check"
+	"github.com/LaPingvino/inquire/check/printcheck"
 	"github.com/LaPingvino/inquire/render"
 )
 
 func init() {
-	renderProblems = func(b *bundle.Bundle) []check.Problem {
+	renderProblems = func(b *bundle.Bundle, s check.Settings) []check.Problem {
 		var buf bytes.Buffer
 		res, err := render.PDF(b, &buf, render.Options{})
 		if err != nil {
 			return []check.Problem{{Severity: check.Error, Code: "render_failed", Message: err.Error()}}
 		}
-		return layoutProblems(res)
+		return append(layoutProblems(res), printcheck.Run(b, res, s)...)
 	}
 }
 
@@ -137,7 +138,7 @@ func cmdRender(e *Env, c *ctx) error {
 	if fitRes != nil {
 		text.WriteString(fitRes.Message + "\n")
 	}
-	if ps := renderWarnings(b, res); len(ps) > 0 {
+	if ps, _ := check.Apply(renderWarnings(b, res), check.SettingsOf(b)); len(ps) > 0 { // [check] ignore keeps them quiet
 		result["problems"] = ps
 		if !c.json {
 			for _, p := range ps {

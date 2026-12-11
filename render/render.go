@@ -842,3 +842,18 @@ func listMarks(b *model.Block) []string {
 	}
 	return marks
 }
+
+// Margins are the page's margins in points (top, right, bottom, left),
+// as the text is laid out in them.
+func Margins(b *bundle.Bundle) units.Box {
+	w, _ := PageSize(b)
+	return margins(b, w)
+}
+
+// InsideMargin is the margin on the binding's side, in points, and how
+// it comes about: the smaller of left and right (a recto's inside is its
+// left, a verso's its right).
+func InsideMargin(b *bundle.Bundle) (float64, string) {
+	m := Margins(b)
+	return min(m[1], m[3]), "the smaller of left and right"
+}

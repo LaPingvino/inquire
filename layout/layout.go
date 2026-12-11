@@ -131,6 +131,9 @@ type Layout struct {
 	// Frames are the anchored frames: placed by the blocks that name
 	// them (frame=name), not by a master
 	AnchoredFrames []Frame `toml:"frames"`
+	// Check is how `inquire check` checks the document (docs/CHECKS.md):
+	// it travels with it; the command's flags override it
+	Check *Check `toml:"check,omitempty"`
 	// Unknown are the keys layout.toml has that InQuire does not read (a
 	// typo, another program's name): check and render say them
 	Unknown []tomlkeys.Key `toml:"-"`

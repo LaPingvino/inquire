@@ -52,15 +52,94 @@ an error, `--ignore` drops it.
 | `unknown_profile` | warning | a check profile that does not exist |
 | `check_setting` | warning | a `[check]` setting that cannot be read |
 
+## Settings: the flags and `[check]`
+
+```
+inquire check --strict doc.dj                    # a warning fails too (exit 1)
+inquire check --ignore font_stand_in,unused_note doc.dj
+inquire check --error unknown_property doc.dj    # this one is an error here
+inquire check --profile print doc.dj             # heavier checks
+```
+
+The same settings travel with the document, in layout.toml's `[check]`
+(in front matter `[check]` or `[layout.check]`):
+
+```toml
+[check]
+profile = "kdp"          # print | kdp
+strict = true
+ignore = ["font_stand_in"]
+error = ["missing_asset"]
+bleed = "0.125in"        # the page is the trim and this much past it on each side
+safe = "0.25in"          # how far inside the trim ink stays (default: the profile's)
+dpi = 300                # the least resolution of a picture as placed
+```
+
+A flag given is over the setting it names (`--strict=false` too; a list
+given replaces the document's). A code `check` does not have, in either,
+warns `unknown_check_code` (with the one meant); a profile that does not
+exist, `unknown_profile`. `render` leaves out what `[check] ignore`
+names from the warnings it prints too.
+
 ## Profiles
 
 A profile is a set of heavier checks switched on by name
-(`--profile print`, or `[check] profile = "print"`).
+(`--profile print`, or `[check] profile = "print"`). They are measured
+on the pages as laid out, so `check` lays the document out (as it does
+anyway, for overflow) and looks at what is drawn.
 
 | Code | Profile | Severity | Means |
 |---|---|---|---|
-| `low_resolution` | print | warning | a picture under the profile's resolution (300 dpi) at the size it is placed |
-| `in_bleed` | print | warning | ink in the bleed that does not reach the trim |
-| `outside_safe_margin` | print | warning | ink between the trim and the safe margin, which a cut may take |
-| `past_trim` | print | warning | a frame running past the trim (and its bleed) |
+| `low_resolution` | print | warning | a picture under the profile's resolution (`dpi`, 300) at the size it is placed; a vector picture (SVG, EMF/WMF) has none |
+| `in_bleed` | print | warning | art (a filled frame, a picture) reaching the trim that stops short of the page's edge in the bleed, or runs to the edge of a page with no bleed (a cut may leave a white hairline) |
+| `outside_safe_margin` | print | warning | ink between the trim and the safe margin, which a cut may take: per side, with the pages and how far |
+| `past_trim` | print | warning | a frame running past the page's edge (the trim and its bleed): what is there is cut off |
+| `font_stand_in` | print | warning | under a print profile any font substitution is a warning, a metric-compatible stand-in too |
 | `gutter_too_small` | kdp | warning | an inside margin under KDP's least gutter for the page count |
+
+**Ink, not boxes.** The safe margin is checked against the ink as it
+prints: the page is drawn (at two pixels a point) without the art that
+reaches the trim, and the outermost ink found on each side is measured.
+A border's stroke and a glyph's bearings, which run past the box they
+belong to by a point or so, count; white counts as no ink.
+
+**Bleed.** InQuire's page is the PDF's page: to print with bleed, make the
+paper the trim size plus the bleed on each side and say the bleed in
+`[check] bleed`. The trim is then the page less the bleed on every side
+(KDP's interior bleed has none on the binding's side: a check that
+knows the side is the `kdp` profile's to grow).
+
+## The `kdp` profile
+
+Everything `print` checks, with KDP's numbers (Kindle Direct
+Publishing's paperback rules, "Set trim size, bleed, and margins"):
+
+* **Safe margin** (outside, top and bottom): at least 0.25in, 0.375in
+  with bleed. `kdp` makes that the safe margin unless `[check] safe`
+  says another.
+* **Gutter** (inside margin) by page count **[built]**:
+
+  | Pages | Least inside margin |
+  |---|---|
+  | 24–150 | 0.375in |
+  | 151–300 | 0.5in |
+  | 301–500 | 0.625in |
+  | 501–700 | 0.75in |
+  | 701–828 | 0.875in |
+
+  The inside margin is the smaller of left and right, or with
+  `mirror-margins` the inside margin plus the `gutter`. A one-page
+  document (a cover) is not checked for a gutter.
+
+Designed, not built:
+
+* **Spine width** from the page count and the paper: 0.002252in a page
+  on white paper, 0.0025in on cream, 0.002347in for colour; a cover
+  whose width is not back + spine + front + 2 × 0.125in bleed is
+  warned, and text on the spine under 79 pages (KDP's least for spine
+  text) too. Needs the page count of the interior, so the cover's
+  check takes it: `[check] interior = "book.dj"` or `pages = 212`.
+* **Barcode zone**: KDP prints its barcode 2in × 1.2in at the back
+  cover's lower right, 0.25in from the trim and the spine; ink there is
+  warned unless `[check] barcode = false` (the cover has its own).
+* **Least page count** (24) and **trim sizes** KDP takes.

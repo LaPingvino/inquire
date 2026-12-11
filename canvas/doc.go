@@ -1526,6 +1526,19 @@ func (d *Doc) RemovePages(keep func(page int) bool) {
 	d.pdf.RemovePages(func(i int) bool { return keep(i + 1) })
 }
 
+// SourceImage records, in a recording, the file the picture added as
+// name is from (Drawing.Sources): what a check names it by.
+func SourceImage(d Drawer, name, src string) {
+	doc := DocOf(d)
+	if doc == nil || !doc.record || src == "" {
+		return
+	}
+	if doc.drawing.Sources == nil {
+		doc.drawing.Sources = map[string]string{}
+	}
+	doc.drawing.Sources[name] = src
+}
+
 // DocOf is the Doc a Drawer draws on.
 func DocOf(d Drawer) *Doc {
 	switch d := d.(type) {

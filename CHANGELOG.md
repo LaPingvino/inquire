@@ -26,6 +26,14 @@ releases before it are described by their tags' messages.)
   in layout.toml: `{{page}}`, InQuire's page numbers and the PDF's page
   labels follow them; ODT `style:page-number`, DOCX `w:pgNumType
   w:start` and `.doc`'s restart written and read back.
+- `inquire check --strict` (a warning fails), `--error CODE,...`,
+  `--ignore CODE,...` and `--profile print|kdp`; the same settings in
+  layout.toml's `[check]` (front matter `[check]`), the flags over
+  them. Profiles: `print` measures the pages as laid out (pictures
+  under 300 dpi as placed, ink outside the safe margin measured on the
+  drawn page, art stopping short in the bleed or with no bleed, frames
+  past the trim, any font substitution a warning); `kdp` adds KDP's
+  margins as the safe margin and its least gutter for the page count.
 - docs/CHECKS.md: every problem code `check` gives, in one list
   (`check.Codes`).
 

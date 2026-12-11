@@ -579,6 +579,7 @@ func (p *pdfWriter) pic(img *Image) *pic {
 			}
 		}
 		pc.w, pc.h, pc.err = canvas.AddImage(p.d, pc.name, data)
+		canvas.SourceImage(p.d, pc.name, img.Src)
 	} else if mf := metafile.Drawable(got.Data); mf != nil {
 		w := mf.W
 		if img.W > 0 {

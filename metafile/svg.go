@@ -409,6 +409,23 @@ func (s *svgPlayer) styled(st svgStyle, n *svgNode) svgStyle {
 		}
 	}
 	num("stroke-width", &st.width)
+	st = strokeStyled(st, p)
+	st = textStyled(st, p)
+	if p["display"] == "none" || p["visibility"] == "hidden" || p["visibility"] == "collapse" {
+		st.hidden = true
+	} else if p["visibility"] == "visible" {
+		st.hidden = false
+	}
+	for _, k := range []string{"mask", "filter", "marker-start", "marker-mid", "marker-end"} {
+		if v, ok := p[k]; ok && v != "none" && v != "" {
+			s.unsupported(k)
+		}
+	}
+	return st
+}
+
+// strokeStyled is st with an element's fill rule and stroke's shape.
+func strokeStyled(st svgStyle, p map[string]string) svgStyle {
 	if v, ok := p["fill-rule"]; ok {
 		st.evenOdd = v == "evenodd"
 	}
@@ -428,6 +445,11 @@ func (s *svgPlayer) styled(st svgStyle, n *svgNode) svgStyle {
 			st.dashes = ds
 		}
 	}
+	return st
+}
+
+// textStyled is st with an element's font and text anchor.
+func textStyled(st svgStyle, p map[string]string) svgStyle {
 	if v, ok := p["font-family"]; ok {
 		st.font = strings.Trim(strings.TrimSpace(strings.Split(v, ",")[0]), `"'`)
 	}
@@ -440,16 +462,6 @@ func (s *svgPlayer) styled(st svgStyle, n *svgNode) svgStyle {
 	}
 	if v, ok := p["text-anchor"]; ok {
 		st.anchor = v
-	}
-	if p["display"] == "none" || p["visibility"] == "hidden" || p["visibility"] == "collapse" {
-		st.hidden = true
-	} else if p["visibility"] == "visible" {
-		st.hidden = false
-	}
-	for _, k := range []string{"mask", "filter", "marker-start", "marker-mid", "marker-end"} {
-		if v, ok := p[k]; ok && v != "none" && v != "" {
-			s.unsupported(k)
-		}
 	}
 	return st
 }
@@ -588,10 +600,9 @@ func (s *svgPlayer) group(n *svgNode, m mat, st svgStyle, clip *clip) {
 	}
 }
 
-// containers are drawn as groups; skipped are never drawn themselves.
+// skipped are never drawn themselves.
 var (
-	svgContainers = map[string]bool{"g": true, "a": true, "switch": true, "svg": true}
-	svgSkipped    = map[string]bool{"defs": true, "title": true, "desc": true, "metadata": true, "linearGradient": true,
+	svgSkipped = map[string]bool{"defs": true, "title": true, "desc": true, "metadata": true, "linearGradient": true,
 		"radialGradient": true, "clipPath": true, "symbol": true, "stop": true, "namedview": true, "script": true}
 )
 

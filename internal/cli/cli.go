@@ -746,6 +746,10 @@ func cmdCheck(e *Env, c *ctx) error {
 		"warn where it does not use them")
 	source := c.flags.String("source", "", "with --glossary: the document DOC is a translation of (an .xlf has both)")
 	lang := c.flags.String("lang", "", "with --glossary: the translation's language (default: the file's)")
+	strict := c.flags.Bool("strict", false, "warnings fail too (exit 1); over layout.toml's [check] strict")
+	raise := c.flags.String("error", "", "codes (comma-separated) that are errors; over [check] error")
+	ignore := c.flags.String("ignore", "", "codes (comma-separated) to leave out; over [check] ignore")
+	profile := c.flags.String("profile", "", "heavier checks: print, kdp (docs/CHECKS.md); over [check] profile")
 	if err := c.parse(1, 1); err != nil {
 		return err
 	}
@@ -753,8 +757,22 @@ func cmdCheck(e *Env, c *ctx) error {
 	if err != nil {
 		return err
 	}
-	ps := check.Run(b)
-	ps = append(ps, renderProblems(b)...)
+	set := check.SettingsOf(b)
+	c.flags.Visit(func(f *flag.Flag) { // a flag given is over the document's setting
+		switch f.Name {
+		case "strict":
+			set.Strict = *strict
+		case "error":
+			set.Error = check.SplitCodes(*raise)
+		case "ignore":
+			set.Ignore = check.SplitCodes(*ignore)
+		case "profile":
+			set.Profile = *profile
+		}
+	})
+	ps := check.SettingProblems(set)
+	ps = append(ps, check.Run(b)...)
+	ps = append(ps, renderProblems(b, set)...)
 	if *glossary != "" {
 		gps, err := glossaryProblems(c.args[0], b, *glossary, *source, *lang)
 		if err != nil {
@@ -762,11 +780,11 @@ func cmdCheck(e *Env, c *ctx) error {
 		}
 		ps = append(ps, gps...)
 	}
+	ps = check.Raise(ps, set)
+	ps, bad := check.Apply(ps, set)
 	var text strings.Builder
-	bad := false
 	for _, p := range ps {
 		text.WriteString(p.String() + "\n")
-		bad = bad || p.Severity == check.Error
 	}
 	if len(ps) == 0 {
 		text.WriteString("ok\n")

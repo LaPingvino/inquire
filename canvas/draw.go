@@ -87,8 +87,11 @@ type Drawing struct {
 	// is a collection (a system fallback's .ttc: Noto Sans CJK); 0, or no
 	// entry, for the first or only one.
 	FontIndex map[string]int
-	// Images are the pictures drawn (Image marks), by their name.
-	Images map[string]image.Image
+	// Images are the pictures drawn (Image marks), by their name;
+	// Sources the files they are from, as the document names them, when
+	// the writer said (SourceImage)
+	Images  map[string]image.Image
+	Sources map[string]string
 	// Next, in a drawing its writer stopped before its end (Lexington's
 	// Resume), is the start of the page it stopped before.
 	Next *PageStart

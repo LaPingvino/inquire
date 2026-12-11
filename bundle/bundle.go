@@ -524,7 +524,35 @@ func (b *Bundle) parseTOMLFront() error {
 			b.DataTOML, _ = encodeTOML(b.Data)
 		}
 	}
+	b.LayoutTOML = withFrontCheck(b.Front, b.LayoutTOML)
 	return nil
+}
+
+// withFrontCheck is the layout's text with the front matter's own
+// [check] table (how check checks the document: layout.toml's [check],
+// docs/CHECKS.md) as its [check], when it has none of its own. Written
+// back, it is [layout.check].
+func withFrontCheck(front, layoutTOML string) string {
+	var all map[string]any
+	if _, err := toml.Decode(front, &all); err != nil {
+		return layoutTOML
+	}
+	ck, ok := all["check"].(map[string]any)
+	if !ok {
+		return layoutTOML
+	}
+	var lay map[string]any
+	if _, err := toml.Decode(layoutTOML, &lay); err == nil && lay["check"] != nil {
+		return layoutTOML
+	}
+	s, err := encodeTOML(map[string]any{"check": ck})
+	if err != nil {
+		return layoutTOML
+	}
+	if layoutTOML != "" && !strings.HasSuffix(layoutTOML, "\n") {
+		layoutTOML += "\n"
+	}
+	return layoutTOML + s
 }
 
 // topLevelFront reads the keys of a TOML front matter outside its
@@ -539,7 +567,7 @@ func (b *Bundle) topLevelFront() error {
 	top := map[string]any{}
 	for k, v := range all {
 		switch {
-		case k == "meta" || k == "data" || k == "styles" || k == "layout":
+		case k == "meta" || k == "data" || k == "styles" || k == "layout" || k == "check":
 		case k == "slide-level":
 			top[k] = v
 		case MetaKeys()[k]:

@@ -113,7 +113,7 @@ func describe(p style.Props) string {
 
 // renderProblems are what laying the document out finds (slides that
 // overflow); filled in by the renderer.
-var renderProblems = func(*bundle.Bundle) []check.Problem { return nil }
+var renderProblems = func(*bundle.Bundle, check.Settings) []check.Problem { return nil }
 
 // formatOptions are the registry's options for convert: its defaults,
 // with the office package kept (passthrough) only when out can use it.
