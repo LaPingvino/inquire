@@ -775,11 +775,25 @@ the office, it stays the office's `line-height`. A patch of someone
 else's file writes a style's leading so only where the edit gave it
 one, and rewrites the styles whose exact line that changed (a size of
 their own under the new leading: an inherited exact line would clip
-their bigger text). A style whose change is its line only has just
-its line attributes changed in place (DOCX `w:spacing`'s `w:line` and
-`w:lineRule`, ODT `fo:line-height`), all else in it kept, what InQuire
-does not model included; a style edited otherwise is written anew
-from its props. The patch adds just those custom properties (meta.xml's
+their bigger text). A style a patch changes, whatever the edit, is
+changed in place: only what the changed properties are written as
+changes (an attribute of DOCX `w:spacing`, `w:rFonts`, `w:color`, an
+element of `w:pPr`/`w:rPr` put in its schema place; an attribute of
+ODT `style:paragraph-properties`/`style:text-properties`, the tab stops
+whole), all else in it kept, what InQuire does not model included
+(`w:link`, `w:keepLines`, `w:uiPriority`, `loext:linked-style-name`,
+`fo:keep-together`, the fonts of Asian and complex scripts). An
+attribute that would override the new value goes with it (a theme font
+over `w:ascii`, a theme colour over `w:val`, spacing in lines or
+`w:beforeAutospacing` over `w:before`, `style:font-name` over
+`fo:font-family`, `style:use-window-font-color` over `fo:color`); the
+complex script's twin follows where the style has one (`w:szCs`,
+`w:bCs`, `w:iCs`; ODT's `-asian`/`-complex` size, weight, posture).
+What cannot change in place (a DOCX table style's header row bold, a
+file whose namespace prefixes are not the usual ones) is written anew
+from its props, and `convert` says so (Options.Warn: "style X is
+written anew …: what InQuire does not model in it is dropped"); nothing
+is dropped silently. The patch adds just those custom properties (meta.xml's
 `meta:user-defined`, `docProps/custom.xml`, made when missing); a
 patch without such an edit leaves the file's parts as they were. The paragraphs' own
 lines the writer added are dropped on reading back. A Word `auto` line

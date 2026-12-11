@@ -188,7 +188,7 @@ func readDOCX(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
 
 func writeDOCX(b *bundle.Bundle, w io.Writer, opt Options) error {
 	opt.warn(ooxml.WriteLosses(b))
-	return ooxml.Export(b, w)
+	return ooxml.ExportWarn(b, w, opt.Warn)
 }
 
 func readODT(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
@@ -230,7 +230,7 @@ func readLinked(b *bundle.Bundle, read func(name string) ([]byte, bool)) {
 
 func writeODT(b *bundle.Bundle, w io.Writer, opt Options) error {
 	opt.warn(odf.WriteLosses(b))
-	return odf.Export(b, w)
+	return odf.ExportWarn(b, w, opt.Warn)
 }
 
 func readPPTX(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {

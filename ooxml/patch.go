@@ -19,7 +19,8 @@ import (
 // patcher is an export over the imported package (docs/DESIGN.md §7).
 type patcher struct {
 	*writer
-	marks    []office.Prop // the custom properties the edit needs (office.PatchLeading)
+	warn     func(loss string) // hears what the patch loses (a style written anew)
+	marks    []office.Prop     // the custom properties the edit needs (office.PatchLeading)
 	pkg      *office.Package
 	r        *reader // the source read again, for templates
 	idx      *office.Index
@@ -52,7 +53,7 @@ func maxMatch(re *regexp.Regexp, data ...[]byte) int {
 	return m
 }
 
-func patch(b *bundle.Bundle, src []byte, idx *office.Index, out io.Writer) error {
+func patch(b *bundle.Bundle, src []byte, idx *office.Index, out io.Writer, warn func(string)) error {
 	pkg, err := office.OpenPackage(src)
 	if err != nil {
 		return fmt.Errorf("docx passthrough: %w", err)
@@ -74,7 +75,7 @@ func patch(b *bundle.Bundle, src []byte, idx *office.Index, out io.Writer) error
 	if len(els) != idx.Elements {
 		return fresh(b, out) // not the package the index was made for
 	}
-	p := &patcher{writer: newWriter(b), pkg: pkg, r: r, idx: idx, els: els, cut: office.CutBody(r.docData, els),
+	p := &patcher{warn: office.Warner(warn), writer: newWriter(b), pkg: pkg, r: r, idx: idx, els: els, cut: office.CutBody(r.docData, els),
 		changed: map[string][]byte{}, newNotes: map[string]string{}, usedCom: map[int]bool{},
 		hostXML: map[int]string{}, hostDone: map[int]bool{}}
 	p.setup()
@@ -321,6 +322,7 @@ func (p *patcher) patchStyles() []byte {
 		return nil
 	}
 	s := string(orig)
+	prefixed := strings.Contains(s, `xmlns:w="`+W+`"`)
 	defined := map[string]bool{}
 	for _, el := range t.Root().Children(W, "style") {
 		fam := map[string]string{"paragraph": style.Paragraph, "character": style.Character, "table": style.Table}[el.Get(W, "type")]
@@ -333,16 +335,18 @@ func (p *patcher) patchStyles() []byte {
 			continue
 		}
 		if fam == style.Paragraph {
-			lineOnly := ok && office.LineOnly(p.r.sheet.Get(fam, id), cur, h, propsHash)
 			cur = office.PatchLeading(p.r.sheet, p.sheet, p.r.props, id, cur, &p.marks)
-			if lineOnly { // its line only: changed in place, all else kept
-				was := string(orig[el.Start:el.End])
-				s = strings.Replace(s, was, docxLine(was, cur), 1)
-				continue
-			}
 		}
-		x := styleXML(fam, id, cur, el.Get(W, "default") == "1", el.Child(W, "name").Get(W, "val"))
-		s = strings.Replace(s, string(orig[el.Start:el.End]), x, 1)
+		was := string(orig[el.Start:el.End])
+		x, lost := patchStyle(was, fam, p.r.sheet.Get(fam, id), cur) // in place, all else in it kept
+		if !prefixed {
+			lost = append(lost, "a file whose w: prefix is not the usual one")
+		}
+		if len(lost) > 0 {
+			x = styleXML(fam, id, cur, el.Get(W, "default") == "1", el.Child(W, "name").Get(W, "val"))
+			p.warn(office.StyleRewritten(id, lost))
+		}
+		s = strings.Replace(s, was, x, 1)
 	}
 	var add strings.Builder
 	for _, k := range p.missingStyles(defined) {
@@ -433,46 +437,4 @@ func withCustomProps(s string, props []office.Prop) string {
 			`<vt:lpwstr>%s</vt:lpwstr></property>`, pid, office.Attr(pr.Name), office.Esc(pr.Value)))
 	}
 	return s
-}
-
-var (
-	lineAttrRE = regexp.MustCompile(`\s+w:line(Rule)?="[^"]*"`)
-	spacingRE  = regexp.MustCompile(`<w:spacing\b[^>]*?/>`)
-	// pPrAfterSpacing are the w:pPr children that come after w:spacing
-	pPrAfterSpacing = regexp.MustCompile(`<w:(ind|contextualSpacing|mirrorIndents|suppressOverlap|jc|textDirection|textAlignment|` +
-		`textboxTightWrap|outlineLvl|divId|cnfStyle|rPr|sectPr|pPrChange)\b|</w:pPr>`)
-	// styleAfterPPr are the w:style children that come after w:pPr
-	styleAfterPPr = regexp.MustCompile(`<w:(rPr|tblPr|trPr|tcPr|tblStylePr)\b|</w:style>`)
-)
-
-// docxLine is a w:style element with its line set to p's (w:spacing's
-// w:line and w:lineRule, the element made when missing), every other
-// element and attribute as it was.
-func docxLine(x string, p *style.Props) string {
-	line := lineSpacing(p)
-	if m := spacingRE.FindStringIndex(x); m != nil {
-		const open = "<w:spacing"
-		sp := lineAttrRE.ReplaceAllString(x[m[0]+len(open):m[1]], "")
-		if line != "" {
-			sp = " " + line + sp
-		}
-		return x[:m[0]] + open + sp + x[m[1]:]
-	}
-	if line == "" {
-		return x
-	}
-	sp := "<w:spacing " + line + "/>"
-	if i := strings.Index(x, "<w:pPr/>"); i >= 0 {
-		return x[:i] + "<w:pPr>" + sp + "</w:pPr>" + x[i+len("<w:pPr/>"):]
-	}
-	if i := strings.Index(x, "<w:pPr>"); i >= 0 {
-		j := i + len("<w:pPr>")
-		if m := pPrAfterSpacing.FindStringIndex(x[j:]); m != nil {
-			return x[:j+m[0]] + sp + x[j+m[0]:]
-		}
-	}
-	if m := styleAfterPPr.FindStringIndex(x); m != nil {
-		return x[:m[0]] + "<w:pPr>" + sp + "</w:pPr>" + x[m[0]:]
-	}
-	return x
 }

@@ -243,7 +243,7 @@ func TestLeadingPatchChildren(t *testing.T) {
 		return s
 	}
 	norm := func(s string) string {
-		return spacingRE.ReplaceAllString(strings.ReplaceAll(s, "<w:pPr><w:spacing", "<w:spacing"), "")
+		return regexp.MustCompile(`<w:spacing\b[^>]*?/>`).ReplaceAllString(strings.ReplaceAll(s, "<w:pPr><w:spacing", "<w:spacing"), "")
 	}
 	back, err := Read(out, Options{})
 	if err != nil {
