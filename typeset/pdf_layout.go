@@ -167,6 +167,12 @@ type Layout struct {
 	// and the last block's space after it at the foot of a box (a float,
 	// a cell), as office documents do
 	SpaceAtTop bool
+	// Held reports whether page n has frames of its own on it (anchored
+	// to it by number): a first page holding them is not empty, so a
+	// page break before the text's first block is kept there (a cover
+	// of frames, the text from page 2), not dropped as at an empty
+	// document's start.
+	Held func(n int) bool
 }
 
 // filled tells the Layout how full the page's frames got.
@@ -240,12 +246,19 @@ func (p *pdfWriter) breakBefore(l *Look) {
 	}
 	switch l.Break {
 	case BreakPage:
-		if !p.pageFresh {
+		if !p.pageFresh || p.heldStart() {
 			p.newPage()
 		}
 	case BreakFrame:
 		p.advance(true)
 	}
+}
+
+// heldStart reports whether the text has not begun and its first page
+// holds frames of its own (Layout.Held): a break there is kept.
+func (p *pdfWriter) heldStart() bool {
+	l := p.doc.Layout
+	return p.pageFresh && p.textPage() == 1 && l.Held != nil && l.Held(1)
 }
 
 // place lays out what is placed on a page, each in its frame, the

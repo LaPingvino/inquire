@@ -42,5 +42,11 @@ releases before it are described by their tags' messages.)
   silently: faces are chosen by OS/2 weight and slant, style words in
   the name are read, and a face other than the one asked warns
   (`font_substituted`, `font_stand_in`, `font_face`).
+- A first page holding only page-anchored frames (a cover) took the
+  next page's text: the page break before the text's first block was
+  dropped as at an empty document's start, so the text and every frame
+  anchored to a later page came a page early. It is kept now, and ODT
+  and DOCX get an empty paragraph before the text so LibreOffice and
+  Word keep it too.
 - ODF `fo:font-weight="700"` was read as not bold; a number other than
   400/700 is read as the weight.

@@ -402,6 +402,7 @@ func (r *renderer) document() *typeset.Doc {
 		return fs
 	}
 	lay.MinPages = r.lastFloatPage
+	lay.Held = func(n int) bool { return len(r.pageFloats[n]) > 0 }
 	doc.Layout = lay
 	if b.Layout.Page.TitlePage {
 		doc.TitlePage = b.TitleLines()

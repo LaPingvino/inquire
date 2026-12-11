@@ -48,7 +48,6 @@ an error, `--ignore` drops it.
 | `font_substituted` | warning | a font family the computer lacks: another family prints (named) |
 | `font_stand_in` | info | a family printed in its metric-compatible stand-in (Arial in Liberation Sans) |
 | `font_face` | warning | a weight or style of a family the computer lacks: another face of it prints (named) |
-| `frames_only_first_page` | info | a first page holding only page-anchored frames, kept as a page of its own |
 | `unknown_check_code` | warning | a code in `--error`, `--ignore` or `[check]` that check does not have |
 | `unknown_profile` | warning | a check profile that does not exist |
 | `check_setting` | warning | a `[check]` setting that cannot be read |

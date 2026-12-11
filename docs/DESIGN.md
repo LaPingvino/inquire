@@ -1007,7 +1007,13 @@ shape kept. A text box whose file gives no size is as wide as its text,
 at most the column, and grows with it (written anew: the column's
 width), never a zero-wide box.
 * `page-break-before` (or `{.PageBreak}`) moves to the next page;
-  `frame-break` to the next frame in the chain.
+  `frame-break` to the next frame in the chain. A break before the
+  text's first block is dropped (no empty first page), except when page
+  1 holds frames anchored to it by number (a cover): there the text
+  starts on page 2, and page-anchored frames keep the pages they name.
+  Office suites drop a break before a document's first paragraph, so
+  the ODT and DOCX writers put an empty paragraph before such text (in
+  DOCX the cover's frame is anchored in it); read back, it goes again.
 
 ### 5.1 Slide masters
 

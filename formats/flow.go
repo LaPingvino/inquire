@@ -2,10 +2,13 @@ package formats
 
 import (
 	"io"
+	"strconv"
 
 	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/layout"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/slides"
+	"github.com/LaPingvino/inquire/style"
 )
 
 // inFlow writes a deck to a document format with its blocks in the
@@ -48,4 +51,59 @@ func inFlow(w WriteFunc) WriteFunc {
 		})
 		return w(&nb, out, opt)
 	}
+}
+
+// coverKept writes a document whose first page holds only frames
+// anchored to it (a cover), its text starting with a page break, with an
+// empty paragraph before that text: office suites drop a page break
+// before a document's first paragraph, so without one the text would
+// print on the cover and every page-anchored frame after it a page early
+// (InQuire's PDF keeps the break: findings 091 §5).
+func coverKept(w WriteFunc) WriteFunc {
+	return func(b *bundle.Bundle, out io.Writer, opt Options) error {
+		if i := heldBreak(b); i >= 0 {
+			nb := *b
+			blocks := make([]*model.Block, 0, len(b.Doc.Blocks)+1)
+			blocks = append(blocks, b.Doc.Blocks[:i]...)
+			blocks = append(blocks, &model.Block{Kind: model.Para})
+			nb.Doc = &model.Doc{Blocks: append(blocks, b.Doc.Blocks[i:]...)}
+			return w(&nb, out, opt)
+		}
+		return w(b, out, opt)
+	}
+}
+
+// heldBreak is the index of b's first flowing block when it starts with
+// a page break and page 1 holds frames anchored to it; else -1.
+func heldBreak(b *bundle.Bundle) int {
+	if b == nil || b.Doc == nil || b.Layout == nil || b.Meta.Slides() {
+		return -1
+	}
+	held := false
+	for _, f := range b.Layout.AnchoredFrames {
+		held = held || f.Anchor == layout.AnchorPage && f.Page <= 1 && f.Pages == ""
+	}
+	if !held {
+		return -1
+	}
+	for i, bl := range b.Doc.Blocks {
+		if f, ok := b.Layout.Anchored(bl.Attr.Get("frame")); ok && f.Anchor == layout.AnchorPage {
+			continue
+		}
+		def := "Normal"
+		if bl.Kind == model.Heading {
+			def = "Heading" + strconv.Itoa(min(max(bl.Level, 1), 6))
+		}
+		name := bl.Attr.Style()
+		if name == "" || !b.Styles.Has(style.Paragraph, name) {
+			name = def
+		}
+		p := b.Styles.Resolve(style.Paragraph, name)
+		if p.PageBreakBefore != nil && *p.PageBreakBefore || bl.Attr.HasClass("PageBreak") ||
+			bl.Attr.Get("page-break-before") == "true" {
+			return i
+		}
+		return -1
+	}
+	return -1
 }

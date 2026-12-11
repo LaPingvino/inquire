@@ -14,7 +14,6 @@ const (
 	CodeFontSubstituted   = "font_substituted"
 	CodeFontStandIn       = "font_stand_in"
 	CodeFontFace          = "font_face"
-	CodeEmptyFirstPage    = "frames_only_first_page"
 	CodeUnknownCheckCode  = "unknown_check_code"
 	CodeUnknownProfile    = "unknown_profile"
 	CodeCheckSetting      = "check_setting"
@@ -72,7 +71,6 @@ var Codes = func() map[string]CodeInfo {
 		{CodeFontSubstituted, Warning, "", "a font family the computer lacks: another family prints"},
 		{CodeFontStandIn, Info, "", "a family printed in its metric-compatible stand-in (Arial in Liberation Sans)"},
 		{CodeFontFace, Warning, "", "a weight or style of a family the computer lacks: another face of it prints"},
-		{CodeEmptyFirstPage, Info, "", "a first page holding only page-anchored frames, kept as a page of its own"},
 		{CodeUnknownCheckCode, Warning, "", "a code in --error, --ignore or [check] that check does not have"},
 		{CodeUnknownProfile, Warning, "", "a check profile that does not exist"},
 		{CodeCheckSetting, Warning, "", "a [check] setting that cannot be read"},
