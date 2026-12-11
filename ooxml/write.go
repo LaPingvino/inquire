@@ -21,8 +21,11 @@ const Source = office.SourcePrefix + "docx"
 
 // writer is the state of one export.
 type writer struct {
-	b     *bundle.Bundle
-	sheet *style.Sheet
+	// lifted are the frames written as a character in a paragraph of
+	// their own (liftedFrame), by name
+	lifted []string
+	b      *bundle.Bundle
+	sheet  *style.Sheet
 	docRels, noteRels,
 	cur *rels // the relationships of the part being written
 	num     *numbering
@@ -148,6 +151,12 @@ func (w *writer) body() string {
 					continue
 				}
 			}
+			if boxes == nil && s.Len() == 0 && isFrame(u.b) && office.Liftable(w.b, w.sheet, w.frameOf(u.b)) {
+				if x := w.liftedFrame(u.b); x != "" {
+					s.WriteString(x)
+					continue
+				}
+			}
 			if !isFrame(u.b) && u.b.Kind != model.Para && u.b.Kind != model.Heading {
 				s.WriteString(w.flushPending())
 			}
@@ -204,7 +213,8 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 	pkgRels.id(relDoc, "word/document.xml", false)
 	pkgRels.id(relCore, "docProps/core.xml", false)
 	pkgRels.id(relApp, "docProps/app.xml", false)
-	if props := append(office.Props(b), office.LeadingMarks(w.sheet)...); len(props) > 0 {
+	if props := append(office.Props(b), office.LeadingMarks(w.sheet)...); len(props)+len(w.lifted) > 0 {
+		props = append(props, office.LiftedProps(w.lifted)...)
 		pkgRels.id(relCustom, "docProps/custom.xml", false)
 		parts = append(parts, office.Part{Name: "docProps/custom.xml", Data: customXML(props)})
 	}

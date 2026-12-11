@@ -2,11 +2,9 @@ package odf
 
 import (
 	"bytes"
-	"os"
 	"strings"
 	"testing"
 
-	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/internal/office/officetest"
 	"github.com/LaPingvino/inquire/layout"
 )
@@ -17,20 +15,10 @@ import (
 // it was, the paragraph gone; only there: in the flow it stays a
 // paragraph frame.
 func TestLiftedFirstFrame(t *testing.T) {
-	src, err := os.ReadFile("testdata/reserve-photo.dj")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for name, c := range map[string]struct {
-		doc    string
-		lifted bool
-	}{"first": {photoFirst(string(src)), true}, "in the flow": {string(src), false}} {
+	for name, doc := range officetest.ReservePhotoDocs() {
+		c := struct{ lifted bool }{name == "first"}
 		t.Run(name, func(t *testing.T) {
-			b, err := bundle.Parse(c.doc)
-			if err != nil {
-				t.Fatal(err)
-			}
-			b.Files = map[string][]byte{"photo.png": officetest.PNG(5, 4)}
+			b := officetest.ReservePhotoBundle(t, doc)
 			var out bytes.Buffer
 			if err := Export(b, &out); err != nil {
 				t.Fatal(err)

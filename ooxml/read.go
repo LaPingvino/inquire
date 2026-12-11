@@ -93,6 +93,7 @@ type reader struct {
 	unpatched    []string // the text boxes in text boxes, written with their host
 	losses       []string // what the read could not keep (bundle.Notes)
 	pagePlaced   int      // frames placed on the page (their page number not known)
+	liftAlign    string   // the alignment of the paragraph holding a lifted frame (liftedDrawing)
 }
 
 // Read reads DOCX bytes into a bundle.

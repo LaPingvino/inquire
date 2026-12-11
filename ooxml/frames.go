@@ -129,6 +129,9 @@ func (r *reader) geometry(d *office.Node, name string) layout.Frame {
 		}
 	}
 	a := d.Child(WP, "anchor")
+	if a == nil && office.Lifted(r.props, d.Find(WP, "docPr").Get("", "name")) { // a paragraph frame written so (liftedFrame)
+		return liftedGeometry(lf, d.Child(WP, "inline"), r.liftAlign)
+	}
 	if a == nil { // an inline text box: in its line
 		lf.Anchor = layout.AnchorChar
 		return lf
@@ -178,6 +181,27 @@ func (r *reader) geometry(d *office.Node, name string) layout.Frame {
 	shapeLook(&lf, d)
 	if lf.H == 0 { // no height: it grows with its text (no width: the writers and the renderer take the column's)
 		lf.Grow = true
+	}
+	return lf
+}
+
+// liftedGeometry is a paragraph frame written as an inline drawing in a
+// paragraph of its own: aligned as the paragraph, its margins the
+// drawing's.
+func liftedGeometry(lf layout.Frame, in *office.Node, align string) layout.Frame {
+	lf.Anchor, lf.Wrap = layout.AnchorParagraph, layout.WrapNone
+	if align == "center" || align == "right" {
+		lf.HPos = align
+	}
+	var m []string
+	nonzero := false
+	for _, k := range []string{"distT", "distR", "distB", "distL"} {
+		l := emu(in.Get("", k))
+		nonzero = nonzero || l != 0
+		m = append(m, layout.Cm(l))
+	}
+	if nonzero {
+		lf.Margin = strings.Join(m, " ")
 	}
 	return lf
 }
@@ -238,9 +262,41 @@ func (r *reader) frameName(d *office.Node) string {
 	return name
 }
 
+// liftedDrawing is the inline drawing of a paragraph that holds only it
+// (after frames of its own), a paragraph frame written so
+// (liftedFrame), else nil.
+func (r *reader) liftedDrawing(p *office.Node) *office.Node {
+	var d *office.Node
+	for _, k := range p.Elements() {
+		switch {
+		case k.Is(W, "pPr"):
+		case k.Is(W, "r") && d == nil:
+			for _, c := range k.Elements() {
+				switch {
+				case c.Is(W, "rPr"), frameDrawing(c) != nil:
+				case c.Is(W, "drawing") && d == nil && c.Child(WP, "inline") != nil && drawingKind(c) != "":
+					d = c
+				default:
+					return nil
+				}
+			}
+		default:
+			return nil
+		}
+	}
+	if d == nil || !office.Lifted(r.props, d.Find(WP, "docPr").Get("", "name")) {
+		return nil
+	}
+	r.liftAlign = jcIn[p.Path(W, "pPr", "jc").Get(W, "val")]
+	return d
+}
+
 // frameItem reads a run element that is a frame into its block.
 func (r *reader) frameItem(c *office.Node, nth int) (item, bool) {
 	d := frameDrawing(c)
+	if d == nil && c.Is(W, "drawing") && office.Lifted(r.props, c.Find(WP, "docPr").Get("", "name")) {
+		d = c // a paragraph frame written as a character (liftedDrawing)
+	}
 	name := r.frameName(d)
 	lf := r.geometry(d, name)
 	if lf.VRel == "page" && !r.inFrame {
@@ -299,7 +355,12 @@ func (r *reader) frameBody(els []*office.Node, name string) []*model.Block {
 // hostParagraph reads a body paragraph and the frames it anchors.
 func (r *reader) hostParagraph(e *office.Node, slot int) item {
 	var frames []item
-	for _, c := range hostedFrames(e) {
+	hosted := hostedFrames(e)
+	lifted := r.liftedDrawing(e)
+	if lifted != nil {
+		hosted = append(hosted, lifted)
+	}
+	for _, c := range hosted {
 		if r.inFrame && drawingKind(frameDrawing(c)) != "text" {
 			continue // a picture in a text box's text stays in its line
 		}
@@ -312,6 +373,12 @@ func (r *reader) hostParagraph(e *office.Node, slot int) item {
 		}
 	}
 	it := r.paragraph(e)
+	if lifted != nil && len(frames) == len(hosted) { // only its frames' holder: dropped (kept in a patch)
+		it = rawItem(e)
+		if !r.opt.Passthrough {
+			it.kind = "drop"
+		}
+	}
 	it.frames = frames
 	if it.kind == "raw" && len(frames) > 0 {
 		it.block.Text = "" // its text is its frames'
@@ -374,6 +441,32 @@ func (w *writer) drawFrame(b *model.Block, f layout.Frame) string {
 			`</mc:Choice></mc:AlternateContent>`
 	}
 	return s.String()
+}
+
+// liftedFrame is a paragraph frame first in the body under a reserve
+// (office.Liftable) as an inline drawing in a paragraph of its own,
+// aligned as the frame, its margins the drawing's; "" when it cannot be.
+func (w *writer) liftedFrame(b *model.Block) string {
+	f := w.frameOf(b)
+	f.Anchor = layout.AnchorChar
+	x := w.drawFrame(b, f)
+	if x == "" {
+		return ""
+	}
+	if f.Margin != nil {
+		if box, err := units.ParseBox(f.Margin); err == nil {
+			x = strings.Replace(x, `<wp:inline distT="0" distB="0" distL="0" distR="0">`, fmt.Sprintf(
+				`<wp:inline distT="%d" distB="%d" distL="%d" distR="%d">`, int64(box[0]*emuPerPt), int64(box[2]*emuPerPt),
+				int64(box[3]*emuPerPt), int64(box[1]*emuPerPt)), 1)
+		}
+	}
+	w.lifted = append(w.lifted, f.Name)
+	a := office.LeadingAttr(w.sheet, "", &model.Block{Kind: model.Para}, true)
+	if f.HPos == "center" || f.HPos == "right" {
+		a.Set("align", f.HPos)
+	}
+	// the frames before it in a run of their own
+	return "<w:p>" + sortedPPr(directElements(a)) + w.withPending() + "<w:r>" + x + "</w:r></w:p>"
 }
 
 func toEMU(l units.Length) int64 { return int64(l.Pt() * emuPerPt) }

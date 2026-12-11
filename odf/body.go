@@ -90,7 +90,7 @@ func (r *reader) hostParagraph(e *office.Node) item {
 	hosted := hostedFrames(e)
 	lifted := false
 	if k := e.Elements(); len(k) == 1 && len(e.Kids) == 1 && k[0].Is(Draw, "frame") &&
-		r.props[liftedProp(k[0].Get(Draw, "name"))] == "paragraph" {
+		office.Lifted(r.props, k[0].Get(Draw, "name")) {
 		hosted, lifted = k, true // a paragraph frame written as a character (liftedFrame): the paragraph only its holder
 	}
 	for _, f := range hosted {
