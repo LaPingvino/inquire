@@ -3,9 +3,12 @@ package corpus
 import (
 	"bytes"
 	"errors"
+	"fmt"
+	"os"
 	"path/filepath"
 
 	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/formats"
 	"github.com/LaPingvino/inquire/sexpr"
 )
 
@@ -20,6 +23,46 @@ func sameTree(b *bundle.Bundle) error {
 	}
 	if d := sexpr.TreeDiff(b.Built, b.Doc.Blocks); d != "" {
 		return errors.New("the reader's tree ≠ its Djot's: " + d)
+	}
+	return nil
+}
+
+// office are the formats whose package a bundle keeps (passthrough/),
+// for a faithful export.
+var office = map[string]bool{"docx": true, "odt": true, "pptx": true, "odp": true}
+
+// sameBundles is the bundle cell: sameBundle of the file as read; for
+// an office file read with its package kept too, and its export through
+// a .inqs must be the export of the bundle itself, byte for byte.
+func sameBundles(b *bundle.Bundle, p, format, dir string) error {
+	if err := sameBundle(b, dir); err != nil {
+		return err
+	}
+	if !office[format] {
+		return nil
+	}
+	pb, err := formats.ReadFile(p, formats.Options{Passthrough: true})
+	if err != nil {
+		return nil // the read cell says why the file does not read
+	}
+	if err := sameBundle(pb, filepath.Join(dir, "kept")); err != nil {
+		return errors.New("with its package: " + err.Error())
+	}
+	back, err := bundle.ParseInqs(pb.Inqs(bundle.Embedded))
+	if err != nil {
+		return err
+	}
+	direct, via := filepath.Join(dir, "direct."+format), filepath.Join(dir, "via."+format)
+	if err := formats.WriteFile(pb, direct, formats.Options{}); err != nil {
+		return nil // the format's own cell says why it does not write
+	}
+	if err := formats.WriteFile(back, via, formats.Options{}); err != nil {
+		return errors.New("export through .inqs: " + err.Error())
+	}
+	x, _ := os.ReadFile(direct)
+	y, _ := os.ReadFile(via)
+	if !bytes.Equal(x, y) {
+		return fmt.Errorf("the %s exported through a .inqs differs from the one exported directly", format)
 	}
 	return nil
 }
@@ -46,10 +89,7 @@ func sameBundle(b *bundle.Bundle, dir string) error {
 	if d := sexpr.Diff(want, back.Node(bundle.Hashed)); d != "" {
 		return errors.New(".inq: " + d)
 	}
-	// a folder holds Djot: its tree is the Djot's, compared with the
-	// Djot's (the reader's own tree is sameTree's to compare)
-	c := *b
-	c.Built = nil
+	c := *b // SaveAs sets the copy's path and form
 	folder := filepath.Join(dir, "bundle")
 	if serr := c.SaveAs(folder, bundle.Folder); serr != nil {
 		return errors.New("folder: " + serr.Error())
@@ -57,7 +97,7 @@ func sameBundle(b *bundle.Bundle, dir string) error {
 	if back, err = bundle.Load(folder); err != nil {
 		return errors.New("folder: " + err.Error())
 	}
-	if d := sexpr.Diff(c.Node(bundle.Hashed), back.Node(bundle.Hashed)); d != "" {
+	if d := sexpr.Diff(want, back.Node(bundle.Hashed)); d != "" {
 		return errors.New("folder: " + d)
 	}
 	return nil

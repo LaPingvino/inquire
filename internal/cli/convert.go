@@ -116,7 +116,7 @@ func formatOptions(in, out string, show bool) formats.Options {
 
 // keepsPackage reports whether converting in to out should keep in's
 // office package for a patched export: out is the same format (a
-// .docx written back as .docx), or a bundle folder or .inq that keeps
+// .docx written back as .docx), or a bundle folder, .inq or .inqs that keeps
 // it for a later export. Any other output gets the plain reading, with
 // no opaque blocks standing for what only the package could write.
 func keepsPackage(in, out string) bool {
@@ -125,7 +125,7 @@ func keepsPackage(in, out string) bool {
 		return true
 	}
 	switch strings.ToLower(filepath.Ext(out)) {
-	case ".inq", ".xlf", ".xliff": // an XLIFF file's ids are the package's, for merge --like to put it back
+	case ".inq", ".inqs", ".xlf", ".xliff": // an XLIFF file's ids are the package's, for merge --like to put it back
 		return true
 	case "":
 		return true // a bundle folder

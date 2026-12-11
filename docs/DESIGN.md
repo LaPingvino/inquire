@@ -551,9 +551,11 @@ form for each tree, a list on one line when it fits in 100 columns and
 holds no blocks (a paragraph always on one line, as its text is), else a
 child to a line. Writing and reading back gives the same model, field
 for field (`sexpr` tests every kind with every field set, and fails when
-the model gains a field the form does not know). A bundle read from
-`.inqs` or `.inq` keeps the tree it read and writes it back while its
-text is unedited, byte for byte; once edited, the tree is the Djot's.
+the model gains a field the form does not know). A bundle holds its
+document as Djot (the commands edit that text in place), so the tree a
+`.inqs` or `.inq` gives is the one its Djot reads back, which paths,
+`get --inqs` and the next write see; where Djot cannot hold a tree read
+from one as it is, the read says so in its notes, with the path.
 
 **The identity check.** The corpus (docs/CORPUS.md) checks every file,
 by every reader, twice:
@@ -582,9 +584,10 @@ comment and its reply on the same words (`{=={==x==}==}`) closed early;
 `*\* x*` closed at the escaped star; a `_` in a link's address closing
 the emphasis around the link; a cell or a paragraph of a no-break space
 read as empty; code in a footnote losing its indentation; a class that
-is no name (CSS in a class attribute) not read back; and an `<li>`'s
-attributes moving to its paragraph. Known: a tab at the start of a line
-of text, which Djot strips and cannot escape (the `.inqs` keeps it).
+is no name (CSS in a class attribute) not read back; a link's address
+with a space losing its backslashes (`..\..\Dip, Caesar.doc`); and an
+`<li>`'s attributes moving to its paragraph. Known: a tab at the start
+of a line of text, which Djot strips and cannot escape.
 
 ## 4. Layer 2: styles (`styles.toml`)
 

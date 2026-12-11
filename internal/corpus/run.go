@@ -174,7 +174,7 @@ func runFile(t *testing.T, e *Entry, p string, in Format, formats []Format) *Row
 	}
 	add("check", guard(func() error { return structure(b) }))
 	add("tree", guard(func() error { return sameTree(b) }))
-	add("bundle", guard(func() error { return sameBundle(b, t.TempDir()) }))
+	add("bundle", guard(func() error { return sameBundles(b, p, in.Name, t.TempDir()) }))
 	want := Text(b)
 	dir := t.TempDir()
 	for _, f := range formats {
