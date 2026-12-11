@@ -195,33 +195,41 @@ func placeOf(f layout.Frame) string {
 // paragraph at least); endPara: ending with a paragraph (a shape's text
 // cannot end with a table in LibreOffice).
 func (w *writer) frameText(b *model.Block, endPara bool) string {
-	x, _ := w.frameTextPlain(b, endPara)
+	els, n := w.frameEls(b)
+	last := ""
+	if len(els) > 0 {
+		last = els[len(els)-1]
+	}
+	x := strings.Join(els, "")
+	if n == 0 || endPara && !strings.HasPrefix(last, "<text:p") && !strings.HasPrefix(last, "<text:h") {
+		x += "<text:p/>" // a text box holds a paragraph at least
+	}
 	return x
 }
 
-// frameTextPlain is frameText, and whether its elements are all
-// paragraphs, headings and lists (what a shape's text may hold).
-func (w *writer) frameTextPlain(b *model.Block, endPara bool) (string, bool) {
-	var s strings.Builder
-	n, last, plain := 0, "", true
+// frameEls are a text frame's blocks as elements (those written as
+// nothing left out), and how many units the blocks are.
+func (w *writer) frameEls(b *model.Block) ([]string, int) {
+	var els []string
+	n := 0
 	hold, waiting := w.holdFrames, w.pending
 	w.holdFrames, w.pending = false, nil                       // a frame in a frame stands in a paragraph of its own;
 	defer func() { w.holdFrames, w.pending = hold, waiting }() // those waiting wait for one after it
 	for _, c := range layout.FrameBlocks(b) {
 		for _, u := range unitsOf(c) {
-			x := w.unitXML(u, nil)
-			s.WriteString(x)
-			if x != "" {
-				last = x
-				plain = plain && (strings.HasPrefix(x, "<text:p") || strings.HasPrefix(x, "<text:h") || strings.HasPrefix(x, "<text:list"))
+			if x := w.unitXML(u, nil); x != "" {
+				els = append(els, x)
 			}
 			n++
 		}
 	}
-	if n == 0 || endPara && !strings.HasPrefix(last, "<text:p") && !strings.HasPrefix(last, "<text:h") {
-		s.WriteString("<text:p/>") // a text box holds a paragraph at least
-	}
-	return s.String(), plain
+	return els, n
+}
+
+// shapeEl reports whether an element may stand in a shape's text as
+// such: a paragraph, heading or list.
+func shapeEl(x string) bool {
+	return strings.HasPrefix(x, "<text:p") || strings.HasPrefix(x, "<text:h") || strings.HasPrefix(x, "<text:list")
 }
 
 // frameUnit is a frame's block where the body has it: a frame on the

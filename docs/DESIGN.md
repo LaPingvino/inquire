@@ -913,9 +913,12 @@ border = "0.035cm #469fbe"
 padding = "0.15cm"     # one to four lengths, CSS order (top right bottom left)
 radius = "0.3cm"       # rounded corners (DOCX: a roundRect shape; ODT: a text frame
                        # is a draw:custom-shape rounded rectangle holding the text,
-                       # LibreOffice's text frames cannot round; a table in it stands
-                       # in a text box in the shape's one paragraph, as a shape's text
-                       # holds only paragraphs and lists; read back as the frame)
+                       # LibreOffice's text frames cannot round; its paragraphs and
+                       # lists are the shape's text, and each table stands in a text
+                       # box of its own in a paragraph of its own, as a shape's text
+                       # holds only paragraphs and lists (LibreOffice 24.2 drew no
+                       # table after a paragraph in one box holding all the text, as
+                       # 0.9.0 wrote it); read back as the frame, 0.9.0's form too)
 margin = "0.2cm"       # the space kept around it when text wraps
 ```
 
