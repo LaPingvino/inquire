@@ -19,6 +19,7 @@ import (
 // patcher is an export over the imported package (docs/DESIGN.md §7).
 type patcher struct {
 	*writer
+	marks    []office.Prop // the custom properties the edit needs (office.PatchLeading)
 	pkg      *office.Package
 	r        *reader // the source read again, for templates
 	idx      *office.Index
@@ -231,6 +232,9 @@ func (p *patcher) parts() error {
 	if st := p.patchMeta(p.patchStyles()); st != nil {
 		p.changed["word/styles.xml"] = st
 	}
+	if len(p.marks) > 0 {
+		ct = p.patchCustom(ct)
+	}
 	p.patchRels("word/_rels/document.xml.rels", p.docRels)
 	p.patchRels("word/_rels/footnotes.xml.rels", p.noteRels)
 	if ct != ct0 {
@@ -327,8 +331,8 @@ func (p *patcher) patchStyles() []byte {
 		if !ok || cur == nil || propsHash(cur) == h {
 			continue
 		}
-		if fam == style.Paragraph && office.HasLeadingMarks(p.r.props) {
-			cur, _ = p.sheet.WithExactLeading(id, cur)
+		if fam == style.Paragraph {
+			cur = office.PatchLeading(p.sheet, p.r.props, id, cur, &p.marks)
 		}
 		x := styleXML(fam, id, cur, el.Get(W, "default") == "1", el.Child(W, "name").Get(W, "val"))
 		s = strings.Replace(s, string(orig[el.Start:el.End]), x, 1)
@@ -337,8 +341,8 @@ func (p *patcher) patchStyles() []byte {
 	for _, k := range p.missingStyles(defined) {
 		fam, name, _ := strings.Cut(k, "/")
 		if pr := p.sheet.Get(fam, name); pr != nil {
-			if fam == style.Paragraph && office.HasLeadingMarks(p.r.props) {
-				pr, _ = p.sheet.WithExactLeading(name, pr)
+			if fam == style.Paragraph {
+				pr = office.PatchLeading(p.sheet, p.r.props, name, pr, &p.marks)
 			}
 			add.WriteString(styleXML(fam, name, pr, false, displayNames[name]))
 		}
@@ -380,4 +384,46 @@ func (p *patcher) missingStyles(defined map[string]bool) []string {
 		}
 	}
 	return out
+}
+
+// patchCustom sets the custom properties the edit needs (p.marks) in
+// docProps/custom.xml, or adds the part (with its relationship and
+// content type); it returns the content types.
+func (p *patcher) patchCustom(ct string) string {
+	const part = "docProps/custom.xml"
+	if p.pkg.Has(part) {
+		p.changed[part] = []byte(withCustomProps(string(p.read(part)), p.marks))
+		return ct
+	}
+	p.added = append(p.added, office.Part{Name: part, Data: customXML(p.marks)})
+	r := readRels(p.read("_rels/.rels"), "rIdInq")
+	r.id(relCustom, part, false)
+	p.patchRels("_rels/.rels", r)
+	s := string(contentTypes([]string{part}))
+	i, j := strings.Index(s, "<Override"), strings.Index(s, "</Types>")
+	return insertString(ct, "</Types>", s[i:j])
+}
+
+var pidRE = regexp.MustCompile(`\bpid="(\d+)"`)
+
+// withCustomProps is docProps/custom.xml with the properties props set
+// (each replacing one of its name, else added after the last).
+func withCustomProps(s string, props []office.Prop) string {
+	pid := 1
+	for _, m := range pidRE.FindAllStringSubmatch(s, -1) {
+		if n, err := strconv.Atoi(m[1]); err == nil {
+			pid = max(pid, n)
+		}
+	}
+	for _, pr := range props {
+		re := regexp.MustCompile(`(<property\b[^>]*\bname="` + regexp.QuoteMeta(office.Attr(pr.Name)) + `"[^>]*>)[\s\S]*?</property>`)
+		if re.MatchString(s) {
+			s = re.ReplaceAllString(s, "${1}<vt:lpwstr>"+strings.ReplaceAll(office.Esc(pr.Value), "$", "$$")+"</vt:lpwstr></property>")
+			continue
+		}
+		pid++
+		s = insertString(s, "</Properties>", fmt.Sprintf(`<property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="%d" name="%s">`+
+			`<vt:lpwstr>%s</vt:lpwstr></property>`, pid, office.Attr(pr.Name), office.Esc(pr.Value)))
+	}
+	return s
 }

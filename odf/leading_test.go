@@ -2,11 +2,13 @@ package odf
 
 import (
 	"bytes"
+	"os"
 	"strings"
 	"testing"
 
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/internal/office/officetest"
+	"github.com/LaPingvino/inquire/style"
 )
 
 // leadingSrc sets a leading on Normal and a picture in one paragraph.
@@ -101,5 +103,46 @@ The host paragraph.
 	}
 	if strings.Contains(back.Content, "line-height") {
 		t.Errorf("back:\n%s", back.Content)
+	}
+}
+
+// A leading an edit gives a style of someone else's file is patched in
+// as an exact line with its custom property, and reads back as the
+// leading; a patch no such edit asked for leaves the file as it was.
+func TestLeadingAddedByPatch(t *testing.T) {
+	src, err := os.ReadFile("../internal/office/testdata/client.odt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := Read(src, Options{Passthrough: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	officetest.SameParts(t, src, export(t, b))
+	name := ""
+	for _, n := range b.Styles.Names(style.Paragraph) {
+		if b.Styles.Own[style.Paragraph][n] && b.Styles.Get(style.Paragraph, n).LineHeight == nil {
+			name = n
+			break
+		}
+	}
+	if name == "" {
+		t.Fatalf("no style of its own:\n%s", b.StylesTOML)
+	}
+	p := *b.Styles.Get(style.Paragraph, name)
+	lead := 1.3
+	p.Leading = &lead
+	b.Styles.Set(style.Paragraph, name, &p)
+	out := export(t, b)
+	_, parts := officetest.Parts(t, out)
+	if !strings.Contains(string(parts["meta.xml"]), "inquire:leading:"+name) {
+		t.Errorf("no mark for %s:\n%s", name, parts["meta.xml"])
+	}
+	back, err := Read(out, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q := back.Styles.Get(style.Paragraph, name); q == nil || q.Leading == nil || *q.Leading != 1.3 || q.LineHeight != nil {
+		t.Errorf("%s back as %+v", name, q)
 	}
 }

@@ -280,3 +280,19 @@ func HasLeadingMarks(props map[string]string) bool {
 	}
 	return false
 }
+
+// PatchLeading is the paragraph style own as a patch writes it: its
+// leading as an exact line (style.Sheet.WithExactLeading) in a file that
+// marks leading, or where the edit gave the style a leading (an office
+// file read has none: its line heights are the office's); a mark that is
+// new or changed is added to marks. Other styles stay as they were.
+func PatchLeading(s *style.Sheet, props map[string]string, name string, own *style.Props, marks *[]Prop) *style.Props {
+	if own == nil || !HasLeadingMarks(props) && own.Leading == nil {
+		return own
+	}
+	q, mark := s.WithExactLeading(name, own)
+	if mark != "" && props[style.LeadingMarkProp(name)] != mark {
+		*marks = append(*marks, Prop{Name: style.LeadingMarkProp(name), Value: mark})
+	}
+	return q
+}

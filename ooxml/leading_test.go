@@ -1,6 +1,11 @@
 package ooxml
 
 import (
+	"archive/zip"
+	"bytes"
+	"io"
+	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -124,5 +129,83 @@ func TestLeadingForeignPatch(t *testing.T) {
 	st = st[:strings.Index(st, "</w:style>")]
 	if !strings.Contains(st, `w:lineRule="auto"`) || strings.Contains(st, `w:lineRule="exact"`) {
 		t.Errorf("style %s rewritten: %s", name, st)
+	}
+}
+
+// A leading an edit gives a style of someone else's file is patched in
+// as an exact line with its custom property, and reads back as the
+// leading; a patch no such edit asked for leaves the file as it was.
+func TestLeadingAddedByPatch(t *testing.T) {
+	src, err := os.ReadFile("../internal/office/testdata/client.docx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Run("custom.xml", func(t *testing.T) { leadingAddedByPatch(t, src) })
+	t.Run("no custom.xml", func(t *testing.T) { leadingAddedByPatch(t, withoutCustom(t, src)) })
+}
+
+// withoutCustom is a package without docProps/custom.xml (its part, its
+// relationship and its content type).
+func withoutCustom(t *testing.T, src []byte) []byte {
+	zr, err := zip.NewReader(bytes.NewReader(src), int64(len(src)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	drop := regexp.MustCompile(`<(Relationship|Override)\b[^>]*custom\.xml"[^>]*/>`)
+	for _, f := range zr.File {
+		if f.Name == "docProps/custom.xml" {
+			continue
+		}
+		rc, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, _ := io.ReadAll(rc)
+		rc.Close()
+		if f.Name == "_rels/.rels" || f.Name == "[Content_Types].xml" {
+			data = drop.ReplaceAll(data, nil)
+		}
+		w, _ := zw.Create(f.Name)
+		_, _ = w.Write(data)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func leadingAddedByPatch(t *testing.T, src []byte) {
+	b, err := Read(src, Options{Passthrough: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	officetest.SameParts(t, src, export(t, b))
+	name := ""
+	for _, n := range b.Styles.Names(style.Paragraph) {
+		if b.Styles.Own[style.Paragraph][n] && b.Styles.Get(style.Paragraph, n).LineHeight == nil {
+			name = n
+			break
+		}
+	}
+	if name == "" {
+		t.Fatalf("no style of its own:\n%s", b.StylesTOML)
+	}
+	p := *b.Styles.Get(style.Paragraph, name)
+	lead := 1.3
+	p.Leading = &lead
+	b.Styles.Set(style.Paragraph, name, &p)
+	out := export(t, b)
+	_, parts := officetest.Parts(t, out)
+	if !strings.Contains(string(parts["docProps/custom.xml"]), "inquire:leading:"+name) {
+		t.Errorf("no mark for %s:\n%s", name, parts["docProps/custom.xml"])
+	}
+	back, err := Read(out, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q := back.Styles.Get(style.Paragraph, name); q == nil || q.Leading == nil || *q.Leading != 1.3 || q.LineHeight != nil {
+		t.Errorf("%s back as %+v", name, q)
 	}
 }

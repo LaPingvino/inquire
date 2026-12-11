@@ -15,6 +15,7 @@ import (
 // patcher is an export over the imported package (docs/DESIGN.md §7).
 type patcher struct {
 	*writer
+	marks   []office.Prop // the custom properties the edit needs (office.PatchLeading)
 	pkg     *office.Package
 	r       *reader
 	idx     *office.Index
@@ -93,6 +94,15 @@ func patch(b *bundle.Bundle, src []byte, idx *office.Index, out io.Writer) error
 	}
 	if st := p.patchMeta(p.patchStyles()); st != nil {
 		p.changed["styles.xml"] = st
+	}
+	if len(p.marks) > 0 {
+		meta, ok := p.changed["meta.xml"]
+		if !ok {
+			meta, _ = pkg.Read("meta.xml")
+		}
+		if m := withUserDefined(string(meta), p.marks); m != "" {
+			p.changed["meta.xml"] = []byte(m)
+		}
 	}
 	if len(p.newMedia) > 0 {
 		p.added = append(p.added, p.newMedia...)
@@ -219,8 +229,8 @@ func (p *patcher) patchStyles() []byte {
 		if !ok || cur == nil || propsHash(cur) == h {
 			continue
 		}
-		if fam == style.Paragraph && office.HasLeadingMarks(p.r.props) {
-			cur, _ = p.sheet.WithExactLeading(name, cur)
+		if fam == style.Paragraph {
+			cur = office.PatchLeading(p.sheet, p.r.props, name, cur, &p.marks)
 		}
 		x := styleXML(fam, name, cur, el.Get(Style, "display-name"), p.xname)
 		s = strings.Replace(s, string(orig[el.Start:el.End]), x, 1)
@@ -229,8 +239,8 @@ func (p *patcher) patchStyles() []byte {
 	for _, k := range p.missingStyles(defined) {
 		fam, name, _ := strings.Cut(k, "/")
 		if pr := p.sheet.Get(fam, name); pr != nil {
-			if fam == style.Paragraph && office.HasLeadingMarks(p.r.props) {
-				pr, _ = p.sheet.WithExactLeading(name, pr)
+			if fam == style.Paragraph {
+				pr = office.PatchLeading(p.sheet, p.r.props, name, pr, &p.marks)
 			}
 			add.WriteString(styleXML(fam, name, pr, displayNames[name], p.xname))
 		}

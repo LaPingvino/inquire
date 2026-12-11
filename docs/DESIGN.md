@@ -771,7 +771,11 @@ rules over it) is written as no line of its own, kept in the mark
 (`"1.1 shadowed"`). A custom property per style
 (`inquire:leading:Normal = "1.04 12pt"`) reads the exact line back as
 `leading` while the style's size and line are still those; edited in
-the office, it stays the office's `line-height`. The paragraphs' own
+the office, it stays the office's `line-height`. A patch of someone
+else's file writes a style's leading so only where the edit gave it
+one, adding just those custom properties (meta.xml's
+`meta:user-defined`, `docProps/custom.xml`, made when missing); a
+patch without such an edit leaves the file's parts as they were. The paragraphs' own
 lines the writer added are dropped on reading back. A Word `auto` line
 is a share of the font's own line, as ODT's percent: it reads as
 `line-height = "115%"`, an office line height, not as `leading`. The block form is canonical in
@@ -990,11 +994,12 @@ A paragraph frame that is the body's first block, under a page frame
 that keeps the text off the top of page 1 (a masthead reserve, `wrap =
 "none"`), is drawn by LibreOffice at the column's top, over the
 reserve: the paragraph's area starts there, only its lines are pushed
-below. The ODT writer sets such a frame (wrap none, no offset of its
-own) as a character in a paragraph of its own, aligned as the frame,
-and names it in a custom property (`inquire:lifted:Photo =
-"paragraph"`); reading back makes it the paragraph frame it was and
-drops the holding paragraph, so the model does not change. Elsewhere a
+below. A fresh ODT or DOCX sets such a frame (wrap none, no offset of
+its own) as a character in a paragraph of its own (DOCX: an inline
+drawing, its margins the drawing's), aligned as the frame, and names it
+in a custom property (`inquire:lifted:Photo = "paragraph"`); reading
+back makes it the paragraph frame it was and drops the holding
+paragraph, so the model does not change. Elsewhere, and in a patch, a
 paragraph frame stays one.
 
 ### 5.3 Overflow, the page report and fitting **[done]**
