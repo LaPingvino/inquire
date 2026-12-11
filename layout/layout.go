@@ -101,6 +101,14 @@ type Page struct {
 	// ODF's First Page style leave it off (SECTIONS.md: the master's
 	// first variant without the number)
 	NumberFirstPage *bool `toml:"number-first-page,omitempty"`
+	// MirrorMargins: margins' right is the outside and left the inside,
+	// swapping with the page's side (a recto's inside is its left, a
+	// verso's its right), as a bound book's are: ODF style:page-usage
+	// "mirrored", DOCX w:mirrorMargins
+	MirrorMargins bool `toml:"mirror-margins,omitempty"`
+	// Gutter is room added to the inside margin for the binding (to the
+	// left without mirror-margins): DOCX w:gutter, ODF loext:margin-gutter
+	Gutter units.Length `toml:"gutter,omitempty"`
 	// SpaceAtTop: a paragraph's space before it is kept at the top of a
 	// page or column too, as office suites keep it
 	SpaceAtTop bool `toml:"space-at-top,omitempty"`
@@ -283,3 +291,19 @@ func (l *Layout) FirstNumber() int {
 
 // PageNumber is page n's (from 1) number as printed.
 func (l *Layout) PageNumber(n int) int { return n - 1 + l.FirstNumber() }
+
+// SideMargins are the left and right margins of physical page n (from
+// 1: odd a recto, even a verso) given the margins' left and right:
+// mirrored, a verso's swap; the gutter added on the inside (the left
+// without mirroring).
+func (p Page) SideMargins(n int, left, right float64) (float64, float64) {
+	g := p.Gutter.Pt()
+	if !p.MirrorMargins {
+		return left + g, right
+	}
+	inside, outside := left+g, right
+	if n%2 == 0 {
+		return outside, inside
+	}
+	return inside, outside
+}

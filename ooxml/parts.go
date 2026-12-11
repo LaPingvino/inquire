@@ -212,7 +212,7 @@ func mediaType(ext string) string {
 
 // settingsXML is a fresh settings.xml; lang (meta's) is the language
 // Word's theme fonts are chosen for.
-func settingsXML(lang string, background bool) []byte {
+func settingsXML(lang string, background, mirror bool) []byte {
 	themeLang := ""
 	if lang != "" {
 		themeLang = `<w:themeFontLang w:val="` + office.Attr(lang) + `"/>`
@@ -220,6 +220,9 @@ func settingsXML(lang string, background bool) []byte {
 	bg := ""
 	if background { // Word shows the document's background colour
 		bg = `<w:displayBackgroundShape/>`
+	}
+	if mirror { // the margins' left the inside, right the outside (the schema's order: after the background)
+		bg += `<w:mirrorMargins/>`
 	}
 	return []byte(xmlHeader + `<w:settings xmlns:w="` + W + `">` + bg + `<w:footnotePr><w:footnote w:id="-1"/><w:footnote w:id="0"/>` +
 		`</w:footnotePr><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" ` +

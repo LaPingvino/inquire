@@ -358,9 +358,19 @@ func (w *writer) pageLayout(name string, g regions) string {
 	if inner != "" {
 		end = ">" + inner + "</style:page-layout-properties>"
 	}
-	return fmt.Sprintf(`<style:page-layout style:name="%s"><style:page-layout-properties fo:page-width="%s" fo:page-height="%s" `+
+	usage := ""
+	if lay := w.b.Layout; lay != nil {
+		if lay.Page.MirrorMargins { // margin-left the inside, margin-right the outside
+			usage = ` style:page-usage="mirrored"`
+		}
+		if g := lay.Page.Gutter; g > 0 { // LibreOffice's margin-left holds the gutter, which it names beside
+			bgAttrs += ` loext:margin-gutter="` + ptLen(&g) + `"`
+			m[3] += g.Pt()
+		}
+	}
+	return fmt.Sprintf(`<style:page-layout style:name="%s"%s><style:page-layout-properties fo:page-width="%s" fo:page-height="%s" `+
 		`fo:margin-top="%s" fo:margin-right="%s" fo:margin-bottom="%s" fo:margin-left="%s"%s%s%s</style:page-layout>`,
-		name, l(pw), l(ph), l(m[0]), l(m[1]), l(m[2]), l(m[3]), bgAttrs, end, hf.String())
+		name, usage, l(pw), l(ph), l(m[0]), l(m[1]), l(m[2]), l(m[3]), bgAttrs, end, hf.String())
 }
 
 // regionStyle is a header's or footer's style (style:header-style,

@@ -928,7 +928,19 @@ master = "TwoColumn"       # the rest
   the whole document's part's `numbering` and its master's `first`
   variant in docs/SECTIONS.md, said before parts exist. A page frame
   showing `{{page}}`/`{{pages}}` (a running foot) is laid out on each
-  page with its number. `space-at-top = true`
+  page with its number.
+* `[page] mirror-margins = true`: the margins' right is the outside and
+  their left the inside, swapping on a verso (an even page of the PDF:
+  a recto's inside is its left, a verso's its right), as a bound book's;
+  `gutter = "0.125in"` adds room on the inside for the binding (on the
+  left without mirroring). The text area, InQuire's page number and
+  frames placed against the margins (`hrel = "margin"`) follow the
+  page's side; `hpos = "inside"`/`"outside"` aligns a frame to the
+  binding's side or the other. ODT: `style:page-usage="mirrored"` and
+  LibreOffice's `loext:margin-gutter` (its `fo:margin-left` holds the
+  gutter); DOCX: `w:mirrorMargins` and `w:pgMar w:gutter`; both read
+  back. A master's frames are where they are written on every page (not
+  mirrored); `.doc` gets plain margins (said). `space-at-top = true`
   keeps a paragraph's space before it at the top of a page, column or
   frame, and a box's (a frame's, a cell's) last paragraph's space after
   inside it, as word processors do (ODT imports set it unless the

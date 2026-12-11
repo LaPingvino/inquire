@@ -168,7 +168,7 @@ func (r *reader) geometry(f *office.Node, name string) layout.Frame {
 		lf.FitWidth = f.Child(Draw, "text-box") != nil
 	}
 	if hp := g(Style, "horizontal-pos"); hp != "" && hp != "from-left" && hp != "from-inside" {
-		lf.HPos = map[string]string{"left": "left", "inside": "left", "center": "center", "right": "right", "outside": "right"}[hp]
+		lf.HPos = map[string]string{"left": "left", "inside": "inside", "center": "center", "right": "right", "outside": "outside"}[hp]
 	}
 	if vp := g(Style, "vertical-pos"); vp != "" && vp != "from-top" {
 		lf.VPos = map[string]string{"top": "top", "middle": "middle", "center": "middle", "bottom": "bottom", "below": "bottom"}[vp]

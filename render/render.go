@@ -383,21 +383,25 @@ func (r *renderer) document() *typeset.Doc {
 	w, h := PageSize(b)
 	doc := &typeset.Doc{Title: b.Meta.Title, Lang: b.Meta.Lang, Blocks: r.topBlocks(b.Doc.Blocks)}
 	lay := &typeset.Layout{W: w, H: h}
-	m := margins(b, w)
-	area := typeset.Frame{X: m[3], Y: m[0], W: w - m[1] - m[3], H: h - m[0] - m[2]}
-	plain := columns(b.Layout.Page.Columns, b.Layout.Page.ColumnGap.Pt(), area)
+	pageM := func(n int) units.Box { return pageMargins(b, w, n) }
+	plainOf := func(n int) []typeset.Frame {
+		m := pageM(n)
+		area := typeset.Frame{X: m[3], Y: m[0], W: w - m[1] - m[3], H: h - m[0] - m[2]}
+		return columns(b.Layout.Page.Columns, b.Layout.Page.ColumnGap.Pt(), area)
+	}
 	lay.SpaceAtTop = b.Layout.Page.SpaceAtTop
 	ownFoot := !b.Layout.HasRegion(layout.RegionFooter) // a footer of its own has the numbers it shows
 	if b.Layout.Page.PageNumbers != nil {
 		ownFoot = *b.Layout.Page.PageNumbers
 	}
 	if len(b.Layout.Masters) == 0 {
-		lay.Frames = func(int) []typeset.Frame { return plain }
+		lay.Frames = plainOf
 		lay.Over = func(n, pages int) []typeset.Placed {
 			if pages < 2 || !ownFoot ||
 				n == 1 && b.Layout.Page.NumberFirstPage != nil && !*b.Layout.Page.NumberFirstPage {
 				return nil
 			}
+			m := pageM(n)
 			return []typeset.Placed{r.fixed(layout.Frame{X: units.Length(m[3]), Y: units.Length(h - m[2] + m[2]/2 - 10),
 				W: units.Length(w - m[1] - m[3]), H: 20, Text: "{{page}}", Style: "Footer"}, n, pages)}
 		}
@@ -408,7 +412,7 @@ func (r *renderer) document() *typeset.Doc {
 				fs = append(fs, frameOf(f))
 			}
 			if len(fs) == 0 {
-				return plain
+				return plainOf(n)
 			}
 			return fs
 		}
@@ -844,16 +848,34 @@ func listMarks(b *model.Block) []string {
 }
 
 // Margins are the page's margins in points (top, right, bottom, left),
-// as the text is laid out in them.
+// as written: with mirror-margins its right is the outside, its left the
+// inside (without the gutter).
 func Margins(b *bundle.Bundle) units.Box {
 	w, _ := PageSize(b)
 	return margins(b, w)
 }
 
+// pageMargins are text page n's margins (from 1): mirrored margins
+// swapped on a verso, the gutter on the inside. A title page before the
+// text is the first page the side is counted from.
+func pageMargins(b *bundle.Bundle, w float64, n int) units.Box {
+	m := margins(b, w)
+	if b.Layout.Page.TitlePage {
+		n++
+	}
+	m[3], m[1] = b.Layout.Page.SideMargins(n, m[3], m[1])
+	return m
+}
+
 // InsideMargin is the margin on the binding's side, in points, and how
-// it comes about: the smaller of left and right (a recto's inside is its
-// left, a verso's its right).
+// it comes about: with mirror-margins the inside (left) margin and the
+// gutter; else the smaller of left (with the gutter) and right, since a
+// recto's inside is its left and a verso's its right.
 func InsideMargin(b *bundle.Bundle) (float64, string) {
 	m := Margins(b)
-	return min(m[1], m[3]), "the smaller of left and right"
+	g := b.Layout.Page.Gutter.Pt()
+	if b.Layout.Page.MirrorMargins {
+		return m[3] + g, "the inside margin and the gutter, mirrored"
+	}
+	return min(m[1], m[3]+g), "the smaller of left and right: a verso's inside is its right"
 }

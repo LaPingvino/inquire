@@ -189,6 +189,13 @@ func (r *reader) styles(root *office.Node) {
 	for i, k := range root.Path(Office, "automatic-styles").Children(Style, "page-layout") {
 		if i == 0 {
 			r.readPage(k.Child(Style, "page-layout-properties"))
+			r.layout.Page.MirrorMargins = k.Get(Style, "page-usage") == "mirrored"
+			if pp := k.Child(Style, "page-layout-properties"); pp != nil {
+				if g := readLen(pp.Get(LOExt, "margin-gutter")); g != nil && *g > 0 {
+					r.layout.Page.Gutter = *g
+					r.ungutter(g.Pt()) // its margin-left holds the gutter: layout's left is without it
+				}
+			}
 		}
 		r.pageLayouts[k.Get(Style, "name")] = k
 	}
@@ -461,4 +468,18 @@ func (r *reader) asset(href string) (string, bool) {
 	r.files[a] = data
 	r.assetOf[part] = a
 	return a, true
+}
+
+// ungutter takes the gutter out of the page's left margin as read
+// (LibreOffice's fo:margin-left holds it; layout.toml's margins do not).
+func (r *reader) ungutter(g float64) {
+	m, ok := r.page["margins"].(string)
+	if !ok || r.props[office.PropPrefix+"page-margins"] != "" { // InQuire's own margins, as layout had them
+		return
+	}
+	box, err := units.ParseBox(m)
+	if err != nil {
+		return
+	}
+	r.page["margins"] = office.Margins(box[0], box[1], box[2], max(box[3]-g, 0))
 }

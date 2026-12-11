@@ -405,6 +405,10 @@ var lossyDoc = []string{
 }
 
 func writeDoc(b *bundle.Bundle, w io.Writer, opt Options) error {
+	if l := b.Layout; l != nil && (l.Page.MirrorMargins || l.Page.Gutter > 0) {
+		opt.warn([]string{"mirror-margins and the gutter: a .doc is written with plain left and right margins (the " +
+			"gutter not in them); DOCX and ODT keep both"})
+	}
 	return doc.Write(b, w, doc.Options{ShowChanges: opt.ShowChanges})
 }
 

@@ -211,7 +211,8 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 	ink := needsInk(w.b.Layout)
 	parts = append(parts, office.Part{Name: "word/styles.xml", Data: stylesXML(w.sheet, w.b.Meta.Lang, ink)})
 	w.docRels.id(relSettings, "settings.xml", false)
-	parts = append(parts, office.Part{Name: "word/settings.xml", Data: settingsXML(w.b.Meta.Lang, bg != "")})
+	mirror := w.b.Layout != nil && w.b.Layout.Page.MirrorMargins
+	parts = append(parts, office.Part{Name: "word/settings.xml", Data: settingsXML(w.b.Meta.Lang, bg != "", mirror)})
 	if len(w.num.nums) > 0 {
 		w.docRels.id(relNumbering, "numbering.xml", false)
 		parts = append(parts, office.Part{Name: "word/numbering.xml", Data: w.num.xml()})
@@ -281,8 +282,12 @@ func (w *writer) sectPr(hdrRef string, titlePg bool) string {
 	if titlePg {
 		rest += "<w:titlePg/>"
 	}
+	gutter := 0
+	if lay := w.b.Layout; lay != nil {
+		gutter = tw(lay.Page.Gutter.Pt())
+	}
 	return fmt.Sprintf(`<w:sectPr>`+hdrRef+`<w:pgSz w:w="%d" w:h="%d"/><w:pgMar w:top="%d" w:right="%d" w:bottom="%d" w:left="%d" `+
-		`w:header="708" w:footer="708" w:gutter="0"/>%s</w:sectPr>`, tw(pw), tw(ph), tw(m[0]), tw(m[1]), tw(m[2]), tw(m[3]), rest)
+		`w:header="708" w:footer="708" w:gutter="%d"/>%s</w:sectPr>`, tw(pw), tw(ph), tw(m[0]), tw(m[1]), tw(m[2]), tw(m[3]), gutter, rest)
 }
 
 // footnotesXML is the footnotes part: the separators and the notes.

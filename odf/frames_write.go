@@ -97,7 +97,7 @@ func placeAttrs(f layout.Frame) string {
 		rel = "page"
 	}
 	if f.Anchor != layout.AnchorChar {
-		hp := map[string]string{"left": "left", "center": "center", "right": "right"}[f.HPos]
+		hp := map[string]string{"left": "left", "center": "center", "right": "right", "inside": "inside", "outside": "outside"}[f.HPos]
 		if hp == "" {
 			hp = "from-left"
 		}

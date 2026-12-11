@@ -34,6 +34,12 @@ releases before it are described by their tags' messages.)
   drawn page, art stopping short in the bleed or with no bleed, frames
   past the trim, any font substitution a warning); `kdp` adds KDP's
   margins as the safe margin and its least gutter for the page count.
+- `[page] mirror-margins` and `gutter` in layout.toml: inside and
+  outside margins that swap on a verso, room for the binding; the text
+  area, page numbers and margin-placed frames follow, `hpos = "inside"`
+  / `"outside"` aligns a frame to a side of the binding. ODT
+  (`style:page-usage="mirrored"`, `loext:margin-gutter`) and DOCX
+  (`w:mirrorMargins`, `w:gutter`) written and read back.
 - docs/CHECKS.md: every problem code `check` gives, in one list
   (`check.Codes`).
 
@@ -67,5 +73,7 @@ releases before it are described by their tags' messages.)
   number is not added beside a footer region of the document's own.
 - DOCX `w:titlePg` was written before `w:pgSz`, against the schema's
   order.
+- A frame aligned `inside` or `outside` in an ODT or DOCX was read as
+  left or right; the sides are kept.
 - ODF `fo:font-weight="700"` was read as not bold; a number other than
   400/700 is read as the weight.

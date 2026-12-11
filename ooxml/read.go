@@ -390,6 +390,16 @@ func (r *reader) readPage(sect *office.Node) {
 	r.page["paper"] = office.PaperName(w, h)
 	if m := sect.Child(W, "pgMar"); m != nil {
 		r.page["margins"] = office.Margins(pt(m.Get(W, "top")), pt(m.Get(W, "right")), pt(m.Get(W, "bottom")), pt(m.Get(W, "left")))
+		if g := pt(m.Get(W, "gutter")); g > 0 {
+			r.layout.Page.Gutter = units.Length(g)
+		}
+	}
+	if d, err := r.pkg.Read("word/settings.xml"); err == nil {
+		if t, err := office.Parse(d); err == nil && t.Root() != nil {
+			if on := onOff(t.Root().Child(W, "mirrorMargins")); on != nil && *on {
+				r.layout.Page.MirrorMargins = true
+			}
+		}
 	}
 	if pn := sect.Child(W, "pgNumType"); pn != nil {
 		if n, err := strconv.Atoi(pn.Get(W, "start")); err == nil {

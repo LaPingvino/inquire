@@ -127,6 +127,12 @@ func (l *Layout) Encode() string {
 		if l.Page.FirstNumber != nil {
 			fmt.Fprintf(&b, "first-number = %d\n", *l.Page.FirstNumber)
 		}
+		if l.Page.MirrorMargins {
+			b.WriteString("mirror-margins = true\n")
+		}
+		if l.Page.Gutter > 0 {
+			kv(&b, "gutter", Cm(l.Page.Gutter))
+		}
 		if l.Page.NumberFirstPage != nil {
 			fmt.Fprintf(&b, "number-first-page = %t\n", *l.Page.NumberFirstPage)
 		}
@@ -161,7 +167,7 @@ func (l *Layout) Encode() string {
 
 func (p Page) empty() bool {
 	return p.Paper == "" && p.Margins == nil && p.Columns == 0 && p.ColumnGap == 0 && p.PageNumbers == nil && !p.SpaceAtTop &&
-		p.FirstNumber == nil && p.NumberFirstPage == nil
+		p.FirstNumber == nil && p.NumberFirstPage == nil && !p.MirrorMargins && p.Gutter == 0
 }
 
 func sortedMasters(m map[string]*Master) []string {

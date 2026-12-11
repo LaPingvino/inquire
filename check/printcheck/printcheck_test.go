@@ -143,4 +143,8 @@ func TestKDPGutter(t *testing.T) {
 	if !strings.Contains(got, "gutter_too_small: the inside margin is 0.25in (18pt)") || !strings.Contains(got, "least gutter of 0.375in (27pt) for 2 pages") {
 		t.Errorf("gutter not said:\n%s", got)
 	}
+	mirrored := strings.Replace(src, "margins = \"36pt 36pt 36pt 18pt\"", "margins = \"36pt 36pt 36pt 18pt\"\nmirror-margins = true\ngutter = \"18pt\"", 1)
+	if got := run(t, mirrored, nil, check.Settings{Profile: "kdp"}); strings.Contains(got, "gutter_too_small") {
+		t.Errorf("an inside margin of 18pt and an 18pt gutter said too small:\n%s", got)
+	}
 }
