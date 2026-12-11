@@ -730,7 +730,7 @@ header-bold = true
 | `align` (left, center, right, justify) | `w:jc` | `fo:text-align` | alignment (justify sets as left) |
 | `space-before`, `space-after` | `w:spacing before/after` | `fo:margin-top/bottom` | gaps |
 | `leading` | `w:spacing line` (auto) | `fo:line-height` (%) | line height |
-| `line-height` (`150%`, `12pt`, `at-least 12pt`) | `w:spacing line` + `lineRule` exact/atLeast | `fo:line-height`, `style:line-height-at-least` | an office line: the font's own ascent and descent (by the tallest piece on it) times the share, or the height exactly or at least; overrides `leading` |
+| `line-height` (`150%`, `12pt`, `at-least 12pt`) | `w:spacing line` + `lineRule` exact/atLeast | `fo:line-height`, `style:line-height-at-least` | an office line: the font's own ascent, descent and line gap (hhea; by the tallest piece on it) times the share, or the height exactly or at least; overrides `leading` |
 | `tabs` (`"8.5cm center; 17cm right ."`) | `w:tabs` (`w:leader`) | `style:tab-stops` (`style:leader-text`) | stops from the text's left: left, center, right, decimal(`,`), an optional leader drawn up to them |
 | `tab-distance` | — | `style:tab-stop-distance` | the default stops past the last (1.25cm) |
 | `indent-left`, `indent-right`, `indent-first` | `w:ind left/right/firstLine` | `fo:margin-left/right`, `fo:text-indent` | indents |
@@ -824,7 +824,10 @@ master = "TwoColumn"       # the rest
   was, and an edit patches the text inside the first box. The boxes are
   as many as InQuire's pages: an office suite whose lines are taller
   keeps the text that does not fit in the last box, out of sight; a
-  patched file gets no more boxes when an edit adds text. **[done]**
+  patched file gets no more boxes when an edit adds text. Footnotes in
+  the flow stay notes inside the first box (LibreOffice shows them, from
+  ODT and DOCX; Word does not let one insert a note in a text box, so a
+  DOCX with notes in a chain is untried there). **[done]**
 * `background = "#…"` or `image = "assets/…"` on a master or frame draws
   behind its text (an anchored frame's `image`: stretched over it in the
   PDF, the ODT frame's `style:background-image`).

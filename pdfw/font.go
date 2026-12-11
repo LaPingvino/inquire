@@ -44,8 +44,10 @@ type FontFile struct {
 	// BBox (x0, y0, x1, y1) in thousandths of an em; ItalicAngle in
 	// degrees.
 	Ascent, Descent, CapHeight float64
-	BBox                       [4]float64
-	ItalicAngle                float64
+	// LineGap is the room the font asks for between lines (hhea)
+	LineGap     float64
+	BBox        [4]float64
+	ItalicAngle float64
 	// UnderlinePosition and UnderlineThickness in thousandths of an em.
 	UnderlinePosition, UnderlineThickness float64
 	// FixedPitch: all its glyphs are as wide.
@@ -130,6 +132,7 @@ func (f *FontFile) readMetrics() error {
 	f.NumGlyphs = int(u16(maxp, 4))
 	f.Ascent = float64(i16(hhea, 4)) * em
 	f.Descent = float64(i16(hhea, 6)) * em
+	f.LineGap = float64(i16(hhea, 8)) * em
 	nh := int(u16(hhea, 34))
 	f.advances = make([]uint16, f.NumGlyphs)
 	var last uint16

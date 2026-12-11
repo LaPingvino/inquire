@@ -81,8 +81,8 @@ name = "dj/newsletter-chain.dj"
 source = "InQuire corpus, hand-made"
 licence = "InQuire"
 stresses = ["layout", "masters", "frame-chains", "frames", "pictures", "tables", "headers-footers"]
-sha256 = "ee388bcd786d5797a7b8c4a7fe4b7e6e75d397a516e58a291f93c5bdbc0a1684"
-size = 17973
+sha256 = "e0c037a82db6f887f345b7a1dfb7a65ff30f7dc04faa048d7f259e9059a20b31"
+size = 17715
 notes = "own work of the project, lorem ipsum; placeholder pictures generated: a newsletter whose text flows through master frames"
 
 [[file]]

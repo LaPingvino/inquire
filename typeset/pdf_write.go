@@ -497,7 +497,9 @@ func (p *pdfWriter) metrics(face string, st style) (asc, desc float64) {
 	asc, desc = 0.9, 0.25
 	if data := p.faceFile(face, st.fontStyle()); data != nil {
 		if ff, err := pdfw.CachedFont(data, 0); err == nil {
-			asc, desc = ff.Ascent/1000, -ff.Descent/1000
+			// an office line has the font's line gap too (as LibreOffice
+			// and Word set it), above the letters
+			asc, desc = (ff.Ascent+max(ff.LineGap, 0))/1000, -ff.Descent/1000
 		}
 	}
 	if p.faceMets == nil {
