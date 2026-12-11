@@ -495,7 +495,7 @@ func (p *pdfWriter) drawFloat(f *Float, x, y, w, h float64) {
 			if fig != nil {
 				fig.Alt = pc.alt
 			}
-			canvas.DrawImage(p.d, pc.name, x, y, w, h)
+			p.drawPic(pc, x, y, w, h) // (a metafile or an SVG as vectors)
 			p.tag.CloseStruct()
 		} else {
 			p.d.SetDrawColor(190, 190, 190)

@@ -5,8 +5,10 @@ package typeset
 import (
 	"bytes"
 	"cmp"
+	"errors"
 	_ "embed"
 	"fmt"
+	"image/png"
 	"io"
 	"math"
 	"net/url"
@@ -537,8 +539,31 @@ func (p *pdfWriter) pic(img *Image) *pic {
 		alt: cmp.Or(strings.TrimSpace(img.Alt), strings.TrimSpace(img.Title))}
 	p.pics[key] = pc
 	got := p.doc.picture(img)
+	if v := p.svg(img, got); v != nil { // an SVG: drawn as vectors, what is not drawn said
+		w := v.W
+		if img.W > 0 {
+			w = img.W
+		}
+		pc.vec, pc.err = v, nil
+		pc.w, pc.h = max(1, int(math.Round(w/0.75))), max(1, int(math.Round(w*v.H/v.W/0.75)))
+		return pc
+	}
+	defer func() {
+		// (one on the web is never fetched; one missing is check's missing_asset)
+		if pc.err != nil && !errors.Is(pc.err, images.ErrRemote) && images.Why(pc.err) != "not found" {
+			p.doc.warn("picture_unreadable", fmt.Sprintf("%s cannot be drawn (%s): a placeholder box prints instead",
+				cmp.Or(img.Src, "a picture"), images.Why(pc.err)))
+		}
+	}()
 	if pc.err = got.Err; pc.err == nil {
-		pc.w, pc.h, pc.err = canvas.AddImage(p.d, pc.name, got.Data)
+		data := got.Data
+		if got.Image != nil && metafile.IsSVG(data) { // an SVG not drawn as vectors: the picture it rasterises to
+			var buf bytes.Buffer
+			if err := png.Encode(&buf, got.Image); err == nil {
+				data = buf.Bytes()
+			}
+		}
+		pc.w, pc.h, pc.err = canvas.AddImage(p.d, pc.name, data)
 	} else if mf := metafile.Drawable(got.Data); mf != nil {
 		w := mf.W
 		if img.W > 0 {
@@ -548,6 +573,27 @@ func (p *pdfWriter) pic(img *Image) *pic {
 		pc.w, pc.h = max(1, int(math.Round(w/0.75))), max(1, int(math.Round(w*mf.H/mf.W/0.75)))
 	}
 	return pc
+}
+
+// svg is an SVG picture read as vectors (nil: no SVG, or one that draws
+// nothing, which then prints as the picture it rasterises to, if any):
+// what of it is not drawn is said.
+func (p *pdfWriter) svg(img *Image, got *images.Picture) *metafile.Picture {
+	if got == nil || len(got.Data) == 0 || !metafile.IsSVG(got.Data) {
+		return nil
+	}
+	name := cmp.Or(img.Src, "an SVG picture")
+	v, err := metafile.DecodeSVG(got.Data)
+	if err != nil || v.Empty() {
+		if got.Err == nil {
+			p.doc.warn("svg_unsupported", name+": nothing in it is drawn as vectors; it prints as a picture of itself")
+		}
+		return nil
+	}
+	if len(v.Unsupported) > 0 {
+		p.doc.warn("svg_unsupported", name+": not drawn: "+strings.Join(v.Unsupported, ", ")+"; the rest is")
+	}
+	return v
 }
 
 // drawPic draws a picture into the rectangle x, y, w, h: a metafile as

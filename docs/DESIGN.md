@@ -1281,6 +1281,26 @@ nested metafiles) are played there, so the two outputs draw the same list:
   `Recorder` records a stand-in picture (the PNG painting) as an Image mark,
   so `render --png` and the desktop show what the PDF prints.
 
+**SVG** is read into the same `Picture` (`DecodeSVG`, kind `svg`), so the
+PDF draws it as vectors too, in the text and in a frame: paths (all
+commands, arcs included), rect (rounded), circle, ellipse, line,
+polyline, polygon; fill, stroke, their opacities and `opacity`, fill
+rule, dashes, caps, joins, `currentColor`; presentation attributes and
+`style="…"`; groups, `transform`, nested `svg` and the `viewBox` with
+`preserveAspectRatio`; `<use>` (of a symbol too); `clip-path`;
+linear and radial gradients (by their first and last stop, through
+`href` chains, either units); text in a standard font of its kind; PNG
+and JPEG pictures it embeds as `data:`. What it does not draw — a CSS
+`<style>` sheet, masks, filters, patterns, markers, text on a path, a
+linked picture, a gradient's middle stops — is named in
+`Picture.Unsupported`, and render and check warn `svg_unsupported` with
+those names; the rest is drawn. An SVG that draws nothing as vectors
+prints as the picture oksvg rasterises it to, and says so. A picture
+that cannot be drawn at all (not a picture, damaged) warns
+`picture_unreadable` (a missing one is check's `missing_asset`): the
+grey placeholder box is never silent. (0.9.0 drew an SVG in the text as
+its raster and one in a frame as an empty box.)
+
 An EMF+ file is drawn by the EMF records it keeps beside its EMF+ ones (a
 dual file, as Office writes them); an EMF+-only file draws nothing
 (`Picture.PlusOnly`). A WMF that carries the EMF it was made from in its
@@ -1305,8 +1325,9 @@ draws nothing here (EMF+ only, damaged) is treated as before.
 3. **PDF out** (documents and slides, through render and typeset): a WMF, EMF or SVM
    picture is drawn as vectors by `Draw` (a block picture, one in a
    line, a master's picture), as wide as the document's `width` says,
-   else at its own size; `render --png` and the desktop show it through
-   the Recorder's stand-in.
+   else at its own size, and in a picture frame (an anchored frame
+   holding one picture) filling it; `render --png` and the desktop show
+   it through the Recorder's stand-in.
 4. **Documents out** (`internal/metaview`, a view of the bundle with the
    drawn PNGs beside the metafiles, the pictures naming them with the
    metafile's own width when they give none; the metafile itself left

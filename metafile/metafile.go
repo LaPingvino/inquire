@@ -50,6 +50,9 @@ type Picture struct {
 	// Skipped counts the records of each kind not played (by the
 	// format's record type), for reports.
 	Skipped map[int]int
+	// Unsupported names what an SVG has that is not drawn (an element,
+	// a feature), each once, in the order met
+	Unsupported []string
 }
 
 // Bounds is the picture's size in points.
