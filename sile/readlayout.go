@@ -271,6 +271,7 @@ func (rd *reader) pageFrame(n *node) []*model.Block {
 	}
 	rd.lay.AnchoredFrames = append(rd.lay.AnchoredFrames, f)
 	div := &model.Block{Kind: model.Div, Children: rd.blocks(n.kids, "")}
+	div.Attr.ID = n.opt("id") // the div's own id (often the frame's name)
 	div.Attr.Set("frame", f.Name)
 	return []*model.Block{div}
 }

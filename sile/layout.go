@@ -138,7 +138,7 @@ func (w *writer) layout(s *strings.Builder, lay *layout.Layout, masters []master
 		}
 		kv := nonEmpty("name", f.Name, "page", strconv.Itoa(max(f.Page, 1)), "pages", f.Pages,
 			"x", ptStr(f.X.Pt()), "y", ptStr(f.Y.Pt()), "w", ptStr(f.W.Pt()), "h", ptStr(f.H.Pt()),
-			"background", f.Background, "wrap", f.Wrap)
+			"background", f.Background, "wrap", f.Wrap, "id", bl.Attr.ID)
 		if f.Border != "" || f.Radius != 0 {
 			w.warn("frames' borders and rounded corners left out")
 		}

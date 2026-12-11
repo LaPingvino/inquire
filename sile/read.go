@@ -397,7 +397,7 @@ func (rd *reader) carried(n *node) []*model.Block {
 		data := map[string]any{}
 		if _, err := toml.Decode(text, &data); err == nil {
 			rd.b.Data = data
-			rd.dataTOML = text
+			rd.dataTOML = text + "\n" // as a file keeps it: its last line ended
 		}
 		return nil
 	case n.opt("block") == "raw":
