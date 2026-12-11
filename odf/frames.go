@@ -194,6 +194,9 @@ func (r *reader) geometry(f *office.Node, name string) layout.Frame {
 	if g(Style, "run-through") == "background" {
 		lf.Z = -lf.Z - 1 // behind the text
 	}
+	if z, ok := zOf(r.props, f.Get(Draw, "name"), f.Get(Draw, "z-index")); ok { // InQuire's, written as its rank
+		lf.Z = z
+	}
 	look(&lf, g, lenOf)
 	if href := r.graphicImage(st); href != "" && f.Child(Draw, "image") == nil { // a picture behind its text
 		lf.Image, _ = r.asset(href)

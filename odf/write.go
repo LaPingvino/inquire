@@ -184,16 +184,22 @@ func markedFrames(bs []*model.Block) map[string]*model.Block {
 
 // body is the fresh document's body. Frames anchored to a page come
 // first, before its first paragraph, where office:text holds them
-// (LibreOffice drops one that stands after the paragraphs).
+// (LibreOffice drops one that stands after the paragraphs), in the order
+// they stack (z; the document's order among equals: stackRanks).
 func (w *writer) body() string {
-	var s, pages strings.Builder
+	var s strings.Builder
+	type pageFrame struct {
+		z int
+		x string
+	}
+	var pages []pageFrame
 	for _, top := range w.b.Doc.Blocks {
 		if top.Kind == model.Footnote {
 			continue
 		}
 		for _, u := range unitsOf(top) {
-			if isFrame(u.b) && w.frameOf(u.b).Anchor == layout.AnchorPage {
-				pages.WriteString(w.unitXML(u, nil))
+			if f := w.frameOf(u.b); isFrame(u.b) && f.Anchor == layout.AnchorPage {
+				pages = append(pages, pageFrame{f.Z, w.unitXML(u, nil)})
 				continue
 			}
 			if s.Len() == 0 && len(w.pending) == 0 && isFrame(u.b) && w.liftable(u.b) {
@@ -207,10 +213,15 @@ func (w *writer) body() string {
 		}
 	}
 	s.WriteString(w.flushPending())
-	if chain := w.chainXML(s.String()); chain != "" {
-		return pages.String() + chain
+	slices.SortStableFunc(pages, func(a, b pageFrame) int { return a.z - b.z })
+	var p strings.Builder
+	for _, f := range pages {
+		p.WriteString(f.x)
 	}
-	return pages.String() + s.String()
+	if chain := w.chainXML(s.String()); chain != "" {
+		return p.String() + chain
+	}
+	return p.String() + s.String()
 }
 
 func fresh(b *bundle.Bundle, out io.Writer) error {
@@ -220,6 +231,7 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 	w.regions = []*model.Block{}
 	body := w.body()
 	layouts, masters, regionAutos, regionMedia, regionProps := w.mastersXML()
+	stacked := stackRanks(&masters, &body)
 	var c strings.Builder
 	c.WriteString(xmlHeader + `<office:document-content ` + rootNS + `><office:automatic-styles>`)
 	c.WriteString(strings.Join(w.autoXML, ""))
@@ -232,7 +244,7 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 		{Name: "content.xml", Data: []byte(c.String())},
 		{Name: "styles.xml", Data: stylesXML(w.sheet, layouts+regionAutos, w.b.Meta.Lang, masters, w.outlineXML())},
 		{Name: "meta.xml", Data: metaXML(b.Meta,
-			slices.Concat(office.Props(b), regionProps, office.LeadingMarks(w.sheet), office.LiftedProps(w.lifted)))},
+			slices.Concat(office.Props(b), regionProps, office.LeadingMarks(w.sheet), office.LiftedProps(w.lifted), stacked))},
 	}
 	parts = append(parts, w.newMedia...)
 	parts = append(parts, regionMedia...)

@@ -1008,6 +1008,28 @@ back makes it the paragraph frame it was and drops the holding
 paragraph, so the model does not change. Elsewhere, and in a patch, a
 paragraph frame stays one.
 
+Stacking in a fresh ODT: a word processor keeps one stack of all its
+drawing objects, and `draw:z-index` is an object's place in it. InQuire
+writes each object's rank as its index, unique and dense from 0, in
+InQuire's own order (`z`, ties in the document's order, as the PDF
+stacks them; pictures in lines and the box inside a rounded frame above
+the frames, in the document's order). The page frames, which open the
+body, are written in that order, so an importer that takes objects as
+they come, one that sets each index as it comes, and one that sorts by
+index afterwards all agree. Every frame's style says
+`style:run-through="foreground"` (or `"background"` below z 0):
+LibreOffice puts a shape that does not say so behind the text, so a
+rounded frame (a `draw:custom-shape`) sank under every other frame
+(26.8: a colophon under the white reserve; 24.2 reportedly drew the
+reserve over the masthead once such a shape came after it). Where an
+index is not the frame's `z`, a custom property keeps it
+(`inquire:z:Title = "3 8"`: z 3, written at rank 8), and reading back
+gives `z = 3` while the frame is still at rank 8 (moved in a word
+processor, the new rank is its z). Read back, the page frames come in
+their stacking order, which is how they stack anyway. A patched ODT
+keeps its objects' indices; a frame written fresh into it gets its `z`
+as before.
+
 ### 5.3 Overflow, the page report and fitting **[done]**
 
 A document's text going on to the next page, or to the next frame of its

@@ -2,7 +2,6 @@ package odf
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/LaPingvino/inquire/internal/office"
@@ -88,8 +87,10 @@ func placeAttrs(f layout.Frame) string {
 	if v := wrapOut[f.Wrap]; v != "" {
 		a.WriteString(` style:wrap="` + v + `"`)
 	}
-	if f.Z < 0 { // behind the text: z -1, -2, … are z-index 0, 1, … in the background
+	if f.Z < 0 { // behind the text (its rank among the others its z-index: stackRanks)
 		a.WriteString(` style:run-through="background"`)
+	} else { // said: LibreOffice puts a shape that does not say so behind the text
+		a.WriteString(` style:run-through="foreground"`)
 	}
 	rel := "paragraph"
 	if f.Anchor == layout.AnchorPage {
@@ -149,7 +150,7 @@ func (w *writer) freshFrame(b *model.Block) string {
 	s.WriteString(placeOf(f))
 	l := func(v units.Length) string { return ptLen(&v) }
 	s.WriteString(w.frameSize(f, picture))
-	s.WriteString(` draw:z-index="` + strconv.Itoa(zIndex(f.Z)) + `">`)
+	s.WriteString(zAttr(&f.Z) + ">")
 	if picture {
 		img, in := "", *pic
 		x := w.picture(&in)

@@ -93,7 +93,7 @@ func (w *writer) freshShape(b *model.Block, f layout.Frame) string {
 	var s strings.Builder
 	s.WriteString(`<draw:custom-shape draw:style-name="` + w.shapeStyle(f) + `"` + placeOf(f))
 	s.WriteString(` svg:width="` + ptLen(&f.W) + `" svg:height="` + ptLen(&f.H) + `"`)
-	s.WriteString(` draw:z-index="` + strconv.Itoa(zIndex(f.Z)) + `">`)
+	s.WriteString(zAttr(&f.Z) + ">")
 	text, plain := w.frameTextPlain(b, false)
 	switch {
 	case !plain: // a table (a section…): a shape's text holds paragraphs and lists only, so a box in a paragraph holds it
@@ -125,7 +125,7 @@ func (w *writer) shapeBox(f layout.Frame, text string) string {
 		`<style:paragraph-properties fo:line-height="100%" fo:margin-top="0pt" fo:margin-bottom="0pt" fo:text-indent="0pt"/>`)
 	return `<text:p text:style-name="` + office.Attr(para) + `"><draw:frame draw:style-name="` + st +
 		`" draw:name="` + office.Attr(f.Name+shapeBoxSuffix) + `" text:anchor-type="as-char" svg:width="` + ptLen(&inner) +
-		`" draw:z-index="0"><draw:text-box fo:min-height="` + ptLen(&h) + `">` + text + `</draw:text-box></draw:frame></text:p>`
+		`"`+zAttr(nil)+`><draw:text-box fo:min-height="` + ptLen(&h) + `">` + text + `</draw:text-box></draw:frame></text:p>`
 }
 
 // isShapeFrame reports whether a custom shape is a text frame: a
