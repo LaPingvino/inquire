@@ -215,9 +215,11 @@ func shapeLook(lf *layout.Frame, d *office.Node) {
 	}
 	if bp := d.Find(WPS, "bodyPr"); bp != nil {
 		lf.Grow = bp.Child(A, "spAutoFit") != nil
-		lf.Padding = units.Length(7.2) // Word's inset: 0.1in each side (0.05in above and below)
-		if l := bp.Get("", "lIns"); l != "" {
-			lf.Padding = emu(l)
+		lf.Padding = units.Box{3.6, 7.2, 3.6, 7.2} // Word's insets: 0.05in above and below, 0.1in each side
+		for i, k := range []string{"tIns", "rIns", "bIns", "lIns"} {
+			if v := bp.Get("", k); v != "" {
+				lf.Padding[i] = emu(v).Pt()
+			}
 		}
 	}
 }
@@ -333,7 +335,8 @@ func (w *writer) frameOf(b *model.Block) layout.Frame {
 // text box (wps, Word 2010's shapes) or a picture.
 func (w *writer) freshFrame(b *model.Block) string {
 	f := w.frameOf(b)
-	if f.W <= 0 && b.Kind == model.Div { // no width given: the column's (a zero-wide box sets a letter a line)
+	pic := layout.FramePicture(b)
+	if f.W <= 0 && pic == nil { // no width given: the column's (a zero-wide box sets a letter a line)
 		pw, _, m := office.Page(w.b, w.sheet)
 		f.W = units.Length(pw - m[1] - m[3])
 	}
@@ -341,8 +344,8 @@ func (w *writer) freshFrame(b *model.Block) string {
 		f.H, f.Grow = units.Length(72), true
 	}
 	var g string
-	if b.Kind == model.Para {
-		if g = w.pictureGraphic(b); g == "" {
+	if pic != nil {
+		if g = w.pictureGraphic(*pic); g == "" {
 			return ""
 		}
 	} else {
@@ -359,7 +362,7 @@ func (w *writer) freshFrame(b *model.Block) string {
 		s.WriteString(anchorXML(f, id, g))
 	}
 	s.WriteString(`</w:drawing>`)
-	if b.Kind == model.Div {
+	if pic == nil {
 		return `<mc:AlternateContent xmlns:mc="` + MC + `" xmlns:wps="` + WPS + `"><mc:Choice Requires="wps">` + s.String() +
 			`</mc:Choice></mc:AlternateContent>`
 	}
@@ -411,16 +414,11 @@ func anchorXML(f layout.Frame, id int, g string) string {
 }
 
 // pictureGraphic is the a:graphic of a picture frame's picture.
-func (w *writer) pictureGraphic(b *model.Block) string {
-	for _, in := range b.Inlines {
-		if in.Kind == model.Image {
-			in.Attr = model.Attr{}
-			x := w.picture(&in)
-			if i, j := strings.Index(x, "<a:graphic>"), strings.Index(x, "</wp:inline>"); i >= 0 && j > i {
-				return x[i:j]
-			}
-			return ""
-		}
+func (w *writer) pictureGraphic(in model.Inline) string {
+	in.Attr = model.Attr{}
+	x := w.picture(&in)
+	if i, j := strings.Index(x, "<a:graphic>"), strings.Index(x, "</wp:inline>"); i >= 0 && j > i {
+		return x[i:j]
 	}
 	return ""
 }
@@ -428,7 +426,7 @@ func (w *writer) pictureGraphic(b *model.Block) string {
 // textBoxGraphic is the a:graphic of a text frame: a wps text box.
 func (w *writer) textBoxGraphic(b *model.Block, f layout.Frame) string {
 	var inner strings.Builder
-	for _, c := range b.Children {
+	for _, c := range layout.FrameBlocks(b) {
 		for _, u := range unitsOf(c) {
 			inner.WriteString(w.unitXML(u, nil))
 		}
@@ -456,7 +454,10 @@ func (w *writer) textBoxGraphic(b *model.Block, f layout.Frame) string {
 	if f.Grow {
 		fit = `<a:spAutoFit/>`
 	}
-	pad := toEMU(f.Padding)
+	pad := [4]int64{}
+	for i, v := range f.Padding {
+		pad[i] = toEMU(units.Length(v))
+	}
 	geom := `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>`
 	if short := min(f.W, f.H); f.Radius > 0 && short > 0 { // its corners as a share of the shorter side
 		geom = fmt.Sprintf(`<a:prstGeom prst="roundRect"><a:avLst><a:gd name="adj" fmla="val %d"/></a:avLst></a:prstGeom>`,
@@ -465,7 +466,7 @@ func (w *writer) textBoxGraphic(b *model.Block, f layout.Frame) string {
 	return fmt.Sprintf(`<a:graphic><a:graphicData uri="%s"><wps:wsp><wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/>`+
 		`<a:ext cx="%d" cy="%d"/></a:xfrm>%s%s%s</wps:spPr><wps:txbx><w:txbxContent>%s`+
 		`</w:txbxContent></wps:txbx><wps:bodyPr wrap="square" lIns="%d" tIns="%d" rIns="%d" bIns="%d">%s</wps:bodyPr></wps:wsp>`+
-		`</a:graphicData></a:graphic>`, WPS, toEMU(f.W), toEMU(f.H), geom, fill, line, inner.String(), pad, pad, pad, pad, fit)
+		`</a:graphicData></a:graphic>`, WPS, toEMU(f.W), toEMU(f.H), geom, fill, line, inner.String(), pad[3], pad[0], pad[1], pad[2], fit)
 }
 
 // withPending puts the frames waiting for a paragraph in a run at its

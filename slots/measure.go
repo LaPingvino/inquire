@@ -85,8 +85,7 @@ func capacity(s *Sample, sl *Slot, res *render.Result, text float64) {
 			c.W, c.H = f.W, f.H
 			others := 0.0 // what the frame's other blocks take
 			if lf, ok := s.Bundle.Layout.Anchored(f.ID); ok {
-				pad := lf.Padding.Pt()
-				c.W, c.H = f.W-2*pad, f.H-2*pad
+				c.W, c.H = f.W-lf.Padding.Horizontal(), f.H-lf.Padding.Vertical()
 			}
 			mine := map[string]bool{}
 			for _, id := range sl.Blocks {

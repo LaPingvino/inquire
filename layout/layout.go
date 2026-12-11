@@ -53,11 +53,12 @@ type Frame struct {
 	// the stack (higher over lower)
 	Wrap string `toml:"wrap,omitempty"`
 	Z    int    `toml:"z,omitempty"`
-	// Border ("0.5pt #469fbe"), Padding inside it, Margin (one to four
-	// lengths) the room kept between it and the text around it
-	Border  string       `toml:"border,omitempty"`
-	Padding units.Length `toml:"padding,omitempty"`
-	Margin  any          `toml:"margin,omitempty"`
+	// Border ("0.5pt #469fbe"), Padding inside it (one to four lengths,
+	// as CSS: top, right, bottom, left), Margin (one to four lengths) the
+	// room kept between it and the text around it
+	Border  string    `toml:"border,omitempty"`
+	Padding units.Box `toml:"padding,omitempty"`
+	Margin  any       `toml:"margin,omitempty"`
 	// Radius rounds its corners (its fill and border): the corners'
 	// radius
 	Radius units.Length `toml:"radius,omitempty"`

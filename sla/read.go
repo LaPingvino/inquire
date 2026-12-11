@@ -656,7 +656,8 @@ func (rd *reader) pageFrame(c []*obj) {
 	name := frameName(head, 0, 1)
 	f := layout.Frame{Name: name, Anchor: layout.AnchorPage, Page: n, X: units.Length(head.x - p.x),
 		Y: units.Length(head.y - p.y), W: units.Length(head.w), H: units.Length(head.h),
-		Background: rd.colorOf(attr(head.n, "PCOLOR"), attr(head.n, "SHADE"))}
+		Background: rd.colorOf(attr(head.n, "PCOLOR"), attr(head.n, "SHADE")),
+		Padding:    units.Box{fl(head.n, "TEXTRA"), fl(head.n, "REXTRA"), fl(head.n, "BEXTRA"), fl(head.n, "EXTRA")}}
 	rd.frames = append(rd.frames, f)
 	for _, o := range c[1:] {
 		k, q := rd.pageAt(o)

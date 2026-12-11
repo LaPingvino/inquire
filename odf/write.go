@@ -68,8 +68,10 @@ type writer struct {
 	// keepRegions: a patched package keeps its headers and footers
 	keepRegions bool
 	// regions: a fresh document's header and footer frames, written into
-	// its master page (regionsXML)
-	regions []*model.Block
+	// its master pages (mastersXML); movedMargins, the page's margins
+	// when a header or footer moved a page layout's
+	regions      []*model.Block
+	movedMargins string
 	// stdNormal: the package's default paragraph style "Standard" is
 	// styles.toml's Normal
 	stdNormal bool
@@ -193,7 +195,7 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 	w.inLine = markedFrames(b.Doc.Blocks)
 	w.regions = []*model.Block{}
 	body := w.body()
-	regions, regionAutos, regionMedia := w.regionsXML()
+	layouts, masters, regionAutos, regionMedia, regionProps := w.mastersXML()
 	var c strings.Builder
 	c.WriteString(xmlHeader + `<office:document-content ` + rootNS + `><office:automatic-styles>`)
 	c.WriteString(strings.Join(w.autoXML, ""))
@@ -204,8 +206,8 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 	c.WriteString(body + `</office:text></office:body></office:document-content>`)
 	parts := []office.Part{
 		{Name: "content.xml", Data: []byte(c.String())},
-		{Name: "styles.xml", Data: stylesXML(w.sheet, w.pageLayout()+regionAutos, w.b.Meta.Lang, regions, w.outlineXML())},
-		{Name: "meta.xml", Data: metaXML(b.Meta, office.Props(b))},
+		{Name: "styles.xml", Data: stylesXML(w.sheet, layouts+regionAutos, w.b.Meta.Lang, masters, w.outlineXML())},
+		{Name: "meta.xml", Data: metaXML(b.Meta, append(office.Props(b), regionProps...))},
 	}
 	parts = append(parts, w.newMedia...)
 	parts = append(parts, regionMedia...)
@@ -226,10 +228,11 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 	return z.Close()
 }
 
-// pageLayout is the page: its size and margins (office.Page: layout.toml's
-// [page], styles.toml's, the document's paper), its columns and the
-// master's background.
-func (w *writer) pageLayout() string {
+// pageLayout is a page layout: the page's size and margins (office.Page:
+// layout.toml's [page], styles.toml's, the document's paper), its
+// columns and the master's background, and the header and footer the
+// master page that uses it has (regions), placed as their frames are.
+func (w *writer) pageLayout(name string, g regions) string {
 	pw, ph, m := office.Page(w.b, w.sheet)
 	l := func(f float64) string { x := units.Length(f); return ptLen(&x) }
 	bgAttrs, inner := w.pageBackground()
@@ -237,13 +240,73 @@ func (w *writer) pageLayout() string {
 		gap := lay.Page.ColumnGap
 		inner += fmt.Sprintf(`<style:columns fo:column-count="%d" fo:column-gap="%s"/>`, lay.Page.Columns, ptLen(&gap))
 	}
+	var hf strings.Builder
+	for _, region := range []string{layout.RegionHeader, layout.RegionFooter} {
+		if b := g.of(region); b != nil {
+			hf.WriteString(w.regionStyle(region, w.frameOf(b), &m, pw, ph))
+		}
+	}
+	if _, _, was := office.Page(w.b, w.sheet); was != m {
+		w.movedMargins = office.Margins(was[0], was[1], was[2], was[3])
+	}
 	end := "/>"
 	if inner != "" {
 		end = ">" + inner + "</style:page-layout-properties>"
 	}
-	return fmt.Sprintf(`<style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="%s" fo:page-height="%s" `+
-		`fo:margin-top="%s" fo:margin-right="%s" fo:margin-bottom="%s" fo:margin-left="%s"%s%s</style:page-layout>`,
-		l(pw), l(ph), l(m[0]), l(m[1]), l(m[2]), l(m[3]), bgAttrs, end)
+	return fmt.Sprintf(`<style:page-layout style:name="%s"><style:page-layout-properties fo:page-width="%s" fo:page-height="%s" `+
+		`fo:margin-top="%s" fo:margin-right="%s" fo:margin-bottom="%s" fo:margin-left="%s"%s%s%s</style:page-layout>`,
+		name, l(pw), l(ph), l(m[0]), l(m[1]), l(m[2]), l(m[3]), bgAttrs, end, hf.String())
+}
+
+// regionStyle is a header's or footer's style (style:header-style,
+// style:footer-style) placing it as its frame is: its height, its sides
+// from the page's margins, the room between it and the text; the page's
+// margin to its top (foot) moved to the frame's (m), so the text keeps
+// to the page's margin or the frame's, whichever leaves it less room.
+func (w *writer) regionStyle(region string, f layout.Frame, m *units.Box, pw, ph float64) string {
+	l := func(f float64) string { x := units.Length(f); return ptLen(&x) }
+	var gap [4]float64
+	if box, err := units.ParseBox(f.Margin); err == nil && f.Margin != nil {
+		gap = box
+	}
+	h := f.H.Pt()
+	var a strings.Builder
+	if f.Grow || h <= 0 {
+		a.WriteString(` fo:min-height="` + l(max(h, 0)) + `"`)
+	} else {
+		a.WriteString(` svg:height="` + l(h) + `"`)
+	}
+	if f.W > 0 && f.HPos == "" { // its sides from the margins'
+		a.WriteString(` fo:margin-left="` + l(f.X.Pt()-m[3]) + `" fo:margin-right="` + l(pw-m[1]-f.X.Pt()-f.W.Pt()) + `"`)
+	}
+	placed := f.VPos == "" && f.Y > 0
+	switch {
+	case region == layout.RegionHeader && placed:
+		top := f.Y.Pt()
+		body := max(m[0], top+h+gap[2])
+		m[0] = top
+		a.WriteString(` fo:margin-bottom="` + l(body-top-h) + `"`)
+	case region == layout.RegionHeader:
+		a.WriteString(` fo:margin-bottom="` + l(gap[2]) + `"`)
+	case placed:
+		body := min(ph-m[2], f.Y.Pt()-gap[0])
+		m[2] = ph - f.Y.Pt() - h
+		a.WriteString(` fo:margin-top="` + l(f.Y.Pt()-body) + `"`)
+	default:
+		a.WriteString(` fo:margin-top="` + l(gap[0]) + `"`)
+	}
+	if f.Radius <= 0 { // (a rounded one's look is its shape's)
+		if f.Background != "" {
+			a.WriteString(` fo:background-color="` + office.Attr(f.Background) + `"`)
+		}
+		if f.Border != "" {
+			a.WriteString(` fo:border="` + office.Attr(borderSpec(f.Border)) + `"`)
+		}
+		if !f.Padding.Zero() {
+			a.WriteString(paddingOut(f.Padding))
+		}
+	}
+	return `<style:` + region + `-style><style:header-footer-properties` + a.String() + `/></style:` + region + `-style>`
 }
 
 // unit is what one body element holds: a paragraph, heading, code

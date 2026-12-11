@@ -89,6 +89,33 @@ func ParseBox(v any) (Box, error) {
 	return Box{}, fmt.Errorf("margins: want 1 to 4 lengths, got %v", v)
 }
 
+// UnmarshalTOML reads one to four lengths (a number is points), as CSS
+// does: a frame's padding.
+func (b *Box) UnmarshalTOML(v any) error {
+	box, err := ParseBox(v)
+	if err != nil {
+		return err
+	}
+	*b = box
+	return nil
+}
+
+// Even is a box of four equal lengths: that length.
+func Even(l float64) Box { return Box{l, l, l, l} }
+
+// Uniform reports whether its four lengths are one.
+func (b Box) Uniform() bool { return b[0] == b[1] && b[1] == b[2] && b[2] == b[3] }
+
+// Zero reports whether it has no length at all.
+func (b Box) Zero() bool { return b == Box{} }
+
+// Horizontal and Vertical are its left and right, its top and bottom
+// together.
+func (b Box) Horizontal() float64 { return b[1] + b[3] }
+
+// Vertical is its top and bottom together.
+func (b Box) Vertical() float64 { return b[0] + b[2] }
+
 // Papers are the named paper sizes, in points (portrait).
 var Papers = map[string][2]float64{
 	"a4":     {595.28, 841.89},

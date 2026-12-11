@@ -117,7 +117,7 @@ func (ps *pstate) walk(n *office.Node, marks []office.Mark) {
 				ps.end("a" + name)
 				ps.leaf(c, marks)
 			}
-		case k.Is(Draw, "frame") && ps.r.hosted[k] != "": // a block of its own, before the paragraph's
+		case (k.Is(Draw, "frame") || k.Is(Draw, "custom-shape")) && ps.r.hosted[k] != "": // a block of its own, before the paragraph's
 			if k.Get(Text, "anchor-type") == "as-char" { // set as a character: where it stands in the line
 				in := model.Inline{Kind: model.Span}
 				in.Attr.Set("frame", ps.r.hosted[k])

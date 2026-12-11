@@ -74,7 +74,7 @@ func TestDocxFramesImport(t *testing.T) {
 	side, ok := b.Layout.Anchored("Sidebar")
 	if !ok || side.Anchor != layout.AnchorParagraph || side.HPos != "right" || side.HRel != "margin" || layout.Cm(side.Y) != "0.353cm" ||
 		layout.Cm(side.W) != "5.5cm" || side.Wrap != layout.WrapLeft || !side.Grow || side.Background != "#E4F2F4" || side.Border != "1pt #469FBE" ||
-		layout.Cm(side.Padding) != "0.254cm" {
+		layout.CmBox(side.Padding) != "0.127cm 0.254cm" {
 		t.Errorf("Sidebar: %+v", side)
 	}
 	bar, _ := b.Layout.Anchored("Bar")

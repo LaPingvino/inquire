@@ -256,3 +256,53 @@ func TestFrameRadius(t *testing.T) {
 		t.Errorf("%d rounded boxes", rounded)
 	}
 }
+
+// A frame at the foot of the text area (wrap none) keeps the text above
+// it: the sliver of the area left under it is too short for a line, so
+// no line is set there (the text goes on in the next column), as
+// LibreOffice does. A padding of four lengths places the frame's text.
+func TestFootFrameReserved(t *testing.T) {
+	src := `+++
+[layout.page]
+paper = "a4"
+margins = "2cm"
+columns = 2
+page-numbers = false
+
+[[layout.frames]]
+name = "foot"
+anchor = "page"
+page = 1
+x = "2cm"
+y = "26.5cm"
+w = "17cm"
+h = "1cm"
+wrap = "none"
+padding = "0.1cm 0.3cm 0.1cm 1cm"
++++
+::: {frame=foot}
+Colophon
+:::
+
+` + strings.Repeat("Words of the article run on and on through the columns of the page. ", 200) + "\n"
+	b, err := bundle.Parse(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	res, err := PDF(b, &buf, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cm := 72 / 2.54
+	ts := texts(res.Drawing.Pages[0])
+	for _, tx := range ts {
+		if tx.Y > 26.5*cm && !strings.Contains(tx.Text, "Colophon") {
+			t.Errorf("text under the foot frame: %q at y %.1fcm", tx.Text, tx.Y/cm)
+		}
+	}
+	c := find(ts, "Colophon")
+	if c == nil || c.X < 3*cm-0.5 || c.X > 3*cm+0.5 {
+		t.Errorf("the frame's text is not 1cm in (its left padding): %+v", c)
+	}
+}

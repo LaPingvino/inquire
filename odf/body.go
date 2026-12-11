@@ -100,7 +100,7 @@ func (r *reader) element(e *office.Node) item {
 	switch {
 	case e.Is(Text, "p"), e.Is(Text, "h"):
 		return r.hostParagraph(e)
-	case e.Is(Draw, "frame") && !r.inFrame:
+	case (e.Is(Draw, "frame") || isShapeFrame(e)) && !r.inFrame:
 		if it, ok := r.frameItem(e, 0, -1, 0); ok {
 			return it
 		}

@@ -269,6 +269,9 @@ func (rd *reader) pageFrame(n *node) []*model.Block {
 		v, _ := rd.length(n.opt(d.k), nil, 0)
 		*d.v = units.Length(round(v))
 	}
+	if p := n.opt("padding"); p != "" {
+		f.Padding, _ = units.ParseBox(p)
+	}
 	rd.lay.AnchoredFrames = append(rd.lay.AnchoredFrames, f)
 	div := &model.Block{Kind: model.Div, Children: rd.blocks(n.kids, "")}
 	div.Attr.Set("frame", f.Name)

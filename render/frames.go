@@ -32,7 +32,7 @@ func (r *renderer) float(b *model.Block) (*typeset.Float, layout.Frame, bool) {
 	f := &typeset.Float{Frame: typeset.Frame{X: lf.X.Pt(), Y: lf.Y.Pt(), W: lf.W.Pt(), H: lf.H.Pt()},
 		HPos: lf.HPos, VPos: lf.VPos, HRel: lf.HRel, VRel: lf.VRel, Grow: lf.Grow, FitWidth: lf.FitWidth,
 		Wrap: wraps[lf.Wrap], Z: lf.Z, Fill: rgb(lf.Background),
-		Padding: lf.Padding.Pt(), Radius: lf.Radius.Pt(), Box: name}
+		Padding: lf.Padding, Radius: lf.Radius.Pt(), Box: name}
 	if lf.Anchor == layout.AnchorChar {
 		f.Wrap, f.Inline = typeset.WrapNone, true
 	}
@@ -44,18 +44,12 @@ func (r *renderer) float(b *model.Block) (*typeset.Float, layout.Frame, bool) {
 	if lf.Border != "" {
 		f.Border, f.BorderColor = border(lf.Border)
 	}
-	if img := pictureOnly(b); img != nil {
+	if img := layout.FramePicture(b); img != nil {
 		f.Image = r.image(img.URL)
 		f.Image.Alt, f.Image.Title = img.Text, img.Title
 		return f, lf, true
 	}
-	inner := b.Children
-	if b.Kind != model.Div {
-		c := *b
-		c.Attr.Delete("frame")
-		inner = []*model.Block{&c}
-	}
-	for _, c := range inner {
+	for _, c := range layout.FrameBlocks(b) {
 		if r.inLine(c) {
 			continue // drawn where its paragraph sets it
 		}
@@ -120,24 +114,6 @@ func (r *renderer) box(name string) *typeset.Float {
 type pageFloat struct {
 	f    *typeset.Float
 	from int
-}
-
-// pictureOnly is the picture a frame's paragraph holds alone.
-func pictureOnly(b *model.Block) *model.Inline {
-	if b.Kind != model.Para {
-		return nil
-	}
-	var img *model.Inline
-	for i, in := range b.Inlines {
-		switch {
-		case in.Kind == model.Image && img == nil:
-			img = &b.Inlines[i]
-		case in.Kind == model.Text && strings.TrimSpace(in.Text) == "", in.Kind == model.SoftBreak:
-		default:
-			return nil
-		}
-	}
-	return img
 }
 
 // border reads "0.5pt #469fbe" (a width, a colour; black by default).
