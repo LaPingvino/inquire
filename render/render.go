@@ -557,7 +557,7 @@ func (r *renderer) styleOf(b *model.Block, def string) string {
 func (r *renderer) look(b *model.Block, def string) *typeset.Look {
 	p := resolveLine(r.b.Styles, r.styleOf(b, def))
 	if d, ok := style.Direct(b.Attr, false); ok { // its direct formatting over its style
-		p = style.Over(p, d)
+		p = style.GrownBy(p, d) // (a bigger size under an exact line: at least it)
 	}
 	l := LookOf(p)
 	if b.Attr.HasClass("PageBreak") || b.Attr.Get("page-break-before") == "true" {

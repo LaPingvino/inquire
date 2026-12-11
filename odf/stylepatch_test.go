@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LaPingvino/inquire/internal/office"
 	"github.com/LaPingvino/inquire/internal/office/officetest"
 	"github.com/LaPingvino/inquire/style"
 	"github.com/LaPingvino/inquire/units"
@@ -80,5 +81,76 @@ func TestStylePatchInPlace(t *testing.T) {
 	q := back.Styles.Get(style.Paragraph, "Heading")
 	if *q.Color != color || *q.Font != font || q.Size.Pt() != 16 || q.SpaceAfter.Pt() != 9 {
 		t.Errorf("read back as %+v", q)
+	}
+}
+
+// A styles.xml whose prefixes are not the usual ones cannot be changed
+// in place: the style is written anew, and the export says so.
+func TestStylePatchWarnsExport(t *testing.T) {
+	src, err := os.ReadFile("../internal/office/testdata/client.odt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	names, parts := officetest.Parts(t, src)
+	s := string(parts["styles.xml"])
+	s = strings.ReplaceAll(strings.ReplaceAll(s, "fo:", "xfo:"), "xmlns:fo=", "xmlns:xfo=")
+	var ps []office.Part
+	for _, n := range names {
+		data := parts[n]
+		if n == "styles.xml" {
+			data = []byte(s)
+		}
+		ps = append(ps, office.Part{Name: n, Data: data})
+	}
+	src = officetest.Zip(t, false, ps...)
+	b, err := Read(src, Options{Passthrough: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := *b.Styles.Get(style.Paragraph, "Heading")
+	color := "#112233"
+	p.Color = &color
+	b.Styles.Set(style.Paragraph, "Heading", &p)
+	var out bytes.Buffer
+	var warned []string
+	if err := ExportWarn(b, &out, func(l string) { warned = append(warned, l) }); err != nil {
+		t.Fatal(err)
+	}
+	if len(warned) != 1 || !strings.Contains(warned[0], "style Heading is written anew") {
+		_, got := officetest.Parts(t, out.Bytes())
+		t.Errorf("warned: %q\n%s", warned, styleEl(string(got["styles.xml"]), "Heading"))
+	}
+}
+
+// An exact line a patch gives Normal reaches the styles with a bigger
+// size: each gets at least that line, in place, read back as inherited.
+func TestGrownLinePatch(t *testing.T) {
+	src, err := os.ReadFile("../internal/office/testdata/client.odt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := Read(src, Options{Passthrough: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := *b.Styles.Get(style.Paragraph, "Normal")
+	lh := "11pt"
+	n.LineHeight, n.Leading = &lh, nil
+	b.Styles.Set(style.Paragraph, "Normal", &n)
+	var out bytes.Buffer
+	if err := ExportWarn(b, &out, func(l string) { t.Errorf("warned: %s", l) }); err != nil {
+		t.Fatal(err)
+	}
+	_, parts := officetest.Parts(t, out.Bytes())
+	h := styleEl(string(parts["styles.xml"]), "Heading")
+	if !strings.Contains(h, `style:line-height-at-least="11pt"`) || !strings.Contains(h, `style:font-name="Arial"`) {
+		t.Errorf("Heading:\n%s", h)
+	}
+	back, err := Read(out.Bytes(), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q := back.Styles.Get(style.Paragraph, "Heading"); q.LineHeight != nil {
+		t.Errorf("Heading back with a line of its own: %s", *q.LineHeight)
 	}
 }

@@ -56,19 +56,7 @@ func (s *Sheet) WithExactLeading(name string, own *Props) (*Props, string) {
 		if g := s.GrownLine(name); g != "" && own.Size != nil { // a bigger size under an exact line: at least it
 			q := *own
 			q.LineHeight, q.Leading = &g, nil
-			mark := "line " + g
-			if own.Leading != nil { // (shadowed)
-				mark += " leading " + strconv.FormatFloat(*own.Leading, 'f', -1, 64)
-			}
-			return &q, mark
-		}
-		if own.Leading != nil && own.LineHeight == nil && res.LineHeight != nil {
-			// a line height it inherits rules over its leading: none
-			// written (an office line would rule), the leading kept in
-			// the mark
-			q := *own
-			q.Leading = nil
-			return &q, strconv.FormatFloat(*own.Leading, 'f', -1, 64) + " shadowed"
+			return &q, "line " + g
 		}
 		return own, ""
 	}
@@ -98,19 +86,14 @@ func LeadingMark(leading, size float64, own bool) string {
 // it set one, else none (inherited). It reports whether it did.
 func ReadLeadingMark(p *Props, mark string) bool {
 	f := strings.Fields(mark)
-	if len(f) >= 3 && f[0] == "line" { // a line grown under an exact one (GrownLine)
+	if len(f) == 3 && f[0] == "line" { // a line grown under an exact one (GrownLine)
 		if p == nil || p.LineHeight == nil || !sameLine(*p.LineHeight, f[1]+" "+f[2]) {
 			return false // its line height changed since: an office line height of its own
 		}
 		p.LineHeight = nil
-		if len(f) == 5 && f[3] == "leading" {
-			if lead, err := strconv.ParseFloat(f[4], 64); err == nil {
-				p.Leading = &lead
-			}
-		}
 		return true
 	}
-	if p != nil && len(f) == 2 && f[1] == "shadowed" { // a leading under an inherited line height (WithExactLeading)
+	if p != nil && len(f) == 2 && f[1] == "shadowed" { // a leading under an inherited line height (as 0.9.0 wrote it)
 		lead, err := strconv.ParseFloat(f[0], 64)
 		if err != nil || p.LineHeight != nil || p.Leading != nil {
 			return false
@@ -144,6 +127,11 @@ func ReadLeadingMark(p *Props, mark string) bool {
 // InQuire makes as tall as the picture).
 func (s *Sheet) DirectLeading(st string, d Props, picture bool) string {
 	res := s.Resolve(Paragraph, st)
+	if d.LineHeight == nil && d.Leading == nil {
+		if g := grownBy(res, d); g != "" {
+			return g
+		}
+	}
 	if d.LineHeight != nil || res.LineHeight != nil || res.Leading == nil || *res.Leading <= 0 {
 		return ""
 	}
@@ -205,4 +193,29 @@ func sameLine(a, b string) bool {
 	near := func(p, q float64) bool { return math.Abs(p-q) < 0.06 }
 	return ok && ok2 && (x.Exact > 0) == (y.Exact > 0) && (x.AtLeast > 0) == (y.AtLeast > 0) && x.Pct == y.Pct &&
 		near(x.Exact, y.Exact) && near(x.AtLeast, y.AtLeast)
+}
+
+// grownBy is the line ("at-least 14pt") a paragraph of the resolved
+// style res gets for a direct size d bigger than res's under res's exact
+// line (GrownLine), "" when it keeps the style's line.
+func grownBy(res, d Props) string {
+	if d.Size == nil || res.LineHeight == nil {
+		return ""
+	}
+	lh, ok := ParseLineHeight(*res.LineHeight)
+	if !ok || lh.Exact <= 0 || d.Size.Pt() <= sizeOf(res)+0.01 {
+		return ""
+	}
+	return "at-least " + strconv.FormatFloat(math.Round(lh.Exact*100)/100, 'f', -1, 64) + "pt"
+}
+
+// GrownBy is Over(res, d) with the line a bigger direct size gets under
+// res's exact line (grownBy): what InQuire's layout sets.
+func GrownBy(res, d Props) Props {
+	g := grownBy(res, d)
+	p := Over(res, d)
+	if g != "" && d.LineHeight == nil && d.Leading == nil {
+		p.LineHeight = &g
+	}
+	return p
 }

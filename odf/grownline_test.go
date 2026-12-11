@@ -26,6 +26,9 @@ size = "9pt"
 A heading long enough to take two lines of the page, so the line under it shows
 
 A paragraph.
+
+{size="18pt"}
+A big paragraph.
 `
 
 // A style with a bigger size than the exact line it inherits is written
@@ -48,11 +51,17 @@ func TestGrownLine(t *testing.T) {
 	if c := styleEl(string(parts["styles.xml"]), "Caption"); strings.Contains(c, "line-height") {
 		t.Errorf("Caption has a line of its own:\n%s", c)
 	}
+	if c := string(parts["content.xml"]); strings.Count(c, `style:line-height-at-least="14pt"`) != 1 {
+		t.Errorf("the big paragraph not at least the line:\n%.3000s", c)
+	}
 	back, err := Read(out.Bytes(), Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if h, n := back.Styles.Get(style.Paragraph, "Heading1"), back.Styles.Get(style.Paragraph, "Normal"); h.LineHeight != nil || n.LineHeight == nil || *n.LineHeight != "14pt" {
 		t.Errorf("styles back:\n%s", back.StylesTOML)
+	}
+	if strings.Contains(back.Content, "line-height") || !strings.Contains(back.Content, "18pt") {
+		t.Errorf("content back:\n%s", back.Content)
 	}
 }

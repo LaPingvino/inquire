@@ -766,10 +766,8 @@ paragraph style that sets its size or leading, and on a paragraph whose
 direct size is its own; a paragraph holding a picture gets at least that
 line instead (an exact one would clip the picture, whose line InQuire
 makes as tall as it); with no size set anywhere the line is the body
-size's (11pt). A leading under a line height the style inherits (which
-rules over it) is written as no line of its own, kept in the mark
-(`"1.1 shadowed"`). A `line-height` and a `leading` in one style: the
-line height rules and the leading does nothing (`check` warns,
+size's (11pt). A `line-height` and a `leading` in one style: the line
+height rules and the leading does nothing (`check` warns,
 `shadowed_leading`); a leading rules over a line height its style
 inherits. An exact `line-height` (`"14pt"`, a body grid) is the line of
 the style that sets it: a style based on it that sets a bigger size
@@ -777,7 +775,10 @@ gets at least that line (`"at-least 14pt"`) instead, in InQuire's layout
 and in the office files (written on the style, its mark
 `"line at-least 14pt"` reading it back as inherited), else its lines
 would be set over each other and clipped; a smaller size keeps the
-exact line. A custom property per style
+exact line. A paragraph whose direct size is bigger than its style's
+under such a line gets at least it as its own (dropped again on
+reading back, as the leading's); a patch that gives a style an exact
+line writes the grown line of the styles under it in place. A custom property per style
 (`inquire:leading:Normal = "1.04 12pt"`) reads the exact line back as
 `leading` while the style's size and line are still those; edited in
 the office, it stays the office's `line-height`. A patch of someone

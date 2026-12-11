@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LaPingvino/inquire/internal/office"
 	"github.com/LaPingvino/inquire/internal/office/officetest"
 	"github.com/LaPingvino/inquire/style"
 	"github.com/LaPingvino/inquire/units"
@@ -92,5 +93,40 @@ func TestStylePatchWarns(t *testing.T) {
 	out, lost := patchStyle(x, style.Table, was, &style.Props{Border: &border})
 	if len(lost) > 0 || !strings.Contains(out, `<w:uiPriority w:val="59"/><w:tblPr><w:tblBorders>`) {
 		t.Errorf("borders not in place (%v):\n%s", lost, out)
+	}
+}
+
+// Through the export: a styles.xml whose prefix is not the usual one
+// cannot be changed in place; the style is written anew, and the export
+// says so.
+func TestStylePatchWarnsExport(t *testing.T) {
+	src, err := os.ReadFile("../internal/office/testdata/client.docx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	names, parts := officetest.Parts(t, src)
+	var ps []office.Part
+	for _, n := range names {
+		data := parts[n]
+		if n == "word/styles.xml" {
+			data = []byte(strings.ReplaceAll(strings.ReplaceAll(string(data), "w:", "ww:"), "xmlns:w=", "xmlns:ww="))
+		}
+		ps = append(ps, office.Part{Name: n, Data: data})
+	}
+	b, err := Read(officetest.Zip(t, false, ps...), Options{Passthrough: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := *b.Styles.Get(style.Paragraph, "Heading1")
+	color := "#112233"
+	p.Color = &color
+	b.Styles.Set(style.Paragraph, "Heading1", &p)
+	var out bytes.Buffer
+	var warned []string
+	if err := ExportWarn(b, &out, func(l string) { warned = append(warned, l) }); err != nil {
+		t.Fatal(err)
+	}
+	if len(warned) != 1 || !strings.Contains(warned[0], "style Heading1 is written anew") {
+		t.Errorf("warned: %q", warned)
 	}
 }
