@@ -13,3 +13,5 @@ The next paragraph.
 A paragraph after a page-break class.
 Filler so the columns fill: Lorem ipsum is not used here; instead these lines describe the layout under test. Each frame of a flow is filled in order; a frame with fixed text shows the title, the quarter and the page number with the number of pages; masters can be based on others and inherit their frames; the sequence picks the master of each page.
 Filler two: the A5 paper with asymmetric margins makes every writer carry the page size; DOCX writes it in the section properties, ODT in the page layout, EPUB and HTML drop it, the PDF lays it out.
+Styles, layout and data — Q4 — 1/4
+Styles, layout and data — page/pages

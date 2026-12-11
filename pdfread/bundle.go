@@ -12,18 +12,20 @@ import (
 	"unicode/utf8"
 
 	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/layout"
 	"github.com/LaPingvino/inquire/model"
 )
 
 // ReadBundle reads a PDF as a document. A tagged PDF (InQuire's own, and
 // what accessible PDFs are) is read by its structure: headings, para-
 // graphs, lists, tables, quotes, code, figures with their descriptions,
-// notes, links, ids; artifacts (page numbers, running headers) left out.
-// An untagged one's structure is guessed from how it looks (guess.go):
-// headings by their size or weight, paragraphs by spacing and indents,
-// lists by their marks, columns rebuilt, page numbers and running
-// headers and footers dropped. Pictures come with their files (PNG or
-// JPEG) under assets/.
+// notes, links, ids. An untagged one's structure is guessed from how it
+// looks (guess.go): headings by their size or weight, paragraphs by
+// spacing and indents, lists by their marks, columns rebuilt. Either
+// way the pages' furniture (a tagged PDF's artifacts, an untagged one's
+// running heads and page numbers) is kept as header and footer frames,
+// or said to be lost (furniture). Pictures come with their files (PNG
+// or JPEG) under assets/.
 func ReadBundle(r io.ReaderAt, size int64, opts Options) (*bundle.Bundle, error) {
 	lay, err := ReadLayout(r, size, opts)
 	if err != nil {
@@ -36,17 +38,40 @@ func ReadBundle(r io.ReaderAt, size int64, opts Options) (*bundle.Bundle, error)
 func (lay *Layout) Bundle() *bundle.Bundle {
 	files := map[string][]byte{}
 	var blocks []*model.Block
+	var furn []Line // the pages' furniture: no part of the text
 	if lay.Root != nil {
 		blocks = (&tagged{lay: lay, files: files}).document()
+		for _, p := range lay.Pages {
+			for _, l := range p.Lines {
+				if l.Artifact {
+					furn = append(furn, l)
+				}
+			}
+		}
 	} else {
 		blocks = guessed(lay, files)
+		pages := make([][]Line, 0, len(lay.Pages))
+		for _, p := range lay.Pages {
+			pages = append(pages, p.Lines)
+		}
+		_, furn = proseSplit(pages)
 	}
+	frames := &layout.Layout{}
+	fb, lost := furniture(furn, len(lay.Pages), frames)
+	blocks = append(blocks, fb...)
 	apart(blocks)
 	b := bundle.New("document")
 	b.Meta.Title, b.Meta.Author = clean(lay.Info.Title), clean(lay.Info.Author)
 	b.Meta.Lang = lay.Info.Lang
 	b.Files = files
 	b.SetBlocks(blocks)
+	b.Notes = append(b.Notes, lost...)
+	if len(frames.AnchoredFrames) > 0 {
+		b.LayoutTOML = frames.Encode()
+		if l, err := layout.Parse(b.LayoutTOML); err == nil {
+			b.Layout = l
+		}
+	}
 	return b
 }
 

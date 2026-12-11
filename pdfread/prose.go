@@ -176,6 +176,13 @@ func joinLine(text, next string, words map[string]int) string {
 // headers and footers: a line at the top or bottom of a page that comes
 // back (its numbers aside) on a third of the pages or more.
 func proseBody(pages [][]Line) []Line {
+	body, _ := proseSplit(pages)
+	return body
+}
+
+// proseSplit is the pages' lines as proseBody's, and those it leaves out
+// (the pages' furniture).
+func proseSplit(pages [][]Line) (body, furniture []Line) {
 	edge := func(p []Line, i int) bool { return i < 2 || i >= len(p)-2 }
 	counts := map[string]int{}
 	for _, p := range pages {
@@ -198,17 +205,17 @@ func proseBody(pages [][]Line) []Line {
 	text := bodySize(all)
 	// a number in large or bold type is a chapter's (3, IV), not the page's
 	heading := func(l Line) bool { return allBold(l) || (text > 0 && lineSize(l) >= text*1.15) }
-	var out []Line
 	for _, p := range pages {
 		for i, l := range p {
 			t := strings.TrimSpace(l.Text())
 			if edge(p, i) && ((prosePageNumber.MatchString(t) && !heading(l)) || running(l)) {
+				furniture = append(furniture, l)
 				continue
 			}
-			out = append(out, l)
+			body = append(body, l)
 		}
 	}
-	return out
+	return body, furniture
 }
 
 // proseRunningKey is a line's text without its numbers, upper case, and
