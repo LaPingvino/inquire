@@ -93,6 +93,25 @@ func (r *reader) graphic(name, space, local string) string {
 	return ""
 }
 
+// graphicImage is a graphic style's background picture (its
+// style:background-image's href, the style's or its parents').
+func (r *reader) graphicImage(name string) string {
+	for range 8 {
+		s := r.auto("graphic/" + name)
+		if s == nil {
+			s = r.named["graphic/"+name]
+		}
+		if s == nil {
+			return ""
+		}
+		if bi := s.Child(Style, "graphic-properties").Child(Style, "background-image"); bi != nil && bi.Get(XLink, "href") != "" {
+			return bi.Get(XLink, "href")
+		}
+		name = s.Get(Style, "parent-style-name")
+	}
+	return ""
+}
+
 var wrapIn = map[string]string{"none": layout.WrapNone, "left": layout.WrapLeft, "right": layout.WrapRight,
 	"parallel": layout.WrapAround, "dynamic": layout.WrapAround, "biggest": layout.WrapAround, "run-through": layout.WrapThrough}
 
@@ -173,6 +192,9 @@ func (r *reader) geometry(f *office.Node, name string) layout.Frame {
 		lf.Z = -lf.Z - 1 // behind the text
 	}
 	look(&lf, g, lenOf)
+	if href := r.graphicImage(st); href != "" && f.Child(Draw, "image") == nil { // a picture behind its text
+		lf.Image, _ = r.asset(href)
+	}
 	if f.Is(Draw, "custom-shape") {
 		shapeLook(&lf, g)
 	}

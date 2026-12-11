@@ -38,17 +38,25 @@ func (w *writer) pageBackground() (attrs, child string) {
 	if strings.HasPrefix(m.Background, "#") {
 		attrs = ` fo:background-color="` + office.Attr(m.Background) + `"`
 	}
-	if data, ok := w.b.Files[m.Image]; ok {
-		part, ok := w.media[m.Image]
-		if !ok {
-			part = w.mediaName(m.Image)
-			w.media[m.Image] = part
-			w.newMedia = append(w.newMedia, office.Part{Name: part, Data: data})
-		}
-		child = `<style:background-image xlink:href="` + office.Attr(part) +
-			`" xlink:type="simple" xlink:actuate="onLoad" style:repeat="stretch"/>`
+	return attrs, w.backgroundImage(m.Image)
+}
+
+// backgroundImage is a picture of the bundle's stretched over a page or
+// frame (style:background-image), taken into the package ("" when the
+// bundle has no such file).
+func (w *writer) backgroundImage(src string) string {
+	data, ok := w.b.Files[src]
+	if !ok {
+		return ""
 	}
-	return attrs, child
+	part, ok := w.media[src]
+	if !ok {
+		part = w.mediaName(src)
+		w.media[src] = part
+		w.newMedia = append(w.newMedia, office.Part{Name: part, Data: data})
+	}
+	return `<style:background-image xlink:href="` + office.Attr(part) +
+		`" xlink:type="simple" xlink:actuate="onLoad" style:repeat="stretch"/>`
 }
 
 // readPageBackground reads a page layout's background colour and

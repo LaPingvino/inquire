@@ -49,6 +49,9 @@ func (r *renderer) float(b *model.Block) (*typeset.Float, layout.Frame, bool) {
 		f.Image.Alt, f.Image.Title = img.Text, img.Title
 		return f, lf, true
 	}
+	if lf.Image != "" { // a picture behind its text, filling it
+		f.Image = r.image(lf.Image)
+	}
 	for _, c := range layout.FrameBlocks(b) {
 		if r.inLine(c) {
 			continue // drawn where its paragraph sets it

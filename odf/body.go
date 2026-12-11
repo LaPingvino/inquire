@@ -3,6 +3,7 @@ package odf
 import (
 	"cmp"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -35,10 +36,21 @@ var minor = map[string]bool{"sequence-decls": true, "tracked-changes": true, "us
 // majors are office:text's block elements. A text:section's blocks
 // count as the body's own: its start and end tags stay in the glue
 // between them.
+//
+// A chain of text boxes holding the document's text (mainChain) counts
+// as the body: its first box's blocks are the body's own, its other
+// boxes the room the text flows on in (glue, as the section's tags).
 func majors(text *office.Node) []*office.Node {
+	var chain []*office.Node
+	if text.Is(Office, "text") {
+		chain = mainChain(slices.DeleteFunc(text.Elements(), func(e *office.Node) bool { return minor[e.Name.Local] }))
+	}
 	var out []*office.Node
 	for _, e := range text.Elements() {
 		switch {
+		case len(chain) > 0 && e == chain[0]:
+			out = append(out, majors(textBoxOf(e))...)
+		case slices.Contains(chain, e):
 		case minor[e.Name.Local]:
 		case e.Is(Text, "section"):
 			out = append(out, majors(e)...)
@@ -65,6 +77,9 @@ func (r *reader) body(text *office.Node) []*model.Block {
 		}
 	}
 	blocks := r.group(items)
+	if chain := mainChain(slices.DeleteFunc(text.Elements(), func(e *office.Node) bool { return minor[e.Name.Local] })); chain != nil {
+		r.layout.SetFlow(flowPages(chain)) // its boxes: the masters' flow frames
+	}
 	return append(blocks, r.masterFrames(text)...) // headers and footers after the body
 }
 

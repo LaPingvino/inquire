@@ -186,6 +186,9 @@ func (w *writer) body() string {
 		}
 	}
 	s.WriteString(w.flushPending())
+	if chain := w.chainXML(s.String()); chain != "" {
+		return pages.String() + chain
+	}
 	return pages.String() + s.String()
 }
 

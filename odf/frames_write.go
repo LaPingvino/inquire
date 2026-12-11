@@ -39,8 +39,13 @@ var wrapOut = map[string]string{layout.WrapNone: "none", layout.WrapLeft: "left"
 func (w *writer) graphicStyle(f layout.Frame, picture bool) string {
 	var a strings.Builder
 	a.WriteString(placeAttrs(f))
-	if f.Background != "" {
+	switch {
+	case f.Background != "":
 		a.WriteString(` fo:background-color="` + office.Attr(f.Background) + `"`)
+	case !picture && f.Image == "":
+		// without it LibreOffice paints a text frame white over what is
+		// under it (a picture frame, a frame's text)
+		a.WriteString(` style:background-transparency="100%"`)
 	}
 	if f.Border != "" {
 		a.WriteString(` fo:border="` + office.Attr(borderSpec(f.Border)) + `"`)
@@ -52,7 +57,11 @@ func (w *writer) graphicStyle(f layout.Frame, picture bool) string {
 	if picture {
 		parent = "Graphics"
 	}
-	return w.autoStyle("graphic", ` style:parent-style-name="`+parent+`"`, `<style:graphic-properties`+a.String()+`/>`)
+	props := `<style:graphic-properties` + a.String() + `/>`
+	if bg := w.backgroundImage(f.Image); bg != "" && !picture { // a picture behind its text
+		props = `<style:graphic-properties` + a.String() + `>` + bg + `</style:graphic-properties>`
+	}
+	return w.autoStyle("graphic", ` style:parent-style-name="`+parent+`"`, props)
 }
 
 // marginAttrs are a frame's margins as fo:margin-*.

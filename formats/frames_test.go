@@ -136,3 +136,20 @@ func TestRegionFramesODT(t *testing.T) {
 		}
 	}
 }
+
+// A frame's picture behind its text (image =) is kept by the ODT, as
+// the frame's background picture.
+func TestFrameImageODT(t *testing.T) {
+	src := "+++\n[[layout.frames]]\nname = \"Bar\"\nanchor = \"page\"\npage = 1\nx = \"2cm\"\ny = \"3cm\"\nw = \"17cm\"\nh = \"0.7cm\"\nimage = \"assets/bar.png\"\nwrap = \"none\"\n+++\n" +
+		"::: {#Bar frame=Bar}\nOn the bar.\n:::\n\nThe body.\n"
+	b, err := bundle.Parse(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Files["assets/bar.png"] = officetest.PNG(40, 2)
+	back := roundTrip(t, "odt", b)
+	f, ok := back.Layout.Anchored("Bar")
+	if !ok || f.Image == "" || back.Files[f.Image] == nil {
+		t.Errorf("frame %+v, files %d", f, len(back.Files))
+	}
+}
