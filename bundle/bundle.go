@@ -514,8 +514,8 @@ func (b *Bundle) parseTOMLFront() error {
 	if ok {
 		b.StylesTOML, b.LayoutTOML, b.DataTOML = st, la, da
 		joined, jok := b.joinText()
-		ok = jok && sameTOML(joined, b.Front) && sameTOML(st, primitiveTOML(md, fm.Styles)) &&
-			sameTOML(la, primitiveTOML(md, fm.Layout))
+		ok = jok && sameTOML(joined, checkInLayout(b.Front)) && sameTOML(st, primitiveTOML(md, fm.Styles)) &&
+			sameTOML(la, withFrontCheck(b.Front, primitiveTOML(md, fm.Layout)))
 	}
 	if !ok {
 		b.StylesTOML, b.LayoutTOML = primitiveTOML(md, fm.Styles), primitiveTOML(md, fm.Layout)
@@ -526,6 +526,33 @@ func (b *Bundle) parseTOMLFront() error {
 	}
 	b.LayoutTOML = withFrontCheck(b.Front, b.LayoutTOML)
 	return nil
+}
+
+// checkInLayout is a front matter with its own [check] as
+// [layout.check], as the layers joined write it (for comparing values).
+func checkInLayout(front string) string {
+	var all map[string]any
+	if _, err := toml.Decode(front, &all); err != nil {
+		return front
+	}
+	ck, ok := all["check"]
+	if !ok {
+		return front
+	}
+	delete(all, "check")
+	lay, _ := all["layout"].(map[string]any)
+	if lay == nil {
+		lay = map[string]any{}
+	}
+	if _, has := lay["check"]; !has {
+		lay["check"] = ck
+	}
+	all["layout"] = lay
+	s, err := encodeTOML(all)
+	if err != nil {
+		return front
+	}
+	return s
 }
 
 // withFrontCheck is the layout's text with the front matter's own

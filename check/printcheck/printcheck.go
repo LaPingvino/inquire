@@ -30,6 +30,10 @@ const slack = 0.5
 type geometry struct {
 	bleed, safe float64
 	dpi         int
+	// inside, under kdp, is KDP's least gutter for the page count: the
+	// binding's side (a recto's left, a verso's right) keeps ink that far
+	// in (0: the safe margin there too)
+	inside float64
 }
 
 func geometryOf(s check.Settings) geometry {
@@ -60,6 +64,9 @@ func Run(b *bundle.Bundle, res *render.Result, s check.Settings) []check.Problem
 		return nil
 	}
 	g := geometryOf(s)
+	if s.Profile == "kdp" && len(res.Drawing.Pages) > 1 {
+		g.inside = kdpGutter(len(res.Drawing.Pages))
+	}
 	var ps []check.Problem
 	ps = append(ps, resolution(res.Drawing, g)...)
 	ps = append(ps, ink(res.Drawing, g)...)
@@ -141,7 +148,7 @@ func (m overs) note(side string, page int, depth float64) {
 // stay inside the safe margin: else outside_safe_margin, said per side
 // with the pages and how far.
 func ink(d canvas.Drawing, g geometry) []check.Problem {
-	bleedShort, unsafe := overs{}, overs{}
+	bleedShort, unsafe, binding := overs{}, overs{}, overs{}
 	r := canvas.NewRasterizer(&d)
 	for i, pg := range d.Pages {
 		page := rect{0, 0, pg.Width, pg.Height}
@@ -157,8 +164,22 @@ func ink(d canvas.Drawing, g geometry) []check.Problem {
 			continue
 		}
 		safe := trim.inset(g.safe)
+		inside := -1 // the binding's side, under kdp: a recto's left (3), a verso's right (1)
+		if g.inside > 0 {
+			inside = 3
+			if (i+1)%2 == 0 {
+				inside = 1
+			}
+		}
 		depths := [4]float64{safe.y0 - ext.y0, ext.x1 - safe.x1, ext.y1 - safe.y1, safe.x0 - ext.x0}
 		for k, dp := range depths {
+			if k == inside {
+				dp += g.inside - g.safe // the gutter's line, not the safe margin's
+				if dp > slack {
+					binding.note("inside", i+1, dp)
+				}
+				continue
+			}
 			if dp > slack {
 				unsafe.note(sides[k], i+1, dp)
 			}
@@ -175,6 +196,12 @@ func ink(d canvas.Drawing, g geometry) []check.Problem {
 			}
 			ps = append(ps, check.Problem{Severity: check.Warning, Code: check.CodeInBleed, Message: msg})
 		}
+	}
+	if o := binding["inside"]; o != nil {
+		ps = append(ps, check.Problem{Severity: check.Warning, Code: check.CodeGutter,
+			Message: fmt.Sprintf("ink comes within KDP's least gutter (%s from the binding's edge for %d pages) on %s, "+
+				"by up to %.1fpt: KDP turns the file down (\"insufficient gutter\")", length(g.inside), len(d.Pages),
+				pageList(o.pages), o.depth)})
 	}
 	for _, side := range sides {
 		if o := unsafe[side]; o != nil {

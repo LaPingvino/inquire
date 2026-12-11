@@ -67,3 +67,37 @@ func TestSettingsOfBundle(t *testing.T) {
 		}
 	}
 }
+
+// A front matter's own [check] and its comments survive an edit and a
+// save: the front matter is kept as written.
+func TestFrontCheckSurvivesEdit(t *testing.T) {
+	src := "+++\n# print it for KDP\n[check]\nprofile = \"kdp\" # their margins\n+++\nText.\n"
+	b, err := bundle.Parse(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Content = strings.Replace(b.Content, "Text.", "Text, edited.", 1)
+	out := b.Text()
+	if !strings.Contains(out, "# print it for KDP\n[check]\nprofile = \"kdp\" # their margins\n") {
+		t.Errorf("front matter not kept:\n%s", out)
+	}
+	back, err := bundle.Parse(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if SettingsOf(back).Profile != "kdp" || !strings.Contains(back.Content, "edited") {
+		t.Errorf("read back: %+v", SettingsOf(back))
+	}
+}
+
+// Its layout.toml, when the bundle is a directory, keeps the table as
+// written, comments too.
+func TestFrontCheckInLayoutText(t *testing.T) {
+	b, err := bundle.Parse("+++\n[styles.paragraph.Normal]\nsize = 11 # body\n\n# for KDP\n[check]\nprofile = \"kdp\"\n+++\nText.\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.LayoutTOML, "# for KDP\n[check]\nprofile = \"kdp\"") || !strings.Contains(b.StylesTOML, "# body") {
+		t.Errorf("layers:\n%s\n--\n%s", b.StylesTOML, b.LayoutTOML)
+	}
+}

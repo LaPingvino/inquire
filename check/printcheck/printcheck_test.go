@@ -177,3 +177,43 @@ Text.
 		t.Errorf("the stroke past the safe line not said:\n%s", got)
 	}
 }
+
+// KDP measures the gutter on the page: margins at exactly KDP's least
+// pass on paper, a frame's border a point into the gutter does not
+// (the binding's side: a recto's left; on a verso the left is the
+// outside).
+func TestKDPGutterInk(t *testing.T) {
+	src := `+++
+[styles.paragraph.Break]
+page-break-before = true
+[layout.page]
+paper = "432pt×648pt"
+margins = "36pt 27pt 36pt 27pt"
+page-numbers = false
+[[layout.frames]]
+name = "Box"
+anchor = "page"
+page = 1
+pages = "all"
+x = "26pt"
+y = "200pt"
+w = "100pt"
+h = "50pt"
+border = "1pt solid #000000"
++++
+::: {#Box frame=Box}
+:::
+
+One.
+
+{.Break}
+Two.
+`
+	got := run(t, src, nil, check.Settings{Profile: "kdp"})
+	if !strings.Contains(got, "gutter_too_small: ink comes within KDP's least gutter (0.375in (27pt) from the binding's edge for 2 pages) on page 1,") {
+		t.Errorf("ink in the gutter not said, or said of the verso:\n%s", got)
+	}
+	if strings.Contains(got, "gutter_too_small: the inside margin") {
+		t.Errorf("margins at KDP's least said too small:\n%s", got)
+	}
+}

@@ -45,6 +45,10 @@ Flow text.
 	if i := heldBreak(plain); i != -1 {
 		t.Errorf("no break: heldBreak = %d", i)
 	}
+	footer, _ := bundle.Parse(strings.Replace(src, "page = 1\n", "page = 1\nregion = \"footer\"\n", 1))
+	if i := heldBreak(footer); i != -1 {
+		t.Errorf("a first page's footer taken for a cover: heldBreak = %d", i)
+	}
 	for name, part := range map[string]string{"docx": "word/document.xml", "odt": "content.xml"} {
 		f, _ := Lookup(name)
 		var buf bytes.Buffer

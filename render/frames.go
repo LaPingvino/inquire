@@ -203,6 +203,12 @@ func (r *renderer) framed(b *model.Block) ([]*typeset.Block, bool) {
 		default:
 			r.pageFloats[n] = append(r.pageFloats[n], f)
 			r.lastFloatPage = max(r.lastFloatPage, n)
+			if lf.Region == "" { // a frame of the page's own, not its header or footer
+				if r.heldPages == nil {
+					r.heldPages = map[int]bool{}
+				}
+				r.heldPages[n] = true
+			}
 		}
 		return nil, true
 	}

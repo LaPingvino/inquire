@@ -103,8 +103,8 @@ var props = []prop{
 	{true, "rFonts", putFonts, getFonts},
 	{true, "b", func(p *style.Props) string {
 		b := p.Bold
-		if b == nil && p.Weight != nil && p.Font == nil && *p.Weight >= 600 { // a weight with no face to name: bold
-			t := true
+		if b == nil && p.Weight != nil && (*p.Weight == 700 || p.Font == nil && *p.Weight >= 600) {
+			t := true // bold itself, or a weight with no face to name: bold
 			b = &t
 		}
 		return flagProp(true, "b", func(*style.Props) **bool { return &b }).put(p)
@@ -517,4 +517,45 @@ func propsHash(p *style.Props) string {
 	s := style.Sheet{Paragraph: map[string]*style.Props{"x": p}, Own: map[string]map[string]bool{style.Paragraph: {"x": true}}}
 	t, _ := s.HashText()
 	return office.Key(t)
+}
+
+// weighted is the sheet as Word is given it: a style with a weight and
+// a font it inherits names that font itself, so its face at the weight
+// can be named ("Lato Light": putFonts). The sheet itself is not
+// changed.
+func weighted(s *style.Sheet) *style.Sheet {
+	type fill struct {
+		fam, name string
+		font      string
+	}
+	var fills []fill
+	for _, fam := range []string{style.Paragraph, style.Character} {
+		for _, n := range s.Names(fam) {
+			p := s.Get(fam, n)
+			if p == nil || p.Weight == nil || p.Font != nil {
+				continue
+			}
+			if r := s.Resolve(fam, n); r.Font != nil {
+				fills = append(fills, fill{fam, n, *r.Font})
+			}
+		}
+	}
+	if len(fills) == 0 {
+		return s
+	}
+	text, err := s.Encode()
+	if err != nil {
+		return s
+	}
+	c, err := style.Parse(text)
+	if err != nil {
+		return s
+	}
+	for _, f := range fills {
+		p := *c.Get(f.fam, f.name)
+		font := f.font
+		p.Font = &font
+		c.Set(f.fam, f.name, &p)
+	}
+	return c
 }

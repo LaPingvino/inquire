@@ -76,3 +76,39 @@ func TestCoverPageBreakKept(t *testing.T) {
 		t.Errorf("without a break: %v, want Flow on 1", at)
 	}
 }
+
+// A first page's own footer (a region frame on page 1 only, as a title
+// page's footer is) is no cover: a heading breaking before it at the
+// start still starts on page 1.
+func TestFirstFooterIsNoCover(t *testing.T) {
+	b, err := bundle.Parse(`+++
+[styles.paragraph.Heading1]
+page-break-before = true
+[[layout.frames]]
+name = "FirstFoot"
+anchor = "page"
+page = 1
+region = "footer"
+x = "2cm"
+y = "27cm"
+w = "17cm"
+h = "1cm"
++++
+::: {#FirstFoot frame=FirstFoot}
+Foot.
+:::
+
+# Chapter
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	res, err := PDF(b, &buf, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Drawing.Pages) != 1 || find(texts(res.Drawing.Pages[0]), "Chapter") == nil {
+		t.Errorf("%d pages, the chapter not on page 1", len(res.Drawing.Pages))
+	}
+}

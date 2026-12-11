@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/internal/office"
 	"github.com/LaPingvino/inquire/layout"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/slides"
@@ -79,9 +80,12 @@ func heldBreak(b *bundle.Bundle) int {
 	if b == nil || b.Doc == nil || b.Layout == nil || b.Meta.Slides() {
 		return -1
 	}
+	if _, imported := b.Files[office.IndexFile]; imported { // an office file patched: as it was
+		return -1
+	}
 	held := false
 	for _, f := range b.Layout.AnchoredFrames {
-		held = held || f.Anchor == layout.AnchorPage && f.Page <= 1 && f.Pages == ""
+		held = held || f.Anchor == layout.AnchorPage && f.Page <= 1 && f.Pages == "" && f.Region == ""
 	}
 	if !held {
 		return -1
@@ -90,20 +94,26 @@ func heldBreak(b *bundle.Bundle) int {
 		if f, ok := b.Layout.Anchored(bl.Attr.Get("frame")); ok && f.Anchor == layout.AnchorPage {
 			continue
 		}
-		def := "Normal"
-		if bl.Kind == model.Heading {
-			def = "Heading" + strconv.Itoa(min(max(bl.Level, 1), 6))
-		}
-		name := bl.Attr.Style()
-		if name == "" || !b.Styles.Has(style.Paragraph, name) {
-			name = def
-		}
-		p := b.Styles.Resolve(style.Paragraph, name)
-		if p.PageBreakBefore != nil && *p.PageBreakBefore || bl.Attr.HasClass("PageBreak") ||
-			bl.Attr.Get("page-break-before") == "true" {
+		if breaksBefore(b, bl) {
 			return i
 		}
 		return -1
 	}
 	return -1
+}
+
+// breaksBefore reports whether a block starts a page: its paragraph
+// style's page-break-before, {.PageBreak} or its own attribute.
+func breaksBefore(b *bundle.Bundle, bl *model.Block) bool {
+	def := "Normal"
+	if bl.Kind == model.Heading {
+		def = "Heading" + strconv.Itoa(min(max(bl.Level, 1), 6))
+	}
+	name := bl.Attr.Style()
+	if name == "" || !b.Styles.Has(style.Paragraph, name) {
+		name = def
+	}
+	p := b.Styles.Resolve(style.Paragraph, name)
+	return p.PageBreakBefore != nil && *p.PageBreakBefore || bl.Attr.HasClass("PageBreak") ||
+		bl.Attr.Get("page-break-before") == "true"
 }

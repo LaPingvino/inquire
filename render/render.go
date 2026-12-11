@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/LaPingvino/inquire/canvas"
+	"github.com/LaPingvino/inquire/internal/office"
 	"github.com/LaPingvino/inquire/pdfw/sysfont"
 	"github.com/LaPingvino/inquire/typeset"
 	"github.com/LaPingvino/inquire/typeset/notosans"
@@ -330,6 +331,9 @@ type renderer struct {
 	// each page they are on; needPages: one shows {{pages}}
 	numbered  map[*typeset.Float]*model.Block
 	needPages bool
+	// heldPages are the pages frames of their own are anchored to (not
+	// a header or footer): a page break before the text is kept on one
+	heldPages map[int]bool
 	// frameBlocks are the frames' blocks by name; inlineFrames the frames
 	// set as characters that a paragraph has a place for
 	frameBlocks  map[string]*model.Block
@@ -432,7 +436,9 @@ func (r *renderer) document() *typeset.Doc {
 		return fs
 	}
 	lay.MinPages = r.lastFloatPage
-	lay.Held = func(n int) bool { return len(r.pageFloats[n]) > 0 }
+	if _, imported := b.Files[office.IndexFile]; !imported { // a word processor's file prints as the suite prints it
+		lay.Held = func(n int) bool { return r.heldPages[n] }
+	}
 	if b.Layout.Page.FirstNumber != nil {
 		first := *b.Layout.Page.FirstNumber
 		lay.FirstNumber = &first

@@ -128,6 +128,16 @@ func WriteLosses(b *bundle.Bundle) []string {
 			}
 		}
 	}
+	seen := map[style.Weight]bool{}
+	model.WalkInlines(b.Doc.Blocks, func(in *model.Inline) { // a span's weight with no font of its own
+		w, err := style.ParseWeight(in.Attr.Get("weight"))
+		if in.Kind != model.Span || err != nil || w == 400 || w == 700 || in.Attr.Get("font") != "" || seen[w] {
+			return
+		}
+		seen[w] = true
+		out = append(out, fmt.Sprintf("a span's weight %d: Word has bold only, and the span names no font whose face "+
+			"at that weight could stand for it; written as %s", w, boldOrNot(w)))
+	})
 	return out
 }
 
@@ -209,7 +219,7 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 	parts = append(parts, hdrParts...)
 	w.docRels.id(relStyles, "styles.xml", false)
 	ink := needsInk(w.b.Layout)
-	parts = append(parts, office.Part{Name: "word/styles.xml", Data: stylesXML(w.sheet, w.b.Meta.Lang, ink)})
+	parts = append(parts, office.Part{Name: "word/styles.xml", Data: stylesXML(weighted(w.sheet), w.b.Meta.Lang, ink)})
 	w.docRels.id(relSettings, "settings.xml", false)
 	mirror := w.b.Layout != nil && w.b.Layout.Page.MirrorMargins
 	parts = append(parts, office.Part{Name: "word/settings.xml", Data: settingsXML(w.b.Meta.Lang, bg != "", mirror)})
