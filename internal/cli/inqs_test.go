@@ -16,12 +16,12 @@ func TestInqsCommands(t *testing.T) {
 	if err := os.WriteFile(doc, []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	out, e, code := run(t, "", "get", doc, "steps/0/1", "--inqs")
+	out, e, code := run(t, "", "get", doc, "steps/1/2", "--inqs")
 	if code != 0 || !strings.Contains(out, `(item (para "flour"))`) || !strings.Contains(out, `:number "a"`) {
 		t.Fatalf("get --inqs: %q %s", out, e)
 	}
 	tree := `(list :ordered true :start 1 :marker "." :number "i" (item (para "rye")))`
-	if _, e, code = run(t, tree, "set", doc, "steps/0/1", "--inqs"); code != 0 {
+	if _, e, code = run(t, tree, "set", doc, "steps/1/2", "--inqs"); code != 0 {
 		t.Fatalf("set --inqs: %s", e)
 	}
 	got, _ := os.ReadFile(doc)
@@ -43,7 +43,7 @@ func TestInqsCommands(t *testing.T) {
 		t.Errorf(".dj → .inqs → .dj:\n%s\nwas\n%s", again, got)
 	}
 	// a .inqs is edited in place, like a .dj
-	if _, e, code = run(t, "Stir.", "set", one, "steps/0/0"); code != 0 {
+	if _, e, code = run(t, "Stir.", "set", one, "steps/1/1"); code != 0 {
 		t.Fatalf("set in a .inqs: %s", e)
 	}
 	if text, _ := os.ReadFile(one); !strings.Contains(string(text), `(para "Stir.")`) {

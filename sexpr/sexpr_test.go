@@ -111,7 +111,7 @@ func TestErrors(t *testing.T) {
 func TestDiffPath(t *testing.T) {
 	a, _ := ParseOne(`(doc (para "x") (list (item (para "a")) (item (list :number "i" (item)))))`)
 	b, _ := ParseOne(`(doc (para "x") (list (item (para "a")) (item (list :number "a" (item)))))`)
-	if got, want := Diff(a, b), `doc/list[1]/item[1]/list[0]: :number "i" ≠ "a"`; got != want {
+	if got, want := Diff(a, b), `doc/list[2]/item[2]/list[1]: :number "i" ≠ "a"`; got != want {
 		t.Errorf("got %s, want %s", got, want)
 	}
 	if d := Diff(a, a); d != "" {

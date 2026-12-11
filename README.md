@@ -134,13 +134,13 @@ $ inquire get report.dj nope --json
 Djot is for writing; a nested structure (a sublist, a table in a frame)
 is spelled there by conventions. The `.inqs` form says the tree as a
 tree, an exact dump of the model (docs/DESIGN.md §3.8), and a path
-reaches into it: an id or `/`, then indexes from 0 (or ids) down the
+reaches into it: an id or `/`, then indexes from 1 (or ids) down the
 nesting, a table's row and cell last.
 
 ```sh
-inquire get report.dj steps/0/1 --inqs     # the list #steps, its first item, that item's second block
+inquire get report.dj steps/1/2 --inqs     # the list #steps, its first item, that item's second block
 inquire outline report.dj --inqs           # the whole document as a tree
-echo '(list :ordered true :number "i" (item (para "rye")))' | inquire set report.dj steps/0/1 --inqs
+echo '(list :ordered true :number "i" (item (para "rye")))' | inquire set report.dj steps/1/2 --inqs
 inquire convert report.docx report.inqs    # the whole bundle in one text: layers, passthrough, pictures
 ```
 

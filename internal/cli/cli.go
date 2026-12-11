@@ -183,7 +183,7 @@ func printUsage(w io.Writer) {
 	}
 	fmt.Fprintln(w, "\nADDRESS: #id, #heading-id/N (Nth block after it), #/N (Nth from the top);")
 	fmt.Fprintln(w, "the # may be left out (a shell takes an unquoted # for a comment). A path goes into")
-	fmt.Fprintln(w, "the tree: steps/0/1, /3/0 (children from 0, or ids; a table's row/cell); inquire help inqs.")
+	fmt.Fprintln(w, "the tree: steps/1/2, /3/1 (every index from 1, or ids; a table's row/cell); inquire help inqs.")
 	fmt.Fprintln(w, "Every command takes --json; commands that write take --dryrun (a diff, nothing written).")
 	fmt.Fprintln(w, "\nHelp topics: inquire help formats (what convert reads and writes; an imported")
 	fmt.Fprintln(w, ".docx/.odt/.pptx/.odp is patched on export, changing only what was edited),")
@@ -870,7 +870,7 @@ an explicit {#id} right after the change, else kind-hash of its own text
 
 Addresses: each step's result names the blocks it wrote as they were
 right after it; a step whose address was positional (#heading/N, #/N,
-or a path with an index, steps/0/1) is flagged and warned of, since
+or a path with an index, steps/1/2) is flagged and warned of, since
 blocks inserted before it move it.
 `
 
@@ -895,16 +895,18 @@ file with it, written the same way every time (docs/DESIGN.md §3.8).
 (kind :key value child…): fields first, then (@ :id "x" :class "c"
 "key" "value"), then the inlines and child blocks; plain text is a
 string; ; starts a comment. A .inqs holds the whole bundle, files
-embedded; a .inq is content.inqs and the files; a folder stays Djot.
+embedded; a .inq is content.inqs and the files; both are the model exactly. A
+folder is Djot, and convert says what Djot could not hold.
 
-Paths reach into the tree, as it nests: steps/0/1 (the block #steps,
-its first child, that one's second), /3/0 (from the top), prices/1/0
-(a table's row and cell). One number after the top or after a heading
-keeps its old meaning, from 1 (#/5, #intro/2).
+Paths reach into the tree, as it nests, every index counted from 1:
+steps/1/2 (the block #steps, its first child, that one's second), /3/1
+(the third top-level block's first child), prices/2/1 (a table's row
+and cell). One number after a heading is the Nth block after it
+(#intro/2), after the top the Nth block (#/5).
 
-  inquire get DOC steps/0/1 --inqs          the block as a tree
+  inquire get DOC steps/1/2 --inqs          the block as a tree
   inquire outline DOC --inqs                the document as a tree
-  inquire set DOC steps/0/1 --inqs < tree   replace it as a tree
+  inquire set DOC steps/1/2 --inqs < tree   replace it as a tree
   inquire convert in.docx out.inqs          the whole bundle in one text
 `
 

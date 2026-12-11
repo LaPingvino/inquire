@@ -11,18 +11,19 @@ import (
 )
 
 // Structural paths (docs/DESIGN.md §3.4): segments into the tree, as a
-// .inqs nests it. A segment is an index from 0 into a block's children
-// (a list's items, an item's blocks, a quote's, a div's), a table's
-// rows and then a row's cells, or the id of a block under it:
+// .inqs nests it. A segment is an index, counted from 1 as every index
+// in an address is, into a block's children (a list's items, an item's
+// blocks, a quote's, a div's), a table's rows and then a row's cells,
+// or the id of a block under it:
 //
-//	steps/0/1   the list #steps, its first item, that item's second block
-//	/3/0        the fourth top-level block's first child
-//	prices/2/1  the table #prices, its third row's second cell
+//	steps/1/2   the list #steps, its first item, that item's second block
+//	/3/1        the third top-level block's first child
+//	prices/3/2  the table #prices, its third row's second cell
 //
-// The older positional forms stay as they were: #/N (the Nth top-level
-// block, from 1) and #heading/N (the Nth block after a heading, from 1),
-// which a path of one number after the top, or after a block without
-// children, still means.
+// The older positional forms mean what they did: #/N (the Nth top-level
+// block) and #heading/N (the Nth block after a heading), which a path of
+// one number after the top, or after a block without children, still
+// means.
 
 // structural reports whether an address (without its #) is a path into
 // the tree rather than an id or an older positional address, and the
@@ -82,10 +83,10 @@ func resolvePath(d *model.Doc, addr string, start *model.Block, segs []string) (
 			where += "/" + s
 			continue
 		case isNum:
-			if n < 0 || n >= len(kids) {
-				return Target{}, fmt.Errorf("%w: %s: %s has %d blocks in it (from 0)", ErrNotFound, addr, where, len(kids))
+			if n < 1 || n > len(kids) {
+				return Target{}, fmt.Errorf("%w: %s: %s has %d blocks in it (counted from 1)", ErrNotFound, addr, where, len(kids))
 			}
-			cur = kids[n]
+			cur = kids[n-1]
 		default:
 			if cur = findID(kids, s); cur == nil {
 				return Target{}, fmt.Errorf("%w: %s: no #%s under %s", ErrNotFound, addr, s, where)
@@ -113,16 +114,16 @@ func resolvePath(d *model.Doc, addr string, start *model.Block, segs []string) (
 // cellStep takes a table path's row, then its cell.
 func (t *Target) cellStep(table *model.Block, n int, addr, where string) error {
 	if t.Row < 0 {
-		if n < 0 || n >= len(table.Rows) {
-			return fmt.Errorf("%w: %s: %s has %d rows (from 0)", ErrNotFound, addr, where, len(table.Rows))
+		if n < 1 || n > len(table.Rows) {
+			return fmt.Errorf("%w: %s: %s has %d rows (counted from 1)", ErrNotFound, addr, where, len(table.Rows))
 		}
-		t.Row = n
+		t.Row = n - 1
 		return nil
 	}
-	if n < 0 || n >= len(table.Rows[t.Row]) {
-		return fmt.Errorf("%w: %s: %s has %d cells (from 0)", ErrNotFound, addr, where, len(table.Rows[t.Row]))
+	if n < 1 || n > len(table.Rows[t.Row]) {
+		return fmt.Errorf("%w: %s: %s has %d cells (counted from 1)", ErrNotFound, addr, where, len(table.Rows[t.Row]))
 	}
-	t.Col, t.Cell = n, true
+	t.Col, t.Cell = n-1, true
 	return nil
 }
 

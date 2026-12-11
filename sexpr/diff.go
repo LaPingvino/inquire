@@ -62,7 +62,7 @@ func step(path string, n Node, i int) string {
 	if h == "" {
 		h = "#"
 	}
-	return fmt.Sprintf("%s/%s[%d]", path, h, i)
+	return fmt.Sprintf("%s/%s[%d]", path, h, i+1) // counted from 1, as a structural path is
 }
 
 // split is a list's :key value fields (a key said twice keeps both

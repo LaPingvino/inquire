@@ -296,14 +296,16 @@ lists every block with its address.
 
 A **structural path** reaches into the tree, as the s-expression form
 (§3.8) nests it **[done]**: segments after an id (or after `/`, from the
-top), each an index from 0 into a block's children (a list's items, an
-item's blocks, a quote's or div's) or the id of a block under it; in a
-table, a row and then a cell. `steps/0/1` is the list `#steps`, its
-first item, that item's second block (a sublist); `/3/0` the fourth
-top-level block's first child; `prices/2/1` the table's third row's
-second cell. The older forms keep their meaning: one number after the top
-(`#/5`) or after a block without children (`#heading/2`) counts from 1
-as before. An item's text is its blocks (`get` gives them, `set` replaces
+top), each an index into a block's children (a list's items, an item's
+blocks, a quote's or div's) or the id of a block under it; in a table, a
+row and then a cell. Every index counts from 1, as people count and as
+the older positional forms always did. `steps/1/2` is the list
+`#steps`, its first item, that item's second block (a sublist); `/3/1`
+the third top-level block's first child; `prices/3/2` the table's third
+row's second cell. One number after the top (`#/5`) is the fifth block,
+and after a block without children (`#heading/2`) the second block after
+it, as before; `0` is no index, and says so.
+An item's text is its blocks (`get` gives them, `set` replaces
 them, `insert` beside an item adds an item); a cell's is its inlines.
 `get --inqs` and `outline --inqs` print the tree, `set --inqs` and
 `insert --inqs` (`inqs = true` in `apply`) take one, so a whole list,
@@ -570,7 +572,8 @@ by every reader, twice:
 * `tree`: the document is the tree the reader built (`Bundle.Built`),
   exactly; and the tree its Djot reads back is that tree, but for the
   differences below. A difference is one structural path, not a dump:
-  `doc/list[2]/item[0]/list[1]: :number "i" ≠ "a"`.
+  `doc/list[3]/item[1]/list[2]: :number "i" ≠ "a"` (counted
+  from 1, as a path is).
 * `bundle`: the bundle written as `.inqs` and as `.inq` and read back is
   the same bundle, with nothing normalised: document, meta, every layer,
   every file; written as a folder, its document is the one its Djot
@@ -1455,7 +1458,7 @@ prints a unified diff of what would change and exits 0 without writing.
 |---|---|
 | `inquire new [--slides\|--template] PATH` | a fresh bundle or single file; a folder or `.inq` gets a `styles.toml` with the common settings commented; `--template` starts a document with a lead paragraph in its own style, a footnote, a field and a quote with its source |
 | `inquire outline DOC [ADDRESS]` | every block: address, kind, style, first words; headings nested (`--json`: `text` the first words, `full_text` the block's whole text); `--inqs`: the document (or the block) as an s-expression tree (§3.8) |
-| `inquire get DOC #id` | the block's source text (Djot), exactly as in the file; any address, a structural path too (`steps/0/1`, §3.4); `--inqs`: the block as a tree |
+| `inquire get DOC #id` | the block's source text (Djot), exactly as in the file; any address, a structural path too (`steps/1/2`, §3.4); `--inqs`: the block as a tree |
 | `inquire get DOC #heading --section` / `--depth N` | the heading and its section in one piece (up to the next heading of its level or higher), as written; `--depth N` keeps sub-sections down to N levels deeper and leaves deeper ones out whole (named on stderr, `omitted` in `--json`; 0: the heading's own text) |
 | `inquire set DOC #id < text` | replaces the block's source with stdin; keeps the id unless the new text sets another; `--inqs`: stdin is a tree, replacing a list, table or frame structurally |
 | `inquire insert DOC --after #id < text` / `--before` / `--end` | adds blocks; `--pin` gives them ids (§3.4); `--inqs`: stdin is a tree |

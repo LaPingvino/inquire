@@ -1,10 +1,12 @@
 package edit
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/model"
 )
 
 const nested = `# Steps
@@ -39,12 +41,12 @@ func loadNested(t *testing.T) *bundle.Bundle {
 func TestPathResolve(t *testing.T) {
 	b := loadNested(t)
 	for addr, want := range map[string]string{
-		"steps/0/1":   "(list :ordered true :start 1 :marker \".\" :number \"a\"\n  (item (para \"flour\"))\n  (item (para \"water\")))",
-		"steps/0/1/1": `(item (para "water"))`,
-		"#steps/1":    `(item (para "Bake."))`,
-		"/2/0/0":      `(para "Mix.")`,
-		"prices/1/0":  `(cell "c")`,
-		"/3/0/1":      `(cell "b")`,
+		"steps/1/2":   "(list :ordered true :start 1 :marker \".\" :number \"a\"\n  (item (para \"flour\"))\n  (item (para \"water\")))",
+		"steps/1/2/2": `(item (para "water"))`,
+		"#steps/2":    `(item (para "Bake."))`,
+		"/3/1/1":      `(para "Mix.")`,
+		"prices/2/1":  `(cell "c")`,
+		"/4/1/2":      `(cell "b")`,
 	} {
 		got, err := GetInqs(b.Doc, addr)
 		if err != nil {
@@ -59,15 +61,15 @@ func TestPathResolve(t *testing.T) {
 	if src, _ := Get(b, "/2"); src != "Before." {
 		t.Errorf("/2 is %q", src)
 	}
-	if src, _ := Get(b, "steps/1"); src != "Bake." {
-		t.Errorf("steps/1 (a list's: its second item) is %q", src)
+	if src, _ := Get(b, "steps/2"); src != "Bake." {
+		t.Errorf("steps/2 (a list's: its second item) is %q", src)
 	}
-	for _, bad := range []string{"steps/5", "steps/0/9", "prices/1", "prices/0/7", "steps/nope"} {
+	for _, bad := range []string{"steps/5", "steps/1/9", "prices/1", "prices/1/7", "steps/nope", "steps/0", "/3/0", "prices/0/1"} {
 		if _, err := Resolve(b.Doc, bad); err == nil {
 			t.Errorf("%s resolved", bad)
 		}
 	}
-	if !Positional("steps/0/1") || Positional("steps/x") || Positional("#intro") {
+	if !Positional("steps/1/2") || Positional("steps/x") || Positional("#intro") {
 		t.Error("Positional")
 	}
 }
@@ -82,10 +84,10 @@ func TestPathSet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := Set(b, "steps/0/1", text); err != nil {
+	if err := Set(b, "steps/1/2", text); err != nil {
 		t.Fatal(err)
 	}
-	got, err := GetInqs(b.Doc, "steps/0/1")
+	got, err := GetInqs(b.Doc, "steps/1/2")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,30 +99,30 @@ func TestPathSet(t *testing.T) {
 	}
 	// a cell
 	cell, _ := ReadInqs(b, `(cell "C" (emph "!"))`)
-	if err := Set(b, "prices/1/0", cell); err != nil {
+	if err := Set(b, "prices/2/1", cell); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := GetInqs(b.Doc, "prices/1/0"); got != `(cell "C" (emph "!"))` {
+	if got, _ := GetInqs(b.Doc, "prices/2/1"); got != `(cell "C" (emph "!"))` {
 		t.Errorf("cell: %s", got)
 	}
-	if err := Insert(b, "prices/1/0", "x", true); err == nil {
+	if err := Insert(b, "prices/2/1", "x", true); err == nil {
 		t.Error("insert at a cell")
 	}
 	// an item: its blocks
-	if err := Set(b, "steps/1", "Bake *well*."); err != nil {
+	if err := Set(b, "steps/2", "Bake *well*."); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := GetInqs(b.Doc, "steps/1"); got != `(item (para "Bake " (strong "well") "."))` {
+	if got, _ := GetInqs(b.Doc, "steps/2"); got != `(item (para "Bake " (strong "well") "."))` {
 		t.Errorf("item: %s", got)
 	}
-	if err := Insert(b, "steps/1", "Cool.", true); err != nil {
+	if err := Insert(b, "steps/2", "Cool.", true); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := GetInqs(b.Doc, "steps/2"); got != `(item (para "Cool."))` {
+	if got, _ := GetInqs(b.Doc, "steps/3"); got != `(item (para "Cool."))` {
 		t.Errorf("inserted item: %s", got)
 	}
 	// delete an item
-	if err := Delete(b, "steps/1"); err != nil {
+	if err := Delete(b, "steps/2"); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(b.Content, "Bake *well*") {
@@ -162,8 +164,8 @@ After the table.
 	if got, _ := Resolve(b.Doc, "top/2"); got.Block != b.Doc.Blocks[2] {
 		t.Error("top/2 is not the second block after the heading")
 	}
-	if got, _ := Resolve(b.Doc, "l/1"); got.Block != b.Doc.Blocks[1].Children[1] {
-		t.Error("l/1 is not the list's second item")
+	if got, _ := Resolve(b.Doc, "l/2"); got.Block != b.Doc.Blocks[1].Children[1] {
+		t.Error("l/2 is not the list's second item")
 	}
 }
 
@@ -173,14 +175,33 @@ func TestCellInMarkdown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	src, err := Get(b, "t/1/0")
+	src, err := Get(b, "t/2/1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := Set(b, "t/1/0", src); err != nil {
+	if err := Set(b, "t/2/1", src); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := GetInqs(b.Doc, "t/1/0"); got != `(cell (emph "c"))` {
+	if got, _ := GetInqs(b.Doc, "t/2/1"); got != `(cell (emph "c"))` {
 		t.Errorf("get then set changed the cell: %s (source %q)", got, src)
 	}
+}
+
+// Every index in a path counts from 1, at the top and below it: the
+// path of each block, built so, names that block.
+func TestPathCountsFrom1(t *testing.T) {
+	b := loadNested(t)
+	var walk func(bs []*model.Block, path string)
+	walk = func(bs []*model.Block, path string) {
+		for i, bl := range bs {
+			p := path + "/" + strconv.Itoa(i+1)
+			if got, err := Resolve(b.Doc, p); err != nil || got.Block != bl { // /N alone is the older #/N: the same block
+				t.Errorf("%s: %v, %v", p, got.Block, err)
+			}
+			if bl.Kind != model.Table {
+				walk(bl.Children, p)
+			}
+		}
+	}
+	walk(b.Doc.Blocks, "")
 }
