@@ -65,9 +65,10 @@ releases before it are described by their tags' messages.)
   square and tight, as a run's shading, kept in `inquire:box:Style` and
   read back as before, but no longer silently. A rounded inline shape
   (ODF `draw:rect` with `draw:corner-radius`, checked rounded in
-  LibreOffice; Word's inline `roundRect` text box) was not taken: it takes
-  the text out of its line (no wrap, no character style, dropped by
-  readers that skip text boxes) (docs/DESIGN.md §4.1).
+  LibreOffice; Word's inline `roundRect` text box, not tried) was not
+  taken. That is a judgement: it takes the text out of its line (it
+  cannot wrap, the style's background no longer reaches it, and the text
+  becomes a text box's) (docs/DESIGN.md §4.1).
 
 ## [0.15.0] - 2026-12-12
 

@@ -879,11 +879,12 @@ A pill in ODT and DOCX stays a run's shading, square and tight. Neither
 format can round or pad a run's background. ODF's `draw:rect` with
 `draw:corner-radius`, anchored as a character, and Word's inline
 `roundRect` text box would draw a rounded pill (the ODF one checked in
-LibreOffice).
-But they take the text out of its line: it cannot wrap (a pill over two
-lines), it loses its character style (the style's colour no longer
-reaches the box), and readers that skip text boxes drop the text itself.
-Losing the corners is the smaller loss (principle 7). The padding and
+LibreOffice, with a fixed size; the Word one not tried). Both were turned
+down as a judgement, not a measured failure. They take the text out of
+its line, so it cannot wrap (a pill over two lines). Its fill is the
+shape's, so an edit to the character style no longer reaches it. Its
+text becomes a text box's, which other programs handle less well than
+a run. Losing the corners is the smaller loss (principle 7). The padding and
 radius are kept in `inquire:box:Style` and read back, and `convert` says
 the loss.
 
