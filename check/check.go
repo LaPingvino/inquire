@@ -178,6 +178,7 @@ func Run(b *bundle.Bundle) []Problem {
 	ps = append(ps, spelling(b, addrs)...)
 	ps = append(ps, numbering(b, addrs)...)
 	ps = append(ps, contrast(b, addrs)...)
+	ps = append(ps, figures(b, addrs)...)
 	for _, p := range biblio.Problems(b) {
 		sev := Warning
 		if p.Error {

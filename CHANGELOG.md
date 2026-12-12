@@ -47,6 +47,13 @@ releases before it are described by their tags' messages.)
   `header_at_foot`, `widow_line`, `orphan_line` (keeps that could not be
   held) and `sparse_page` (`[check] min-fill`, `sparse-pages`).
   `render.Result.Lines` is the trace they are read from.
+- Pictures in `check`: `svg_labels` (an SVG's text overlapping other
+  text in it, or cut off by its viewBox: a map's labels, measured in the
+  font they print in, once a picture with its pages), `picture_shrunk` (a
+  picture asked wider than its column or taller than a page),
+  `figure_no_text` (a block picture with neither alt text nor caption)
+  and `caption_alone` (a caption with no picture or table beside it).
+  `metafile.Picture.Labels` and `LabelFaults` give an SVG's text boxes.
 - ODT reads table styles (their keeps, and the padding and border it
   writes as `inquire:box:table:Style`); before, an ODT's table styles
   were not read at all.

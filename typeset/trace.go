@@ -18,6 +18,7 @@ const (
 	TracePicture                  // a picture on a line of its own
 	TraceCaption                  // a line of a picture's caption
 	TraceOverflow                 // a table cell's content wider than its column: Note says what
+	TraceLabels                   // an SVG whose text overlaps or is cut by its edges: Note says what
 	TraceShrunk                   // a picture asked wider than its column, set smaller: Note says how
 )
 

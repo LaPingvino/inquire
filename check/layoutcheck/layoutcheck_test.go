@@ -160,3 +160,36 @@ func TestCellOverflow(t *testing.T) {
 		t.Errorf("no cell_overflow: %+v", ps)
 	}
 }
+
+// An SVG whose labels overlap or run past its edges is said once, with
+// its page and the pages it is on again.
+func TestSVGLabels(t *testing.T) {
+	svg := []byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100" width="200" height="100">
+<text x="10" y="30" font-size="14">Azambuja</text><text x="40" y="34" font-size="14">Castanheira</text>
+<text x="150" y="80" font-size="14">Setúbal Sul</text></svg>`)
+	src := "![Map](map.svg)\n\n{.PageBreak}\n![Map again](map.svg)\n"
+	ps := run(t, src, map[string][]byte{"map.svg": svg}, check.Settings{})
+	p := has(ps, CodeSVGLabels)
+	if p == nil || p.Page != 1 || p.Box == nil || !strings.Contains(p.Message, `"Azambuja" overlaps "Castanheira"`) ||
+		!strings.Contains(p.Message, `"Setúbal Sul" runs past the picture's right edge`) || !strings.Contains(p.Message, "also on pages 2") {
+		t.Errorf("no svg_labels: %+v", ps)
+	}
+	n := 0
+	for _, q := range ps {
+		if q.Code == CodeSVGLabels {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("%d svg_labels, want 1", n)
+	}
+}
+
+// A picture asked wider than the text is set to its width and said.
+func TestPictureShrunk(t *testing.T) {
+	svg := []byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 10" width="20" height="10"><rect width="20" height="10"/></svg>`)
+	ps := run(t, "![Wide](w.svg){width=30cm}\n", map[string][]byte{"w.svg": svg}, check.Settings{})
+	if p := has(ps, CodePictureShrunk); p == nil || p.Page != 1 || !strings.Contains(p.Message, "set") {
+		t.Errorf("no picture_shrunk: %+v", ps)
+	}
+}

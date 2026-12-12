@@ -14,7 +14,8 @@ import (
 type Line struct {
 	// Kind: "line" (a paragraph's or heading's), "row" (a table's),
 	// "picture", "caption", "overflow" (a cell's content wider than its
-	// column), "shrunk" (a picture set narrower than asked), "other"
+	// column), "shrunk" (a picture set narrower than asked), "labels" (an
+	// SVG's text overlapping, or cut by its edges), "other"
 	Kind string `json:"kind"`
 	// Block numbers the blocks (the same for every line of one); What is
 	// its kind (paragraph, heading, table, grid, code, rule, list, quote);
@@ -59,7 +60,8 @@ type Line struct {
 }
 
 var traceKinds = map[typeset.TraceKind]string{typeset.TraceOther: "other", typeset.TraceLine: "line", typeset.TraceRow: "row",
-	typeset.TracePicture: "picture", typeset.TraceCaption: "caption", typeset.TraceOverflow: "overflow", typeset.TraceShrunk: "shrunk"}
+	typeset.TracePicture: "picture", typeset.TraceCaption: "caption", typeset.TraceOverflow: "overflow", typeset.TraceShrunk: "shrunk",
+	typeset.TraceLabels: "labels"}
 
 var blockKinds = map[typeset.Kind]string{typeset.Para: "paragraph", typeset.Heading: "heading", typeset.Quote: "quote",
 	typeset.List: "list", typeset.Item: "item", typeset.Code: "code", typeset.Rule: "rule", typeset.Table: "table",

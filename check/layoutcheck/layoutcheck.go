@@ -30,6 +30,7 @@ const (
 	CodeWidow         = "widow_line"
 	CodeOrphan        = "orphan_line"
 	CodeSparsePage    = "sparse_page"
+	CodeSVGLabels     = "svg_labels"
 )
 
 // past is how far past its column a line may run before it is said (a
@@ -53,6 +54,7 @@ func Run(res *render.Result, s check.Settings) []check.Problem {
 	var ps []check.Problem
 	add := func(code string, l render.Line, msg string, args ...any) { ps = append(ps, problem(code, l, msg, args...)) }
 	cells(res.Lines, add)
+	labels(res.Lines, add)
 	for _, l := range res.Lines {
 		switch {
 		case l.Kind == "overflow":
@@ -121,6 +123,36 @@ func cells(ls []render.Line, say func(string, render.Line, string, ...any)) {
 	}
 }
 
+// labels says the SVG pictures whose text overlaps or runs past their
+// edges, once a picture, with the pages it is on.
+func labels(ls []render.Line, say func(string, render.Line, string, ...any)) {
+	var order []string
+	byNote := map[string][]render.Line{}
+	for _, l := range ls {
+		if l.Kind != "labels" {
+			continue
+		}
+		if byNote[l.Note] == nil {
+			order = append(order, l.Note)
+		}
+		byNote[l.Note] = append(byNote[l.Note], l)
+	}
+	for _, n := range order {
+		on := byNote[n]
+		var pages []int
+		for _, l := range on {
+			if !slices.Contains(pages, l.Page) {
+				pages = append(pages, l.Page)
+			}
+		}
+		where := ""
+		if len(pages) > 1 {
+			where = " (also on pages " + pageList(pages[1:]) + ")"
+		}
+		say(CodeSVGLabels, on[0], "%s%s", n, where)
+	}
+}
+
 // pageList is pages as "3", "3, 4" or "3–7".
 func pageList(ps []int) string {
 	if len(ps) > 2 && ps[len(ps)-1]-ps[0] == len(ps)-1 {
@@ -156,7 +188,7 @@ func nameOf(l render.Line) string {
 func flowing(ls []render.Line) []render.Line {
 	var out []render.Line
 	for _, l := range ls {
-		if l.Collected || l.Repeat || l.Kind == "overflow" || l.Kind == "shrunk" {
+		if l.Collected || l.Repeat || l.Kind == "overflow" || l.Kind == "shrunk" || l.Kind == "labels" {
 			continue
 		}
 		out = append(out, l)

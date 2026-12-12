@@ -559,6 +559,10 @@ type pic struct {
 	err  error
 	alt  string // what it shows, in words
 	vec  *metafile.Picture
+	// labels: an SVG's text that overlaps or is cut by its edges, said
+	// (src: the picture's name)
+	labels []string
+	src    string
 }
 
 // pic is img's picture, read into the PDF once.
@@ -584,6 +588,7 @@ func (p *pdfWriter) pic(img *Image) *pic {
 		}
 		pc.vec, pc.err = v, nil
 		pc.w, pc.h = max(1, int(math.Round(w/0.75))), max(1, int(math.Round(w*v.H/v.W/0.75)))
+		pc.labels, pc.src = v.LabelFaults(), cmp.Or(img.Src, "an SVG picture")
 		return pc
 	}
 	defer func() {
@@ -638,6 +643,9 @@ func (p *pdfWriter) svg(img *Image, got *images.Picture) *metafile.Picture {
 // drawPic draws a picture into the rectangle x, y, w, h: a metafile as
 // vectors (recorded as its picture), another picture as itself.
 func (p *pdfWriter) drawPic(pc *pic, x, y, w, h float64) {
+	if len(pc.labels) > 0 {
+		p.tell(TraceLabels, pc.src+": "+strings.Join(pc.labels, "; "), x, y, w, h)
+	}
 	if pc.vec != nil {
 		d := p.d
 		for { // drawn on the page itself, shifted here (a frame's in a column's)
