@@ -44,6 +44,17 @@ func (d *Document) StdFont(name string) *StdFont {
 	return f
 }
 
+// StdFontNames are the standard fonts the document uses (Helvetica,
+// Times-Roman…), by their PostScript names, in the order first used: the
+// fonts it does not embed, which a press (KDP among them) turns down.
+func (d *Document) StdFontNames() []string {
+	names := make([]string, len(d.stdFonts))
+	for i, f := range d.stdFonts {
+		names[i] = f.Name
+	}
+	return names
+}
+
 // Width is s's width (WinAnsi bytes) in thousandths of the font size.
 func (f *StdFont) Width(s string) int {
 	w := 0

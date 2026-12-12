@@ -3,10 +3,12 @@
 package typeset
 
 import (
+	"cmp"
 	"fmt"
 	"strconv"
 
 	"github.com/LaPingvino/inquire/canvas"
+	courier "github.com/LaPingvino/inquire/font"
 	"github.com/LaPingvino/inquire/metafile"
 	"github.com/LaPingvino/inquire/pdfw"
 	"github.com/LaPingvino/inquire/pdfw/sysfont"
@@ -152,9 +154,11 @@ func (p *pdfWriter) faceUsed(face, style string) {
 
 // svgFonts finds an SVG's font families as the document's text finds
 // them (PDFFonts.Face, else Family): the computer's faces, a family's
-// stand-in, the document's own face (Data nil) by weight and slant; nil
-// when the document finds no families (its pictures' text prints in the
-// standard fonts).
+// stand-in, the document's own face (Data nil) by weight and slant. A
+// generic family (sans-serif, serif, monospace) is the document's own
+// face of that kind: its text's if the text's is of it
+// (metafile.FaceKind), its code's (Courier Badi) for monospace; else
+// metafile finds one of the computer's, embedded either way.
 func (p *pdfWriter) svgFonts() metafile.Fonts {
 	own := func(weight int, italic bool) []byte {
 		switch {
@@ -177,9 +181,36 @@ func (p *pdfWriter) svgFonts() metafile.Fonts {
 		}
 		return ff
 	}
+	textKind, textFamily := metafile.FaceKind(p.f.Regular, 0), metafile.FaceFamily(p.f.Regular, 0)
+	generic := func(kind string, weight int, italic bool) (metafile.Face, bool) {
+		var data []byte
+		family := ""
+		switch kind {
+		case "monospace":
+			style := map[bool]string{true: "B"}[weight >= 600] + map[bool]string{true: "I"}[italic]
+			data, family = courier.GetFont(courier.CourierBadiName, style), "Courier Badi"
+		case textKind:
+			data, family = own(weight, italic), textFamily
+		}
+		ff := file(data)
+		if ff == nil {
+			return metafile.Face{}, false
+		}
+		return metafile.Face{File: ff, Family: cmp.Or(family, ff.PostScriptName), Weight: weight, Italic: italic}, true
+	}
+	isGeneric := func(name string) bool {
+		switch name {
+		case "sans-serif", "serif", "monospace":
+			return true
+		}
+		return false
+	}
 	switch {
 	case p.f.Face != nil:
 		return func(name string, weight int, italic bool) (metafile.Face, bool) {
+			if isGeneric(name) {
+				return generic(name, weight, italic)
+			}
 			got, ok := p.f.Face(name, weight, italic)
 			if !ok {
 				return metafile.Face{}, false
@@ -193,9 +224,17 @@ func (p *pdfWriter) svgFonts() metafile.Fonts {
 		}
 	case p.f.Family != nil:
 		return func(name string, weight int, italic bool) (metafile.Face, bool) {
+			if isGeneric(name) {
+				return generic(name, weight, italic)
+			}
 			ff := file(p.f.Family(name, weight >= 600, italic))
 			return metafile.Face{File: ff, Family: name, Weight: weight, Italic: italic}, ff != nil
 		}
 	}
-	return nil
+	return func(name string, weight int, italic bool) (metafile.Face, bool) { // (no families: the generic ones)
+		if isGeneric(name) {
+			return generic(name, weight, italic)
+		}
+		return metafile.Face{}, false
+	}
 }

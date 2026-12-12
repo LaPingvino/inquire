@@ -3,6 +3,7 @@
 package metafile
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 
@@ -12,11 +13,14 @@ import (
 
 // An SVG's text prints in the faces its font-family names, found as the
 // document finds a family (Fonts): the first family of the list that is
-// found prints, embedded and subset as the document's own text is; a
-// generic family (sans-serif, serif, monospace…) is the PDF's standard
-// font of its kind. What prints otherwise than asked is said (Notes):
-// a list none of whose families is found, a family's stand-in, a face
-// of another weight or slant.
+// found prints, embedded and subset as the document's own text is. A
+// generic family (sans-serif, serif, monospace…) prints in a face of its
+// kind, embedded too (kindFace): the document's own if it has one of
+// that kind, else the computer's, else the Go fonts built in. Nothing
+// prints in the PDF's standard fonts, which are not embedded (a press
+// turns a PDF with them down). What prints otherwise than asked is said
+// (Notes): a list none of whose families is found (and the face printing
+// instead), a family's stand-in, a face of another weight or slant.
 
 // Face is a face found for a family: its font file and which face it
 // is (the family it is of, its style's name, weight and slant), and
@@ -31,13 +35,18 @@ type Face struct {
 }
 
 // Fonts finds a family's face nearest a weight (100–900) and slant; ok
-// false when there is none of the family.
+// false when there is none of the family. It is also asked for a generic
+// family ("sans-serif", "serif", "monospace"): the document's own face of
+// that kind, if it has one (ok false: kindFace finds one).
 type Fonts func(family string, weight int, italic bool) (Face, bool)
 
 // SystemFonts finds a family among the computer's fonts (or its
 // metric-compatible stand-in), as the PDF's text does with no fonts of
 // its own (canvas.SystemFace).
 func SystemFonts(family string, weight int, italic bool) (Face, bool) {
+	if _, generic := genericFamilies[strings.ToLower(family)]; generic {
+		return Face{}, false // (a document's own face of the kind: none)
+	}
 	data, f, ok := canvas.SystemFace(family, weight, italic)
 	if !ok {
 		return Face{}, false
@@ -55,17 +64,17 @@ type Note struct {
 	Code, Message string
 }
 
-// genericFamilies are CSS's generic families, each the standard font
-// of its kind.
-var genericFamilies = map[string]string{"serif": "Times", "sans-serif": "Helvetica", "monospace": "Courier",
-	"cursive": "Times", "fantasy": "Helvetica", "system-ui": "Helvetica", "ui-sans-serif": "Helvetica",
-	"ui-serif": "Times", "ui-monospace": "Courier", "ui-rounded": "Helvetica", "math": "Times", "emoji": "Helvetica"}
+// The kinds of face a generic family asks for.
+const (
+	kindSans  = "sans-serif"
+	kindSerif = "serif"
+	kindMono  = "monospace"
+)
 
-// stdFamilies are families the PDF's standard fonts print as they are
-// (metric for metric): one the computer lacks prints in its standard
-// font without a word.
-var stdFamilies = map[string]bool{"helvetica": true, "arial": true, "times": true, "times new roman": true,
-	"times-roman": true, "courier": true, "courier new": true}
+// genericFamilies are CSS's generic families, each by its kind.
+var genericFamilies = map[string]string{"serif": kindSerif, "sans-serif": kindSans, "monospace": kindMono,
+	"cursive": kindSerif, "fantasy": kindSans, "system-ui": kindSans, "ui-sans-serif": kindSans,
+	"ui-serif": kindSerif, "ui-monospace": kindMono, "ui-rounded": kindSans, "math": kindSerif, "emoji": kindSans}
 
 // familyList is a font-family value's families, unquoted, in order.
 func familyList(v string) []string {
@@ -101,9 +110,9 @@ func (s *svgPlayer) findFace(list []string, weight int, italic bool) fontSpec {
 	spec := fontSpec{Weight: weight, Italic: italic}
 	var missing []string
 	for _, name := range list {
-		if std, ok := genericFamilies[strings.ToLower(name)]; ok {
+		if kind, ok := genericFamilies[strings.ToLower(name)]; ok {
 			spec.Family = name
-			s.missing(missing, std)
+			spec.File = s.kindFace(kind, weight, italic, missing)
 			return spec
 		}
 		if s.fonts != nil {
@@ -113,25 +122,36 @@ func (s *svgPlayer) findFace(list []string, weight int, italic bool) fontSpec {
 				return spec
 			}
 		}
-		if stdFamilies[strings.ToLower(name)] {
-			spec.Family = name
-			s.missing(missing, spec.std())
-			return spec
-		}
 		missing = append(missing, name)
 	}
-	if len(list) == 0 {
-		spec.Family = "sans-serif"
-		return spec
+	spec.Family = kindSans
+	if len(list) > 0 {
+		spec.Family = list[0]
 	}
-	spec.Family = list[0]
-	s.missing(missing, spec.std())
+	spec.File = s.kindFace(spec.kind(), weight, italic, missing)
 	return spec
 }
 
+// kindFace is the face of a kind printing for a generic family, or in
+// place of the families missing (said): the document's own face of
+// the kind (Fonts asked for the generic family), else kindFace's.
+func (s *svgPlayer) kindFace(kind string, weight int, italic bool, missing []string) *pdfw.FontFile {
+	var face Face
+	ok := false
+	if s.fonts != nil {
+		face, ok = s.fonts(kind, weight, italic)
+		ok = ok && face.File != nil
+	}
+	if !ok {
+		face = kindFace(kind, weight, italic)
+	}
+	s.missing(missing, face.Family)
+	return face.File
+}
+
 // missing says the families asked for that no face was found for, and
-// the standard family printing instead.
-func (s *svgPlayer) missing(names []string, std string) {
+// the family printing instead.
+func (s *svgPlayer) missing(names []string, instead string) {
 	if len(names) == 0 {
 		return
 	}
@@ -143,7 +163,7 @@ func (s *svgPlayer) missing(names []string, std string) {
 	if len(q) > 1 {
 		what, its = "fonts "+joinAnd(q)+" are", "their"
 	}
-	s.note("font_substituted", fmt.Sprintf("%s not on this computer: %s text prints in %s", what, its, std))
+	s.note("font_substituted", fmt.Sprintf("%s not on this computer: %s text prints in %s", what, its, cmp.Or(instead, "another face")))
 }
 
 // found says a face found that is not the one asked: a stand-in, or

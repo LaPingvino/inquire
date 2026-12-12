@@ -102,6 +102,9 @@ type Drawing struct {
 	// RGB: the PDF paints a colour of its own in RGB (a fill, a stroke, a
 	// gradient; not a picture's pixels): a press converts it
 	RGB bool
+	// Unembedded are the fonts the PDF uses without embedding them (the
+	// standard fonts: Helvetica, Times-Roman…), by their PostScript names
+	Unembedded []string
 	// Next, in a drawing its writer stopped before its end (Lexington's
 	// Resume), is the start of the page it stopped before.
 	Next *PageStart
@@ -240,6 +243,7 @@ func NewRecorder(d *Doc) *Recorder {
 func (r *Recorder) Drawing() Drawing {
 	d := r.drawing
 	d.RGB = r.paintedRGB
+	d.Unembedded = r.pdf.StdFontNames()
 	r.recorded(r.PageCount())
 	d.Pages = slices.Clone(r.drawing.Pages[:r.PageCount()])
 	for i := range d.Pages {

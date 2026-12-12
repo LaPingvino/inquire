@@ -5,6 +5,24 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+### Fixed
+
+- No unembedded fonts in a PDF (handover 103: Helvetica in a KDP
+  interior, which KDP turns down). An SVG's generic `sans-serif`,
+  `serif` or `monospace`, a family neither the document nor the computer
+  has, and a metafile's (EMF, WMF, SVM) face by its name no longer print
+  in the PDF's standard Type 1 fonts: they print in an embedded face of
+  their kind — the document's own (its body face when that is of the
+  kind, Courier Badi for monospace), else the computer's (Liberation,
+  DejaVu, Noto…), else the Go fonts built in. `font_substituted` names
+  that face. The body text never printed in a standard font; now nothing
+  does.
+
+### Added
+
+- `font_not_embedded` (error, `print` and `kdp` profiles): a font the PDF
+  uses without embedding it.
+
 ## [0.17.0] - 2026-12-12
 
 ### Added

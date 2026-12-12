@@ -1597,14 +1597,17 @@ nested metafiles) are played there, so the two outputs draw the same list:
 
 - `Picture.PNG(dpi)` paints it on a transparent ground with a scanline
   filler of its own (even-odd and non-zero fills; rasterx's scanner has
-  no even-odd) and rasterx's stroker; text as the glyphs' outlines: a
-  face found for an SVG's text in its own, the standard fonts in the Go
-  fonts stretched to the standard widths, what they lack from the
+  no even-odd) and rasterx's stroker; text as the glyphs' outlines in
+  the faces the PDF prints it in (below), what they lack from the
   computer's fonts (`pdfw/sysfont`).
 - `Picture.Draw(d, x, y, w, h)` draws it into a PDF as vectors through
   `canvas.Doc.DrawVector` (the page's state saved, the rectangle clipped):
-  paths as PDF paths, text in the standard fonts (characters they lack in
-  embedded system fonts; an SVG's in the faces found for it, below),
+  paths as PDF paths, text in embedded faces: an SVG's in the faces found
+  for it (below), a metafile's face by its name (EMF, WMF, SVM) in the
+  computer's face of that family or its stand-in, else a face of its
+  kind (below); characters they lack in embedded system fonts. Never in
+  the PDF's standard fonts, which are not embedded: a press, KDP among
+  them, turns a PDF with them down (check's `font_not_embedded`),
   bitmaps as images, gradients as bands. A
   `Recorder` records a stand-in picture (the PNG painting) as an Image mark,
   so `render --png` and the desktop show what the PDF prints.
@@ -1636,9 +1639,15 @@ computer's faces, a family's metric-compatible stand-in, the
 document's own face, the face nearest the weight and slant. The first
 family found prints, embedded and subset, and shares the body's subset
 when the body uses the same face (`canvas.FaceFile`). A generic family
-(`sans-serif`, `serif`, `monospace`…) prints in the PDF's standard font
-of its kind, and so does Helvetica, Arial, Times or Courier when the
-computer lacks it, without a warning. Elsewhere (a writer's PNG) the
+(`sans-serif`, `serif`, `monospace`…) prints in an embedded face of its
+kind, without a warning: the document's own (the body text's face if it
+is of that kind, by its shapes: `metafile.FaceKind`, an i as wide as an
+m for monospace, an I or l that is a bare bar for sans serif; Courier
+Badi, the code's face, for monospace), else the computer's (Liberation,
+Arimo/Tinos/Cousine, DejaVu, Noto, in that order), else the Go fonts
+built in (Go for serif too: it has none). A list none of whose families
+is found prints the same way, by its first family's kind as its name
+says (mono, serif, else sans), and warns. Elsewhere (a writer's PNG) the
 lookup is the computer's fonts alone (`SystemFonts`). Tspans are read
 in the file's order, each in its own fill, stroke, font, size, weight,
 slant and letter spacing. A text chunk starts at the text's x/y and at
@@ -1652,7 +1661,7 @@ once; without it the stroke is drawn over the fill. The `font`
 shorthand and numeric and relative weights are read. What prints
 otherwise than asked is said with the body text's codes, prefixed by
 the picture: `font_substituted` when no family of the list is found
-(naming the standard font used), `font_stand_in`, `font_face`. Not
+(naming the face used), `font_stand_in`, `font_face`. Not
 drawn, and named in `svg_unsupported`: a position list for each
 character (it is drawn from its first value), `rotate`, `textPath`,
 `tref`. Also not drawn: `word-spacing`, `baseline-shift`,
