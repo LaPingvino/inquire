@@ -3,6 +3,11 @@
 Newest first. Each entry is a directory in this folder, identical to
 the `inquire-findings-<version>.zip` given to Joop at the time.
 
+- `100/` — 2026-12-12. Messy maps redrawn clean (Joop): Lisbon
+  suburban+ferries, CP Porto, interurban buses as clean schematics;
+  InqWire specs still checked, renders not adopted for these three.
+  Feedback: centre expansion, label-near-own-station check, legend
+  placement, free-text notes. Guide EN 50pp, tests 38 OK.
 - `099/` — 2026-12-12. InQuire 0.16.0 probe: sparse_page counts
   frame content (planner's 75 false pages gone), invisible styles
   out of low_contrast (only real gold remains), Iqán stable at
