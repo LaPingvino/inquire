@@ -112,6 +112,8 @@ const (
 	BreakNone  Break = iota
 	BreakPage        // on the next page (none on a page nothing is on yet)
 	BreakFrame       // in the next frame of the page (the next page after its last)
+	BreakRecto       // on the next right-hand (odd) page, a blank page before it if need be
+	BreakVerso       // on the next left-hand (even) page, so
 )
 
 // Frame is a rectangle on a page, in points from its top left.
@@ -183,6 +185,31 @@ type Layout struct {
 	// FirstNumber, if set, is the number the text's first page counts
 	// as: the PDF's page labels say so (nil: from 1)
 	FirstNumber *int
+	// Labels, if set, are the PDF's page labels (over FirstNumber), told
+	// the number of the text's pages: from each page given (from 1) on,
+	// numbered in a style ("D" decimal, "r"/"R" roman, "a"/"A" letters)
+	// from First, or with a Prefix alone
+	Labels func(pages int) []PageLabel
+	// Blank is told the pages (from 1) left blank so a block starts on
+	// the side its break asks (BreakRecto, BreakVerso) or to pad the
+	// count (PadTo): nothing is drawn on them, not Under nor Over's
+	// (Over is still asked: it should leave them so)
+	Blank func(n int)
+	// PadTo, over 1, pads the document with blank pages to a multiple of
+	// it (a book's signatures: 4, 8, 16), the title page counted
+	PadTo int
+	// Begun is told the page (from 1) a block with Tell set starts on,
+	// and whether it starts at the top of the page's first frame
+	Begun func(b *Block, n int, top bool)
+}
+
+// PageLabel is a run of the PDF's page labels from page Page (of the
+// text, from 1): Style "D", "r", "R", "a", "A" from First, or a Prefix.
+type PageLabel struct {
+	Page   int
+	Style  string
+	First  int
+	Prefix string
 }
 
 // filled tells the Layout how full the page's frames got.
@@ -261,6 +288,37 @@ func (p *pdfWriter) breakBefore(l *Look) {
 		}
 	case BreakFrame:
 		p.advance(true)
+	case BreakRecto, BreakVerso:
+		odd := l.Break == BreakRecto // a recto is an odd page of the PDF
+		switch {
+		case !p.pageFresh || p.heldStart():
+			if (p.d.PageNo()+1)%2 == 1 != odd {
+				p.blankPage()
+			}
+			p.newPage()
+		case p.d.PageNo()%2 == 1 != odd: // an empty page on the other side: left blank
+			p.tellBlank()
+			p.newPage()
+		}
+	}
+}
+
+// blankPage adds a page left blank: nothing under its text, no floats,
+// no notes carried on (they go on the page after it).
+func (p *pdfWriter) blankPage() {
+	if p.textPage() > 0 {
+		p.filled()
+	}
+	p.finishPage()
+	p.d.AddPage()
+	p.y, p.atTop, p.usedPage = p.top, true, 0
+	p.tellBlank()
+}
+
+// tellBlank tells the Layout this page is blank.
+func (p *pdfWriter) tellBlank() {
+	if l := p.doc.Layout; l != nil && l.Blank != nil && p.textPage() > 0 {
+		l.Blank(p.textPage())
 	}
 }
 

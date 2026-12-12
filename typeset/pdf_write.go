@@ -333,9 +333,12 @@ func (d *Doc) WritePDF(w io.Writer, f PDFFonts) (canvas.Drawing, error) {
 		for p.textPage() < l.MinPages { // pages frames are anchored to, past the text's end
 			p.newPage()
 		}
+		for l.PadTo > 1 && p.d.PageNo()%l.PadTo != 0 { // blank pages to a multiple (a book's signatures)
+			p.blankPage()
+		}
 	}
 	p.finishPage()
-	if p.skip > 0 || d.Layout != nil && d.Layout.FirstNumber != nil {
+	if p.skip > 0 || d.Layout != nil && (d.Layout.FirstNumber != nil || d.Layout.Labels != nil) {
 		p.pageLabels()
 	}
 	p.overPages()
@@ -452,6 +455,8 @@ type pdfWriter struct {
 	// page's left and right end
 	margin   *Block
 	noteFoot [2]notesFoot
+	// begun is the block with Tell whose first line is still to come
+	begun *Block
 }
 
 // familyFace is the PDF's face for a family ("" if PDFFonts.Family has
@@ -976,6 +981,10 @@ func (p *pdfWriter) emit(h float64, refs []*note, draw func(y float64)) {
 		if p.mark != "" && !p.fixed && l.Started != nil {
 			l.Started(p.mark, p.textPage(), p.atTop && p.frame == 0)
 			p.mark = ""
+		}
+		if p.begun != nil && !p.fixed && l.Begun != nil {
+			l.Begun(p.begun, p.textPage(), p.atTop && p.frame == 0)
+			p.begun = nil
 		}
 	}
 	if dx := p.left - p.origin; dx != 0 && !p.fixed {
@@ -2576,6 +2585,9 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 	look := b.Look
 	p.breakBefore(look)
 	p.lang = b.Lang
+	if b.Tell && p.collect == nil && !p.fixed {
+		p.begun = b
+	}
 	if b.Mark != "" && p.collect == nil && !p.fixed {
 		p.markStart(b.Mark)
 		defer p.markStart("") // a block without lines (a picture) starts where it was
@@ -3035,6 +3047,14 @@ func (p *pdfWriter) pageLabels() {
 		pages = pages[1:]
 	}
 	first := 1
+	if l := p.doc.Layout; l != nil && l.Labels != nil {
+		for _, lb := range l.Labels(len(pages)) {
+			if lb.Page >= 1 && lb.Page <= len(pages) {
+				p.tag.PDF().SetPageLabel(pdfw.PageLabel{Page: pages[lb.Page-1], Style: lb.Style, First: lb.First, Prefix: lb.Prefix})
+			}
+		}
+		return
+	}
 	if l := p.doc.Layout; l != nil && l.FirstNumber != nil {
 		first = *l.FirstNumber
 	}

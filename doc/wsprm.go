@@ -77,7 +77,7 @@ func paraSprms(g *grpprl, p style.Props) {
 		g.flag(sprmPFKeepFollow, *p.KeepWithNext)
 	}
 	if p.PageBreakBefore != nil {
-		g.flag(sprmPFPageBreakBf, *p.PageBreakBefore)
+		g.flag(sprmPFPageBreakBf, p.PageBreakBefore.On()) // (a side: a plain page break)
 	}
 	for _, x := range []struct {
 		op uint16

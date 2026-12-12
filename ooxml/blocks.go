@@ -167,7 +167,7 @@ func (w *writer) freshPPr(u unit) string {
 	if a.Get("keep-with-next") == "true" {
 		els["keepNext"] = "<w:keepNext/>"
 	}
-	if u.b.Attr.Get("page-break-before") == "true" {
+	if br, ok := style.ParseBreak(u.b.Attr.Get("page-break-before")); ok && br.On() { // (a side: a section's start)
 		els["pageBreakBefore"] = "<w:pageBreakBefore/>"
 	}
 	if u.level >= 0 && !u.cont {

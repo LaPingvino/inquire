@@ -7,6 +7,21 @@ releases before it are described by their tags' messages.)
 
 ### Added
 
+- Running heads and feet in layout.toml: `[page] header`, `footer`,
+  `header-recto`, `header-verso`, `footer-recto`, `footer-verso`, text with
+  `{{page}}`, `{{pages}}`, `{{section}}`, `{{subsection}}`, `{{title}}`;
+  `[page] openings` (what prints on a page opening with a level-1 heading
+  or part: `footer` by default); none on blank pages. `{page}` in single
+  braces is said (`field_braces`).
+- `page-break-before = "recto"` / `"verso"` (also `right`/`left`): the
+  block starts on the next right-/left-hand page, a blank page put in when
+  needed; `true` and `false` read and write as before. Parts
+  (`{part=name}`, `[parts.name] start`, `numbering = { restart, format }`)
+  and `[page] number-format` (decimal, lower/upper-roman, lower/upper-alpha):
+  `{{page}}` and the PDF's page labels follow them. `[page] pad-pages = 4`
+  pads the page count with blank pages. A frame anchored to a page left
+  blank is said (`frame_on_blank_page`).
+
 - `letter-spacing` (tracking) as a style property and direct formatting
   on paragraphs and spans: drawn in the PDF (`Tc`) and measured into line
   breaking, written as ODF `fo:letter-spacing` and DOCX `w:spacing` in

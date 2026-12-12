@@ -113,7 +113,9 @@ func describe(p style.Props) string {
 	if p.Orphans != nil {
 		parts = append(parts, fmt.Sprintf("orphans=%d", *p.Orphans))
 	}
-	flag("page-break-before", p.PageBreakBefore)
+	if p.PageBreakBefore.On() {
+		parts = append(parts, "page-break-before="+p.PageBreakBefore.String())
+	}
 	str("border", p.Border)
 	return strings.Join(parts, " ")
 }

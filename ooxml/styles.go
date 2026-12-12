@@ -81,7 +81,17 @@ const monoFont = "Courier New"
 var props = []prop{
 	flagProp(false, "keepNext", func(p *style.Props) **bool { return &p.KeepWithNext }),
 	flagProp(false, "keepLines", func(p *style.Props) **bool { return &p.KeepTogether }),
-	flagProp(false, "pageBreakBefore", func(p *style.Props) **bool { return &p.PageBreakBefore }),
+	{false, "pageBreakBefore", func(p *style.Props) string { // a side as a page break (the side: a section's)
+		if p.PageBreakBefore == nil {
+			return ""
+		}
+		on := p.PageBreakBefore.On()
+		return flagProp(false, "pageBreakBefore", func(*style.Props) **bool { b := &on; return &b }).put(p)
+	}, func(n *office.Node, p *style.Props) {
+		if b := onOff(n.Child(W, "pageBreakBefore")); b != nil {
+			p.PageBreakBefore = style.BreakOf(*b)
+		}
+	}},
 	{false, "widowControl", putWidows, getWidows},
 	{false, "shd", func(p *style.Props) string { return shd(p.Background) },
 		func(n *office.Node, p *style.Props) { p.Background = getShd(n) }},

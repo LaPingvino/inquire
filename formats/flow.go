@@ -114,6 +114,13 @@ func breaksBefore(b *bundle.Bundle, bl *model.Block) bool {
 		name = def
 	}
 	p := b.Styles.Resolve(style.Paragraph, name)
-	return p.PageBreakBefore != nil && *p.PageBreakBefore || bl.Attr.HasClass("PageBreak") ||
-		bl.Attr.Get("page-break-before") == "true"
+	return p.PageBreakBefore.On() || bl.Attr.HasClass("PageBreak") ||
+		pageBreakAttr(bl)
+}
+
+// pageBreakAttr reports whether a block's own page-break-before breaks
+// (true, or a side).
+func pageBreakAttr(b *model.Block) bool {
+	br, ok := style.ParseBreak(b.Attr.Get("page-break-before"))
+	return ok && br.On()
 }

@@ -126,7 +126,19 @@ var props = []prop{
 	boolProp(false, FO, "keep-together", "always", "auto", func(p *style.Props) **bool { return &p.KeepTogether }),
 	intProp(FO, "widows", func(p *style.Props) **int { return &p.Widows }),
 	intProp(FO, "orphans", func(p *style.Props) **int { return &p.Orphans }),
-	boolProp(false, FO, "break-before", "page", "auto", func(p *style.Props) **bool { return &p.PageBreakBefore }),
+	{false, func(p *style.Props) string { // a side as a page break (the side: the paragraph's master page)
+		if p.PageBreakBefore == nil {
+			return ""
+		}
+		if p.PageBreakBefore.On() {
+			return ` fo:break-before="page"`
+		}
+		return ` fo:break-before="auto"`
+	}, func(n *office.Node, p *style.Props) {
+		if n.Has(FO, "break-before") {
+			p.PageBreakBefore = style.BreakOf(n.Get(FO, "break-before") == "page")
+		}
+	}},
 	strProp(false, FO, "background-color", func(p *style.Props) **string { return &p.Background }),
 	{true, putFont, getFont},
 	lenProp(true, FO, "font-size", func(p *style.Props) **units.Length { return &p.Size }),

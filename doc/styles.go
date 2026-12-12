@@ -217,7 +217,7 @@ func paraProp(p *style.Props, sp sprm) {
 	case sprmPFKeepFollow:
 		p.KeepWithNext = boolp(sp.val() != 0)
 	case sprmPFPageBreakBf:
-		p.PageBreakBefore = boolp(sp.val() != 0)
+		p.PageBreakBefore = style.BreakOf(sp.val() != 0)
 	case sprmPDyaBefore:
 		p.SpaceBefore = length(int(le.Uint16(sp.arg)))
 	case sprmPDyaAfter:

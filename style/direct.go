@@ -67,7 +67,7 @@ func setDirect(p *Props, k, v string) bool {
 	}
 	str := func(dst **string) bool { s := v; *dst = &s; return true }
 	flags := map[string]**bool{"bold": &p.Bold, "italic": &p.Italic, "underline": &p.Underline, "strike": &p.Strike,
-		"keep-with-next": &p.KeepWithNext, "keep-together": &p.KeepTogether, "page-break-before": &p.PageBreakBefore}
+		"keep-with-next": &p.KeepWithNext, "keep-together": &p.KeepTogether}
 	if dst, ok := flags[k]; ok {
 		return flag(dst)
 	}
@@ -100,6 +100,12 @@ func setDirect(p *Props, k, v string) bool {
 		return length(&p.TabDistance)
 	case "letter-spacing":
 		return length(&p.LetterSpacing)
+	case "page-break-before":
+		b, ok := ParseBreak(v)
+		if ok {
+			p.PageBreakBefore = &b
+		}
+		return ok
 	case "widows", "orphans":
 		n, err := strconv.Atoi(v)
 		if err != nil || n < 0 {
@@ -149,7 +155,7 @@ func directValue(p Props, k string) string {
 		"indent-left": p.IndentLeft, "indent-right": p.IndentRight, "indent-first": p.IndentFirst, "tab-distance": p.TabDistance,
 		"letter-spacing": p.LetterSpacing}
 	bools := map[string]*bool{"bold": p.Bold, "italic": p.Italic, "underline": p.Underline, "strike": p.Strike,
-		"keep-with-next": p.KeepWithNext, "keep-together": p.KeepTogether, "page-break-before": p.PageBreakBefore}
+		"keep-with-next": p.KeepWithNext, "keep-together": p.KeepTogether}
 	strs := map[string]*string{"font": p.Font, "color": p.Color, "background": p.Background, "align": p.Align,
 		"line-height": p.LineHeight, "tabs": p.Tabs}
 	if v, ok := lengths[k]; ok && v != nil {
@@ -160,6 +166,9 @@ func directValue(p Props, k string) string {
 	}
 	if v, ok := strs[k]; ok && v != nil {
 		return *v
+	}
+	if k == "page-break-before" && p.PageBreakBefore != nil {
+		return p.PageBreakBefore.String()
 	}
 	if k == "widows" && p.Widows != nil {
 		return strconv.Itoa(*p.Widows)

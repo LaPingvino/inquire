@@ -268,7 +268,7 @@ func paraWords(p style.Props) string {
 	if p.KeepWithNext != nil && *p.KeepWithNext {
 		sb.WriteString(`\keepn`)
 	}
-	if p.PageBreakBefore != nil && *p.PageBreakBefore {
+	if p.PageBreakBefore.On() { // (a side: a plain page break)
 		sb.WriteString(`\pagebb`)
 	}
 	if p.Align != nil && *p.Align == "left" {

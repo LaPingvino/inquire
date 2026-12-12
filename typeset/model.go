@@ -70,6 +70,8 @@ type Block struct {
 	// on that side of the page goes down under it
 	MarginNote *Block
 	MarginSide string
+	// Tell has the Layout's Begun told the page the block starts on
+	Tell bool
 	// Boxes name the block to a Layout's Placed (InQuire's block ids, an
 	// outer one first): every line it lays out, its own blocks' too, is
 	// told under each.

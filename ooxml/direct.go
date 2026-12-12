@@ -227,7 +227,7 @@ func (r *reader) direct(b *model.Block, pPr *office.Node, sid string, empty bool
 	}
 	base := r.paraBase(sid)
 	style.SetDirect(&b.Attr, style.DirectOnly(p, base), false)
-	if p.PageBreakBefore != nil && *p.PageBreakBefore && (base.PageBreakBefore == nil || !*base.PageBreakBefore) {
+	if p.PageBreakBefore.On() && !base.PageBreakBefore.On() {
 		b.Attr.Set("page-break-before", "true")
 	}
 	if p.KeepWithNext != nil && *p.KeepWithNext && (base.KeepWithNext == nil || !*base.KeepWithNext) {

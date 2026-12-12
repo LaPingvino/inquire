@@ -12,6 +12,7 @@ import (
 	"image/png"
 	"io"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -42,8 +43,10 @@ type Options struct {
 	Fonts *typeset.PDFFonts
 
 	// pages, when a page's frame shows {{pages}}, is the number of
-	// pages a first laying out found (0: not known yet)
+	// pages a first laying out found (0: not known yet); prev what it
+	// found of them (running.go)
 	pages int
+	prev  *running
 }
 
 // Result is a rendered document: its PDF's drawing, and what laying it
@@ -74,6 +77,10 @@ type Result struct {
 	// picture that cannot be drawn, an SVG element not drawn, a font
 	// not found): each said once, by check's code (check.Codes)
 	Warnings []Warning
+	// Blank are the pages (from 1) left blank: to start a block on a
+	// recto or verso, or to pad the count ([page] pad-pages)
+	Blank []int
+	run   *running
 }
 
 // Warning is something drawn otherwise than the document asks: its
@@ -182,12 +189,12 @@ func PDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
 	}
 	r := &renderer{b: b, o: o}
 	doc := r.document()
-	if r.needPages && o.pages == 0 { // a page's frame shows {{pages}}: count them first
+	if (r.needPages || r.needFirst) && o.pages == 0 { // a page's frame shows {{pages}}: count them first
 		first, err := PDF(b, io.Discard, Options{Final: o.Final, Fonts: o.Fonts, pages: -1})
 		if err != nil {
 			return nil, err
 		}
-		o.pages = max(len(first.Pages), 1)
+		o.pages, o.prev = max(len(first.Pages), 1), first.run
 		r = &renderer{b: b, o: o}
 		doc = r.document()
 	}
@@ -237,7 +244,14 @@ func PDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
 	}
 	res.Drawing = d
 	res.Boxes = placed.rounded()
+	r.blankFrames(warned.warn)
+	r.braces(warned.warn)
 	res.Warnings = warned.list
+	res.run = r.run
+	for n := range r.run.blank {
+		res.Blank = append(res.Blank, n)
+	}
+	slices.Sort(res.Blank)
 	pages := len(d.Pages) // the text's: a title page is none of them
 	if len(doc.TitlePage) > 0 {
 		pages--
@@ -331,6 +345,13 @@ type renderer struct {
 	// each page they are on; needPages: one shows {{pages}}
 	numbered  map[*typeset.Float]*model.Block
 	needPages bool
+	// needFirst: a page frame shows what only a first laying out knows
+	// (the section on its page, a part's numbers); run is what this one
+	// finds (running.go); section and subsection the headings a fixed
+	// frame shows
+	needFirst           bool
+	run                 *running
+	section, subsection string
 	// heldPages are the pages frames of their own are anchored to (not
 	// a header or footer): a page break before the text is kept on one
 	heldPages map[int]bool
@@ -382,6 +403,7 @@ func margins(b *bundle.Bundle, w float64) units.Box {
 
 func (r *renderer) document() *typeset.Doc {
 	b := r.b
+	r.run = newRunning()
 	r.collectNotes(b.Doc.Blocks)
 	r.collectFrames(b.Doc.Blocks)
 	w, h := PageSize(b)
@@ -397,6 +419,10 @@ func (r *renderer) document() *typeset.Doc {
 	ownFoot := !b.Layout.HasRegion(layout.RegionFooter) // a footer of its own has the numbers it shows
 	if b.Layout.Page.PageNumbers != nil {
 		ownFoot = *b.Layout.Page.PageNumbers
+	}
+	if b.Layout.Page.PageNumbers == nil && (b.Layout.Page.Footer != "" || b.Layout.Page.FooterRecto != "" ||
+		b.Layout.Page.FooterVerso != "") {
+		ownFoot = false // its own footer has the numbers it shows
 	}
 	if len(b.Layout.Masters) == 0 {
 		lay.Frames = plainOf
@@ -422,6 +448,19 @@ func (r *renderer) document() *typeset.Doc {
 		}
 		lay.Under = func(n int) []typeset.Placed { return r.under(b.Layout.MasterOf(n), w, h) }
 		lay.Over = func(n, pages int) []typeset.Placed { return r.over(b.Layout.MasterOf(n), n, pages) }
+	}
+	over := lay.Over
+	lay.Over = func(n, pages int) []typeset.Placed { // none on a blank page; the running head and foot
+		if r.run.blank[n] {
+			return nil
+		}
+		return append(over(n, pages), r.runningOver(n, pages, w, h)...)
+	}
+	lay.Blank = func(n int) { r.run.blank[n] = true }
+	lay.Begun = r.run.begun
+	lay.PadTo = b.Layout.Page.PadPages
+	if b.Layout.Page.NumberFormat != "" || len(b.Layout.Parts) > 0 {
+		lay.Labels = func(pages int) []typeset.PageLabel { return r.run.labels(b.Layout, pages) }
 	}
 	lay.Floats = func(n int) []*typeset.Float {
 		var fs []*typeset.Float
@@ -496,8 +535,9 @@ func (r *renderer) over(master string, n, pages int) []typeset.Placed {
 
 // fixed is a frame's fixed text, its fields filled in.
 func (r *renderer) fixed(f layout.Frame, n, pages int) typeset.Placed {
-	r.page, r.pages = strconv.Itoa(r.b.Layout.PageNumber(n)), strconv.Itoa(pages)
-	defer func() { r.page, r.pages = "", "" }()
+	r.page, r.pages = r.run.label(r.b.Layout, n), strconv.Itoa(pages)
+	r.section, r.subsection = r.run.heading(n, 1), r.run.heading(n, 2)
+	defer func() { r.page, r.pages, r.section, r.subsection = "", "", "", "" }()
 	st := f.Style
 	if st == "" {
 		st = "Footer"
@@ -653,9 +693,7 @@ func LookOf(p style.Props) *typeset.Look {
 	if p.Orphans != nil {
 		l.Orphans = max(*p.Orphans, 1)
 	}
-	if p.PageBreakBefore != nil && *p.PageBreakBefore {
-		l.Break = typeset.BreakPage
-	}
+	l.Break = breakOf(p.PageBreakBefore)
 	return l
 }
 
@@ -674,7 +712,7 @@ func (r *renderer) look(b *model.Block, def string) *typeset.Look {
 		p = style.GrownBy(p, d) // (a bigger size under an exact line: at least it)
 	}
 	l := LookOf(p)
-	if b.Attr.HasClass("PageBreak") || b.Attr.Get("page-break-before") == "true" {
+	if b.Attr.HasClass("PageBreak") && l.Break == typeset.BreakNone {
 		l.Break = typeset.BreakPage
 	}
 	if b.Attr.Get("frame-break") == "true" {
@@ -734,6 +772,7 @@ func (r *renderer) labelled(b *model.Block) []model.Inline {
 // (a tagged PDF's /Lang).
 func (r *renderer) block(b *model.Block, def string) []*typeset.Block {
 	pbs := r.lowered(b, def)
+	r.tell(b, pbs)
 	if n := b.Attr.Get("margin-note"); n != "" && len(pbs) > 0 && (b.Kind == model.Para || b.Kind == model.Heading) {
 		note := &typeset.Block{Kind: typeset.Para, Spans: r.spans(djot.ParseInlines(n)), Look: r.look(&model.Block{}, "MarginNote")}
 		if id := b.ID(); id != "" {
@@ -873,7 +912,10 @@ func (r *renderer) divKeep(b *model.Block) *typeset.Look {
 // blockLook is the look of a container: its breaks and gaps only.
 func (r *renderer) blockLook(b *model.Block) *typeset.Look {
 	l := &typeset.Look{}
-	if b.Attr.HasClass("PageBreak") || b.Attr.Get("page-break-before") == "true" {
+	if br, ok := style.ParseBreak(b.Attr.Get("page-break-before")); ok {
+		l.Break = breakOf(&br)
+	}
+	if b.Attr.HasClass("PageBreak") && l.Break == typeset.BreakNone {
 		l.Break = typeset.BreakPage
 	}
 	return l
@@ -933,4 +975,17 @@ func InsideMargin(b *bundle.Bundle) (float64, string) {
 		return m[3] + g, "the inside margin and the gutter, mirrored"
 	}
 	return min(m[1], m[3]+g), "the smaller of left and right: a verso's inside is its right"
+}
+
+// breakOf is the typesetter's break for a page-break-before.
+func breakOf(b *style.PageBreak) typeset.Break {
+	switch {
+	case b == nil || !b.On():
+		return typeset.BreakNone
+	case *b == style.BreakRecto:
+		return typeset.BreakRecto
+	case *b == style.BreakVerso:
+		return typeset.BreakVerso
+	}
+	return typeset.BreakPage
 }

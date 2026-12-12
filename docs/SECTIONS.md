@@ -50,6 +50,26 @@ numbering = "continue"
 `start = "right"` is the intention ("chapters open on a right-hand page");
 the blank page it may need is a *page role*, not content.
 
+**[done: `start` and `numbering`]** A part's `start` (`page`, `right`,
+`left`, `continue`) and `numbering = { restart, format }` are laid out;
+its `master` waits for masters' variants. `page-break-before = "recto"`
+(or `"verso"`) on a style or block is the same start without a part: a
+blank page is put in when the next page is on the other side. A blank page
+has no running head or foot, no page frames (a frame anchored to it is
+said, `frame_on_blank_page`), and its footnotes go on. `[page] pad-pages =
+4` pads the count with blank pages to a multiple (signatures).
+
+**[done] Running heads and feet without masters.** `[page] header` and
+`footer`, or `header-recto`/`header-verso` and `footer-recto`/`footer-verso`
+(right-hand and left-hand pages, by the PDF's parity: the title page
+counts), are text with fields — `{{page}}` in the part's form, `{{pages}}`,
+`{{section}}` and `{{subsection}}` (the level-1/2 heading first begun on the
+page, else the one in force), `{{title}}`. They print in styles Header and
+Footer (HeaderRecto… when defined) and are the roles `left`/`right` below
+in short. An *opening page* (its text starts with a level-1 heading or a
+part) prints what `[page] openings` leaves: `footer` (default), `header`,
+`both`, `none` — the role `first`. Blank pages print neither.
+
 ### Masters and page roles: what a page looks like
 
 A master is a page design (size, margins, columns, frames for headers and
@@ -85,10 +105,11 @@ first-number` is the document's `numbering.restart`, and `[page]
 number-first-page = false` is its master's `first` variant without the
 page number; when parts come, they become the first part's.
 
-`numbering` on a part restarts or continues the page counter and sets its
+**[done]** `numbering` on a part restarts or continues the page counter and sets its
 form (`decimal`, `lower-roman`, `upper-roman`, `lower-alpha`, `upper-alpha`).
 `{{page}}` shows the part's form; `{{pages}}` the document's total;
-`{{part.pages}}` the part's.
+`{{part.pages}}` the part's (not yet). `[page] number-format` is the form
+before any part restarts it; the PDF's page labels follow both.
 
 ### Flow regions: columns mid-page
 
