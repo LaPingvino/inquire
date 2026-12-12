@@ -3,6 +3,13 @@
 Newest first. Each entry is a directory in this folder, identical to
 the `inquire-findings-<version>.zip` given to Joop at the time.
 
+- `103/` — 2026-12-12. InQuire 0.17.0 probe: SVG text in
+  document fonts — guide map labels now embedded Jost, zero
+  svg_unsupported/font_substituted warnings in all 5 languages,
+  text diff vs 0.16 only map-label extraction order. Guide
+  rebuilt EN/PT/ES/EO/TET + KDP interior 49pp, tests 40 OK;
+  planner 76pp / Iqán 164pp text-identical, not rebuilt.
+  Note: mutool segfaults on the 0.17 PDF page tree.
 - `102/` — 2026-12-12. Olavo trial (via his assistant Isaac, real
   634-line Portuguese Markdown doc; Muĉjo re-verified on v0.16.0):
   Markdown ↔ Djot round trip escapes every literal `[` `]`
