@@ -3,9 +3,10 @@ package metafile
 import (
 	"os"
 
-	"github.com/LaPingvino/inquire/canvas"
 	"path/filepath"
 	"testing"
+
+	"github.com/LaPingvino/inquire/canvas"
 )
 
 // TestSamples paints every metafile in $METAFILE_SAMPLES to PNGs in

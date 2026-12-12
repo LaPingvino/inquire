@@ -42,8 +42,8 @@ var ErrNotSVG = errors.New("metafile: not an SVG file")
 func DecodeSVG(data []byte) (*Picture, error) { return DecodeSVGFonts(data, SystemFonts) }
 
 // DecodeSVGFonts is DecodeSVG with the text's families found by fonts
-// (nil: none is, the text prints in the standard fonts): a document's
-// pictures find them as its text does.
+// (nil: none is, the text prints in embedded faces of their kinds:
+// kindFace): a document's pictures find them as its text does.
 func DecodeSVGFonts(data []byte, fonts Fonts) (pic *Picture, err error) {
 	defer func() {
 		if recovering {
@@ -325,7 +325,7 @@ type svgStyle struct {
 	cap, join        int
 	dashes           []float64
 	color            color.RGBA // currentColor
-	font             string // the font-family list
+	font             string     // the font-family list
 	fontSize         float64
 	weight           int // 100–900
 	italic           bool
