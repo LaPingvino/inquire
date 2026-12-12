@@ -44,7 +44,8 @@ var Aliases = map[string]string{
 
 // hints say where a property styles.toml lacks lives instead.
 var hints = map[string]string{
-	"padding":        "a frame has padding ([[layout.frames]] padding); a paragraph's room is space-before/after and indent-left/right",
+	"padding": "padding is a character style's (around its background) and a table style's (its cells'); " +
+		"a frame has padding ([[layout.frames]] padding); a paragraph's room is space-before/after and indent-left/right",
 	"margin":         "a paragraph's room is space-before/after and indent-left/right; a frame's margin is layout.toml's",
 	"opacity":        "no style property sets opacity",
 	"mirror-margins": "mirrored margins are layout.toml's [page]",

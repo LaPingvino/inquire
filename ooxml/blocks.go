@@ -333,11 +333,15 @@ func (w *writer) table(u unit, t *tmpl) string {
 			st = "Table"
 		}
 		w.useStyle(style.Table, st)
-		fmt.Fprintf(&b, `<w:tblPr><w:tblStyle w:val="%s"/><w:tblW w:w="0" w:type="auto"/>`+
+		layout := ""
+		if tb.Attr.Get("columns") != "" { // its columns as asked: Word does not fit them to the text
+			layout = `<w:tblLayout w:type="fixed"/>`
+		}
+		fmt.Fprintf(&b, `<w:tblPr><w:tblStyle w:val="%s"/><w:tblW w:w="0" w:type="auto"/>%s`+
 			`<w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="0" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/>`+
-			`</w:tblPr><w:tblGrid>`, office.Attr(st))
-		for range cols {
-			fmt.Fprintf(&b, `<w:gridCol w:w="%d"/>`, 9000/max(cols, 1))
+			`</w:tblPr><w:tblGrid>`, office.Attr(st), layout)
+		for c := range cols {
+			fmt.Fprintf(&b, `<w:gridCol w:w="%d"/>`, w.colTwips(tb, cols, c))
 		}
 		b.WriteString("</w:tblGrid>")
 	}
@@ -361,6 +365,45 @@ func (w *writer) table(u unit, t *tmpl) string {
 	return b.String()
 }
 
+// colTwips is a simple table's column c's width in twips: as its
+// columns= asks, else an even share of 9000.
+func (w *writer) colTwips(tb *model.Block, cols, c int) int {
+	if ws := office.ColumnWidths(w.b, w.sheet, tb, cols); c < len(ws) {
+		return int(ws[c]*20 + 0.5)
+	}
+	return 9000 / max(cols, 1)
+}
+
+// keeps are a table's keeps: its rows on one page, it with what follows.
+type keeps struct{ together, next bool }
+
+// tableKeeps are a table's keeps: its own attributes' over its table
+// style's.
+func (w *writer) tableKeeps(tb *model.Block) keeps {
+	st := tb.Attr.Style()
+	if st == "" {
+		st = "Table"
+	}
+	p := w.sheet.Resolve(style.Table, st)
+	if d, ok := style.Direct(tb.Attr, false); ok {
+		p = style.Over(p, d)
+	}
+	return keeps{p.KeepTogether != nil && *p.KeepTogether, p.KeepWithNext != nil && *p.KeepWithNext}
+}
+
+// rowPr is a fresh row's w:trPr children: a header row repeated on each
+// page, a row that does not break (a table kept together).
+func rowPr(head, cantSplit bool) string {
+	s := ""
+	if cantSplit {
+		s += "<w:cantSplit/>"
+	}
+	if head {
+		s += "<w:tblHeader/>"
+	}
+	return s
+}
+
 func sameRow(old []string, row [][]model.Inline) bool {
 	if len(old) != len(row) {
 		return false
@@ -380,8 +423,8 @@ func (w *writer) row(tb *model.Block, r int, row [][]model.Inline, cols int, tr 
 	if tr != nil {
 		b.WriteString(t.bytes(tr.Child(W, "trPr")))
 		tcs = tr.Children(W, "tc")
-	} else if r == 0 && tb.Header {
-		b.WriteString("<w:trPr><w:tblHeader/></w:trPr>")
+	} else if pr := rowPr(r == 0 && tb.Header, w.tableKeeps(tb).together); pr != "" {
+		b.WriteString("<w:trPr>" + pr + "</w:trPr>")
 	}
 	for c := range cols {
 		var cell []model.Inline
@@ -394,13 +437,26 @@ func (w *writer) row(tb *model.Block, r int, row [][]model.Inline, cols int, tr 
 			b.WriteString(t.bytes(tcs[c].Child(W, "tcPr")))
 			p = tcs[c].Child(W, "p")
 		} else {
-			fmt.Fprintf(&b, `<w:tcPr><w:tcW w:w="%d" w:type="dxa"/></w:tcPr>`, 9000/max(cols, 1))
+			fmt.Fprintf(&b, `<w:tcPr><w:tcW w:w="%d" w:type="dxa"/></w:tcPr>`, w.colTwips(tb, cols, c))
 		}
 		b.WriteString("<w:p>")
 		if p != nil {
 			b.WriteString(t.bytes(p.Child(W, "pPr")))
-		} else if c < len(tb.Align) && jcOut[tb.Align[c]] != "" {
-			b.WriteString(`<w:pPr><w:jc w:val="` + jcOut[tb.Align[c]] + `"/></w:pPr>`)
+		} else {
+			// kept together: every row's paragraphs with the next but the
+			// last row's, kept with what follows: those too (Word keeps a
+			// table so)
+			k := w.tableKeeps(tb)
+			pPr := ""
+			if k.together && r < len(tb.Rows)-1 || k.next && (r == len(tb.Rows)-1 || k.together) {
+				pPr += "<w:keepNext/>"
+			}
+			if c < len(tb.Align) && jcOut[tb.Align[c]] != "" {
+				pPr += `<w:jc w:val="` + jcOut[tb.Align[c]] + `"/>`
+			}
+			if pPr != "" {
+				b.WriteString("<w:pPr>" + pPr + "</w:pPr>")
+			}
 		}
 		if c == 0 {
 			b.WriteString(lead)

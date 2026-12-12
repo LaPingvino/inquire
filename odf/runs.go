@@ -218,7 +218,7 @@ func (w *writer) span(f *office.Formats, code bool, inner string) string {
 		a.WriteString(` fo:font-family="` + monoFont + `"`)
 	}
 	if d, ok := style.Direct(f.Direct, true); ok {
-		a.WriteString(propsAttrs(&d, true))
+		a.WriteString(propsAttrs(&d, true) + textBackground(&d))
 	}
 	name := parent
 	if a.Len() > 0 {

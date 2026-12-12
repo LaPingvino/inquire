@@ -12,6 +12,7 @@ import (
 	"github.com/LaPingvino/inquire/layout"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
+	"github.com/LaPingvino/inquire/units"
 )
 
 // tmpl is the original element a changed unit is written over: its
@@ -640,8 +641,40 @@ func (w *writer) tableStart(tb *model.Block, cols int) string {
 		st = "Table"
 	}
 	w.useStyle(style.Table, st)
-	return fmt.Sprintf(`<table:table table:name="%sTable%d" table:style-name="%s"><table:table-column table:number-columns-repeated="%d"/>`,
-		w.prefix, w.tableN, office.Attr(st), max(cols, 1))
+	name := w.xname(style.Table, st)
+	// its own keeps over its style's: an automatic table style under it
+	if d, ok := style.Direct(tb.Attr, false); ok && (d.KeepTogether != nil || d.KeepWithNext != nil) {
+		name = w.autoStyle("table", ` style:parent-style-name="`+office.Attr(name)+`"`,
+			`<style:table-properties`+tableKeepAttrs(&d)+`/>`)
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, `<table:table table:name="%sTable%d" table:style-name="%s">`, w.prefix, w.tableN, office.Attr(name))
+	ws := office.ColumnWidths(w.b, w.sheet, tb, cols)
+	if ws == nil {
+		fmt.Fprintf(&b, `<table:table-column table:number-columns-repeated="%d"/>`, max(cols, 1))
+	}
+	for _, cw := range ws { // the columns' widths as columns= asks them
+		fmt.Fprintf(&b, `<table:table-column table:style-name="%s"/>`,
+			w.autoStyle("table-column", "", `<style:table-column-properties style:column-width="`+ptf(cw)+`"/>`))
+	}
+	return b.String()
+}
+
+// ptf is a length in points as ODF writes it.
+func ptf(pt float64) string { l := units.Length(pt); return ptLen(&l) }
+
+// tableKeepAttrs are a table's keeps as style:table-properties'
+// attributes: kept together, its rows may not break between pages; kept
+// with the next block.
+func tableKeepAttrs(p *style.Props) string {
+	a := ""
+	if p.KeepTogether != nil {
+		a += ` style:may-break-between-rows="` + strconv.FormatBool(!*p.KeepTogether) + `"`
+	}
+	if p.KeepWithNext != nil {
+		a += ` fo:keep-with-next="` + map[bool]string{true: "always", false: "auto"}[*p.KeepWithNext] + `"`
+	}
+	return a
 }
 
 func sameRow(old []string, row [][]model.Inline) bool {
@@ -701,11 +734,18 @@ func (w *writer) cellStyle(tb *model.Block) string {
 	if st == "" {
 		st = "Table"
 	}
-	border := "none"
-	if p := w.sheet.Resolve(style.Table, st); p.Border != nil {
+	border, pad := "none", "0.1cm"
+	p := w.sheet.Resolve(style.Table, st)
+	if p.Border != nil {
 		border = borderSpec(*p.Border)
 	}
-	return w.autoStyle("table-cell", "", `<style:table-cell-properties fo:border="`+border+`" fo:padding="0.1cm"/>`)
+	if p.Padding != nil { // the table style's padding, on each cell (an ODT table style has none of its cells')
+		box := p.Padding.Box()
+		pad = ptf(box[0]) + `" fo:padding-right="` + ptf(box[1]) + `" fo:padding-bottom="` + ptf(box[2]) +
+			`" fo:padding-left="` + ptf(box[3])
+		return w.autoStyle("table-cell", "", `<style:table-cell-properties fo:border="`+border+`" fo:padding-top="`+pad+`"/>`)
+	}
+	return w.autoStyle("table-cell", "", `<style:table-cell-properties fo:border="`+border+`" fo:padding="`+pad+`"/>`)
 }
 
 // borderSpec is "0.5pt #888888" as an ODF border.
@@ -732,8 +772,14 @@ func (w *writer) cellPara(tb *model.Block, r, c int) string {
 	if st == "" {
 		st = "Table"
 	}
-	if p := w.sheet.Resolve(style.Table, st); r == 0 && tb.Header && p.HeaderBold != nil && *p.HeaderBold {
-		inner += `<style:text-properties fo:font-weight="bold"/>`
+	p := w.sheet.Resolve(style.Table, st)
+	text := style.TableText(p) // the table style's text (Word's table styles carry it; ODF's do not)
+	if r == 0 && tb.Header && p.HeaderBold != nil && *p.HeaderBold {
+		t := true
+		text.Bold = &t
+	}
+	if a := propsAttrs(&text, true); a != "" {
+		inner += `<style:text-properties` + a + `/>`
 	}
 	w.useStyle(style.Paragraph, "Normal")
 	normal := w.xname(style.Paragraph, "Normal")

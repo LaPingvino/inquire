@@ -5,6 +5,73 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+### Added
+
+- A character style's (or a span's) `background` paints in the PDF: a box
+  behind its text, as tall as its letters, one a line it runs over (white
+  text on a pill was printed on nothing: lost). `padding` (one to four
+  lengths; its left and right taken into the line) and `radius` make it a
+  pill. DOCX writes it as `w:shd` in the style's `w:rPr`, ODT as
+  `fo:background-color` in its `style:text-properties` (a span's own in
+  its run or automatic style, which neither wrote before); padding and
+  radius, which neither format says, ride along as the custom property
+  `inquire:box:Style` and read back. Checked in LibreOffice.
+- Simple tables in the PDF print in the body's paragraph style with
+  their table style over it (`[styles.table.X]` font, size, colour,
+  weight; before, a fixed 11pt whatever the styles said), its `padding`
+  (new on table styles; DOCX `w:tblCellMar`, ODT each cell's padding),
+  `border` (`none` for none) and `header-bold`. `columns="3cm 30% 1*
+  auto"` on a simple table sets its columns' widths (a length, a share of
+  the text's width, a weight of what is left), kept as given (asked wider
+  than the text: narrower in proportion, said); DOCX writes them with a
+  fixed layout, ODT as column styles, both read back. Columns as wide as
+  their text keep their widest word whole while they can.
+- A table's header row (simple and grid tables) is kept with the row
+  under it and drawn again at the top of every page the table goes on to
+  (an artifact in the tagged PDF).
+- `keep-together` and `keep-with-next` work on tables (their own, or
+  their table style's): kept together, a table goes whole to the next
+  page when it fits on one, else it is split with its header repeated
+  and `keep_too_tall` said; a heading before a table goes with its header
+  and first row. DOCX: every row `w:cantSplit` and the paragraphs of the
+  rows `w:keepNext` (a style's keeps as `inquire:keep:Style`); ODT:
+  `style:may-break-between-rows="false"` and `fo:keep-with-next` on the
+  table's style; both read back (Word's `w:cantSplit` alone is not taken
+  for a keep).
+- Layout report: `check` says what laying out did, each finding with its
+  page and (`--json`) its box: `cell_overflow` (a cell's word broken to
+  fit its column, a row taller than a page), `text_outside` (a line past
+  its column), `picture_shrunk` always; under the new `layout` profile
+  (which `print` and `kdp` take in) `heading_at_foot`, `table_apart`
+  (a heading or caption on another page than its table),
+  `header_at_foot`, `widow_line`, `orphan_line` (keeps that could not be
+  held) and `sparse_page` (`[check] min-fill`, `sparse-pages`).
+  `render.Result.Lines` is the trace they are read from.
+- `word_broken` (warning): a word of the text too long for its line (a
+  URL, a long compound) broken across lines to fit, once a paragraph,
+  with its page; not said for scripts that break between any two
+  characters (Chinese, Japanese, Thai…). `low_contrast` says a pair of
+  colours used on many spans once, with how often.
+- `inquire test DOC [--spec spec.toml]`: golden assertions on the
+  laid-out document from a small TOML file (`DOC.test.toml` by default):
+  page count range, strings present or absent on given pages, no empty
+  pages, the text inside the margins, no check problems of a severity
+  (with codes denied or allowed). Deterministic, exit 1 on a failure,
+  `--json` (docs/CHECKS.md).
+- Pictures in `check`: `svg_labels` (an SVG's text overlapping other
+  text in it, or cut off by its viewBox: a map's labels, measured in the
+  font they print in, once a picture with its pages), `picture_shrunk` (a
+  picture asked wider than its column or taller than a page),
+  `figure_no_text` (a block picture with neither alt text nor caption)
+  and `caption_alone` (a caption with no picture or table beside it).
+  `metafile.Picture.Labels` and `LabelFaults` give an SVG's text boxes.
+- ODT reads table styles (their keeps, and the padding and border it
+  writes as `inquire:box:table:Style`); before, an ODT's table styles
+  were not read at all.
+- `low_contrast` (warning): text whose colour is under WCAG's 4.5:1
+  against its background: a style's colour on its own background, a span's
+  own colours, a colour on the white page with no background behind it.
+
 ## [0.12.0] - 2026-12-12
 
 ### Added

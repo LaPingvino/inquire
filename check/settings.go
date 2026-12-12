@@ -12,7 +12,9 @@ import (
 // Profiles are the heavier checks a document or the command can switch
 // on by name, and what each finds (docs/CHECKS.md).
 var Profiles = map[string]string{
-	"print": "pictures under 300 dpi at their placed size, any font substitution, ink outside the safe margin " +
+	"layout": "how the pages broke: a heading or a table's header row alone at a page's foot, a heading or caption apart " +
+		"from its table, widows and orphans that could not be kept off, sparse pages",
+	"print": "layout's, pictures under 300 dpi at their placed size, any font substitution, ink outside the safe margin " +
 		"or stopping short in the bleed, frames past the trim",
 	"kdp": "print's, KDP's margins (0.25in, 0.375in with bleed) as the safe margin, and its least gutter for the " +
 		"page count",

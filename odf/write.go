@@ -169,7 +169,8 @@ func (w *writer) autoStyle(family, attrs, inner string) string {
 	if n, ok := w.auto[k]; ok {
 		return n
 	}
-	letter := map[string]string{"text": "T", "paragraph": "P", "table-cell": "TC", "list": "L", "graphic": "fr"}[family]
+	letter := map[string]string{"text": "T", "paragraph": "P", "table-cell": "TC", "list": "L", "graphic": "fr",
+		"table": "Ta", "table-column": "co"}[family]
 	n := fmt.Sprintf("%s%s%d", w.prefix, letter, len(w.autoXML)+1)
 	w.auto[k] = n
 	if family == "list" {
@@ -355,8 +356,8 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 		{Name: "content.xml", Data: []byte(c.String())},
 		{Name: "styles.xml", Data: stylesXML(w.sheet, layouts+regionAutos, w.b.Meta.Lang, masters, w.outlineXML())},
 		{Name: "meta.xml", Data: metaXML(b.Meta,
-			slices.Concat(office.Props(b), regionProps, office.LeadingMarks(w.sheet), office.LiftedProps(w.lifted), stacked,
-				office.RunningOut(b, w.sheet)))},
+			slices.Concat(office.Props(b), regionProps, office.LeadingMarks(w.sheet), office.BoxMarks(w.sheet, true),
+				office.LiftedProps(w.lifted), stacked, office.RunningOut(b, w.sheet)))},
 	}
 	parts = append(parts, w.newMedia...)
 	parts = append(parts, regionMedia...)

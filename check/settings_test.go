@@ -37,7 +37,7 @@ func TestSettingProblems(t *testing.T) {
 	}
 	all := strings.Join(msgs, "\n")
 	for _, want := range []string{`unknown_check_code: ignore: "font-face" is no check code (docs/CHECKS.md lists them) (did you mean font_face?)`,
-		`unknown_check_code: ignore: "nonesuch"`, `unknown_profile: profile "kpd" does not exist: kdp, print`} {
+		`unknown_check_code: ignore: "nonesuch"`, `unknown_profile: profile "kpd" does not exist: kdp, layout, print`} {
 		if !strings.Contains(all, want) {
 			t.Errorf("no %q in\n%s", want, all)
 		}

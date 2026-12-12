@@ -131,6 +131,48 @@ func WidowsMarks(s *style.Sheet) []Prop {
 	return out
 }
 
+// BoxMarks are the custom properties keeping the character styles'
+// box (a pill's padding and radius), which neither ODF's nor Word's
+// run shading can say (style.BoxMark); with tables, the table styles'
+// padding too (ODF's table styles have none of their cells': each
+// cell carries it).
+func BoxMarks(s *style.Sheet, tables bool) []Prop {
+	var out []Prop
+	fams := []string{style.Character}
+	if tables {
+		fams = append(fams, style.Table)
+	}
+	for _, fam := range fams {
+		for _, n := range s.Names(fam) {
+			if p := s.Get(fam, n); p != nil {
+				q := *p
+				if fam == style.Character {
+					q.Border = nil // (table_only_property says it)
+				}
+				if mark := style.BoxMark(&q); mark != "" {
+					out = append(out, Prop{Name: style.BoxMarkProp(fam, n), Value: mark})
+				}
+			}
+		}
+	}
+	return out
+}
+
+// TableKeepMarks are the custom properties keeping the table styles'
+// keeps, which a Word table style cannot say (its tables carry them,
+// row by row): "together", "next" or both (style.TableKeepMark).
+func TableKeepMarks(s *style.Sheet) []Prop {
+	var out []Prop
+	for _, n := range s.Names(style.Table) {
+		if p := s.Get(style.Table, n); p != nil {
+			if mark := style.TableKeepMark(p); mark != "" {
+				out = append(out, Prop{Name: style.TableKeepMarkProp(n), Value: mark})
+			}
+		}
+	}
+	return out
+}
+
 // A div kept together has no element of its own in a word processor's
 // body (its paragraphs stand there one after another): its keep is
 // expanded on them, each kept together and with the next but the last

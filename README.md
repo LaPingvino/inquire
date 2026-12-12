@@ -167,6 +167,10 @@ it; a folder stays Djot and TOML for editing by hand.
 inquire check report.dj    # duplicate ids, unknown styles, missing pictures, unknown
                            # fields, broken #links, notes, unknown citations, overflow
                            # (a full slide or a running foot too long: not page breaks)
+inquire check --profile layout guide.dj  # and how the pages broke: headings and table headers
+                           # stranded, captions apart from tables, widows, sparse pages (pages, boxes)
+inquire test guide.dj      # golden assertions from guide.test.toml: page count, text on pages,
+                           # no empty pages, margins, no check codes of a severity (CI)
 inquire styles report.dj   # resolved styles (after based-on) and where they are used
 inquire diff old.dj new.dj # block-level changes keyed by id: changed, added, removed, moved
 ```

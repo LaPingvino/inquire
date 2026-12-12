@@ -37,13 +37,13 @@ func numbering(b *bundle.Bundle, addrs []string) []Problem {
 	var ps []Problem
 	for _, name := range namesOf(n.ListUses) {
 		if n.ListUses[name] == 1 {
-			ps = append(ps, Problem{Warning, "list_name_once", at[first["l:"+name]], fmt.Sprintf(
+			ps = append(ps, Problem{Severity: Warning, Code: "list_name_once", Address: at[first["l:"+name]], Message: fmt.Sprintf(
 				"the list name %q is used once: no list goes on from it (a later list's name misspelt?)", name)})
 		}
 	}
 	for _, name := range namesOf(n.CounterUses) {
 		if _, defined := b.Styles.Numbering[name]; n.CounterUses[name] == 1 && !defined {
-			ps = append(ps, Problem{Warning, "counter_once", at[first["c:"+name]], fmt.Sprintf(
+			ps = append(ps, Problem{Severity: Warning, Code: "counter_once", Address: at[first["c:"+name]], Message: fmt.Sprintf(
 				"the counter %q is used once and styles.toml does not define it (a misspelt counter?)", name)})
 		}
 	}
@@ -54,7 +54,7 @@ func numbering(b *bundle.Bundle, addrs []string) []Problem {
 	sort.Slice(conts, func(i, j int) bool { return order[conts[i]] < order[conts[j]] })
 	for _, l := range conts {
 		if want := n.Expected[l]; l.Ordered && l.Start != want {
-			ps = append(ps, Problem{Warning, "list_continues", at[l], fmt.Sprintf(
+			ps = append(ps, Problem{Severity: Warning, Code: "list_continues", Address: at[l], Message: fmt.Sprintf(
 				"the list %q goes on from the one before it at %s, but is written from %s",
 				model.ListName(l), model.ListMark(l, want), model.ListMark(l, l.Start))})
 		}

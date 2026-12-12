@@ -78,7 +78,7 @@ func GlossaryProblems(g Glossary, lang string, pairs []Pair) []Problem {
 	terms := g.For(lang)
 	var ps []Problem
 	if terms == nil {
-		return []Problem{{Warning, "glossary_language", "", fmt.Sprintf("the glossary has no terms for %q", lang)}}
+		return []Problem{{Severity: Warning, Code: "glossary_language", Message: fmt.Sprintf("the glossary has no terms for %q", lang)}}
 	}
 	srcs := make([]string, 0, len(terms))
 	for s := range terms {
@@ -106,7 +106,7 @@ func GlossaryProblems(g Glossary, lang string, pairs []Pair) []Problem {
 			if n > 1 || found > 0 {
 				msg = fmt.Sprintf("%q (%d×) is %s here, found %d×", s, n, want, found)
 			}
-			ps = append(ps, Problem{Warning, "glossary", "#" + p.ID, msg})
+			ps = append(ps, Problem{Severity: Warning, Code: "glossary", Address: "#" + p.ID, Message: msg})
 		}
 	}
 	return ps

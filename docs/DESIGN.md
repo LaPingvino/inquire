@@ -261,6 +261,35 @@ The [grant]{.Term #grant-word} runs until 2027.
   them; an unedited one keeps its source bytes.
 * `[]{frame=Name}`, an empty span, is where a paragraph sets a frame
   anchored as a character (§5.0): in its line, pushed by its tabs.
+* **Simple tables** (pipe tables) take `{.Style columns="3cm 30% 1* auto"
+  keep-together=true keep-with-next=true}` on the line above: a table
+  style (else `Table`), the columns' widths (a length, a share of the
+  text's width, a weight of what is left, or `auto`: as wide as its text
+  needs), and keeps. The PDF sets its cells in the body's paragraph style
+  with the table style's text over it (font, size, colour, weight…), its
+  padding (`padding`, 4pt by default), `border` (`none`: no rules) and
+  `header-bold`; widths given are kept (asked wider than the text all
+  together, set narrower in proportion), a cell's text wraps in its
+  column, a word wider than its column is broken and said
+  (`cell_overflow`); a row goes whole to the next page, the header row
+  is kept with the first row under it and drawn again at the top of each
+  page the table goes on to (DOCX `w:tblHeader`, ODT
+  `table:table-header-rows`). `keep-together` (its own, or its table
+  style's) keeps the rows on one page when they fit on one (taller than
+  a page: split, its header repeated, said `keep_too_tall`); a heading
+  before a table goes with its header and first row. DOCX: widths as
+  `w:gridCol`/`w:tcW` with `w:tblLayout` fixed, keep-together as every
+  row `w:cantSplit` and the paragraphs of all rows but the last
+  `w:keepNext` (keep-with-next: the last row's too), read back from that
+  pattern only (`w:cantSplit` alone is not a keep); a table style's keeps,
+  which Word's cannot hold, as the custom property `inquire:keep:Style`,
+  its padding as `w:tblCellMar`. ODT: widths as column styles, keeps as
+  `style:may-break-between-rows="false"` and `fo:keep-with-next` on the
+  table's (or its style's) `style:table-properties`, padding on each
+  cell, the table style's padding and border also as
+  `inquire:box:table:Style`. Even columns read back as none (any word
+  processor's table is even by default); a share or a weight is written
+  as the length it comes to on the page and reads back so.
 * **Grid tables.** A table whose cells hold blocks (several paragraphs,
   pictures, merged cells, a look of their own), and an office table
   without a header row, is nested divs: `::: {table=grid columns="1.6cm
@@ -273,7 +302,9 @@ The [grant]{.Term #grant-word} runs until 2027.
   borders, shading, padding, the table style: `::: TableGrid {table=grid}`,
   whose border rules the cells that have none of their own); a table
   nested in a cell is a grid in the cell's div; a table with a shaded
-  cell is a grid, not a pipe table. The PDF lays its rows out as tall as
+  cell is a grid, not a pipe table. Its header rows are kept with the
+  row under them and drawn again on each page it goes on to, and its
+  keeps are a simple table's. The PDF lays its rows out as tall as
   their tallest cell (or their height), a merged cell keeping its
   columns in the rows under it.
   For the passthrough a grid is one unit: unedited it keeps its bytes,
@@ -707,7 +738,7 @@ keep-with-next = true
 italic = true
 color = "#225588"
 
-[table.Grid]                # DOCX/ODT; the PDF's tables keep their own look [designed]
+[table.Grid]                # its cells' text, padding, border, keeps (§3.3, simple tables)
 border = "0.5pt #888888"
 header-bold = true
 ```
@@ -726,7 +757,9 @@ header-bold = true
 | `underline`, `strike` | `w:u`, `w:strike` | `style:text-underline-style`, `…line-through…` | on character styles; on paragraphs **[designed]** |
 | `color` | `w:color` | `fo:color` | text colour |
 | `letter-spacing` (`"3pt"`, negative tightens) | `w:spacing w:val` in `w:rPr` (twips) | `fo:letter-spacing` | room after each character (PDF `Tc`), measured into line breaking; not in joined Arabic |
-| `background` | `w:shd` | `fo:background-color` | box behind the block |
+| `background` | `w:shd` (a character style's and a span's in `w:rPr`) | `fo:background-color` (a character style's and a span's in `style:text-properties`) | box behind the block; on a character style or a span, a box behind its text (as tall as its letters, one a line it runs over) |
+| `padding` (one to four lengths, CSS order; a number is points) | a character style's: none, kept as the custom property `inquire:box:Style` ("1pt 4pt; 6pt", with the radius), read back; a table style's: `w:tblCellMar` | a character style's: as DOCX; a table style's: each cell's `fo:padding` | a character style's: room around its text inside its background, the left and right taken into the line (a pill); a table style's: its cells' room inside their borders |
+| `radius` | none: kept with the padding (`inquire:box:Style`) | as DOCX | a character style's background box's corners rounded |
 | `align` (left, center, right, justify) | `w:jc` | `fo:text-align` | alignment (justify sets as left) |
 | `space-before`, `space-after` | `w:spacing before/after` | `fo:margin-top/bottom` | gaps |
 | `leading` | `w:spacing line` exact (size × leading; at least that in a paragraph holding a picture) | `fo:line-height` exact (the same; `style:line-height-at-least` with a picture) | line height: size × leading |
@@ -1825,6 +1858,8 @@ prints a unified diff of what would change and exits 0 without writing.
 | `inquire reject DOC ID...` / `--all` | rejects tracked changes by id; comments are removed |
 | `inquire styles DOC` | the resolved styles (after based-on), with where each is used |
 | `inquire check DOC` | problems: duplicate ids, unknown styles, missing assets, unknown fields, broken `#links`, footnotes without text, overflow (§5.3); a list name used once (`list_name_once`), a counter used once that styles.toml does not define (`counter_once`), a continued list written from another number than it goes on with (`list_continues`, §3.9) |
+| `inquire check DOC --profile layout [--json]` | and what laying out did, page by page (docs/CHECKS.md, "Layout"): a heading or a table's header row alone at a page's foot, a heading or caption apart from its table, widows and orphans that could not be kept off, sparse pages; always: cells and words broken to fit, lines past their column, pictures set smaller, SVG labels overlapping or cut. Each with its page and (`--json`) its box, read from typeset's trace of every line drawn (`render.Result.Lines`); `print` and `kdp` take the layout profile in |
+| `inquire test DOC [--spec spec.toml]` | golden assertions on the laid-out document from a small TOML file (`DOC.test.toml` by default): page count range, strings on pages, no empty pages, the text inside the margins, no check problems of a severity; exit 1 on a failure (docs/CHECKS.md) |
 | `inquire check DOC --glossary TERMS [--source SRC] [--lang L]` | a translation against its glossary (TOML, per target language: source term = target term or list, `*` for inflected forms): warns where a place's translation lacks the term; an `.xlf` has both sides, a document is paired with `--source` by place (TEMPLATES.md) |
 | `inquire diff A B` | block-level diff keyed by id: moved, changed, added, removed |
 | `inquire render DOC [-o out.pdf] [--report] [--fit N]` | PDF; the pages and words, `--report` what each page holds, `--fit N` a page budget (§5.3) |

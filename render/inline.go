@@ -198,6 +198,13 @@ func (r *renderer) withProps(f fmtState, p style.Props) fmtState {
 		if p.Weight != nil {
 			l.Weight = int(*p.Weight)
 		}
+		if p.Background != nil {
+			l.Background = rgb(*p.Background)
+			l.Padding, l.Radius = p.Padding.Box(), 0
+			if p.Radius != nil {
+				l.Radius = p.Radius.Pt()
+			}
+		}
 	})
 }
 

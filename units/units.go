@@ -204,3 +204,80 @@ func Readable(pt float64) string {
 	}
 	return best
 }
+
+// Col is a table column's width as a document asks it (columns=): Pt
+// points, Pct a share of the text's width (0–1), Share a weight of what
+// is left after those; all 0: as its text needs (auto).
+type Col struct {
+	Pt, Pct, Share float64
+}
+
+// Columns reads a table's columns= ("3cm 2cm", "30% 70%", "2* 1*",
+// "auto 4cm"): a length (a bare number is points), a percentage, a
+// weight (N*, * one), or auto.
+func Columns(spec string) []Col {
+	var out []Col
+	for _, f := range strings.Fields(spec) {
+		var c Col
+		switch {
+		case strings.HasSuffix(f, "%"):
+			if n, err := strconv.ParseFloat(strings.TrimSuffix(f, "%"), 64); err == nil && n > 0 {
+				c.Pct = n / 100
+			}
+		case strings.HasSuffix(f, "*"):
+			c.Share = 1
+			if n, err := strconv.ParseFloat(strings.TrimSuffix(f, "*"), 64); err == nil && n > 0 {
+				c.Share = n
+			}
+		default:
+			if l, err := ParseLength(f); err == nil && l > 0 {
+				c.Pt = l
+			}
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+// ColumnsIn are n columns' widths in points in a text avail wide, as
+// cols ask them; a column with no width asked (auto, or past the list)
+// shares what is left evenly with the weighted ones (each a weight of
+// 1); asked wider than avail, all are set narrower in proportion.
+func ColumnsIn(cols []Col, n int, avail float64) []float64 {
+	ws := make([]float64, n)
+	fixed, weights := 0.0, 0.0
+	for i := range ws {
+		var c Col
+		if i < len(cols) {
+			c = cols[i]
+		}
+		switch {
+		case c.Pt > 0:
+			ws[i] = c.Pt
+		case c.Pct > 0:
+			ws[i] = c.Pct * avail
+		case c.Share > 0:
+			weights += c.Share
+		default:
+			weights++
+		}
+		fixed += ws[i]
+	}
+	if fixed > avail {
+		for i := range ws {
+			ws[i] *= avail / fixed
+		}
+		fixed = avail
+	}
+	for i := range ws {
+		if ws[i] > 0 {
+			continue
+		}
+		w := 1.0
+		if i < len(cols) && cols[i].Share > 0 {
+			w = cols[i].Share
+		}
+		ws[i] = (avail - fixed) * w / weights
+	}
+	return ws
+}

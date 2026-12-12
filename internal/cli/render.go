@@ -6,11 +6,13 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/check"
+	"github.com/LaPingvino/inquire/check/layoutcheck"
 	"github.com/LaPingvino/inquire/check/printcheck"
 	"github.com/LaPingvino/inquire/render"
 )
@@ -22,8 +24,13 @@ func init() {
 		if err != nil {
 			return []check.Problem{{Severity: check.Error, Code: "render_failed", Message: err.Error()}}
 		}
-		return append(layoutProblems(res), printcheck.Run(b, res, s)...)
+		return renderedProblems(b, res, s)
 	}
+}
+
+// renderedProblems are what check finds in a document as laid out (res).
+func renderedProblems(b *bundle.Bundle, res *render.Result, s check.Settings) []check.Problem {
+	return slices.Concat(layoutProblems(res), layoutcheck.Run(res, s), printcheck.Run(b, res, s))
 }
 
 // renderWarnings are the problems render says on its own: the styles'

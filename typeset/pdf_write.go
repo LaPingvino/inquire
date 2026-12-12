@@ -457,6 +457,17 @@ type pdfWriter struct {
 	noteFoot [2]notesFoot
 	// begun is the block with Tell whose first line is still to come
 	begun *Block
+	// trace is what the next line emitted is told to the Layout's Trace
+	// as (trace.go); cur the block being laid out, topMark the Mark of
+	// the top-level block it is in
+	trace   Trace
+	cur     *Block
+	topMark string
+	// captioning: the lines laid out are a picture's caption
+	captioning bool
+	// forced: a block's break (a page, frame, recto or verso) came before
+	// the next line traced
+	forced bool
 }
 
 // familyFace is the PDF's face for a family ("" if PDFFonts.Family has
@@ -551,6 +562,10 @@ type pic struct {
 	err  error
 	alt  string // what it shows, in words
 	vec  *metafile.Picture
+	// labels: an SVG's text that overlaps or is cut by its edges, said
+	// (src: the picture's name)
+	labels []string
+	src    string
 }
 
 // pic is img's picture, read into the PDF once.
@@ -576,6 +591,7 @@ func (p *pdfWriter) pic(img *Image) *pic {
 		}
 		pc.vec, pc.err = v, nil
 		pc.w, pc.h = max(1, int(math.Round(w/0.75))), max(1, int(math.Round(w*v.H/v.W/0.75)))
+		pc.labels, pc.src = v.LabelFaults(), cmp.Or(img.Src, "an SVG picture")
 		return pc
 	}
 	defer func() {
@@ -630,6 +646,9 @@ func (p *pdfWriter) svg(img *Image, got *images.Picture) *metafile.Picture {
 // drawPic draws a picture into the rectangle x, y, w, h: a metafile as
 // vectors (recorded as its picture), another picture as itself.
 func (p *pdfWriter) drawPic(pc *pic, x, y, w, h float64) {
+	if len(pc.labels) > 0 {
+		p.tell(TraceLabels, pc.src+": "+strings.Join(pc.labels, "; "), x, y, w, h)
+	}
 	if pc.vec != nil {
 		d := p.d
 		for { // drawn on the page itself, shifted here (a frame's in a column's)
@@ -957,6 +976,21 @@ func (p *pdfWriter) emit(h float64, refs []*note, draw func(y float64)) {
 		draw(y)
 		p.tag.SetStruct(was)
 	}
+	if l := p.doc.Layout; l != nil && l.Trace != nil && !p.fixed && !p.measuring { // traced where it is drawn
+		t, x, w, drawn := p.trace, p.origin, p.right-p.left, line
+		if t.Block == nil {
+			t.Block = p.cur
+		}
+		t.Mark, t.Collected = p.topMark, p.collect != nil
+		if p.collect == nil {
+			t.Forced, p.forced = p.forced, false
+		}
+		line = func(y float64) {
+			drawn(y)
+			p.traced(t, x, y, w, h)
+		}
+	}
+	p.trace = Trace{}
 	if l := p.doc.Layout; len(p.boxes) > 0 && l != nil && l.Placed != nil { // told where it is drawn
 		boxes, x, w, drawn := slices.Clone(p.boxes), p.origin, p.right-p.left, line
 		line = func(y float64) {
@@ -1252,6 +1286,17 @@ type style struct {
 	// widows and orphans are a paragraph's least lines at a page's top
 	// and foot (keeps.go)
 	widows, orphans int
+	// hl is a span's background box (SpanLook.Background)
+	hl highlight
+}
+
+// highlight is a span's background box: its colour, its padding (top,
+// right, bottom, left) and its corners' radius.
+type highlight struct {
+	on     bool
+	color  [3]int
+	pad    [4]float64
+	radius float64
 }
 
 // tabSet is a paragraph's tab stops and the default stops' distance.
@@ -1351,6 +1396,9 @@ type piece struct {
 	// broken: the line ends inside its word (one too long for a line):
 	// read with a soft hyphen after it, the word going on
 	broken bool
+	// pad: room inside a span's background box (its padding), w wide,
+	// nothing drawn
+	pad bool
 }
 
 // cut is the piece's characters a..b (of its text), its marks' places
@@ -1475,6 +1523,10 @@ func (p *pdfWriter) pieces(spans []Span, base style) []piece {
 			continue
 		}
 		text := strings.ReplaceAll(s.Text, "\n", " ")
+		hl := st.hl.on && i > 0 && spanHighlight(spans[i-1], base) == st.hl // a box going on from the span before
+		if st.hl.on && st.hl.pad[3] > 0 && !hl {
+			out = append(out, piece{pad: true, st: st, w: st.hl.pad[3]})
+		}
 		var word strings.Builder
 		flush := func() {
 			if word.Len() > 0 {
@@ -1496,6 +1548,9 @@ func (p *pdfWriter) pieces(spans []Span, base style) []piece {
 			word.WriteRune(r)
 		}
 		flush()
+		if st.hl.on && st.hl.pad[1] > 0 && (i+1 == len(spans) || spanHighlight(spans[i+1], base) != st.hl) {
+			out = append(out, piece{pad: true, st: st, w: st.hl.pad[1]})
+		}
 	}
 	// a space between words read right to left in their face (a cell of
 	// Courier Badi's, as wide as its letters' spacing wants)
@@ -1507,11 +1562,20 @@ func (p *pdfWriter) pieces(spans []Span, base style) []piece {
 		}
 	}
 	for i := range out {
-		if !out[i].brk && out[i].pic == nil && !out[i].tab && out[i].box == nil && out[i].anchored == nil {
+		if !out[i].brk && out[i].pic == nil && !out[i].tab && out[i].box == nil && out[i].anchored == nil && !out[i].pad {
 			out[i].w = p.width(out[i])
 		}
 	}
 	return out
+}
+
+// spanHighlight is the background box a span prints with over base
+// (off: none).
+func spanHighlight(s Span, base style) highlight {
+	if s.Look == nil || s.Look.Background == nil {
+		return highlight{}
+	}
+	return spanLooked(base, s.Look).hl
 }
 
 // defaultTab is the distance between default tab stops (1.25cm).
@@ -2105,12 +2169,13 @@ func (p *pdfWriter) flowHanging(spans []Span, base style, left, right, hang floa
 	}
 	defer func(was bool) { p.lineRTL = was }(p.lineRTL)
 	plan := p.widthPlan(lh)
-	lines := p.linesAt(ps, func(i int) float64 {
+	room := func(i int) float64 { // line i's width
 		if i == 0 {
 			return right - left + plan(0)
 		}
 		return right - left - hang + plan(i)
-	})
+	}
+	lines := p.linesAt(ps, room)
 	tail := p.tailKeep
 	p.tailKeep = 0
 	withNote := p.margin
@@ -2138,6 +2203,16 @@ func (p *pdfWriter) flowHanging(spans []Span, base style, left, right, hang floa
 		if i == 0 {
 			p.reach = p.anchoredReach(anchored)
 		}
+		kind := TraceLine
+		if p.captioning {
+			kind = TraceCaption
+		}
+		broken := ""
+		if n := len(line); n > 0 && line[n-1].broken {
+			broken = line[n-1].text
+		}
+		p.traceHere(Trace{Kind: kind, Line: i, Lines: len(lines), Widows: max(base.widows, 1), Orphans: max(base.orphans, 1),
+			Past: max(lineWidth(line)-room(i), 0), Broken: broken})
 		p.emit(tall, refs(line), func(y float64) {
 			if i == 0 && first != nil {
 				first(y)
@@ -2301,6 +2376,7 @@ func (p *pdfWriter) officeLineOf(line []piece, base style) (h, baseAt float64) {
 // links them: a link's text where it is on the line, a note's number to
 // the note (the note's number back to its first reference).
 func (p *pdfWriter) drawLine(line []piece, x, y, lh float64) {
+	p.highlights(line, x, y, lh)
 	if p.tag.Tagged() && slices.ContainsFunc(line, func(pc piece) bool { return pc.rtl }) {
 		p.drawLogical(line, x, y, lh)
 		return
@@ -2333,6 +2409,38 @@ func (p *pdfWriter) drawLine(line []piece, x, y, lh float64) {
 		p.link(pc.st.href, at, y, w, lh)
 		closeLink()
 		i = j
+	}
+}
+
+// highlights paints the background boxes of a line's spans (pills)
+// under their text: one box a run of pieces in one box, from its
+// padding's left to its right, as tall as the run's letters and its
+// padding over and under them.
+func (p *pdfWriter) highlights(line []piece, x, y, lh float64) {
+	for i := 0; i < len(line); {
+		hl := line[i].st.hl
+		if !hl.on {
+			x += line[i].w
+			i++
+			continue
+		}
+		at, size, w := x, 0.0, 0.0
+		for ; i < len(line) && line[i].st.hl == hl; i++ {
+			size = max(size, line[i].st.size)
+			w += line[i].w
+		}
+		x += w
+		base := y + lh/2 + 0.3*size // as draw puts the text's baseline
+		if p.baseline > 0 {
+			base = p.baseline
+		}
+		top, foot := base-0.78*size-hl.pad[0], base+0.24*size+hl.pad[2]
+		p.d.SetFillColor(hl.color[0], hl.color[1], hl.color[2])
+		if r := min(hl.radius, (foot-top)/2, w/2); r > 0 {
+			p.d.RoundRect(at, top, w, foot-top, r, "F")
+		} else {
+			p.d.Rect(at, top, w, foot-top, "F")
+		}
 	}
 }
 
@@ -2496,8 +2604,8 @@ func (p *pdfWriter) draw(pc piece, x, y, lh float64) {
 		p.drawFloat(pc.box, x, base-pc.up, pc.w, pc.ph)
 		return
 	}
-	if pc.anchored != nil {
-		return // drawn with its paragraph's first line (flowHanging)
+	if pc.anchored != nil || pc.pad {
+		return // drawn with its paragraph's first line (flowHanging); a padding is room
 	}
 	defer p.standIn(pc)()
 	defer p.readAs(pc)()
@@ -2587,6 +2695,11 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 	p.lang = b.Lang
 	if b.Tell && p.collect == nil && !p.fixed {
 		p.begun = b
+	}
+	defer func(was *Block) { p.cur = was }(p.cur)
+	p.cur = b
+	if b.Mark != "" && !p.fixed && !p.measuring {
+		p.topMark = b.Mark
 	}
 	if b.Mark != "" && p.collect == nil && !p.fixed {
 		p.markStart(b.Mark)
@@ -2746,12 +2859,14 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 			p.gap(gapBefore(look, textSize*0.6))
 		}
 		defer p.open("Table")()
+		p.keepAhead(b, indent, quoted)
 		p.table(b, left)
 	case CellTable:
 		if !first || p.spaceAtTop() {
 			p.gap(gapBefore(look, 0))
 		}
 		defer p.open("Table")()
+		p.keepAhead(b, indent, quoted)
 		p.grid(b, left)
 	}
 }
@@ -2822,8 +2937,12 @@ func (p *pdfWriter) picture(img *Image, spans []Span, left float64) {
 		return
 	}
 	w := math.Min(width, float64(pc.w)*0.75)
+	shrunk := ""
 	if img.W > 0 {
 		w = math.Min(width, img.W)
+		if img.W > width+0.5 {
+			shrunk = fmt.Sprintf("asked %.0fpt wide, its column is %.0fpt: set %.0f%% of its size", img.W, width, width/img.W*100)
+		}
 	}
 	h := w * float64(pc.h) / float64(pc.w)
 	if img.H > 0 && img.W > 0 {
@@ -2835,6 +2954,7 @@ func (p *pdfWriter) picture(img *Image, spans []Span, left float64) {
 	}
 	capH := float64(len(capLines)) * noteSize * leading
 	if most := p.limit() - p.top - capH - 4; h > most && most > 0 { // a page's height at most
+		shrunk = fmt.Sprintf("%.0fpt tall, the page holds %.0fpt: set %.0f%% of its size", h, most, most/h*100)
 		h = most
 		w = h * float64(pc.w) / float64(pc.h)
 	}
@@ -2845,14 +2965,20 @@ func (p *pdfWriter) picture(img *Image, spans []Span, left float64) {
 	if fig != nil {
 		fig.Alt = cmp.Or(pc.alt, caption, "Picture")
 	}
+	p.traceHere(Trace{Kind: TracePicture, Note: img.Alt})
 	p.emit(h, nil, func(y float64) {
 		p.drawPic(pc, x, y, w, h)
 		p.link(href, x, y, w, h)
+		if shrunk != "" {
+			p.tell(TraceShrunk, shrunk, x, y, w, h)
+		}
 	})
 	if caption != "" {
 		p.gap(4)
 		defer p.open("Caption")()
+		p.captioning = true
 		p.flow([]Span{{Text: caption}}, capSt, left, p.right, alignCenter, nil)
+		p.captioning = false
 	}
 }
 
@@ -2873,149 +2999,6 @@ func (p *pdfWriter) headingPlace(b *Block, outline bool) func(y float64) {
 			p.outline = lv
 			p.d.Bookmark(spansText(b.Spans), lv, y)
 		}
-	}
-}
-
-// columnWidths are a table's columns' widths, as wide as their text
-// (with pad on both sides) needs, shared out when that is more than avail.
-func (p *pdfWriter) columnWidths(b *Block, cols int, avail, pad float64) []float64 {
-	natural := make([]float64, cols)
-	for ri, r := range b.Rows {
-		for c, cell := range r {
-			st := style{size: textSize, bold: ri == 0}
-			w := 0.0
-			for _, pc := range p.pieces(cell, st) {
-				w += pc.w
-			}
-			natural[c] = max(natural[c], w+2*pad)
-		}
-	}
-	total := 0.0
-	for _, w := range natural {
-		total += w
-	}
-	widths := natural
-	if total > avail { // shared out: no column under its share's half
-		widths = make([]float64, cols)
-		even := avail / float64(cols)
-		for c := range widths {
-			widths[c] = math.Max(natural[c]/total*avail, math.Min(natural[c], even/2))
-		}
-		sum := 0.0
-		for _, w := range widths {
-			sum += w
-		}
-		for c := range widths {
-			widths[c] *= avail / sum
-		}
-	}
-	return widths
-}
-
-// table prints a table: its columns as wide as their text needs, shared
-// out when the page is too narrow; the header row in bold on grey; a row
-// whole on a page.
-//
-//nolint:gocyclo // one walk over the rows, each printed whole on a page
-func (p *pdfWriter) table(b *Block, left float64) {
-	cols := 0
-	for _, r := range b.Rows {
-		cols = max(cols, len(r))
-	}
-	if cols == 0 {
-		return
-	}
-	const pad = 4.0
-	widths := p.columnWidths(b, cols, p.right-left, pad)
-	lh := textSize * leading
-	// a table read right to left (its first row's first letter) runs from
-	// the right
-	var first []piece
-	for _, cell := range b.Rows[0] {
-		first = append(first, p.pieces(cell, style{size: textSize, bold: true})...)
-	}
-	rtl := rtlPieces(first)
-	for ri, r := range b.Rows {
-		head := ri == 0 && !b.Headless
-		st := style{size: textSize, bold: head}
-		cells := make([][][]piece, cols)
-		cellRTL := make([]bool, cols)
-		h := lh
-		var notes []*note
-		for c := 0; c < cols; c++ {
-			var spans []Span
-			if c < len(r) {
-				spans = r[c]
-			}
-			ps := p.pieces(spans, st)
-			cells[c], cellRTL[c] = p.lines(ps, widths[c]-2*pad), rtlPieces(ps)
-			ch := 0.0
-			for _, line := range cells[c] {
-				ch += lineHeight(line, lh) // a picture's line as tall as the picture
-			}
-			h = max(h, ch)
-			for _, line := range cells[c] {
-				for _, n := range refs(line) {
-					if !slices.Contains(notes, n) {
-						notes = append(notes, n)
-					}
-				}
-			}
-		}
-		h += 2 * pad
-		// the row's cells, in the structure: a header row's TH (for their
-		// column), the rest TD
-		closeRow := p.open("TR")
-		cellEls := make([]*pdfw.StructElem, cols)
-		for c := range cellEls {
-			if head {
-				cellEls[c] = p.tag.OpenStruct("TH")
-				if cellEls[c] != nil {
-					cellEls[c].Attrs = "<< /O /Table /Scope /Column >>"
-				}
-			} else {
-				cellEls[c] = p.tag.OpenStruct("TD")
-			}
-			p.tag.CloseStruct()
-		}
-		closeRow()
-		p.emit(h, notes, func(top float64) {
-			x := left
-			if rtl { // its first column on the right, from the right edge (mirrored)
-				x = p.left + p.right - left
-			}
-			p.d.SetDrawColor(160, 160, 160)
-			p.d.SetLineWidth(0.5)
-			for c := 0; c < cols; c++ {
-				if rtl {
-					x -= widths[c]
-				}
-				if head {
-					p.d.SetFillColor(235, 235, 235)
-					p.d.Rect(x, top, widths[c], h, "FD")
-				} else {
-					p.d.Rect(x, top, widths[c], h, "D")
-				}
-				y := top + pad
-				was := p.tag.SetStruct(cellEls[c])
-				for _, line := range cells[c] {
-					at := x + pad
-					if cellRTL[c] { // set from the right
-						at = x + widths[c] - pad - lineWidth(line)
-					}
-					tall := lineHeight(line, lh)
-					p.drawLine(line, at, y+tall-lh, lh)
-					y += tall
-				}
-				p.tag.SetStruct(was)
-				if len(b.Boxes) > 0 {
-					p.placed([]string{fmt.Sprintf("%s/r%dc%d", b.Boxes[len(b.Boxes)-1], ri+1, c+1)}, x, top, widths[c], h)
-				}
-				if !rtl {
-					x += widths[c]
-				}
-			}
-		})
 	}
 }
 

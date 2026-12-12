@@ -410,7 +410,11 @@ func styleXML(fam, name string, p *style.Props, isDefault bool, display string) 
 			b.WriteString("<w:pPr>" + x + "</w:pPr>")
 		}
 	}
-	if x := propsXML(p, true); x != "" {
+	x := propsXML(p, true)
+	if fam == style.Character && p.Background != nil { // a character style's shading is its runs' (after w:u, in schema order)
+		x += shd(p.Background)
+	}
+	if x != "" {
 		b.WriteString("<w:rPr>" + x + "</w:rPr>")
 	}
 	if fam == style.Table {
@@ -424,17 +428,57 @@ func styleXML(fam, name string, p *style.Props, isDefault bool, display string) 
 }
 
 func tableStyleXML(p *style.Props) string {
-	if p.Border == nil {
+	if p.Border == nil && p.Padding == nil {
 		return ""
 	}
-	sz, color := borderSpec(*p.Border)
 	var b strings.Builder
-	b.WriteString("<w:tblPr><w:tblBorders>")
-	for _, side := range []string{"top", "left", "bottom", "right", "insideH", "insideV"} {
-		fmt.Fprintf(&b, `<w:%s w:val="single" w:sz="%d" w:space="0" w:color="%s"/>`, side, sz, color)
+	b.WriteString("<w:tblPr>")
+	if p.Border != nil {
+		sz, color := borderSpec(*p.Border)
+		b.WriteString("<w:tblBorders>")
+		for _, side := range []string{"top", "left", "bottom", "right", "insideH", "insideV"} {
+			fmt.Fprintf(&b, `<w:%s w:val="single" w:sz="%d" w:space="0" w:color="%s"/>`, side, sz, color)
+		}
+		b.WriteString("</w:tblBorders>")
 	}
-	b.WriteString("</w:tblBorders></w:tblPr>")
+	if p.Padding != nil { // the cells' padding: their margins
+		box := p.Padding.Box()
+		b.WriteString("<w:tblCellMar>")
+		for i, side := range []string{"top", "left", "bottom", "right"} {
+			fmt.Fprintf(&b, `<w:%s w:w="%d" w:type="dxa"/>`, side, int(box[[4]int{0, 3, 2, 1}[i]]*20+0.5))
+		}
+		b.WriteString("</w:tblCellMar>")
+	}
+	b.WriteString("</w:tblPr>")
 	return b.String()
+}
+
+// readCellMar reads a table style's cells' margins as its padding (nil:
+// none).
+func readCellMar(tp *office.Node) *style.Padding {
+	m := tp.Child(W, "tblCellMar")
+	if m == nil {
+		return nil
+	}
+	var box [4]float64
+	for i, side := range []string{"top", "right", "bottom", "left"} {
+		e := m.Child(W, side)
+		if e == nil {
+			e = m.Child(W, map[string]string{"left": "start", "right": "end"}[side])
+		}
+		if e != nil && (e.Get(W, "type") == "dxa" || e.Get(W, "type") == "") {
+			if f, ok := twipsPt(e.Get(W, "w")); ok {
+				box[i] = f
+			}
+		}
+	}
+	pad := style.Padding(units.Readable(box[0]) + " " + units.Readable(box[1]) + " " + units.Readable(box[2]) + " " + units.Readable(box[3]))
+	if box[0] == box[1] && box[1] == box[2] && box[2] == box[3] {
+		pad = style.Padding(units.Readable(box[0]))
+	} else if box[0] == box[2] && box[1] == box[3] {
+		pad = style.Padding(units.Readable(box[0]) + " " + units.Readable(box[1]))
+	}
+	return &pad
 }
 
 // borderSpec reads "0.5pt #888888": eighths of a point and the colour.

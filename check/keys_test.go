@@ -47,7 +47,7 @@ Text.
 	for _, want := range []string{
 		"break-before is no style property: it is ignored (did you mean page-break-before?)",
 		"colour is no style property: it is ignored (did you mean color?)",
-		"padding is no style property",
+		"padding and radius are a character style's",
 		"table_only_property styles paragraph.Wrong: border is drawn by table styles only",
 		"layout page: page-numbering is no layout key: it is ignored (did you mean page-numbers?)",
 		"layout frames: width is no layout key: it is ignored (did you mean w?)",

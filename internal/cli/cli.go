@@ -59,6 +59,8 @@ func init() {
 		{"reject", "DOC (ID...|--all)", "reject tracked changes by id; comments go", cmdReject},
 		{"styles", "DOC [NAME]", "the resolved styles and where they are used", cmdStyles},
 		{"check", "DOC", "problems: ids, styles, assets, fields, links, notes, overflow", cmdCheck},
+		{"test", "DOC [--spec spec.toml]", "golden assertions on the laid-out document: pages, text on pages, no empty pages, "+
+			"margins, check's problems (docs/CHECKS.md)", cmdTest},
 		{"diff", "A B", "block-level differences, keyed by id", cmdDiff},
 		{"render", "DOC [-o out.pdf] [--png N] [--scale S] [--report] [--fit N]",
 			"PDF, or one page as PNG; a page report; fail past N pages", cmdRender},
@@ -749,7 +751,7 @@ func cmdCheck(e *Env, c *ctx) error {
 	strict := c.flags.Bool("strict", false, "warnings fail too (exit 1); over layout.toml's [check] strict")
 	raise := c.flags.String("error", "", "codes (comma-separated) that are errors; over [check] error")
 	ignore := c.flags.String("ignore", "", "codes (comma-separated) to leave out; over [check] ignore")
-	profile := c.flags.String("profile", "", "heavier checks: print, kdp (docs/CHECKS.md); over [check] profile")
+	profile := c.flags.String("profile", "", "heavier checks: layout, print, kdp (docs/CHECKS.md); over [check] profile")
 	if err := c.parse(1, 1); err != nil {
 		return err
 	}

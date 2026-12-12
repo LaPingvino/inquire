@@ -53,9 +53,60 @@ an error, `--ignore` drops it.
 | `unknown_part` | warning | `{part=name}` on a block with no `[parts.name]`: the part starts where the text is, its numbers going on |
 | `field_braces` | warning | a running head or foot (`[page] header`, `footer`…) with `{page}`, `{section}`… in single braces: printed as written; `{{page}}` is the field |
 | `keep_too_tall` | warning | a block kept together (`keep-together`) taller than a page: it is split where it must, its widows and orphans kept |
+| `low_contrast` | warning | text whose colour is too close to what it is drawn on, under WCAG 2's 4.5:1: a paragraph or character style's colour on its own background (white text on a pale pill), a span's own `color`/`background`, a style's or span's colour on the white page when it has no background (white text with nothing behind it); with a page master that has a background of its own the white-page case is not said |
+| `cell_overflow` | warning | a table cell's content wider than its column: a word broken to fit, a picture wider than it; once a column of a table, with how many cells, their rows and pages; a row taller than a page (it runs past the page's foot: a row does not break); a table's columns asked wider than the text all together (set narrower in proportion) |
+| `word_broken` | warning | a word of the text too long for its line (a URL, a long compound) broken across lines to fit, where the text has no break: once a paragraph, with its page and where it breaks (a table's cells: `cell_overflow`) |
+| `text_outside` | warning | a line running past its column (a picture in it wider than the column, a word that cannot break): how far, on which page |
+| `svg_labels` | warning | an SVG picture whose text (a map's labels) overlaps other text in it, or runs past its edges (the viewBox cuts it off): each pair and each cut label named, measured in the font it prints in; once a picture, with the pages it is on. A rotated label is checked against the edges, not against other labels (its box is too rough) |
+| `figure_no_text` | warning | a picture standing as a block (a paragraph of it alone) with neither alt text (`![what it shows](map.svg)`) nor a caption (its title, or a `Caption` paragraph right before or after it): a screen reader says only "Picture", another format has no words for it |
+| `caption_alone` | warning | a caption paragraph (style `Caption`, or `{numbering=figure}`/`table`) with no picture or table right before or after it |
+| `picture_shrunk` | warning | a block picture asked wider (`width=`) than its column, or taller than a page: set smaller, by how much, on which page. One without `width=` is set at its own size or its column's width, whichever is less, by design, and not said (an SVG's pixel size is no author's ask); a picture inside a line wider than its column is `text_outside` |
 | `unknown_check_code` | warning | a code in `--error`, `--ignore` or `[check]` that check does not have |
 | `unknown_profile` | warning | a check profile that does not exist |
 | `check_setting` | warning | a `[check]` setting that cannot be read |
+
+## Layout: what laying out did
+
+`check` lays the document out (as it does for `overflow`) and reads the
+lines as laid out: what was drawn where, what each line is (a
+paragraph's line *n* of *m*, a heading's, a table's row, its header row
+drawn again on a page it goes on to, a picture, a caption) and the
+block it is of. From those it says what layout did, each finding with
+its page (the text's, from 1: a title page not counted, as `render
+--report` counts) and, with `--json`, its box (`"page"`, `"box": {"x",
+"y", "w", "h"}` in points from the page's top left). `cell_overflow`,
+`text_outside` and `picture_shrunk` (above) are said by every check:
+something does not fit, and is printed otherwise than written. How the
+pages broke is the `layout` profile's (below), which `print` and `kdp`
+take in:
+
+| Code | Profile | Severity | Means |
+|---|---|---|---|
+| `heading_at_foot` | layout | warning | a heading alone at the foot of a page (or a column), what follows it on the next: its `keep-with-next` was off, or could not be held |
+| `table_apart` | layout | warning | a heading or caption (style `Caption`, or `{numbering=table}`/`figure`) right before a table on another page than its first rows, or a caption right after one on another than its last |
+| `header_at_foot` | layout | warning | a table's header row alone at a page's foot, its first row on the next (a first row too tall to go with it) |
+| `orphan_line` | layout | warning | a paragraph split with fewer lines at a page's foot than its `orphans`: layout could not keep them (a page too short) |
+| `widow_line` | layout | warning | a paragraph split with fewer lines at a page's top than its `widows` |
+| `sparse_page` | layout | warning | a page whose text fills less than `[check] min-fill` (0.3) of its text area: not the last page, a page left blank, nor one `[check] sparse-pages` allows |
+
+```
+inquire check --profile layout guide.dj            # how the pages broke too
+inquire check --profile layout --strict guide.dj   # and fail on any of it (exit 1)
+inquire check --profile layout --json guide.dj     # with pages and boxes
+```
+
+```toml
+[check]
+profile = "layout"
+min-fill = 0.25           # a page under a quarter full is sparse
+sparse-pages = [12, 31]   # these may be (a chapter ending short, a map's page)
+```
+
+The layout profile is a profile, not a flag of its own: it switches on
+heavier checks by name as `print` does, `[check] profile` carries it
+with the document, and `--strict` makes its warnings fail.
+`render` does not print these (it prints what it drew otherwise than
+asked); `check` does.
 
 ## Settings: the flags and `[check]`
 
@@ -71,13 +122,15 @@ The same settings travel with the document, in layout.toml's `[check]`
 
 ```toml
 [check]
-profile = "kdp"          # print | kdp
+profile = "kdp"          # layout | print | kdp
 strict = true
 ignore = ["font_stand_in"]
 error = ["missing_asset"]
 bleed = "0.125in"        # the page is the trim and this much past it on each side
 safe = "0.25in"          # how far inside the trim ink stays (default: the profile's)
 dpi = 300                # the least resolution of a picture as placed
+min-fill = 0.3           # layout: how full a page must be not to be sparse
+sparse-pages = [3]       # layout: pages that may be sparse
 ```
 
 A flag given is over the setting it names (`--strict=false` too; a list
@@ -95,6 +148,7 @@ anyway, for overflow) and looks at what is drawn.
 
 | Code | Profile | Severity | Means |
 |---|---|---|---|
+| (layout's) | print | warning | `print` and `kdp` take in the `layout` profile's checks (Layout, above) |
 | `low_resolution` | print | warning | a picture under the profile's resolution (`dpi`, 300) at the size it is placed; a vector picture (SVG, EMF/WMF) has none |
 | `in_bleed` | print | warning | art (a filled frame, a picture) reaching the trim that stops short of the page's edge in the bleed, or runs to the edge of a page with no bleed (a cut may leave a white hairline) |
 | `outside_safe_margin` | print | warning | ink between the trim and the safe margin, which a cut may take: per side, with the pages and how far |
@@ -151,3 +205,62 @@ Designed, not built:
   cover's lower right, 0.25in from the trim and the spine; ink there is
   warned unless `[check] barcode = false` (the cover has its own).
 * **Least page count** (24) and **trim sizes** KDP takes.
+
+## `inquire test`: golden assertions on the laid-out document
+
+`check` says what may be wrong; `inquire test` says whether the
+document is still what it was meant to be: it lays the document out and
+holds it to a small TOML file of assertions, one line each, exit 1 when
+one fails. Laying out is deterministic (the same files give the same
+pages), so it belongs in CI beside the build:
+
+```
+inquire test guide.dj                       # guide.test.toml beside it, if any
+inquire test guide.dj --spec ci/guide.toml
+inquire test guide.dj --json                # every assertion: name, ok, detail, page
+```
+
+```
+ok   pages 40-52: 48 pages
+ok   no empty pages
+FAIL "Single tickets" on page 12: it is on page 13
+ok   text inside the margins
+FAIL no check warnings or errors, none of cell_overflow: warning cell_overflow #fares: page 12: column 3 …
+3 passed, 2 failed
+```
+
+The file (`guide.test.toml` beside `guide.dj`, `test.toml` in a
+document folder, or `--spec`):
+
+```toml
+pages = "40-52"          # the page count: "48", "40-52", "40-" (at least), "-52" (at most)
+empty-pages = false      # (the default) a page with nothing in its text fails;
+                         # one left blank on purpose (a recto start, padding) passes
+margins = true           # (the default) every line, row, picture and caption of the text
+slack = "0.5pt"          # inside the page's margins, give or take this
+
+[[text]]
+page = 1                 # a page (from 1, as check and render --report count: a title
+contains = ["Lisbon"]    # page not counted), "last", -1 (from the end), "3-5" (on one of
+lacks = ["TODO"]         # them); left out: anywhere
+
+[[text]]
+page = "12-13"
+contains = ["Single tickets", "Cacilhas €1.40"]
+
+[check]
+profile = "layout"       # check under a profile (else the document's [check] profile)
+fail-on = "warning"      # the least severity that fails: error (the default), warning,
+                         # info, none
+deny = ["cell_overflow", "svg_labels"]   # these fail whatever their severity
+allow = ["sparse_page"]                  # these never do
+```
+
+Without a file, the defaults run: no empty pages, the text inside the
+margins, no check errors. Strings are matched on the text drawn on the
+page with spaces and line breaks taken as one (a phrase may wrap), and
+also with none (a word drawn in pieces). The margins are the text area each
+line was laid out in: the page's margins (`mirror-margins` and `gutter`
+taken in), or a master's frames together; notes, floating frames and
+running heads, which stand outside it by design, are not held to it. A document's `[check]` (`ignore`, `error`, `min-fill`,
+`sparse-pages`) applies as in `check`.

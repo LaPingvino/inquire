@@ -3,6 +3,7 @@ package ooxml
 import (
 	"cmp"
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -11,6 +12,8 @@ import (
 	"github.com/LaPingvino/inquire/djot"
 	"github.com/LaPingvino/inquire/internal/office"
 	"github.com/LaPingvino/inquire/model"
+	"github.com/LaPingvino/inquire/style"
+	"github.com/LaPingvino/inquire/units"
 )
 
 // item is one body element as read.
@@ -478,7 +481,82 @@ func (r *reader) table(e *office.Node) (item, bool) {
 		tb.Header = true // djot tables have a header row
 		opaque = append(opaque, "table without header row")
 	}
+	r.tableKeeps(tb, e)
+	if cols := tableColumns(e); cols != "" {
+		tb.Attr.Set("columns", cols)
+	}
 	return item{kind: "table", block: tb, bm: bm, opaque: opaque}, true
+}
+
+// tableKeeps reads a table's keeps as Word keeps a table: every row
+// w:cantSplit and the paragraphs of all rows but the last w:keepNext is
+// kept together; the last row's kept with the next too, kept with what
+// follows (cantSplit alone, common in any file, is not a keep). Keeps its
+// table style has are not said again on it.
+func (r *reader) tableKeeps(tb *model.Block, e *office.Node) {
+	trs := e.Children(W, "tr")
+	if len(trs) == 0 {
+		return
+	}
+	kept := func(tr *office.Node) bool { // every paragraph of the row kept with the next
+		n := 0
+		for _, tc := range tr.Children(W, "tc") {
+			for _, p := range tc.Children(W, "p") {
+				if b := onOff(p.Path(W, "pPr", "keepNext")); b == nil || !*b {
+					return false
+				}
+				n++
+			}
+		}
+		return n > 0
+	}
+	together := len(trs) > 1
+	for i, tr := range trs {
+		if tr.Path(W, "trPr", "cantSplit") == nil || i < len(trs)-1 && !kept(tr) {
+			together = false
+		}
+	}
+	next := kept(trs[len(trs)-1]) && (together || len(trs) == 1 || kept(trs[0]))
+	st := "Table"
+	if s := tb.Attr.Style(); s != "" {
+		st = s
+	}
+	sp := r.sheet.Resolve(style.Table, st)
+	if together && (sp.KeepTogether == nil || !*sp.KeepTogether) {
+		tb.Attr.Set("keep-together", "true")
+	}
+	if next && (sp.KeepWithNext == nil || !*sp.KeepWithNext) {
+		tb.Attr.Set("keep-with-next", "true")
+	}
+}
+
+// tableColumns are a simple table's columns' widths when they are not
+// even (as a fresh table's, or any word processor's by default) unless
+// its layout is fixed ("3cm 2.5cm"; "" then).
+func tableColumns(e *office.Node) string {
+	var ws []float64
+	for _, g := range e.Path(W, "tblGrid").Children(W, "gridCol") {
+		f, ok := twipsPt(g.Get(W, "w"))
+		if !ok || f <= 0 {
+			return ""
+		}
+		ws = append(ws, f)
+	}
+	if len(ws) == 0 {
+		return ""
+	}
+	even := true
+	for _, w := range ws {
+		even = even && math.Abs(w-ws[0]) < 0.1
+	}
+	if even && e.Path(W, "tblPr", "tblLayout").Get(W, "type") != "fixed" { // even columns: a table as wide as its text, as any
+		return ""
+	}
+	var out []string
+	for _, w := range ws {
+		out = append(out, units.Readable(w))
+	}
+	return strings.Join(out, " ")
 }
 
 // cell reads a cell that maps.

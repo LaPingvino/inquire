@@ -47,7 +47,7 @@ func (r *renderer) grid(b *model.Block, def string) *typeset.Block {
 		}
 		g.Rows = append(g.Rows, cells)
 	}
-	return &typeset.Block{Kind: typeset.CellTable, Grid: g, Look: r.blockLook(b)}
+	return &typeset.Block{Kind: typeset.CellTable, Grid: g, Look: r.tableKeeps(b, r.blockLook(b))}
 }
 
 func (r *renderer) gridCell(c *model.Block, def, ruled string) typeset.GridCell {

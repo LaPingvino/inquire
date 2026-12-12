@@ -91,6 +91,13 @@ type SpanLook struct {
 	LetterSpacing *float64
 	// Weight is the font's weight (100–900; 0: the paragraph's)
 	Weight int
+	// Background is a box behind the span's text (RGB; nil: none), as
+	// tall as its letters and Padding further out on each side (top,
+	// right, bottom, left: the left and right taken into the line's
+	// width), its corners rounded by Radius (a pill)
+	Background *[3]int
+	Padding    [4]float64
+	Radius     float64
 }
 
 // Align is a paragraph's alignment.
@@ -201,6 +208,10 @@ type Layout struct {
 	// PadTo, over 1, pads the document with blank pages to a multiple of
 	// it (a book's signatures: 4, 8, 16), the title page counted
 	PadTo int
+	// Trace, if set, is told each line of the flowing text (its notes',
+	// its cells' and floats' too) where it is drawn, what it is and
+	// where in its block (trace.go)
+	Trace func(Trace)
 	// Begun is told the page (from 1) a block with Tell set starts on,
 	// and whether it starts at the top of the page's first frame
 	Begun func(b *Block, n int, top bool)
@@ -284,6 +295,7 @@ func (p *pdfWriter) breakBefore(l *Look) {
 	if l == nil || p.collect != nil || p.fixed {
 		return
 	}
+	p.forced = p.forced || l.Break != BreakNone && !p.measuring
 	switch l.Break {
 	case BreakPage:
 		if !p.pageFresh || p.heldStart() {
@@ -470,6 +482,9 @@ func spanLooked(st style, l *SpanLook) style {
 	}
 	if l.Weight > 0 {
 		st.weight = l.Weight
+	}
+	if l.Background != nil {
+		st.hl = highlight{on: true, color: *l.Background, pad: l.Padding, radius: l.Radius}
 	}
 	return st
 }
