@@ -197,6 +197,14 @@ func (d *Document) written() []*Page {
 // objects; the graphics states' by their resource names.
 func (w *writer) number(pages []*Page) map[string]int {
 	d := w.d
+	// a page taken out, or an annotation not written, has no object: none
+	// is left over from an earlier Write, to name another object now
+	for _, p := range d.pages {
+		p.obj = 0
+		for _, a := range p.annots {
+			a.obj = 0
+		}
+	}
 	for _, p := range pages {
 		p.obj = w.alloc()
 	}
