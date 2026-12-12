@@ -12,6 +12,12 @@ releases before it are described by their tags' messages.)
   full): a painted frame (background, border, picture) for its whole box,
   an unpainted one for its text's height, where each stands in the text
   area. `render --json`'s pages say it as `covered_pt` of `area_pt`.
+- `low_contrast` leaves text meant not to be seen (finding 094 §2: white
+  1pt anchors for page breaks, a permanent false warning): `[check]
+  invisible-styles = ["Anchor", "Hidden"]` names such styles (the
+  warning on a style says the line to add), and a style 2pt or smaller
+  is left by itself, as no one reads it whatever its colour. Real low
+  contrast (gold headings on white) is still said.
 
 ## [0.15.0] - 2026-12-12
 

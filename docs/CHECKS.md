@@ -56,7 +56,7 @@ an error, `--ignore` drops it.
 | `field_braces` | warning | a running head or foot (`[page] header`, `footer`…) with `{page}`, `{section}`… in single braces: printed as written; `{{page}}` is the field |
 | `no_hyphenation` | warning | `hyphenation = true` on text whose language has no hyphenation patterns (or with no language at all): its words are not hyphenated; the message lists the languages that have them |
 | `keep_too_tall` | warning | a block kept together (`keep-together`) taller than a page: it is split where it must, its widows and orphans kept |
-| `low_contrast` | warning | text whose colour is too close to what it is drawn on, under WCAG 2's 4.5:1: a paragraph or character style's colour on its own background (white text on a pale pill), a span's own `color`/`background`, a style's or span's colour on the white page when it has no background (white text with nothing behind it); with a page master that has a background of its own the white-page case is not said |
+| `low_contrast` | warning | text whose colour is too close to what it is drawn on, under WCAG 2's 4.5:1: a paragraph or character style's colour on its own background (white text on a pale pill), a span's own `color`/`background`, a style's or span's colour on the white page when it has no background (white text with nothing behind it); with a page master that has a background of its own the white-page case is not said. Text meant not to be seen is left out: a style `[check] invisible-styles` names (a page-break anchor of white text; a name there that is no style warns `check_setting`), and a style 2pt or smaller, which nobody reads whatever its colour; the spans and blocks in such a style too |
 | `cell_overflow` | warning | a table cell's content wider than its column: a word broken to fit, a picture wider than it; once a column of a table, with how many cells, their rows and pages; a row taller than a page (it runs past the page's foot: a row does not break); a table's columns asked wider than the text all together (set narrower in proportion) |
 | `word_broken` | warning | a word of the text too long for its line (a URL, a long compound) broken across lines to fit, where the text has no break: once a paragraph, with its page and where it breaks (a table's cells: `cell_overflow`) |
 | `text_outside` | warning | a line running past its column (a picture in it wider than the column, a word that cannot break): how far, on which page |
@@ -134,6 +134,7 @@ safe = "0.25in"          # how far inside the trim ink stays (default: the profi
 dpi = 300                # the least resolution of a picture as placed
 min-fill = 0.3           # layout: how full a page must be not to be sparse
 sparse-pages = [3]       # layout: pages that may be sparse
+invisible-styles = ["Anchor"]  # text meant not to be seen: no low_contrast
 ```
 
 A flag given is over the setting it names (`--strict=false` too; a list

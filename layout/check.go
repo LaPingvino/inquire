@@ -28,4 +28,8 @@ type Check struct {
 	// profile's sparse_page
 	MinFill     float64 `toml:"min-fill,omitempty"`
 	SparsePages []int   `toml:"sparse-pages,omitempty"`
+	// InvisibleStyles are paragraph and character styles whose text is
+	// meant not to be seen (white 1pt text anchoring a page break):
+	// low_contrast leaves them
+	InvisibleStyles []string `toml:"invisible-styles,omitempty"`
 }
