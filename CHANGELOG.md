@@ -5,6 +5,8 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-12
+
 ### Added
 
 - An SVG's text prints in the fonts it names (handover 098/099 §7: an
