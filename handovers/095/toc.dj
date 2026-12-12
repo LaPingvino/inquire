@@ -1,0 +1,43 @@
++++
+[meta]
+title = "Probe"
+lang = "eo"
+[layout.page]
+size = "A5"
+margin = "2cm"
+[styles.paragraph.Body]
+font = "Gentium Plus"
+size = "11pt"
+align = "justify"
+hyphenation = true
+lang = "eo"
++++
+
+# Antaŭparolo {toc=false}
+
+Enkonduka teksto.
+
+::: toc {levels="1-2" title="Enhavo"}
+:::
+
+# Parto Unua {toc-subtitle="La unua parto"}
+
+## Ĉapitro unu
+
+La internacia kunlaborado inter la popoloj de la mondo postulas
+komprenemon kaj paciencon; la esperantistoj ĉie laboras por tiu celo
+kaj la universala lingvo helpas ilin interkompreniĝi sen malfacilaĵoj.
+La Kitáb-i-Iqán estas libro de certeco kaj la homoj legas ĝin atente
+en multaj landoj de la mondo, dum la tradukistoj laboras senlace por
+ke ĉiu povu kompreni ĝiajn profundajn signifojn kaj instruojn bone.
+
+{.PageBreak}
+
+## Ĉapitro du
+
+Dua ĉapitro teksto kun sufiĉe da vortoj por plenigi linion aŭ du,
+por ke la paĝo ne estu tute malplena kaj la enhavo havu sencon.
+
+# Parto Dua
+
+Fina parto.

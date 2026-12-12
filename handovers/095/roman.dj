@@ -1,0 +1,24 @@
++++
+[meta]
+title = "Roman"
+[layout.page]
+paper = "A5"
+margins = "2cm"
+footer = "{{page}}"
+[layout.parts.front]
+numbering = { restart = 1, format = "lower-roman" }
+[layout.parts.body]
+start = "right"
+numbering = { restart = 1, format = "decimal" }
++++
+
+# Antaŭparolo {part=front}
+
+Teksto.
+
+::: toc {levels="1" title="Enhavo"}
+:::
+
+# Parto Unua {part=body}
+
+Korpa teksto.

@@ -1,0 +1,59 @@
++++
+[meta]
+title = "Frames"
+[layout.page]
+paper = "A5"
+margins = "2cm"
+[[layout.frames]]
+name = "TopHead"
+anchor = "page"
+page = 1
+pages = "all"
+x = "2cm"
+y = "1cm"
+w = "10cm"
+h = "0.6cm"
+wrap = "through"
+[[layout.frames]]
+name = "BotFoot"
+anchor = "page"
+page = 1
+pages = "all"
+x = "2cm"
+y = "19.5cm"
+w = "10cm"
+h = "0.6cm"
+wrap = "through"
+[[layout.frames]]
+name = "SideThumb"
+anchor = "page"
+page = 1
+pages = "all"
+x = "0.3cm"
+y = "5cm"
+w = "1.2cm"
+h = "3cm"
+wrap = "through"
++++
+
+::: {frame=TopHead}
+Running head text
+:::
+
+::: {frame=BotFoot}
+Running foot text
+:::
+
+::: {frame=SideThumb}
+Thumb
+:::
+
+# One
+
+Body one.
+
+{.PageBreak}
+
+# Two
+
+Body two.

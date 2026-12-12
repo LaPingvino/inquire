@@ -3,6 +3,13 @@
 Newest first. Each entry is a directory in this folder, identical to
 the `inquire-findings-<version>.zip` given to Joop at the time.
 
+- `095/` — 2026-12-12. InQuire 0.14.0 probe: TOC (incl. roman
+  front-matter numbers), Esperanto hyphenation, header/footer/
+  margin frames to ODT/DOCX, `--drop-frames`, `{.PageBreak}`,
+  `front_matter_table`, dialect summary — all verified. Iqán
+  (160pp), transit (47pp), planner (76pp) unchanged; native TOC
+  adoption for the Iqán left as Joop's call. Minor: `part=` on a
+  div silently does nothing (TOC page 0).
 - `094/` — 2026-12-12. InQuire 0.13.0 probe: pills, table header
   repeat, `inquire test` and layout check verified on transit guide
   (47pp), Iqán (160pp), planner (76pp), all unchanged. Findings:
