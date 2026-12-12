@@ -189,6 +189,7 @@ func readDOCX(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
 }
 
 func writeDOCX(b *bundle.Bundle, w io.Writer, opt Options) error {
+	b = dropFrames(b, opt)
 	opt.warn(ooxml.WriteLosses(b))
 	return ooxml.ExportWarn(b, w, opt.Warn)
 }
@@ -231,6 +232,7 @@ func readLinked(b *bundle.Bundle, read func(name string) ([]byte, bool)) {
 }
 
 func writeODT(b *bundle.Bundle, w io.Writer, opt Options) error {
+	b = dropFrames(b, opt)
 	opt.warn(odf.WriteLosses(b))
 	return odf.ExportWarn(b, w, opt.Warn)
 }
@@ -473,4 +475,14 @@ func writeXLIFF(b *bundle.Bundle, w io.Writer, opt Options) error {
 		o.Original = filepath.Base(b.Path)
 	}
 	return xliff.Write(b, w, o)
+}
+
+// dropFrames is b without the frames of opt.DropFrames' regions, said.
+func dropFrames(b *bundle.Bundle, opt Options) *bundle.Bundle {
+	nb, names := office.DropRegions(b, opt.DropFrames)
+	if len(names) > 0 {
+		opt.warn([]string{fmt.Sprintf("%d frame(s) left out as asked (--drop-frames %s), their text with them: %s",
+			len(names), strings.Join(opt.DropFrames, ","), strings.Join(names, ", "))})
+	}
+	return nb
 }

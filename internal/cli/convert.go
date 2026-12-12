@@ -155,6 +155,8 @@ func cmdConvert(e *Env, c *ctx) error {
 	portable := c.flags.Bool("portable", false, "Markdown for other tools (GitHub, pandoc), not the twin of .dj")
 	like := c.flags.String("like", "", "a sample (.docx, .odt, .pptx) to pour the text into: merge without rows")
 	target := c.flags.String("target-lang", "", "XLIFF out: the language it is to be translated into (trgLang)")
+	drop := c.flags.String("drop-frames", "", "ODT, DOCX out: leave out the frames of these regions (header,footer,margin; all), "+
+		"a running frame in a band counting as that band's: said")
 	if err := c.parse(1, 2); err != nil {
 		return err
 	}
@@ -171,6 +173,15 @@ func cmdConvert(e *Env, c *ctx) error {
 	opt := formatOptions(in, out, *show)
 	opt.Portable = *portable
 	opt.TargetLang = *target
+	if *drop != "" {
+		for _, r := range strings.Split(*drop, ",") {
+			r = strings.TrimSpace(r)
+			if !slices.Contains([]string{"header", "footer", "margin", "all"}, r) {
+				return usage("--drop-frames: %q is no region (header, footer, margin, all)", r)
+			}
+			opt.DropFrames = append(opt.DropFrames, r)
+		}
+	}
 	b, err := formats.ReadFile(in, opt)
 	if err != nil {
 		return err

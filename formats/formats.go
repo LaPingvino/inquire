@@ -54,6 +54,11 @@ type Options struct {
 	// nil: the files are left out and the output names them as they
 	// are.
 	WriteAsset func(name string, data []byte) (string, error)
+	// DropFrames are the regions (header, footer, margin, all) whose
+	// frames ODT and DOCX leave out, their text with them, said to Warn:
+	// for an editor reflowing the text, who would delete them by hand. A
+	// running page frame in a band counts as that band's.
+	DropFrames []string
 	// Warn hears what a writer loses of this document (the limits its
 	// format's Lossy list names, as they apply): convert says them.
 	// nil: not said.

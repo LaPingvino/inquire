@@ -1134,6 +1134,30 @@ Councillors …
 :::
 ```
 
+Frames on every page (`pages = "all"` or `"after"`) go where a word
+processor keeps them, never into the body (where Word would show them
+on the first page only and an editor reflowing the text would have to
+delete them): **[done]**
+
+* `region = "header"` / `"footer"`: the page style's header or footer
+  (above); `region = "margin"`: on every page beside the text (a thumb
+  index, a side title), which ODT and DOCX place on the page from the
+  header.
+* A running frame with no region lying wholly in the top or bottom
+  margin is the header's or footer's; one wholly in a side margin is a
+  margin frame (`office.BandOf`). The PDF is laid out as before.
+* A word processor's page has one header and one footer: of the frames
+  of one region (and the same pages) the first is the header's own text,
+  the others and the margin frames are frames placed on the page
+  (`hrel`/`vrel = "page"`) anchored in it (a margin frame with no header
+  to go in gets an empty one). Read back, each is a running page frame
+  of its own again, in the region it sits in (an empty header made for
+  them dropped). DOCX keeps no names for a header's or footer's own
+  frame: it reads back as `Header`/`Footer` (ODT keeps them).
+* `convert --drop-frames header,footer,margin` (or `all`) leaves those
+  frames and their text out of an ODT or DOCX, for an editor who
+  reflows the text; said, with their names.
+
 The PDF/PNG renderer places them: a page frame on its page, a paragraph
 frame at its paragraph (on the next column or page when it does not
 fit); text keeps out of a frame's rectangle line by line (`wrap = left`:

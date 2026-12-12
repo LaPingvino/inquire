@@ -258,7 +258,7 @@ func (w *writer) collectRegions() {
 			continue
 		}
 		f, ok := w.b.Layout.Anchored(name)
-		if !ok || f.Region == "" {
+		if !ok || f.Region != layout.RegionHeader && f.Region != layout.RegionFooter { // (a margin frame: one of the page's)
 			continue
 		}
 		switch {

@@ -12,10 +12,13 @@ import (
 	"github.com/LaPingvino/inquire/units"
 )
 
-// Region values: a master page's header and footer.
+// Region values: a master page's header and footer; margin, a frame on
+// every page beside the text (a thumb index), which word processors
+// place on the page from the header.
 const (
 	RegionHeader = "header"
 	RegionFooter = "footer"
+	RegionMargin = "margin"
 )
 
 // The anchors of a frame the content places (Layout.Frames).

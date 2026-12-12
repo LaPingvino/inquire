@@ -8,6 +8,11 @@ import (
 	"github.com/LaPingvino/inquire/model"
 )
 
+// View is b as a fresh ODT or DOCX writes it: margin notes as frames,
+// page breaks as the formats have them, frames on every page in the
+// header and footer.
+func View(b *bundle.Bundle) *bundle.Bundle { return RegionsOut(PageBreaksOut(MarginNotesOut(b))) }
+
 // PageBreaksOut is b with each {.PageBreak} as a page break the office
 // formats know (b itself when it has none): a paragraph's or heading's
 // page-break-before="page" (unless it says a side of its own); on a
@@ -43,6 +48,11 @@ func breaksOut(bs []*model.Block) []*model.Block {
 		}
 		if brk && x.Kind == model.Div && len(x.Children) == 0 && len(x.Inlines) == 0 {
 			pending = true // (on what follows)
+			continue
+		}
+		if x.Attr.Get("frame") != "" { // a frame's text is not on the page's flow: the break is its anchor's
+			pending = pending || brk
+			out = append(out, x)
 			continue
 		}
 		if brk || pending {

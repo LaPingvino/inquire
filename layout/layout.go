@@ -41,7 +41,9 @@ type Frame struct {
 	// every page after Page
 	Pages string `toml:"pages,omitempty"`
 	// Region is where a word processor keeps the frame: "header" or
-	// "footer" of a master page (not in the body)
+	// "footer" of a master page, or "margin" (placed on the page from the
+	// header), not in the body; a frame on every page in a band of the
+	// page's margins is that band's when it says none (ODT, DOCX)
 	Region string `toml:"region,omitempty"`
 	HPos   string `toml:"hpos,omitempty"`
 	VPos   string `toml:"vpos,omitempty"`

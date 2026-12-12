@@ -361,6 +361,7 @@ func (r *reader) finish(blocks []*model.Block, src []byte) (*bundle.Bundle, erro
 	if !r.opt.Passthrough { // (a patch keeps the paragraphs' properties as they were)
 		office.DropLeadingAttrs(r.sheet, r.props, blocks)
 		blocks = office.MarginNotesIn(blocks, r.layout) // (a patch keeps them as the frames they are)
+		blocks = office.RegionsIn(blocks, r.layout, r.page)
 		var said []string
 		blocks, said = office.RunningIn(blocks, r.layout, r.sheet, r.props)
 		b.Notes = append(b.Notes, said...)

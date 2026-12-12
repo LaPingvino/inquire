@@ -120,7 +120,7 @@ func ExportWarn(b *bundle.Bundle, out io.Writer, warn func(loss string)) error {
 			}
 		}
 	}
-	return fresh(metaview.View(office.PageBreaksOut(office.MarginNotesOut(b)), isSVM), out) // Word shows WMF and EMF, not SVM: its PNG drawing
+	return fresh(metaview.View(office.View(b), isSVM), out) // Word shows WMF and EMF, not SVM: its PNG drawing
 }
 
 // WriteLosses are what Export loses of b, to be said (convert's

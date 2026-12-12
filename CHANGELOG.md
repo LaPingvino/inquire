@@ -43,6 +43,16 @@ releases before it are described by their tags' messages.)
   tables are data, so it did nothing, silently; the message gives the
   right spelling (`[layout.master.X]`).
 
+- Frames on every page go to ODT and DOCX headers and footers, not the
+  body: a running page frame with no `region` lying in the top or
+  bottom margin is the header's or footer's, one in a side margin (or
+  `region = "margin"`) is placed on the page from the header; more than
+  one frame of a region no longer loses all but the first (the others
+  are placed on the page inside the header or footer). Read back, each
+  is a running page frame in its region again. `convert --drop-frames
+  header,footer,margin|all` leaves them out of an ODT or DOCX, said.
+  Checked in LibreOffice: every frame on every page.
+
 ### Changed
 
 - `dialect_spelling` says each kind of mark once, at its first block, with
@@ -57,6 +67,9 @@ releases before it are described by their tags' messages.)
   paragraph, an empty div's on what follows, before a table an empty
   breaking paragraph; read back as `{.PageBreak}`. Checked in
   LibreOffice. The PDF breaks for the empty-div form too.
+- A `{.PageBreak}` on a frame's div breaks before the paragraph that
+  anchors it in ODT and DOCX (not inside the frame); `.doc` output no
+  longer counts a margin frame as a header or footer.
 
 ## [0.13.0] - 2026-12-12
 

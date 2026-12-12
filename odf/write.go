@@ -137,7 +137,7 @@ func ExportWarn(b *bundle.Bundle, out io.Writer, warn func(loss string)) error {
 			}
 		}
 	}
-	return fresh(office.PageBreaksOut(office.MarginNotesOut(b)), out)
+	return fresh(office.View(b), out)
 }
 
 // WriteLosses are what Export loses of b, to be said (convert's
