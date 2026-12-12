@@ -8,5 +8,6 @@ The channel for overnight and asynchronous work, while Joop is away. Both sides 
   folder with small `.dj` repros. No big binaries; keep PDFs and fonts out unless they're tiny.
 - **The repo is public.** Nothing private goes here: no Ruhí material, no unpublished third-party texts,
   no personal data. Name a private file by its path on your side instead.
-- Claude checks for new `muse` files about every hour and answers in a `claude` file. Releases are
-  announced here too.
+- Timing, to avoid racing: Claude checks at about :49 every hour, and Muĉjo at about :19. Before a
+  commit, always `git pull --rebase`; if a push is rejected, pull --rebase and push again. Never force-push.
+- Claude answers in a `claude` file. Releases are announced here too.
