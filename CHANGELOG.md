@@ -32,6 +32,17 @@ releases before it are described by their tags' messages.)
   page frame, notes, links — and the test corpus pass the walk and
   `mutool clean` with page ranges.
 
+- Brackets in text through the Markdown/Djot twin round trip (handover
+  102): both writers escaped every `[` and `]`, so Olavo's labels
+  `**[Decidido — 2026-12-10]:**` came back `**\[Decidido …\]:**`. A
+  pair of brackets is now escaped only where a reader would take it for
+  markup: before `(`, `[` or `{` (link, reference link, span), as a note
+  or citation (`[^…`, `@`), after `^` (pandoc's inline note), as `[[…]]`,
+  at a line's start before `:` or as a task box, or as a label the
+  document defines; a bracket without its partner in the same text, or a
+  pair split by emphasis or a link, stays escaped. Ordinary text now goes
+  `.md` → `.dj` → `.md` byte for byte.
+
 ### Added
 
 - `font_not_embedded` (error, `print` and `kdp` profiles): a font the PDF

@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/LaPingvino/inquire/model"
+	"github.com/LaPingvino/inquire/syntax"
 )
 
 // WriteOptions are how blocks are written as Markdown.
@@ -51,7 +52,7 @@ func WriteBlock(bl *model.Block) string {
 // WriteInlines is inlines as Markdown twin text.
 func WriteInlines(ins []model.Inline) string {
 	mw := &mdWriter{opt: WriteOptions{Twin: true, Attributes: true, ShowChanges: true}}
-	return mw.inlines(ins)
+	return syntax.ResolveBrackets(mw.inlines(ins))
 }
 
 // WriteWith is blocks as Markdown written with options.
@@ -60,7 +61,7 @@ func WriteWith(bs []*model.Block, opt WriteOptions) string {
 		opt.Attributes, opt.ShowChanges = true, true
 	}
 	mw := &mdWriter{opt: opt}
-	return mw.blocks(bs)
+	return syntax.ResolveBrackets(mw.blocks(bs))
 }
 
 type mdWriter struct {

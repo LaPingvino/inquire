@@ -344,7 +344,11 @@ inquire diff report.dj report-again.dj                    # nothing, if nothing 
 A `.md` is the same document as a `.dj`, spelled in Markdown (pandoc's
 extensions plus attribute lines, CriticMarkup and `{{fields}}`): every
 command reads it and edits it in place, so any text editor plus InQuire
-is a setup. The two convert both ways without loss:
+is a setup. The two convert both ways without loss: the same blocks
+read back, in InQuire's canonical spelling. Text that could read as a
+mark comes back escaped (`5 \* 3`); a bracket only where it would read
+as a link, span, note, citation, reference or task box (`\[a\](b)` as
+text, a pair split by emphasis), so `**[Decided]:**` stays as it is.
 
 ```sh
 inquire convert notes.md                 # notes.dj beside it (and back)

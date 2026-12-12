@@ -503,7 +503,23 @@ reads it.
 
 `.md` → `.dj` → `.md` and `.dj` → `.md` → `.dj` give the same blocks
 (tested over the fixtures and the corpus Markdown), and the same bytes
-when the first text was in the canonical spelling. pandoc reads the twin
+when the first text was in the canonical spelling.
+
+**Brackets in text** are escaped only where a reader would take them
+for markup (`syntax.MarkBrackets`, `syntax.ResolveBrackets`): the writer
+marks each pair of brackets within one text (over its line ends, not
+across emphasis or a link) and, the document written, writes a pair as
+it is unless a `(`, `[` or `{` follows it (a link, a reference link, a
+span), it opens with `^` or holds `@` (a note, a citation), a `^` stands
+before it (pandoc's inline note), it is a nested pair's outer one at its
+edges (`[[x]]`, a wiki link), it starts a line (after a list item's,
+quote's or heading's marks) with `:` after it or as `[ ]`/`[x]` (a
+definition, a task box), or its text is a label the document defines (a
+shortcut reference link, Markdown passthrough's). A bracket without its
+partner in the same text is escaped. So `**[Decided — 2026-12-10]:**`
+goes through `.md` → `.dj` → `.md` as it is (handover 102: it came back
+`**\[Decided …\]:**`); a random test over brackets among marks checks
+that both writers' text reads back to the same blocks. pandoc reads the twin
 as intended except the attribute lines over paragraphs (pandoc has
 none; it shows them as text) and `+++` front matter; `inquire convert
 --portable` writes Markdown for GitHub and pandoc instead (changes

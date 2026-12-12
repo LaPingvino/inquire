@@ -23,11 +23,19 @@ func (mw *mdWriter) inlines(ins []model.Inline) string {
 			attr = in.Attr.String()
 		}
 		switch in.Kind {
-		case model.Text:
-			sb.WriteString(escapeText(in.Text))
-			continue
-		case model.SoftBreak:
-			sb.WriteString("\n")
+		case model.Text, model.SoftBreak:
+			// text over line ends at once: a pair of brackets in it is one
+			// text's (syntax.MarkBrackets)
+			var t strings.Builder
+			for ; i < len(ins) && (ins[i].Kind == model.Text || ins[i].Kind == model.SoftBreak); i++ {
+				if ins[i].Kind == model.SoftBreak {
+					t.WriteString("\n")
+				} else {
+					t.WriteString(ins[i].Text)
+				}
+			}
+			i--
+			sb.WriteString(escapeText(t.String()))
 			continue
 		case model.HardBreak:
 			sb.WriteString("\\\n")
@@ -247,7 +255,7 @@ func (mw *mdWriter) marked(mark, open, closing, s string, prev, next rune) strin
 	}
 	first, _ := utf8.DecodeRuneInString(trimmed)
 	last, _ := utf8.DecodeLastRuneInString(trimmed)
-	if Flanks(prev, first, last, next) {
+	if Flanks(syntax.BracketRune(prev), syntax.BracketRune(first), syntax.BracketRune(last), syntax.BracketRune(next)) {
 		return delimit(mark, s)
 	}
 	return s[:len(s)-len(core)] + open + trimmed + closing + core[len(trimmed):]
@@ -269,7 +277,7 @@ func lastRune(sb *strings.Builder) rune {
 	if r == utf8.RuneError {
 		return 0
 	}
-	return r
+	return syntax.BracketRune(r)
 }
 
 // nextRune is the first character written after ins[i], near enough:
@@ -308,7 +316,9 @@ func codeSpan(s string) string {
 
 // escapeText escapes what Markdown (and pandoc's extensions) would read
 // as markup.
-var textEscaper = strings.NewReplacer(`\`, `\\`, "*", `\*`, "_", `\_`, "`", "\\`", "[", `\[`, "]", `\]`,
+// Brackets are marked for syntax.ResolveBrackets: escaped where they
+// would read as a link, a span, a note, a citation, a reference.
+var textEscaper = strings.NewReplacer(`\`, `\\`, "*", `\*`, "_", `\_`, "`", "\\`",
 	"<", `\<`, "~", `\~`, "^", `\^`, "$", `\$`, "{", `\{`)
 
 func escapeText(s string) string {
@@ -330,7 +340,7 @@ func escapeText(s string) string {
 func escapePlain(s string) string {
 	s = textEscaper.Replace(s)
 	s = citeAt.ReplaceAllString(s, `$1\@`)
-	return entity.ReplaceAllString(s, `\&$1`)
+	return syntax.MarkBrackets(entity.ReplaceAllString(s, `\&$1`))
 }
 
 var (

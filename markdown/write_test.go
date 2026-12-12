@@ -157,7 +157,7 @@ func TestWriteSupWithLink(t *testing.T) {
 		t.Fatal(err)
 	}
 	md := write(t, b, WriteOptions{})
-	if !strings.Contains(md, "Text<sup>[\\[3\\]](https://x.org/a)</sup>, H~2~O, ^a\\ b^ and <sub>*x* y</sub>.") {
+	if !strings.Contains(md, "Text<sup>[[3]](https://x.org/a)</sup>, H~2~O, ^a\\ b^ and <sub>*x* y</sub>.") {
 		t.Errorf("markdown:\n%s", md)
 	}
 	back, err := Import(md)
