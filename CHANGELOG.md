@@ -20,7 +20,9 @@ releases before it are described by their tags' messages.)
   and `[page] number-format` (decimal, lower/upper-roman, lower/upper-alpha):
   `{{page}}` and the PDF's page labels follow them. `[page] pad-pages = 4`
   pads the page count with blank pages. A frame anchored to a page left
-  blank is said (`frame_on_blank_page`).
+  blank is said (`frame_on_blank_page`); a value a key does not take
+  (`number-format = "roman"`) is `layout_value`, `{part=x}` without
+  `[parts.x]` `unknown_part`.
 - Turned frames: `rotate = 90` (or `"90deg"`, any angle) on a frame turns
   it about its centre in the box it covers: its text reads bottom to top at
   90 (a spine), top to bottom at 270. In the PDF, its picture and ink
