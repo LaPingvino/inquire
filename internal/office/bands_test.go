@@ -48,3 +48,31 @@ func TestDropRegions(t *testing.T) {
 		}
 	}
 }
+
+// --drop-frames margin takes the margin notes too.
+func TestDropMarginNotes(t *testing.T) {
+	b, err := bundle.Parse("{margin-note=\"1\"}\nOne.\n\n::: quote\n{margin-note=\"2\"}\nTwo.\n:::\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	nb, names := office.DropRegions(b, []string{"margin"})
+	if strings.Join(names, ",") != "2 margin note(s)" {
+		t.Errorf("dropped %v", names)
+	}
+	model.Walk(nb.Doc.Blocks, func(x, _ *model.Block) bool {
+		if x.Attr.Get("margin-note") != "" {
+			t.Errorf("kept %v", x.Attr)
+		}
+		return true
+	})
+	n := 0
+	model.Walk(b.Doc.Blocks, func(x, _ *model.Block) bool {
+		if x.Attr.Get("margin-note") != "" {
+			n++
+		}
+		return true
+	})
+	if n != 2 {
+		t.Errorf("the original lost its notes: %d left", n)
+	}
+}

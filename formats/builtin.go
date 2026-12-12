@@ -481,8 +481,8 @@ func writeXLIFF(b *bundle.Bundle, w io.Writer, opt Options) error {
 func dropFrames(b *bundle.Bundle, opt Options) *bundle.Bundle {
 	nb, names := office.DropRegions(b, opt.DropFrames)
 	if len(names) > 0 {
-		opt.warn([]string{fmt.Sprintf("%d frame(s) left out as asked (--drop-frames %s), their text with them: %s",
-			len(names), strings.Join(opt.DropFrames, ","), strings.Join(names, ", "))})
+		opt.warn([]string{fmt.Sprintf("left out as asked (--drop-frames %s), their text with them: %s",
+			strings.Join(opt.DropFrames, ","), strings.Join(names, ", "))})
 	}
 	return nb
 }

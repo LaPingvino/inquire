@@ -372,8 +372,31 @@ func (w *writer) sectPr(hdrRef string, titlePg bool, k int) string {
 	if lay := w.b.Layout; lay != nil {
 		gutter = tw(lay.Page.Gutter.Pt())
 	}
+	hdr, ftr := w.regionDistances(ph)
 	return fmt.Sprintf(`<w:sectPr>`+hdrRef+typ+`<w:pgSz w:w="%d" w:h="%d"/><w:pgMar w:top="%d" w:right="%d" w:bottom="%d" w:left="%d" `+
-		`w:header="708" w:footer="708" w:gutter="%d"/>%s</w:sectPr>`, tw(pw), tw(ph), tw(m[0]), tw(m[1]), tw(m[2]), tw(m[3]), gutter, rest)
+		`w:header="%d" w:footer="%d" w:gutter="%d"/>%s</w:sectPr>`, tw(pw), tw(ph), tw(m[0]), tw(m[1]), tw(m[2]), tw(m[3]),
+		tw(hdr), tw(ftr), gutter, rest)
+}
+
+// regionDistances are the header's distance from the page's top and the
+// footer's from its foot (points): where the header's and footer's own
+// frames stand (their y; the room under the footer's), as the reader
+// takes them back; Word's 35.4pt where none says.
+func (w *writer) regionDistances(ph float64) (hdr, ftr float64) {
+	hdr, ftr = 35.4, 35.4
+	for _, b := range w.regions {
+		f := w.frameOf(b)
+		if f.Anchor != layout.AnchorPage || f.VPos != "" || regionLook(f) {
+			continue
+		}
+		switch {
+		case f.Region == layout.RegionHeader && f.Y > 0:
+			hdr = f.Y.Pt()
+		case f.Region == layout.RegionFooter && f.H > 0 && ph-f.Y.Pt()-f.H.Pt() > 0:
+			ftr = ph - f.Y.Pt() - f.H.Pt()
+		}
+	}
+	return hdr, ftr
 }
 
 // footnotesXML is the footnotes part: the separators and the notes.

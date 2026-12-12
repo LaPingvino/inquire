@@ -1,6 +1,8 @@
 package office
 
 import (
+	"fmt"
+	"math"
 	"slices"
 
 	"github.com/LaPingvino/inquire/bundle"
@@ -56,11 +58,19 @@ func RegionsOut(b *bundle.Bundle) *bundle.Bundle {
 	frames := slices.Clone(b.Layout.AnchoredFrames)
 	changed := false
 	for i, f := range frames {
+		switch {
+		case f.Region == layout.RegionMargin && f.Pages != "all" && f.Pages != "after":
+			frames[i].Region, changed = "", true // (on one page: a frame of that page's, as any)
+			continue
+		case b.Layout.Page.Running():
+			continue // (the header and footer are the running heads': a frame there would not be written)
+		}
 		if band := BandOf(b, f); band != f.Region {
 			frames[i].Region, changed = band, true
 		}
 	}
-	order, hosts, guests := regionGroups(frames)
+	_, _, m := Page(b, b.Styles)
+	order, hosts, guests := regionGroups(frames, m[3])
 	if !changed && len(guests) == 0 {
 		return b
 	}
@@ -76,9 +86,10 @@ func RegionsOut(b *bundle.Bundle) *bundle.Bundle {
 			continue
 		}
 		hi, ok := hosts[k]
-		if !ok { // margin frames with no header: an empty one to hold them
-			frames = append(frames, layout.Frame{Name: freeName(frames, "Header"), Anchor: layout.AnchorPage, Page: k.page,
-				Pages: k.pages, Region: layout.RegionHeader, Grow: true, Wrap: layout.WrapNone})
+		if !ok { // no header or footer of its own to go in: an empty one to hold them
+			name := map[string]string{layout.RegionHeader: "Header", layout.RegionFooter: "Footer"}[k.region]
+			frames = append(frames, layout.Frame{Name: freeName(frames, name), Anchor: layout.AnchorPage, Page: k.page,
+				Pages: k.pages, Region: k.region, Grow: true, Wrap: layout.WrapNone})
 			hi = len(frames) - 1
 			host := &model.Block{Kind: model.Div}
 			host.Attr.Set("frame", frames[hi].Name)
@@ -172,9 +183,62 @@ func RegionsIn(blocks []*model.Block, lay *layout.Layout, page map[string]any) [
 
 // DropRegions is b without its frames of the regions named (header,
 // footer, margin; a running page frame in a band counts as that band's),
-// their text with them, and the frames' names dropped.
+// their text with them, and the frames' names dropped; margin takes the
+// margin notes too ({margin-note=…}, counted as one name).
 func DropRegions(b *bundle.Bundle, regions []string) (*bundle.Bundle, []string) {
-	if b.Layout == nil || len(regions) == 0 {
+	if len(regions) == 0 {
+		return b, nil
+	}
+	var notes int
+	if slices.Contains(regions, layout.RegionMargin) || slices.Contains(regions, "all") {
+		var blocks []*model.Block
+		if blocks, notes = dropNotes(b.Doc.Blocks); notes > 0 {
+			nb := *b
+			doc := *b.Doc
+			doc.Blocks = blocks
+			nb.Doc = &doc
+			b = &nb
+		}
+	}
+	nb, names := dropFrames(b, regions)
+	if notes > 0 {
+		names = append(names, fmt.Sprintf("%d margin note(s)", notes))
+	}
+	return nb, names
+}
+
+// dropNotes are blocks without their margin notes, and how many.
+func dropNotes(bs []*model.Block) ([]*model.Block, int) {
+	n := 0
+	out := slices.Clone(bs)
+	for i, x := range bs {
+		has := x.Attr.Get("margin-note") != ""
+		var kids []*model.Block
+		k := 0
+		if len(x.Children) > 0 {
+			kids, k = dropNotes(x.Children)
+		}
+		if !has && k == 0 {
+			continue
+		}
+		c := *x
+		if has {
+			c.Attr.KV = slices.Clone(c.Attr.KV)
+			c.Attr.Delete("margin-note")
+			c.Attr.Delete("margin-side")
+			n++
+		}
+		if k > 0 {
+			c.Children, n = kids, n+k
+		}
+		out[i] = &c
+	}
+	return out, n
+}
+
+// dropFrames is DropRegions for the layout's frames.
+func dropFrames(b *bundle.Bundle, regions []string) (*bundle.Bundle, []string) {
+	if b.Layout == nil {
 		return b, nil
 	}
 	gone := map[string]bool{}
@@ -209,9 +273,11 @@ type regionKey struct {
 }
 
 // regionGroups are frames' running page frames by region and pages, in
-// order: the first of each the header's or footer's own (hosts), the
-// others and the margin frames to place on the page inside it (guests).
-func regionGroups(frames []layout.Frame) (order []regionKey, hosts map[regionKey]int, guests map[regionKey][]int) {
+// order: the first of each starting at the left margin (left) the
+// header's or footer's own (hosts: a header's paragraphs start there),
+// the others and the margin frames to place on the page inside it
+// (guests).
+func regionGroups(frames []layout.Frame, left float64) (order []regionKey, hosts map[regionKey]int, guests map[regionKey][]int) {
 	hosts, guests = map[regionKey]int{}, map[regionKey][]int{}
 	for i, f := range frames {
 		if f.Anchor != layout.AnchorPage || f.Region == "" {
@@ -225,11 +291,13 @@ func regionGroups(frames []layout.Frame) (order []regionKey, hosts map[regionKey
 		_, hosted := hosts[k]
 		_, seen := guests[k]
 		switch {
-		case !hosted && f.Region != layout.RegionMargin:
+		case !hosted && f.Region != layout.RegionMargin && math.Abs(f.X.Pt()-left) <= 1 && f.HPos == "":
 			hosts[k] = i
-			order = append(order, k)
+			if !seen {
+				order = append(order, k)
+			}
 			continue
-		case !hosted && !seen: // a margin frame before (or without) its header
+		case !hosted && !seen: // a margin frame, or one off the margin, before (or without) a header's own
 			order = append(order, k)
 		}
 		guests[k] = append(guests[k], i)

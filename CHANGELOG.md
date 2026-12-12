@@ -49,9 +49,12 @@ releases before it are described by their tags' messages.)
   `region = "margin"`) is placed on the page from the header; more than
   one frame of a region no longer loses all but the first (the others
   are placed on the page inside the header or footer). Read back, each
-  is a running page frame in its region again. `convert --drop-frames
-  header,footer,margin|all` leaves them out of an ODT or DOCX, said.
-  Checked in LibreOffice: every frame on every page.
+  is a running page frame in its region again. The DOCX header and
+  footer distances follow the frames (they were Word's default 35.4pt,
+  moving a header frame's text). `convert --drop-frames
+  header,footer,margin|all` leaves them out of an ODT or DOCX (`margin`
+  the margin notes too), said. Checked in LibreOffice: every frame on
+  every page, where InQuire's PDF has it.
 
 ### Changed
 

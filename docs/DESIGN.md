@@ -1145,9 +1145,15 @@ delete them): **[done]**
   header.
 * A running frame with no region lying wholly in the top or bottom
   margin is the header's or footer's; one wholly in a side margin is a
-  margin frame (`office.BandOf`). The PDF is laid out as before.
+  margin frame (`office.BandOf`). The PDF is laid out as before. Not
+  when `[page] header`/`footer` give running heads: the header and
+  footer are theirs, and such a frame stays where it was (a frame that
+  says its region is said not written: `RunningLosses`). A margin frame
+  on one page only is a frame of that page's, as any.
 * A word processor's page has one header and one footer: of the frames
-  of one region (and the same pages) the first is the header's own text,
+  of one region (and the same pages) the first that starts at the left
+  margin is the header's own text (a header's paragraphs start there;
+  DOCX's header and footer distances are its y and the room under it),
   the others and the margin frames are frames placed on the page
   (`hrel`/`vrel = "page"`) anchored in it (a margin frame with no header
   to go in gets an empty one). Read back, each is a running page frame
@@ -1156,7 +1162,11 @@ delete them): **[done]**
   frame: it reads back as `Header`/`Footer` (ODT keeps them).
 * `convert --drop-frames header,footer,margin` (or `all`) leaves those
   frames and their text out of an ODT or DOCX, for an editor who
-  reflows the text; said, with their names.
+  reflows the text; `margin` takes the margin notes too; said, with
+  their names. Limits: a header's frames for page 1 only beside ones
+  for every page (`pages = "all"` and `"after"` in one region) still
+  share one slot in the writers, the first kept; a patched export
+  (same-format, passthrough) keeps its own headers and footers.
 
 The PDF/PNG renderer places them: a page frame on its page, a paragraph
 frame at its paragraph (on the next column or page when it does not
