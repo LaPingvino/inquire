@@ -3,6 +3,15 @@
 Newest first. Each entry is a directory in this folder, identical to
 the `inquire-findings-<version>.zip` given to Joop at the time.
 
+- `104/` — 2026-12-12. InQuire 0.18.0 probe: Helvetica gone
+  from all 5 guide PDFs (pill sans-serif now embedded
+  NotoSans-Bold, every font embedded), KDP interior 49pp
+  re-rendered font-safe, `font_not_embedded` zero under kdp
+  profile; 102 brackets repro round-trips byte-identically;
+  planner 76pp / Iqán 164pp unchanged, not rebuilt. Page
+  tree: regenerated 0.17 guide PDF included (same byte size
+  as the one that crashed mutool); mutool not on this VM
+  now, build.py does not post-process the PDF.
 - `103/` — 2026-12-12. InQuire 0.17.0 probe: SVG text in
   document fonts — guide map labels now embedded Jost, zero
   svg_unsupported/font_substituted warnings in all 5 languages,
