@@ -145,7 +145,7 @@ func headLines(b *Block, n int) int {
 
 // frameRoom is the most a frame of the page holds: what a block must fit
 // in to be kept on one page.
-func (p *pdfWriter) frameRoom() float64 { return p.bottom - p.top }
+func (p *pdfWriter) frameRoom() float64 { return p.columnOf().H }
 
 // keptLines is where the lines that go with row[0] end: along the row
 // while a block does not break and is kept with the next, the last
@@ -153,6 +153,9 @@ func (p *pdfWriter) frameRoom() float64 { return p.bottom - p.top }
 func keptLines(row []*Block, m measured) (end int, more bool) {
 	end = m.ends[0]
 	for i := 1; i < len(row) && keptWithNext(row[i-1]); i++ {
+		if row[i].Look != nil && row[i].Look.Break != BreakNone { // a break between: nothing to keep with
+			return end, false
+		}
 		from, to := m.ends[i-1], m.ends[i]
 		if !unbreakable(row[i], to-from) || !keptWithNext(row[i]) {
 			return from + headLines(row[i], to-from), false

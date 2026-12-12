@@ -54,7 +54,7 @@ func MarginNotesOut(b *bundle.Bundle) *bundle.Bundle {
 		for _, x := range bs {
 			note := x.Attr.Get("margin-note")
 			if note == "" || x.Kind != model.Para && x.Kind != model.Heading {
-				if len(x.Children) > 0 && x.Kind != model.List {
+				if len(x.Children) > 0 {
 					c := *x
 					c.Children = walk(x.Children)
 					x = &c
