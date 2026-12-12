@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="800" viewBox="0 0 520 800">
+<title>Interurban buses</title>
+<defs><clipPath id="canvas"><rect x="0" y="0" width="520" height="800"/></clipPath></defs>
+<g clip-path="url(#canvas)">
+<rect x="0" y="0" width="520" height="800" fill="white"/>
+<path id="area-portugal" d="M149.29,24.83 L154.01,52.34 L166.96,104.3 L171.67,134.86 L163.43,212.8 L149.29,287.68 L125.74,371.73 L89.23,408.41 L84.52,463.42 L75.1,497.04 L95.12,509.27 L117.5,507.74 L146.94,536.77 L149.29,623.88 L141.05,767.53 L172.85,753.77 L260,766 L320.06,740.02 L316.53,646.8 L350.68,481.76 L334.2,402.29 L311.82,338.11 L337.73,228.08 L395.44,200.57 L375.42,150.14 L397.79,34 L314.18,44.7 L228.2,4.96 L176.38,0.38 Z" fill-rule="evenodd" fill="#F4F7FA" stroke="#B9C9D6"/>
+<path id="edge-lisboa-porto.1" d="M122.21,498.57 C138.3,474.63 154.4,450.68 170.49,426.74" fill="none" stroke="#C61D23" stroke-width="3"/>
+<path id="edge-lisboa-porto.2" d="M170.49,426.74 C180.7,377.33 190.91,327.92 201.11,278.51" fill="none" stroke="#C61D23" stroke-width="3"/>
+<path id="edge-lisboa-porto.3" d="M201.11,278.51 C192.87,256.61 184.63,234.7 176.38,212.8" fill="none" stroke="#C61D23" stroke-width="3"/>
+<path id="edge-lisboa-porto.4" d="M176.38,212.8 C178.5,186.87 180.62,160.94 182.74,135.01" fill="none" stroke="#C61D23" stroke-width="3"/>
+<path id="edge-lisboa-evora.1" d="M122.21,498.57 C156.75,504.68 191.3,510.79 225.85,516.91" fill="none" stroke="#C61D23" stroke-width="2.5"/>
+<path id="edge-lisboa-evora.2" d="M225.85,516.91 C238.02,520.98 250.19,525.06 262.36,529.13" fill="none" stroke="#C61D23" stroke-width="2.5"/>
+<path id="edge-lisboa-faro.1" d="M122.21,498.57 C158.72,543.9 195.23,589.24 231.73,634.58" fill="none" stroke="#C61D23" stroke-width="2.5"/>
+<path id="edge-lisboa-faro.2" d="M231.73,634.58 C241.16,678.38 250.58,722.19 260,766" fill="none" stroke="#C61D23" stroke-width="2.5"/>
+<path id="edge-lisboa-leiria.1" d="M122.21,498.57 C133.59,448.65 144.98,398.73 156.36,348.81" fill="none" stroke="#C61D23" stroke-width="2.5"/>
+<path id="edge-porto-braga.1" d="M182.74,135.01 C188.87,114.59 194.99,94.16 201.11,73.73" fill="none" stroke="#C61D23" stroke-width="2.5"/>
+<path id="edge-porto-braganca.1" d="M182.74,135.01 C215.95,127.32 249.16,119.63 282.38,111.94" fill="none" stroke="#C61D23" stroke-width="2.5"/>
+<path id="edge-porto-braganca.2" d="M282.38,111.94 C320.85,85.96 359.32,59.98 397.79,34" fill="none" stroke="#C61D23" stroke-width="2.5"/>
+<path id="edge-coimbra-guarda.1" d="M201.11,278.51 C221.53,255.59 241.94,232.66 262.36,209.74" fill="none" stroke="#C61D23" stroke-width="2.5"/>
+<path id="edge-coimbra-guarda.2" d="M262.36,209.74 C287.48,215.85 312.6,221.97 337.73,228.08" fill="none" stroke="#C61D23" stroke-width="2.5"/>
+<path id="edge-lisboa-castelo-branco.1" d="M122.21,498.57 C157.54,463.42 192.87,428.27 228.2,393.12" fill="none" stroke="#C61D23" stroke-width="2.5"/>
+<path id="edge-lisboa-castelo-branco.2" d="M228.2,393.12 C256.07,374.78 283.95,356.45 311.82,338.11" fill="none" stroke="#C61D23" stroke-width="2.5"/>
+<path id="edge-evora-faro.1" d="M262.36,529.13 C264.32,557.15 266.28,585.16 268.24,613.18" fill="none" stroke="#C61D23" stroke-width="2.5"/>
+<path id="edge-evora-faro.2" d="M268.24,613.18 C265.5,664.12 262.75,715.06 260,766" fill="none" stroke="#C61D23" stroke-width="2.5"/>
+<path id="edge-faro-lagos.1" d="M260,766 C230.95,761.92 201.9,757.85 172.85,753.77" fill="none" stroke="#C61D23" stroke-width="2.5"/>
+<circle id="node-lisboa" cx="122.21" cy="498.57" r="5.5" fill="white" stroke="#222" stroke-width="1.6"/>
+<circle id="node-porto" cx="182.74" cy="135.01" r="5.5" fill="white" stroke="#222" stroke-width="1.6"/>
+<circle id="node-coimbra" cx="201.11" cy="278.51" r="5.5" fill="white" stroke="#222" stroke-width="1.6"/>
+<circle id="node-braga" cx="201.11" cy="73.73" r="4.5" fill="white" stroke="#222" stroke-width="2"/>
+<circle id="node-aveiro" cx="176.38" cy="212.8" r="3.5" fill="white" stroke="#222" stroke-width="1.2"/>
+<circle id="node-viseu" cx="262.36" cy="209.74" r="3.5" fill="white" stroke="#222" stroke-width="1.2"/>
+<circle id="node-guarda" cx="337.73" cy="228.08" r="4.5" fill="white" stroke="#222" stroke-width="2"/>
+<circle id="node-castelo-branco" cx="311.82" cy="338.11" r="4.5" fill="white" stroke="#222" stroke-width="2"/>
+<circle id="node-evora" cx="262.36" cy="529.13" r="5.5" fill="white" stroke="#222" stroke-width="1.6"/>
+<circle id="node-faro" cx="260" cy="766" r="5.5" fill="white" stroke="#222" stroke-width="1.6"/>
+<circle id="node-lagos" cx="172.85" cy="753.77" r="4.5" fill="white" stroke="#222" stroke-width="2"/>
+<circle id="node-leiria" cx="156.36" cy="348.81" r="4.5" fill="white" stroke="#222" stroke-width="2"/>
+<circle id="node-santarem" cx="170.49" cy="426.74" r="3.5" fill="white" stroke="#222" stroke-width="1.2"/>
+<circle id="node-vila-real" cx="282.38" cy="111.94" r="3.5" fill="white" stroke="#222" stroke-width="1.2"/>
+<circle id="node-braganca" cx="397.79" cy="34" r="4.5" fill="white" stroke="#222" stroke-width="2"/>
+<circle id="node-beja" cx="268.24" cy="613.18" r="3.5" fill="white" stroke="#222" stroke-width="1.2"/>
+<circle id="node-montemor" cx="225.85" cy="516.91" r="3.5" fill="white" stroke="#222" stroke-width="1.2"/>
+<circle id="node-ourique" cx="231.73" cy="634.58" r="3.5" fill="white" stroke="#222" stroke-width="1.2"/>
+<circle id="node-abrantes" cx="228.2" cy="393.12" r="3.5" fill="white" stroke="#222" stroke-width="1.2"/>
+<text x="114.58" y="513.9" font-family="Jost, sans-serif" font-size="10" font-weight="bold" text-anchor="end" stroke="white" stroke-width="2.8" stroke-linejoin="round" paint-order="stroke" fill="black">Lisboa</text>
+<text x="114.58" y="525.9" font-family="Jost, sans-serif" font-size="10" font-weight="bold" text-anchor="end" stroke="white" stroke-width="2.8" stroke-linejoin="round" paint-order="stroke" fill="black">Oriente/Sete Rios</text>
+<text x="174.24" y="137.71" font-family="Jost, sans-serif" font-size="10" font-weight="bold" text-anchor="end" stroke="white" stroke-width="2.8" stroke-linejoin="round" paint-order="stroke" fill="black">Porto Campanhã</text>
+<text x="209.61" y="281.21" font-family="Jost, sans-serif" font-size="10" font-weight="bold" stroke="white" stroke-width="2.8" stroke-linejoin="round" paint-order="stroke" fill="black">Coimbra</text>
+<text x="208.61" y="76.43" font-family="Jost, sans-serif" font-size="10" font-weight="bold" stroke="white" stroke-width="2.8" stroke-linejoin="round" paint-order="stroke" fill="black">Braga</text>
+<text x="169.88" y="215.5" font-family="Jost, sans-serif" font-size="10" text-anchor="end" stroke="white" stroke-width="2.8" stroke-linejoin="round" paint-order="stroke" fill="black">Aveiro</text>
+<text x="267.99" y="201.81" font-family="Jost, sans-serif" font-size="10" stroke="white" stroke-width="2.8" stroke-linejoin="round" paint-order="stroke" fill="black">Viseu</text>
+<text x="345.23" y="230.78" font-family="Jost, sans-serif" font-size="10" font-weight="bold" stroke="white" stroke-width="2.8" stroke-linejoin="round" paint-order="stroke" fill="black">Guarda</text>
+<text x="319.32" y="340.81" font-family="Jost, sans-serif" font-size="10" font-weight="bold" stroke="white" stroke-width="2.8" stroke-linejoin="round" paint-order="stroke" fill="black">Castelo Branco</text>
+<text x="270.86" y="531.83" font-family="Jost, sans-serif" font-size="10" font-weight="bold" stroke="white" stroke-width="2.8" stroke-linejoin="round" paint-order="stroke" fill="black">Évora</text>
+<text x="260" y="782.2" font-family="Jost, sans-serif" font-size="10" font-weight="bold" text-anchor="middle" stroke="white" stroke-width="2.8" stroke-linejoin="round" paint-order="stroke" fill="black">Faro</text>
+<text x="172.85" y="768.97" font-family="Jost, sans-serif" font-size="10" font-weight="bold" text-anchor="middle" stroke="white" stroke-width="2.8" stroke-linejoin="round" paint-order="stroke" fill="black">Lagos</text>
+<text x="148.86" y="351.51" font-family="Jost, sans-serif" font-size="10" font-weight="bold" text-anchor="end" stroke="white" stroke-width="2.8" stroke-linejoin="round" paint-order="stroke" fill="black">Leiria</text>
+<text x="186.06" y="450.01" font-family="Jost, sans-serif" font-size="10" stroke="white" stroke-width="2.8" stroke-linejoin="round" paint-order="stroke" fill="black">Santarém</text>
+<text x="288.88" y="119.64" font-family="Jost, sans-serif" font-size="10" stroke="white" stroke-width="2.8" stroke-linejoin="round" paint-order="stroke" fill="black">Vila Real</text>
+<text x="405.29" y="36.7" font-family="Jost, sans-serif" font-size="10" font-weight="bold" stroke="white" stroke-width="2.8" stroke-linejoin="round" paint-order="stroke" fill="black">Bragança</text>
+<text x="274.74" y="615.88" font-family="Jost, sans-serif" font-size="10" stroke="white" stroke-width="2.8" stroke-linejoin="round" paint-order="stroke" fill="black">Beja</text>
+<text x="214.26" y="584.63" font-family="Jost, sans-serif" font-size="10" text-anchor="middle" fill="black">Portugal</text>
+<g id="legend">
+<rect x="347.04" y="733.54" width="166.96" height="60.46" fill="white" stroke="#888"/>
+<text x="353.04" y="752.34" font-family="Jost, sans-serif" font-size="16" font-weight="bold" fill="#111">Interurban buses</text>
+<text x="353.04" y="772.7" font-family="Jost, sans-serif" font-size="8.5" font-weight="bold">Interurban</text>
+<line x1="353.04" y1="782.14" x2="377.04" y2="782.14" fill="none" stroke="#C61D23" stroke-width="3"/>
+<text x="383.04" y="784.43" font-family="Jost, sans-serif" font-size="8.5" fill="black">Main interurban corridors</text>
+</g>
+</g>
+</svg>

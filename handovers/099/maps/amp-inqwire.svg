@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="620" height="640" viewBox="0 0 620 640">
+<title>AMP coverage area</title>
+<defs><clipPath id="canvas"><rect x="0" y="0" width="620" height="640"/></clipPath></defs>
+<g clip-path="url(#canvas)">
+<rect x="0" y="0" width="620" height="640" fill="white"/>
+<path id="area-north" d="M-12.46,198.38 L289.85,198.38 L289.85,2.42 L-12.46,2.42 Z" fill-rule="evenodd" fill="#D6E6F2" stroke="#D6E6F2" stroke-width="2"/>
+<path id="area-east" d="M330.15,198.38 L632.46,198.38 L632.46,2.42 L330.15,2.42 Z" fill-rule="evenodd" fill="#F6D5D5" stroke="#F6D5D5" stroke-width="2"/>
+<path id="area-porto" d="M158.85,414.6 L461.15,414.6 L461.15,218.65 L158.85,218.65 Z" fill-rule="evenodd" fill="#C9D6E8" stroke="#C9D6E8" stroke-width="2"/>
+<path id="area-south" d="M-12.46,630.82 L289.85,630.82 L289.85,434.87 L-12.46,434.87 Z" fill-rule="evenodd" fill="#CFEAD8" stroke="#CFEAD8" stroke-width="2"/>
+<path id="area-andante" d="M330.15,630.82 L632.46,630.82 L632.46,434.87 L330.15,434.87 Z" fill-rule="evenodd" fill="#FBEBC8" stroke="#FBEBC8" stroke-width="2"/>
+<circle id="node-maia" cx="48" cy="73.37" r="3.5" fill="white" stroke="#222" stroke-width="1.2"/>
+<circle id="node-matosinhos" cx="48" cy="94.99" r="3.5" fill="white" stroke="#222" stroke-width="1.2"/>
+<circle id="node-trofa" cx="48" cy="116.62" r="3.5" fill="white" stroke="#222" stroke-width="1.2"/>
+<circle id="node-vila-do-conde" cx="48" cy="138.24" r="3.5" fill="white" stroke="#222" stroke-width="1.2"/>
+<circle id="node-povoa" cx="48" cy="159.86" r="3.5" fill="white" stroke="#222" stroke-width="1.2"/>
+<circle id="node-santo-tirso" cx="48" cy="181.48" r="3.5" fill="white" stroke="#222" stroke-width="1.2"/>
+<circle id="node-valongo" cx="572" cy="73.37" r="3.5" fill="white" stroke="#222" stroke-width="1.2"/>
+<circle id="node-gondomar" cx="572" cy="103.78" r="3.5" fill="white" stroke="#222" stroke-width="1.2"/>
+<circle id="node-paredes" cx="572" cy="134.18" r="3.5" fill="white" stroke="#222" stroke-width="1.2"/>
+<circle id="node-porto-city" cx="310" cy="289.59" r="3.5" fill="white" stroke="#222" stroke-width="1.2"/>
+<circle id="node-gaia" cx="48" cy="505.82" r="3.5" fill="white" stroke="#222" stroke-width="1.2"/>
+<circle id="node-espinho" cx="48" cy="536.22" r="3.5" fill="white" stroke="#222" stroke-width="1.2"/>
+<circle id="node-santa-maria-da-feira" cx="48" cy="566.63" r="3.5" fill="white" stroke="#222" stroke-width="1.2"/>
+<circle id="node-andante-zones" cx="572" cy="505.82" r="3.5" fill="white" stroke="#222" stroke-width="1.2"/>
+<text x="54.5" y="76.07" font-family="Jost, sans-serif" font-size="10" stroke="white" stroke-width="2.8" stroke-linejoin="round" paint-order="stroke" fill="black">Maia</text>
+<text x="54.5" y="97.69" font-family="Jost, sans-serif" font-size="10" stroke="white" stroke-width="2.8" stroke-linejoin="round" paint-order="stroke" fill="black">Matosinhos</text>
+<text x="54.5" y="119.32" font-family="Jost, sans-serif" font-size="10" stroke="white" stroke-width="2.8" stroke-linejoin="round" paint-order="stroke" fill="black">Trofa</text>
+<text x="54.5" y="140.94" font-family="Jost, sans-serif" font-size="10" stroke="white" stroke-width="2.8" stroke-linejoin="round" paint-order="stroke" fill="black">Vila do Conde</text>
+<text x="54.5" y="162.56" font-family="Jost, sans-serif" font-size="10" stroke="white" stroke-width="2.8" stroke-linejoin="round" paint-order="stroke" fill="black">Póvoa de Varzim</text>
+<text x="54.5" y="184.18" font-family="Jost, sans-serif" font-size="10" stroke="white" stroke-width="2.8" stroke-linejoin="round" paint-order="stroke" fill="black">Santo Tirso</text>
+<text x="565.5" y="76.07" font-family="Jost, sans-serif" font-size="10" text-anchor="end" stroke="white" stroke-width="2.8" stroke-linejoin="round" paint-order="stroke" fill="black">Valongo</text>
+<text x="565.5" y="106.48" font-family="Jost, sans-serif" font-size="10" text-anchor="end" stroke="white" stroke-width="2.8" stroke-linejoin="round" paint-order="stroke" fill="black">Gondomar</text>
+<text x="565.5" y="136.88" font-family="Jost, sans-serif" font-size="10" text-anchor="end" stroke="white" stroke-width="2.8" stroke-linejoin="round" paint-order="stroke" fill="black">Paredes</text>
+<text x="310" y="303.79" font-family="Jost, sans-serif" font-size="10" text-anchor="middle" stroke="white" stroke-width="2.8" stroke-linejoin="round" paint-order="stroke" fill="black">Porto</text>
+<text x="310" y="315.64" font-family="Jost, sans-serif" font-size="8.5" text-anchor="middle" stroke="white" stroke-width="2.38" stroke-linejoin="round" paint-order="stroke" fill="#555">STCP + Metro · CP suburban</text>
+<text x="54.5" y="508.52" font-family="Jost, sans-serif" font-size="10" stroke="white" stroke-width="2.8" stroke-linejoin="round" paint-order="stroke" fill="black">Vila Nova de Gaia</text>
+<text x="54.5" y="538.92" font-family="Jost, sans-serif" font-size="10" stroke="white" stroke-width="2.8" stroke-linejoin="round" paint-order="stroke" fill="black">Espinho</text>
+<text x="54.5" y="569.33" font-family="Jost, sans-serif" font-size="10" stroke="white" stroke-width="2.8" stroke-linejoin="round" paint-order="stroke" fill="black">Santa Maria da Feira</text>
+<text x="565.5" y="502.77" font-family="Jost, sans-serif" font-size="10" text-anchor="end" stroke="white" stroke-width="2.8" stroke-linejoin="round" paint-order="stroke" fill="black">Zones Z2–Z9</text>
+<text x="565.5" y="514.61" font-family="Jost, sans-serif" font-size="8.5" text-anchor="end" stroke="white" stroke-width="2.38" stroke-linejoin="round" paint-order="stroke" fill="#555">one card, all operators</text>
+<text x="138.69" y="35.12" font-family="Jost, sans-serif" font-size="16" font-weight="bold" text-anchor="middle" fill="black">North</text>
+<text x="481.31" y="35.12" font-family="Jost, sans-serif" font-size="16" font-weight="bold" text-anchor="middle" fill="black">East</text>
+<text x="310" y="251.35" font-family="Jost, sans-serif" font-size="16" font-weight="bold" text-anchor="middle" fill="black">Porto</text>
+<text x="138.69" y="467.57" font-family="Jost, sans-serif" font-size="16" font-weight="bold" text-anchor="middle" fill="black">South</text>
+<text x="481.31" y="467.57" font-family="Jost, sans-serif" font-size="16" font-weight="bold" text-anchor="middle" fill="black">Andante</text>
+<g id="legend">
+<rect x="427.74" y="602" width="186.26" height="32" fill="white" stroke="#888"/>
+<text x="433.74" y="620.8" font-family="Jost, sans-serif" font-size="16" font-weight="bold" fill="#111">AMP coverage area</text>
+</g>
+</g>
+</svg>
