@@ -38,6 +38,12 @@ releases before it are described by their tags' messages.)
   `w:autoHyphenation` with `w:suppressAutoHyphens` and `w:lang`, both
   ways; LibreOffice keeps them on saving either again.
 
+### Changed
+
+- `dialect_spelling` says each kind of mark once, at its first block, with
+  how many blocks have it and the first five, instead of once a block: a
+  long book spelled the Markdown way throughout gave hundreds of lines.
+
 ## [0.13.0] - 2026-12-12
 
 ### Added

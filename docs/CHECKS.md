@@ -35,7 +35,7 @@ an error, `--ignore` drops it.
 | `list_continues` | warning | a list continuing one that does not exist |
 | `list_name_once` | warning | a named list used once |
 | `counter_once` | warning | a counter used once |
-| `dialect_spelling` | warning | a word in another dialect's spelling |
+| `dialect_spelling` | warning | a mark spelled in the other dialect (Markdown's `**bold**` or `~~strike~~` in a .dj, Djot's `{-strike-}` in a .md): each kind said once, at its first block, with how many blocks have it and the first five |
 | `glossary` | warning | a translation not using a glossary's term (`check --glossary`) |
 | `glossary_language` | warning | a glossary without the translation's language |
 | `overflow` | warning | a slide's text, or a fixed frame's, that does not fit |

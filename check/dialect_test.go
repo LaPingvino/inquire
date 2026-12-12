@@ -65,3 +65,33 @@ func TestNumberingWarnings(t *testing.T) {
 		}
 	}
 }
+
+// A book spelling bold the Markdown way throughout gets one warning a
+// kind, at its first block, with the count and the first few blocks.
+func TestDialectSpellingOnce(t *testing.T) {
+	var src strings.Builder
+	for range 40 {
+		src.WriteString("Some **bold** here.\n\n")
+	}
+	src.WriteString("And ~~gone~~.\n")
+	b, err := bundle.ParseAs(src.String(), bundle.Djot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []Problem
+	for _, p := range Run(b) {
+		if p.Code == "dialect_spelling" {
+			got = append(got, p)
+		}
+	}
+	if len(got) != 2 {
+		t.Fatalf("%d warnings: %v", len(got), got)
+	}
+	if !strings.Contains(got[0].Message, "(in 40 blocks: ") || !strings.HasSuffix(got[0].Message, ", …)") ||
+		!strings.HasPrefix(got[0].Message, "**x**") || strings.Count(got[0].Message, ",") != 5 {
+		t.Errorf("bold: %s at %s", got[0].Message, got[0].Address)
+	}
+	if strings.Contains(got[1].Message, "blocks") {
+		t.Errorf("strike once: %s", got[1].Message)
+	}
+}
