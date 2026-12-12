@@ -727,13 +727,41 @@ where the document is laid out:
 * `levels` — the heading levels it lists: `"1-3"` (the default), `"2-3"`,
   `"2"` (1 to 2);
 * `leaders` — what fills the room before a page number: `dots` (the
-  default), `middle-dots`, `dashes`, `line`, `none`;
+  default), `middle-dots`, `dashes`, `line`, `none`; several, one a
+  level from the first it lists (`leaders="none dots"`: parts without,
+  chapters with; the last for the levels after);
 * `title` — a title over the entries, in style `TOCHeading`; blocks inside
   the div print before it;
+* `separator` — an ornament: a line of text (`"✦ ✦ ✦"`, inline markup
+  allowed) in style `TOCSeparator` (centred by default), or `rule` for a
+  thematic break's rule; `separator-at` says where, any of `title` (under
+  the title), `groups` (before each entry of the highest level listed
+  but the first: between the parts), `end` (after the last entry);
+  `groups` by default;
 * on a heading: `toc=false` leaves it out; `toc-subtitle="…"` puts a line
-  under its entry (style `TOCSubtitle`, at its indent), the finding's
-  italic §§ ranges. Headings in frames, notes and speaker notes are not
-  listed.
+  under its entry (style `TOCSubtitle1`…`TOCSubtitle6` by the heading's
+  level when the sheet has it, else `TOCSubtitle`; at its indent), the
+  finding's italic §§ ranges. Headings in frames, notes and speaker
+  notes are not listed.
+
+How it looks is the styles': the title is `TOCHeading`, an entry
+`TOC1`–`TOC6` (its font, size, colour, indents, spacing), a subtitle as
+above, an ornament `TOCSeparator`, and two character styles when the
+sheet has them: `TOCPage` for the page numbers and `TOCLeader` for the
+leader (its colour, weight, size), each with a level's own over it
+(`TOCPage1`: the parts' numbers bold). The entries are links to their
+headings but print as their paragraph's text, as a word processor's do
+(not blue, not underlined).
+
+```toml
+[paragraph.TOCHeading]
+align = "center"
+color = "#8a6d1f"
+[character.TOCPage1]
+bold = true
+[character.TOCLeader]
+color = "#999999"
+```
 
 An entry is a paragraph in `TOC1`–`TOC6` (by level; Word's `toc 1`…,
 LibreOffice's `Contents 1`…): the heading's text with its number, linked
@@ -749,18 +777,26 @@ moving.
 | Format | Out | Read |
 |---|---|---|
 | PDF, PNG | the entries, linked, settled as above | — |
-| ODT | `text:table-of-content`: its source's `text:outline-level` (the level it lists up to), its title template, an entry template a level (link, chapter, text, right tab stop with `style:leader-char`, page number) LibreOffice updates it by; its body the entries as InQuire laid them out | the levels, title and leader from its source; the entries are made again |
-| DOCX | a content control of the "Table of Contents" gallery holding the title (`TOCHeading`) and a `TOC \o "from-to" \h \z \u` field whose result is the entries as InQuire laid them out, the headings bookmarked | the levels from the field, the title from the TOC Heading paragraph, the leader from the first entry's right tab |
-| LaTeX | `\tableofcontents` (its title as `\contentsname`, `tocdepth` the levels) | — |
+| ODT | `text:table-of-content`: its source's `text:outline-level` (the level it lists up to), its title template, an entry template a level (link, chapter, text, right tab stop with that level's `style:leader-char` and `TOCLeader`'s style, page number in `TOCPage`'s) LibreOffice updates it by; its index title the title and the ornament under it; its body the entries as InQuire laid them out (their links in `Index Link`, plain), ornaments and subtitles among them | the levels, title and leader from its source; the entries are made again |
+| DOCX | a content control of the "Table of Contents" gallery holding the title (`TOCHeading`), the ornament under it and a `TOC \o "from-to" \h \z \u` field whose result is the entries as InQuire laid them out (leader and page number runs in `TOCLeader` and `TOCPage`), the headings bookmarked | the levels from the field, the title from the TOC Heading paragraph, the leader from the first entry's right tab |
+| LaTeX | `\tableofcontents` (its title as `\contentsname`, `tocdepth` the levels); its look is the class's: leaders, subtitles, ornaments and the entry styles are not written | — |
 | RTF, DOC, SILE, SLA | the entries written out, with the pages InQuire's PDF has (said) | — |
 | HTML, EPUB, FB2, text, slides | the entries written out as links, no page numbers (said) | — |
 
 What ODT and DOCX cannot say rides along as custom properties
 (`inquire:toc:N`, the table of contents' attributes; `inquire:toc-heading:ID`,
 a heading's `toc` and `toc-subtitle`), read back onto the blocks; ODT also
-cannot start from a level other than 1 (DOCX can). A subtitle is a
-paragraph of the entries as written; Word and LibreOffice drop it when
-they update the table of contents. A patched office document (an import
+cannot start from a level other than 1 (DOCX can). A subtitle, and an
+ornament between the groups or at the end, is a paragraph of the
+entries as written; Word and LibreOffice drop them when they update the
+table of contents (the ornament under the title stays: it is outside the
+entries). An ODT's entry templates name the page numbers' and leaders'
+styles and each level's leader, which LibreOffice builds the entries by
+when it updates them (written as LibreOffice reads them; an update itself
+not checked); a DOCX's TOC field has no place for them, so Word drops them on an update, and LibreOffice does
+not show them in a DOCX at all (it shows the entries' paragraph styles;
+checked). Read back, the styles are styles and the attributes come from
+`inquire:toc:N`; the ornaments are made again, not read as blocks. A patched office document (an import
 kept with its package) keeps its own table of contents as it was, a
 passthrough block: it is not laid out in the PDF.
 
@@ -823,7 +859,7 @@ header-bold = true
 | `letter-spacing` (`"3pt"`, negative tightens) | `w:spacing w:val` in `w:rPr` (twips) | `fo:letter-spacing` | room after each character (PDF `Tc`), measured into line breaking; not in joined Arabic |
 | `background` | `w:shd` (a character style's and a span's in `w:rPr`) | `fo:background-color` (a character style's and a span's in `style:text-properties`) | box behind the block; on a character style or a span, a box behind its text (as tall as its letters, one a line it runs over) |
 | `padding` (one to four lengths, CSS order; a number is points) | a character style's: none, kept as the custom property `inquire:box:Style` ("1pt 4pt; 6pt", with the radius), read back; a table style's: `w:tblCellMar` | a character style's: as DOCX; a table style's: each cell's `fo:padding` | a character style's: room around its text inside its background, the left and right taken into the line (a pill); a box broken over lines closes on each with its padding and rounded ends (CSS's `box-decoration-break: clone`), as LibreOffice and Word draw a character background line by line (they have no padding or radius: kept as the custom property); a table style's: its cells' room inside their borders |
-| `radius` | none: kept with the padding (`inquire:box:Style`) | as DOCX | a character style's background box's corners rounded |
+| `radius` | none: kept with the padding (`inquire:box:Style`), the run's shading square; `convert` says it | as DOCX | a character style's background box's corners rounded |
 | `align` (left, center, right, justify) | `w:jc` | `fo:text-align` | alignment (justify sets as left) |
 | `space-before`, `space-after` | `w:spacing before/after` | `fo:margin-top/bottom` | gaps (at a page's top: §5, `space-at-top`) |
 | `leading` | `w:spacing line` exact (size × leading; at least that in a paragraph holding a picture) | `fo:line-height` exact (the same; `style:line-height-at-least` with a picture) | line height: size × leading |
@@ -838,6 +874,19 @@ header-bold = true
 | `lang` (a style's language, BCP 47; a block's `lang=` over it, the document's under) | `w:lang` in `w:rPr` | `fo:language`, `fo:country`, `fo:script` (one equal to the document's dropped on reading) | the language hyphenation goes by |
 | `page-break-before` | `w:pageBreakBefore` | `fo:break-before="page"` | new page/frame |
 | `outline-level` | `w:outlineLvl` | `style:default-outline-level` | headings only make the PDF outline **[designed: by level]** |
+
+A pill in ODT and DOCX stays a run's shading, square and tight. Neither
+format can round or pad a run's background. ODF's `draw:rect` with
+`draw:corner-radius`, anchored as a character, and Word's inline
+`roundRect` text box would draw a rounded pill (the ODF one checked in
+LibreOffice, with a fixed size; the Word one not tried). Both were turned
+down as a judgement, not a measured failure. They take the text out of
+its line, so it cannot wrap (a pill over two lines). Its fill is the
+shape's, so an edit to the character style no longer reaches it. Its
+text becomes a text box's, which other programs handle less well than
+a run. Losing the corners is the smaller loss (principle 7). The padding and
+radius are kept in `inquire:box:Style` and read back, and `convert` says
+the loss.
 
 Lengths take `pt`, `cm`, `mm`, `in`, `px` (1/96 in); a bare number is
 points. Colours are `#rrggbb` (or `#rgb`), or a press's inks as
@@ -1260,7 +1309,11 @@ shape kept. A text box whose file gives no size is as wide as its text,
 at most the column, and grows with it (written anew: the column's
 width), never a zero-wide box.
 * `page-break-before` (or `{.PageBreak}`) moves to the next page;
-  `frame-break` to the next frame in the chain. `{.PageBreak}` on a div
+  `frame-break` to the next frame in the chain. `PageBreak` is a class
+  but no style: a `{.PageBreak}` line before a block with a style of its
+  own (`{.PageBreak}` then `# Title {.Part}`) gives the block both, the
+  break and the style (the block's style is its first class that is not
+  `PageBreak`). `{.PageBreak}` on a div
   breaks before its first block; an empty `::: {.PageBreak}` div before
   what follows it. ODT and DOCX write it as the paragraph's
   `fo:break-before="page"` / `w:pageBreakBefore` (a div's on its first

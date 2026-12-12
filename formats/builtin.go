@@ -334,10 +334,10 @@ func writeLaTeX(b *bundle.Bundle, w io.Writer, opt Options) error {
 // lossyODT, lossyDOCX: the limits of a frame chain in a word processor
 // (docs/DESIGN.md §5), said by convert where they apply (WriteLosses).
 var (
-	lossyODT  = []string{office.ChainFixedLoss, office.ChainKeptLoss}
+	lossyODT  = []string{office.ChainFixedLoss, office.ChainKeptLoss, office.BoxLoss}
 	lossyDOCX = []string{office.ChainFixedLoss, office.ChainKeptLoss, office.ChainNotesLoss, office.ChainNotesKeptLoss,
 		"a frame placed on a page keeps its place, not its page number (Word anchors it in a paragraph): read back, it goes with its paragraph",
-		WeightLoss}
+		WeightLoss, office.BoxLoss}
 )
 
 // WeightLoss is what DOCX does with a font weight: Word has bold only, so

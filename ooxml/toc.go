@@ -39,6 +39,11 @@ func (w *writer) tocXML(b *model.Block) string {
 		w.useStyle(style.Paragraph, "TOCHeading")
 		s.WriteString(`<w:p><w:pPr><w:pStyle w:val="TOCHeading"/></w:pPr>` + w.inlines([]model.Inline{model.T(t.Title)}) + `</w:p>`)
 	}
+	if sep := render.TOCTitleSeparator(b); sep != nil { // (before the field: Word keeps it when it updates the entries)
+		for _, u := range unitsOf(sep) {
+			s.WriteString(w.unitXML(u, nil))
+		}
+	}
 	begin := `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> TOC \o "` +
 		strconv.Itoa(t.From) + "-" + strconv.Itoa(t.To) + `" \h \z \u </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>`
 	end := `<w:r><w:fldChar w:fldCharType="end"/></w:r>`
@@ -107,6 +112,7 @@ func (r *reader) tocBlock(sdt *office.Node) *model.Block {
 			}
 		}
 	}
+	b.Children = office.TOCWithoutOrnament(b.Children, r.props, r.tocs, tocOrnament)
 	setTOCAttrs(&b.Attr, from, to, title, leader)
 	b.Attr = office.TOCMerged(b.Attr, r.props, r.tocs)
 	return b
@@ -154,4 +160,10 @@ func findAll(n *office.Node, local string) []*office.Node {
 	}
 	walk(n)
 	return out
+}
+
+// tocOrnament reports whether a block read under a table of contents'
+// title may be its separator (a paragraph in TOCSeparator, a rule).
+func tocOrnament(b *model.Block) bool {
+	return b.Kind == model.Break || b.Kind == model.Para && b.Attr.Style() == model.TOCSeparatorStyle
 }

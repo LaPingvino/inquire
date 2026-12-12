@@ -104,7 +104,8 @@ var Codes = func() map[string]CodeInfo {
 		{"header_at_foot", Warning, "layout", "a table's header row alone at a page's foot, its first row on the next"},
 		{"widow_line", Warning, "layout", "a paragraph's lines at a page's top fewer than its widows: layout could not keep them"},
 		{"orphan_line", Warning, "layout", "a paragraph's lines at a page's foot fewer than its orphans: layout could not keep them"},
-		{"sparse_page", Warning, "layout", "a page whose text fills less than [check] min-fill (30%) of it, not allowed by sparse-pages"},
+		{"sparse_page", Warning, "layout", "a page whose text (with its own frames' content) fills less than [check] min-fill (30%) " +
+			"of it, not allowed by sparse-pages"},
 		{CodeLowResolution, Warning, "print", "a picture under the profile's resolution (300 dpi) at its placed size"},
 		{CodeInBleed, Warning, "print", "ink in the bleed that does not reach the trim (cut off, or a hairline left)"},
 		{CodeOutsideSafe, Warning, "print", "ink between the trim and the safe margin, which a cut may take"},

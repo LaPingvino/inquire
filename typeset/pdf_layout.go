@@ -180,8 +180,12 @@ type Layout struct {
 	Started func(mark string, n int, top bool)
 	// Filled is told, when page n's flowing text is done, the height the
 	// text took in its frames and the room left at the foot of its last
-	// frame, in points.
-	Filled func(n int, used, free float64)
+	// frame, in points; with the height of the page's frames (uncut by
+	// floats, summed) its own floats' content and the text cover together
+	// when a float has content there (covered; else 0) and the frames'
+	// height (area): a page set in frames is full though its flowing
+	// text is empty.
+	Filled func(n int, used, free, covered, area float64)
 	// Floats are page n's floats (frames anchored to the page), placed
 	// when it starts: the text flows around them.
 	Floats func(n int) []*Float
@@ -257,8 +261,9 @@ func (p *pdfWriter) filled() {
 	if !p.atTop {
 		used += p.y - p.top
 	}
-	l.Filled(p.textPage(), used, max(p.limit()-p.y, 0))
-	p.usedPage = 0
+	covered, area := p.covered()
+	l.Filled(p.textPage(), used, max(p.limit()-p.y, 0), covered, area)
+	p.usedPage, p.inked, p.bands = 0, nil, nil
 }
 
 // startPage sets the page's first frame and draws what is under its
@@ -298,6 +303,7 @@ func (p *pdfWriter) setFrame(f Frame) {
 func (p *pdfWriter) advance(asked bool) {
 	if p.frame+1 < len(p.frames) && !p.atTop {
 		p.usedPage += p.y - p.top
+		p.bands = append(p.bands, p.band())
 	}
 	p.finishPage() // this frame's notes at its foot
 	if p.frame+1 < len(p.frames) {

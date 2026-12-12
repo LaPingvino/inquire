@@ -216,6 +216,16 @@ func startKey(b *model.Block) string {
 	return string(t[:min(len(t), 60)])
 }
 
+// leading is the block a div starts with (its first block's, down to one
+// that is no div): where a part set on the div starts, the block an
+// office document has once the div is gone.
+func leading(b *model.Block) *model.Block {
+	for b.Kind == model.Div && len(b.Children) > 0 {
+		b = b.Children[0]
+	}
+	return b
+}
+
 // RunningOut is the custom property keeping the running content (none
 // when there is none).
 func RunningOut(b *bundle.Bundle, s *style.Sheet) []Prop {
@@ -235,7 +245,7 @@ func RunningOut(b *bundle.Bundle, s *style.Sheet) []Prop {
 			side = string(br.Side())
 		}
 		if part != "" || side != "" {
-			k.Starts = append(k.Starts, runningStart{startKey(bl), part, side})
+			k.Starts = append(k.Starts, runningStart{startKey(leading(bl)), part, side})
 		}
 	}
 	for _, name := range s.Names(style.Paragraph) {
@@ -357,7 +367,7 @@ func placeStarts(blocks []*model.Block, starts []runningStart) []string {
 	for _, st := range starts {
 		at := -1
 		for i := from; i < len(blocks); i++ {
-			if startKey(blocks[i]) == st.Text {
+			if startKey(blocks[i]) == st.Text || startKey(leading(blocks[i])) == st.Text {
 				at = i
 				break
 			}

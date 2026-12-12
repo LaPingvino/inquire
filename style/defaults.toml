@@ -167,6 +167,15 @@ color = "#444444"
 space-before = "0pt"
 space-after = "3pt"
 
+# a table of contents' ornament (separator="✦"): between its groups,
+# under its title, after its end
+[paragraph.TOCSeparator]
+based-on = "Normal"
+align = "center"
+space-before = "3pt"
+space-after = "6pt"
+keep-with-next = true
+
 [paragraph.SlideTitle]
 based-on = "Normal"
 size = 32

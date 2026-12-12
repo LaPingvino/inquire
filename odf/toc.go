@@ -35,18 +35,19 @@ func (w *writer) tocXML(b *model.Block) string {
 	title := w.tocStyle("TOCHeading")
 	s.WriteString(`<text:index-title-template text:style-name="` + office.Attr(title) + `">` + textXML(t.Title, true) +
 		`</text:index-title-template>`)
-	leader := ""
-	if t.Leader != "" {
-		leader = ` style:leader-char="` + office.Attr(t.Leader) + `"`
-	}
 	for lv := 1; lv <= t.To; lv++ {
+		para, _, page, lead := model.TOCLook(lv, w.b.Styles.Has)
+		leader := ""
+		if l := t.LeaderAt(lv); l != "" {
+			leader = ` style:leader-char="` + office.Attr(l) + `"`
+		}
 		fmt.Fprintf(&s, `<text:table-of-content-entry-template text:outline-level="%d" text:style-name="%s">`+
 			`<text:index-entry-link-start/><text:index-entry-chapter/><text:index-entry-text/>`+
-			`<text:index-entry-tab-stop style:type="right"%s/><text:index-entry-page-number/><text:index-entry-link-end/>`+
-			`</text:table-of-content-entry-template>`, lv, office.Attr(w.tocStyle(fmt.Sprintf("TOC%d", lv))), leader)
+			`<text:index-entry-tab-stop style:type="right"%s%s/><text:index-entry-page-number%s/><text:index-entry-link-end/>`+
+			`</text:table-of-content-entry-template>`, lv, office.Attr(w.tocStyle(para)), leader, w.tocCharStyle(lead), w.tocCharStyle(page))
 	}
 	s.WriteString(`</text:table-of-content-source><text:index-body>`)
-	if len(b.Children) > 0 || t.Title != "" {
+	if len(b.Children) > 0 || t.Title != "" || render.TOCTitleSeparator(b) != nil {
 		s.WriteString(`<text:index-title text:name="` + office.Attr(name) + `_Head">`)
 		for _, c := range b.Children {
 			for _, u := range unitsOf(c) {
@@ -56,11 +57,24 @@ func (w *writer) tocXML(b *model.Block) string {
 		if t.Title != "" {
 			s.WriteString(`<text:p text:style-name="` + office.Attr(title) + `">` + textXML(t.Title, true) + `</text:p>`)
 		}
+		if sep := render.TOCTitleSeparator(b); sep != nil {
+			for _, u := range unitsOf(sep) {
+				s.WriteString(w.unitXML(u, nil))
+			}
+		}
 		s.WriteString(`</text:index-title>`)
 	}
+	w.tocLinks = true
 	for _, e := range render.TOCEntries(w.b, b, w.tocPages, true) {
+		if e.Kind != model.Para { // an ornament's rule
+			for _, u := range unitsOf(e) {
+				s.WriteString(w.unitXML(u, nil))
+			}
+			continue
+		}
 		s.WriteString(w.para(unit{b: e}, nil))
 	}
+	w.tocLinks = false
 	s.WriteString(`</text:index-body></text:table-of-content>`)
 	return s.String()
 }
@@ -69,6 +83,16 @@ func (w *writer) tocXML(b *model.Block) string {
 func (w *writer) tocStyle(name string) string {
 	w.useStyle(style.Paragraph, name)
 	return w.xname(style.Paragraph, name)
+}
+
+// tocCharStyle is an entry template element's character style (a
+// leader's, a page number's) as its attribute, marked used ("": none).
+func (w *writer) tocCharStyle(name string) string {
+	if name == "" {
+		return ""
+	}
+	w.useStyle(style.Character, name)
+	return ` text:style-name="` + office.Attr(w.xname(style.Character, name)) + `"`
 }
 
 // tocItem reads a table of contents as a toc block: the levels its
@@ -107,8 +131,10 @@ func (r *reader) tocItem(e *office.Node) item {
 	b.Attr = office.TOCMerged(b.Attr, r.props, r.tocs)
 	if body := e.Child(Text, "index-body"); body != nil {
 		if head := body.Child(Text, "index-title"); head != nil {
+			titled := false
 			for _, c := range head.Elements() {
-				if c.Is(Text, "p") && strings.TrimSpace(c.InnerText()) == title {
+				if c.Is(Text, "p") && strings.TrimSpace(c.InnerText()) == title && !titled {
+					titled = true
 					continue // its title
 				}
 				it := r.element(c)
@@ -116,7 +142,14 @@ func (r *reader) tocItem(e *office.Node) item {
 					b.Children = append(b.Children, it.block)
 				}
 			}
+			b.Children = office.TOCWithoutOrnament(b.Children, r.props, r.tocs, tocOrnament)
 		}
 	}
 	return item{el: e, kind: "toc", block: b}
+}
+
+// tocOrnament reports whether a block read under a table of contents'
+// title may be its separator (a paragraph in TOCSeparator, a rule).
+func tocOrnament(b *model.Block) bool {
+	return b.Kind == model.Break || b.Kind == model.Para && b.Attr.Style() == model.TOCSeparatorStyle
 }

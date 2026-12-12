@@ -5,6 +5,7 @@
 package model
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -23,13 +24,62 @@ type Attr struct {
 // Empty reports whether the attribute set says nothing.
 func (a Attr) Empty() bool { return len(a.Classes) == 0 && a.ID == "" && len(a.KV) == 0 }
 
-// Style is the first class: the named paragraph or character style.
+// Style is the first class: the named paragraph or character style. A
+// class that only marks a break (PageBreak) is passed over when a style
+// follows it: a standalone {.PageBreak} line before a block with a
+// style of its own ({.PageBreak} then # Title {.Part}) gives the block
+// both, the break and its style.
 func (a Attr) Style() string {
-	if len(a.Classes) == 0 {
-		return ""
+	if i := a.styleAt(); i >= 0 {
+		return a.Classes[i]
 	}
-	return a.Classes[0]
+	return ""
 }
+
+// styleAt is the index of the class Style names (-1: none).
+func (a Attr) styleAt() int {
+	for i, c := range a.Classes {
+		if c != PageBreakClass || i == len(a.Classes)-1 {
+			return i
+		}
+	}
+	return -1
+}
+
+// Unstyled are the classes but the one Style names (a copy).
+func (a Attr) Unstyled() []string {
+	i := a.styleAt()
+	if i < 0 {
+		return nil
+	}
+	out := append([]string{}, a.Classes[:i]...)
+	return append(out, a.Classes[i+1:]...)
+}
+
+// SetStyle makes s the style class in place of the one Style names ("":
+// none), the other classes kept (a PageBreak, which is no style, too).
+func (a *Attr) SetStyle(s string) {
+	var rest []string
+	at := a.styleAt()
+	for i, c := range a.Classes {
+		if i != at || c == PageBreakClass {
+			rest = append(rest, c)
+		}
+	}
+	if s == "" {
+		a.Classes = rest
+		return
+	}
+	n := 0 // (after a PageBreak, as written)
+	if len(rest) > 0 && rest[0] == PageBreakClass {
+		n = 1
+	}
+	a.Classes = slices.Concat(rest[:n], []string{s}, rest[n:])
+}
+
+// PageBreakClass is the class that starts a block on a new page.
+const PageBreakClass = "PageBreak"
+
 
 // Get is the value of key ("" if absent).
 func (a Attr) Get(key string) string {

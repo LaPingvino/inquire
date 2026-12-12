@@ -98,3 +98,17 @@ func TestSpaceBeforeAtPageTop(t *testing.T) {
 		}
 	}
 }
+
+// A standalone {.PageBreak} line before a block with a style of its own
+// gives the block both: the style's space-before is kept at the new
+// page's top, for a heading and a paragraph (finding 096: the break
+// class was taken for the style, the space lost).
+func TestSpaceBeforeAfterPageBreakLine(t *testing.T) {
+	_, at, _ := startsPage(t, spaceTopPages(t, "PLAIN\n"), "PLAIN")
+	pages := spaceTopPages(t, "Start.\n\n{.PageBreak}\n\n# HEADING {.Pushed}\n\nBody.\n\n{.PageBreak}\n\n{.Pushed}\nPARAGRAPH\n")
+	for i, s := range []string{"HEADING", "PARAGRAPH"} {
+		if pg, y, first := startsPage(t, pages, s); pg != i+1 || !first || y < at+143.5 || y > at+144.5 {
+			t.Errorf("%s after {.PageBreak}: page %d, y %.1f; want page %d, y %.1f", s, pg, y, i+1, at+144)
+		}
+	}
+}

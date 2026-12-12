@@ -5,6 +5,71 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+### Added
+
+- A table of contents can be styled to stand in for a hand-made contents
+  page (finding 096's "TOC styling"; docs/DESIGN.md §3.10):
+  - character styles `TOCPage` and `TOCLeader` for the page numbers and
+    the leaders, with a level's own over them (`TOCPage1`…);
+  - `TOCSubtitle1`…`TOCSubtitle6` for a level's subtitles;
+  - `leaders="none dots"`: a leader for each level;
+  - `separator="✦ ✦ ✦"` (or `rule`): an ornament in `TOCSeparator`
+    between the parts, with `separator-at` putting it under the title or
+    after the end too.
+
+  ODT names the styles and each level's leader in its entry templates,
+  and puts the title's ornament in the index title. DOCX puts the
+  title's ornament before the TOC field, and its entries' leader and
+  page runs in their styles. Both were checked in LibreOffice, and both
+  read back. Word and LibreOffice drop the ornaments between the entries
+  when they update (as with subtitles), and a DOCX's runs lose their
+  styles (LibreOffice does not show them; Word drops them on an update).
+
+### Fixed
+
+- A table of contents' entries print as their paragraph's text, no
+  longer blue and underlined like a web link (they still link to their
+  headings), as Word's and LibreOffice's do. In ODT their links are in
+  `Index Link`, so LibreOffice shows them plain too.
+- `sparse_page` counts a page's own anchored frames with its text
+  (finding 094 §1: a planner set in frames had 75 of 76 pages said 0%
+  full): a painted frame (background, border, picture) or one holding
+  frames for its whole box, an unpainted one for its text's height, where
+  each stands in the text area. Frames on every page and a master's are
+  furniture, not counted (they would hide a page really left short).
+  `render --json`'s pages say it as `covered_pt` of `area_pt`.
+- `low_contrast` leaves text meant not to be seen (finding 094 §2: white
+  1pt anchors for page breaks, a permanent false warning): `[check]
+  invisible-styles = ["Anchor", "Hidden"]` names such styles (the
+  warning on a style says the line to add), and a style 2pt or smaller
+  is left by itself, as no one reads it whatever its colour. Real low
+  contrast (gold headings on white) is still said.
+- A `{.PageBreak}` line before a block with a style of its own
+  (`# Title {.Gap}`, `{.Gap}` paragraph) no longer takes that style's
+  place (finding 096): the two attribute sets merge, and the break class
+  came first, so it was read as the block's style and the block fell
+  back to Heading 1 or Body, its space-before lost. `PageBreak` is now
+  passed over for the style, so the 0.15.0 promise holds: the style's
+  space-before stands at the new page's top. ODT and DOCX write the
+  block's style with the break, read back as both classes; LibreOffice
+  keeps the space at the page's top in the ODT, but drops it in the DOCX
+  (after `page-break-before` too, as in 0.15.0; Word not checked).
+- `part=` on a div (`::: {part=front}`) starts the part at the div's
+  first block (finding 095: the numbering worked, but its headings'
+  table of contents entries said page 0, the div's telling of its part
+  overwriting the heading's). ODT and DOCX keep it on that first block,
+  read back there (it was dropped, said, as its block's text no longer
+  matched).
+- `convert` to ODT and DOCX says a pill's loss (finding 096's "square
+  native pills"): a character style's padding and radius are drawn
+  square and tight, as a run's shading, kept in `inquire:box:Style` and
+  read back as before, but no longer silently. A rounded inline shape
+  (ODF `draw:rect` with `draw:corner-radius`, checked rounded in
+  LibreOffice; Word's inline `roundRect` text box, not tried) was not
+  taken. That is a judgement: it takes the text out of its line (it
+  cannot wrap, the style's background no longer reaches it, and the text
+  becomes a text box's) (docs/DESIGN.md §4.1).
+
 ## [0.15.0] - 2026-12-12
 
 ### Added

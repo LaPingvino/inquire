@@ -151,6 +151,44 @@ func TestSparsePage(t *testing.T) {
 	}
 }
 
+// A page whose content sits in its own anchored frames is not sparse
+// (finding 094 §1: a planner's frame pages said 0% full); a frame with
+// little in it, unpainted, counts only its text.
+func TestSparsePageFrames(t *testing.T) {
+	frame := func(h, extra string) string {
+		return "[[layout.frames]]\nname = \"P2\"\nanchor = \"page\"\npage = 2\nx = \"20pt\"\ny = \"68pt\"\nw = \"248pt\"\nh = \"" + h + "\"\n" + extra
+	}
+	src := func(fr, body string) string {
+		return "+++\n[layout.page]\npaper = \"288pt×288pt\"\nmargins = \"20pt\"\n" + fr + "+++\n" + lorem + "\n\n::: {frame=P2}\n" + body + "\n:::\n\n{.PageBreak}\nTwo.\n\n{.PageBreak}\nEnd.\n"
+	}
+	sparseOn2 := func(ps []check.Problem) bool {
+		for _, p := range ps {
+			if p.Code == CodeSparsePage && p.Page == 2 {
+				return true
+			}
+		}
+		return false
+	}
+	if ps := run(t, src(frame("200pt", ""), lorem+"\n\n"+lorem+"\n\n"+lorem+"\n\n"+lorem), nil, layoutProfile); sparseOn2(ps) {
+		t.Errorf("a page full of its frame's text said sparse: %+v", ps)
+	}
+	if ps := run(t, src(frame("200pt", "background = \"#eeeeee\"\n"), "Short."), nil, layoutProfile); sparseOn2(ps) {
+		t.Errorf("a painted full-page frame said sparse: %+v", ps)
+	}
+	if ps := run(t, src(frame("200pt", ""), "Short."), nil, layoutProfile); !sparseOn2(ps) {
+		t.Errorf("an unpainted frame with one line made its page full: %+v", ps)
+	}
+	// a frame on every page is furniture: its first page is not full by it
+	if ps := run(t, src(frame("200pt", "background = \"#eeeeee\"\npages = \"all\"\nwrap = \"through\"\n"), "Short."), nil, layoutProfile); !sparseOn2(ps) {
+		t.Errorf("a frame on every page made a page full: %+v", ps)
+	}
+	// a frame holding frames counts whole
+	inner := "[[layout.frames]]\nname = \"In\"\nanchor = \"paragraph\"\nw = \"100pt\"\nh = \"150pt\"\nbackground = \"#cccccc\"\n"
+	if ps := run(t, src(frame("200pt", "")+inner, "::: {frame=In}\nIn.\n:::\n"), nil, layoutProfile); sparseOn2(ps) {
+		t.Errorf("a frame of frames said sparse: %+v", ps)
+	}
+}
+
 // A cell's word wider than its column (a declared width) is said once a
 // column, with its pages; every check says it, no profile needed.
 func TestCellOverflow(t *testing.T) {

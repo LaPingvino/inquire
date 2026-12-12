@@ -479,7 +479,13 @@ var displayNames = map[string]string{"Heading1": "Heading 1", "Heading2": "Headi
 // extraStyles are styles the writer uses that styles.toml has no word
 // for.
 const extraStyles = `<style:style style:name="HorizontalLine" style:display-name="Horizontal Line" style:family="paragraph">` +
-	`<style:paragraph-properties fo:border-bottom="0.5pt solid #808080" fo:padding="0pt" fo:margin-bottom="6pt"/></style:style>`
+	`<style:paragraph-properties fo:border-bottom="0.5pt solid #808080" fo:padding="0pt" fo:margin-bottom="6pt"/></style:style>` +
+	`<style:style style:name="` + indexLink + `" style:display-name="Index Link" style:family="text"/>`
+
+// indexLink is the text style of a table of contents' links: none of
+// its own, so they print as the entry around them (LibreOffice's "Index
+// Link"; without it a link prints as an Internet link, blue).
+const indexLink = "Index_20_Link"
 
 // stylesXML is a fresh styles.xml: the sheet's styles, the page.
 func stylesXML(s *style.Sheet, page, lang, masters, outline string) []byte {

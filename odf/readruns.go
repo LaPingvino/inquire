@@ -178,7 +178,7 @@ var namedMarks = map[string]model.InlineKind{"Emphasis": model.Emph, "Strong_20_
 	"Superscript": model.Sup, "Strikeout": model.Strike, "Strikethrough": model.Strike}
 
 // styles that only dress links or notes
-var linkStyles = map[string]bool{"Internet_20_link": true, "Visited_20_Internet_20_Link": true, "Definition": true,
+var linkStyles = map[string]bool{"Internet_20_link": true, "Visited_20_Internet_20_Link": true, "Definition": true, indexLink: true,
 	"Footnote_20_anchor": true, "Footnote_20_Symbol": true, "Footnote_20_Characters": true}
 
 // spanMarks are the marks a text style gives: its properties when it is

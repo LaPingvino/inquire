@@ -128,10 +128,7 @@ func writeBlock(b *strings.Builder, bl *model.Block, indent, lead string) {
 	case model.Div:
 		name := bl.Attr.Style()
 		rest := bl.Attr
-		rest.Classes = append([]string{}, bl.Attr.Classes...)
-		if name != "" {
-			rest.Classes = rest.Classes[1:]
-		}
+		rest.Classes = bl.Attr.Unstyled()
 		h := lead + ":::"
 		if name != "" {
 			h += " " + name

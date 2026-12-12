@@ -342,7 +342,7 @@ func (r *reader) auto(key string) *office.Node {
 }
 
 // plumbing styles: what the writer adds that styles.toml has no word for
-var plumbing = map[string]bool{"HorizontalLine": true}
+var plumbing = map[string]bool{"HorizontalLine": true, indexLink: true}
 
 func (r *reader) readPage(pp *office.Node) {
 	if pp == nil {
