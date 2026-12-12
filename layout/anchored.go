@@ -264,6 +264,9 @@ func writeFrame(b *strings.Builder, f Frame) {
 	if f.Rotate != 0 {
 		fmt.Fprintf(b, "rotate = %s\n", strconv.FormatFloat(float64(f.Rotate), 'f', -1, 64))
 	}
+	if f.Clip != nil {
+		fmt.Fprintf(b, "clip = %t\n", *f.Clip)
+	}
 	if s, ok := f.Margin.(string); ok {
 		kv(b, "margin", s)
 	}

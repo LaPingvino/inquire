@@ -5,6 +5,19 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+### Added
+
+- Frames cut their text at their edges in the PDF and its PNG (finding
+  091 §3: a frame's text painted on past its foot): what does not fit is
+  not printed, `check`'s `overflow` still says it, and the frame's border
+  is drawn over. `clip = false` on an anchored frame prints it.
+  ODT writes `style:overflow-behavior="clip"`, DOCX
+  `vertOverflow`/`horzOverflow="clip"`, which LibreOffice was checked to
+  cut at; `clip = false` is DOCX's `"overflow"` and an ODT custom
+  property (ODF has no such frame), both read back, the loss said
+  (LibreOffice cuts the text either way). A master's fixed frames are not
+  cut.
+
 ### Changed
 
 - A paragraph of underscores only (three or more) is a writing line, text

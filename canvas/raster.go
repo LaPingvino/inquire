@@ -103,23 +103,46 @@ func (r *Rasterizer) paintMarks(img *image.RGBA, p DrawnPage, marks []Mark, scal
 		case Image:
 			r.image(img, m, scale)
 		case Turn:
-			depth, j := 1, i+1
-			for ; j < len(marks) && depth > 0; j++ {
-				switch marks[j].(type) {
+			end, next := matching(marks, i, func(m Mark) int {
+				switch m.(type) {
 				case Turn:
-					depth++
+					return 1
 				case TurnEnd:
-					depth--
+					return -1
 				}
-			}
-			end := j
-			if depth == 0 {
-				end = j - 1 // (the TurnEnd)
-			}
+				return 0
+			})
 			r.paintTurned(img, p, marks[i+1:end], m, scale)
-			i = j - 1
+			i = next - 1
+		case Clip:
+			end, next := matching(marks, i, func(m Mark) int {
+				switch m.(type) {
+				case Clip:
+					return 1
+				case ClipEnd:
+					return -1
+				}
+				return 0
+			})
+			r.paintClipped(img, p, marks[i+1:end], m, scale)
+			i = next - 1
 		}
 	}
+}
+
+// matching is where the marks a start mark (marks[i]) opens end (the
+// index of its end mark, or len(marks)) and the index after that: step
+// says +1 for a start of the kind, -1 for an end.
+func matching(marks []Mark, i int, step func(Mark) int) (end, next int) {
+	depth, j := 1, i+1
+	for ; j < len(marks) && depth > 0; j++ {
+		depth += step(marks[j])
+	}
+	end = j
+	if depth == 0 {
+		end = j - 1 // (the end mark)
+	}
+	return end, j
 }
 
 func (r *Rasterizer) box(img *image.RGBA, b Box, scale float64) {

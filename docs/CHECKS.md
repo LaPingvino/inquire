@@ -38,7 +38,7 @@ an error, `--ignore` drops it.
 | `dialect_spelling` | warning | a mark spelled in the other dialect (Markdown's `**bold**` or `~~strike~~` in a .dj, Djot's `{-strike-}` in a .md): each kind said once, at its first block, with how many blocks have it and the first five |
 | `glossary` | warning | a translation not using a glossary's term (`check --glossary`) |
 | `glossary_language` | warning | a glossary without the translation's language |
-| `overflow` | warning | a slide's text, or a fixed frame's, that does not fit |
+| `overflow` | warning | a slide's text, or a frame's, that does not fit (an anchored frame's text past its foot is cut there in the PDF unless the frame says `clip = false`) |
 | `render_failed` | error | the document could not be laid out |
 | `unknown_property` | warning | a style property InQuire does not have: ignored; the message names the one meant (`break-before` → `page-break-before`, `colour` → `color`) |
 | `table_only_property` | warning | `border` or `header-bold` on a paragraph or character style: only table styles draw them |

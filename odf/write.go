@@ -158,7 +158,8 @@ func WriteLosses(b *bundle.Bundle) []string {
 		}
 	}
 	return slices.Concat(office.ChainLosses(b, patched, false), office.MarginLosses(b, patched), office.RunningLosses(b, regions, patched),
-		office.TurnLosses(b), render.WritingLineLosses(b))
+		office.TurnLosses(b), render.WritingLineLosses(b),
+		office.ClipLosses(b.Layout, "an ODF frame cuts its text at its edges (kept as a custom property, read back)"))
 }
 
 func (w *writer) useStyle(fam, name string) {
@@ -362,7 +363,7 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 		{Name: "styles.xml", Data: stylesXML(w.sheet, layouts+regionAutos, w.b.Meta.Lang, masters, w.outlineXML())},
 		{Name: "meta.xml", Data: metaXML(b.Meta,
 			slices.Concat(office.Props(b), regionProps, office.LeadingMarks(w.sheet), office.BoxMarks(w.sheet, true),
-				office.LiftedProps(w.lifted), stacked, office.RunningOut(b, w.sheet)))},
+				office.LiftedProps(w.lifted), stacked, office.RunningOut(b, w.sheet), clipProps(b.Layout)))},
 	}
 	parts = append(parts, w.newMedia...)
 	parts = append(parts, regionMedia...)

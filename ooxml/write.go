@@ -128,7 +128,8 @@ func ExportWarn(b *bundle.Bundle, out io.Writer, warn func(loss string)) error {
 // warnings): its frame chain's limits.
 func WriteLosses(b *bundle.Bundle) []string {
 	out := slices.Concat(office.ChainLosses(b, patchable(b), true), office.MarginLosses(b, patchable(b)),
-		office.RunningLosses(b, hasRegions(b), patchable(b)), office.TurnLosses(b), render.WritingLineLosses(b))
+		office.RunningLosses(b, hasRegions(b), patchable(b)), office.TurnLosses(b), render.WritingLineLosses(b),
+		office.ClipLosses(b.Layout, `written as DrawingML's vertOverflow="overflow"; LibreOffice cuts it at the frame's edges all the same`))
 	if office.HasMainFlow(b.Layout) && len(office.Sections(b, b.Styles)) > 1 {
 		out = append(out, "the text runs in a frame chain: its sections (parts, recto and verso starts, openings) are not written")
 	}

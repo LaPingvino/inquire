@@ -75,6 +75,11 @@ type Frame struct {
 	// X, Y, W, H are the box it covers on the page, its text set in that
 	// box turned. 90 or "90deg"
 	Rotate Angle `toml:"rotate,omitempty"`
+	// Clip: false prints what runs past the frame's edges (its text's
+	// last lines past its foot); unset or true, what does not fit is cut
+	// at its edges, as print layout does (check's text_overflow still
+	// says it). A master's fixed frames are not clipped.
+	Clip *bool `toml:"clip,omitempty"`
 }
 
 // Angle is an angle in degrees: a number, or a string with deg (or

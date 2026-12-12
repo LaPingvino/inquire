@@ -1136,6 +1136,15 @@ radius = "0.3cm"       # rounded corners (DOCX: a roundRect shape; ODT: a text f
                        # table after a paragraph in one box holding all the text, as
                        # 0.9.0 wrote it); read back as the frame, 0.9.0's form too)
 margin = "0.2cm"       # the space kept around it when text wraps
+clip = false           # print its text past its edges; by default (true) what
+                       # does not fit is cut at the frame's edges in the PDF, as
+                       # print layout does, and check's overflow still says it.
+                       # ODT style:overflow-behavior="clip", DOCX vertOverflow/
+                       # horzOverflow="clip" (LibreOffice cuts either way); false:
+                       # DOCX "overflow", ODT a custom property inquire:clip:Name
+                       # (ODF has no frame whose text runs past it), both read
+                       # back, the loss said. A master's fixed frames are not cut;
+                       # a rounded frame is cut at its square box.
 ```
 
 ```djot

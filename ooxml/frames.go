@@ -250,6 +250,10 @@ func shapeLook(lf *layout.Frame, d *office.Node) {
 			lf.Rotate = layout.Angle(q) // text set across: a quarter turn
 		}
 		lf.Grow = bp.Child(A, "spAutoFit") != nil
+		if bp.Get("", "vertOverflow") == "overflow" { // its text past its foot printed
+			no := false
+			lf.Clip = &no
+		}
 		lf.Padding = units.Box{3.6, 7.2, 3.6, 7.2} // Word's insets: 0.05in above and below, 0.1in each side
 		for i, k := range []string{"tIns", "rIns", "bIns", "lIns"} {
 			if v := bp.Get("", k); v != "" {
@@ -623,6 +627,11 @@ func wspGraphic(f layout.Frame, txbx string) string {
 			min(int64(math.Round(float64(f.Radius/short)*100000)), 50000))
 	}
 	rot, vert := turnAttrs(float64(f.Rotate))
+	if f.Clip != nil && !*f.Clip { // its text past its edges printed (LibreOffice cuts it all the same)
+		vert += ` vertOverflow="overflow" horzOverflow="overflow"`
+	} else {
+		vert += ` vertOverflow="clip" horzOverflow="clip"`
+	}
 	return fmt.Sprintf(`<a:graphic><a:graphicData uri="%s"><wps:wsp><wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm%s><a:off x="0" y="0"/>`+
 		`<a:ext cx="%d" cy="%d"/></a:xfrm>%s%s%s</wps:spPr>%s`+
 		`<wps:bodyPr%s wrap="square" lIns="%d" tIns="%d" rIns="%d" bIns="%d">%s</wps:bodyPr></wps:wsp>`+

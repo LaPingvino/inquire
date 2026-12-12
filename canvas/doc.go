@@ -62,6 +62,7 @@ type Doc struct {
 	blend           string
 
 	turns       []turnSaved // the states Turn saved
+	clips       []turnSaved // the states Clip saved
 	header      func()
 	headerHome  bool
 	inHeader    bool
