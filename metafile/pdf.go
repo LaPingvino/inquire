@@ -9,6 +9,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/inquire/pdfw"
@@ -176,14 +177,12 @@ func (e *pdfEmitter) stroke(p path, pn pen) {
 	e.raw("S")
 }
 
-// text shows a run: in the standard font, the computer's fonts for what
-// it lacks, stretched to its width (its advances' sum).
+// text shows a run: in the face found for it or the standard font, the
+// computer's fonts for what it lacks, its letter spacing as the
+// character spacing, stretched to its width (its advances' sum).
 func (e *pdfEmitter) text(t *textRun) {
 	ps := pieces(t.Font, t.Text)
-	natural := 0.0
-	for _, pc := range ps {
-		natural += pc.Width * t.Size
-	}
+	natural := naturalWidth(t, ps)
 	want := t.Width
 	if t.Advances != nil {
 		want = 0
@@ -203,17 +202,18 @@ func (e *pdfEmitter) text(t *textRun) {
 	e.color(t.Color, false)
 	e.raw("%s %s %s %s %s %s cm", num(hs*cs), num(-hs*sn), num(-sn), num(-cs), num(t.Origin.X), num(t.Origin.Y))
 	x := 0.0
+	o := pdfw.TextOptions{CharSpacing: t.Spacing}
 	for _, pc := range ps {
 		if pc.File == nil {
 			enc, _ := pdfw.WinAnsi(pc.Text)
 			if f := e.doc.StdFont(t.Font.stdName()); f != nil {
-				e.pg.ShowStd(f, t.Size, x, e.pg.H, enc, pdfw.TextOptions{})
+				e.pg.ShowStd(f, t.Size, x, e.pg.H, enc, o)
 			}
 		} else {
 			f := e.doc.AddFont(pc.File)
-			e.pg.ShowGlyphs(f, t.Size, x, e.pg.H, f.Glyphs(pc.Text), pdfw.TextOptions{})
+			e.pg.ShowGlyphs(f, t.Size, x, e.pg.H, f.Glyphs(pc.Text), o)
 		}
-		x += pc.Width * t.Size
+		x += pc.Width*t.Size + t.Spacing*float64(utf8.RuneCountInString(pc.Text))
 	}
 	// the lines under and through, in text space
 	th := math.Max(t.Size*0.06, 0.3)

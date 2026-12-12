@@ -273,6 +273,7 @@ type textRun struct {
 	Color     color.RGBA
 	Advances  []float64
 	Width     float64
+	Spacing   float64 // letter spacing, in points after each character (Advances unset)
 	Underline bool
 	Strike    bool
 }

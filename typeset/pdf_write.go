@@ -636,14 +636,15 @@ func (p *pdfWriter) pic(img *Image) *pic {
 }
 
 // svg is an SVG picture read as vectors (nil: no SVG, or one that draws
-// nothing, which then prints as the picture it rasterises to, if any):
-// what of it is not drawn is said.
+// nothing, which then prints as the picture it rasterises to, if any),
+// its text in the faces the document finds for its families (svgFonts):
+// what of it is not drawn is said, and text printed in another font.
 func (p *pdfWriter) svg(img *Image, got *images.Picture) *metafile.Picture {
 	if got == nil || len(got.Data) == 0 || !metafile.IsSVG(got.Data) {
 		return nil
 	}
 	name := cmp.Or(img.Src, "an SVG picture")
-	v, err := metafile.DecodeSVG(got.Data)
+	v, err := metafile.DecodeSVGFonts(got.Data, p.svgFonts())
 	if err != nil || v.Empty() {
 		if got.Err == nil {
 			p.doc.warn("svg_unsupported", name+": nothing in it is drawn as vectors; it prints as a picture of itself")
@@ -652,6 +653,9 @@ func (p *pdfWriter) svg(img *Image, got *images.Picture) *metafile.Picture {
 	}
 	if len(v.Unsupported) > 0 {
 		p.doc.warn("svg_unsupported", name+": not drawn: "+strings.Join(v.Unsupported, ", ")+"; the rest is")
+	}
+	for _, n := range v.Notes { // its text in another font than asked
+		p.doc.warn(n.Code, name+": "+n.Message)
 	}
 	return v
 }

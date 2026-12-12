@@ -7,6 +7,8 @@ import (
 	"strconv"
 
 	"github.com/LaPingvino/inquire/canvas"
+	"github.com/LaPingvino/inquire/metafile"
+	"github.com/LaPingvino/inquire/pdfw"
 	"github.com/LaPingvino/inquire/pdfw/sysfont"
 )
 
@@ -146,4 +148,54 @@ func (p *pdfWriter) faceUsed(face, style string) {
 	}
 	delete(p.faceNotes, face+style)
 	p.doc.warn(n.code, n.msg)
+}
+
+// svgFonts finds an SVG's font families as the document's text finds
+// them (PDFFonts.Face, else Family): the computer's faces, a family's
+// stand-in, the document's own face (Data nil) by weight and slant; nil
+// when the document finds no families (its pictures' text prints in the
+// standard fonts).
+func (p *pdfWriter) svgFonts() metafile.Fonts {
+	own := func(weight int, italic bool) []byte {
+		switch {
+		case weight >= 600 && italic:
+			return p.f.BoldItalic
+		case weight >= 600:
+			return p.f.Bold
+		case italic:
+			return p.f.Italic
+		}
+		return p.f.Regular
+	}
+	file := func(data []byte) *pdfw.FontFile {
+		if data == nil || canvas.ShaperOf(data) == nil {
+			return nil
+		}
+		ff, err := canvas.FaceFile(data)
+		if err != nil {
+			return nil
+		}
+		return ff
+	}
+	switch {
+	case p.f.Face != nil:
+		return func(name string, weight int, italic bool) (metafile.Face, bool) {
+			got, ok := p.f.Face(name, weight, italic)
+			if !ok {
+				return metafile.Face{}, false
+			}
+			if got.Data == nil { // the document's own face
+				got = FaceFound{Data: own(weight, italic), Family: name, Weight: weight, Italic: italic}
+			}
+			ff := file(got.Data)
+			return metafile.Face{File: ff, Family: got.Family, Sub: got.Sub, Weight: got.Weight, Italic: got.Italic,
+				StandIn: got.StandIn}, ff != nil
+		}
+	case p.f.Family != nil:
+		return func(name string, weight int, italic bool) (metafile.Face, bool) {
+			ff := file(p.f.Family(name, weight >= 600, italic))
+			return metafile.Face{File: ff, Family: name, Weight: weight, Italic: italic}, ff != nil
+		}
+	}
+	return nil
 }
