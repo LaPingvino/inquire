@@ -31,6 +31,20 @@ type Problem struct {
 	Code     string `json:"code"`
 	Address  string `json:"address,omitempty"`
 	Message  string `json:"message"`
+	// Page is the page (from 1, a title page not counted, as render's
+	// page report) a layout finding is on, Box where on it (0, nil: not
+	// a finding of the pages as laid out)
+	Page int  `json:"page,omitempty"`
+	Box  *Box `json:"box,omitempty"`
+}
+
+// Box is a rectangle on a page: its top left corner and size in
+// points, from the page's top left, y going down.
+type Box struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+	W float64 `json:"w"`
+	H float64 `json:"h"`
 }
 
 func (p Problem) String() string {
@@ -61,7 +75,7 @@ var Builtin = map[string]bool{"page": true, "pages": true, "date": true, "title"
 func Run(b *bundle.Bundle) []Problem {
 	var ps []Problem
 	add := func(sev, code, addr, msg string, args ...any) {
-		ps = append(ps, Problem{sev, code, addr, fmt.Sprintf(msg, args...)})
+		ps = append(ps, Problem{Severity: sev, Code: code, Address: addr, Message: fmt.Sprintf(msg, args...)})
 	}
 	d := b.Doc
 	addrs := edit.Addresses(d)
@@ -163,12 +177,13 @@ func Run(b *bundle.Bundle) []Problem {
 	ps = append(ps, shadowedLeading(b.Styles)...)
 	ps = append(ps, spelling(b, addrs)...)
 	ps = append(ps, numbering(b, addrs)...)
+	ps = append(ps, contrast(b, addrs)...)
 	for _, p := range biblio.Problems(b) {
 		sev := Warning
 		if p.Error {
 			sev = Error
 		}
-		ps = append(ps, Problem{sev, p.Code, p.Address, p.Message})
+		ps = append(ps, Problem{Severity: sev, Code: p.Code, Address: p.Address, Message: p.Message})
 	}
 	sort.SliceStable(ps, func(i, j int) bool { return rank(ps[i].Severity) < rank(ps[j].Severity) })
 	return ps
@@ -241,7 +256,7 @@ func passthroughLoss(b *bundle.Bundle) []Problem {
 	}
 	idx, err := office.ReadIndex(data)
 	if err != nil {
-		return []Problem{{Warning, "passthrough_index", "", "passthrough/index.toml: " + err.Error()}}
+		return []Problem{{Severity: Warning, Code: "passthrough_index", Message: "passthrough/index.toml: " + err.Error()}}
 	}
 	var ps []Problem
 	for _, e := range idx.Blocks {
@@ -252,8 +267,8 @@ func passthroughLoss(b *bundle.Bundle) []Problem {
 		if err != nil || t.Block != t.Top || office.Key(djot.WriteBlock(t.Block)) == e.Source {
 			continue
 		}
-		ps = append(ps, Problem{Warning, "passthrough_lost", "#" + e.ID,
-			"edited; on export it loses what InQuire could not map in it: " + strings.Join(e.Opaque, ", ")})
+		ps = append(ps, Problem{Severity: Warning, Code: "passthrough_lost", Address: "#" + e.ID,
+			Message: "edited; on export it loses what InQuire could not map in it: " + strings.Join(e.Opaque, ", ")})
 	}
 	return ps
 }
@@ -268,8 +283,9 @@ func shadowedLeading(s *style.Sheet) []Problem {
 		if own == nil || own.Leading == nil || own.LineHeight == nil {
 			continue
 		}
-		ps = append(ps, Problem{Warning, "shadowed_leading", "[paragraph." + n + "]",
-			fmt.Sprintf("leading = %g does nothing: line-height = %q beside it rules over it; drop one of them", *own.Leading, *own.LineHeight)})
+		ps = append(ps, Problem{Severity: Warning, Code: "shadowed_leading", Address: "[paragraph." + n + "]",
+			Message: fmt.Sprintf("leading = %g does nothing: line-height = %q beside it rules over it; drop one of them",
+				*own.Leading, *own.LineHeight)})
 	}
 	return ps
 }

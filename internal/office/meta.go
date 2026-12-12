@@ -131,6 +131,21 @@ func WidowsMarks(s *style.Sheet) []Prop {
 	return out
 }
 
+// BoxMarks are the custom properties keeping the character styles'
+// box (a pill's padding and radius), which neither ODF's nor Word's
+// run shading can say (style.BoxMark).
+func BoxMarks(s *style.Sheet) []Prop {
+	var out []Prop
+	for _, n := range s.Names(style.Character) {
+		if p := s.Get(style.Character, n); p != nil {
+			if mark := style.BoxMark(p); mark != "" {
+				out = append(out, Prop{Name: style.BoxMarkProp(n), Value: mark})
+			}
+		}
+	}
+	return out
+}
+
 // A div kept together has no element of its own in a word processor's
 // body (its paragraphs stand there one after another): its keep is
 // expanded on them, each kept together and with the next but the last

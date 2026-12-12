@@ -355,8 +355,8 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 		{Name: "content.xml", Data: []byte(c.String())},
 		{Name: "styles.xml", Data: stylesXML(w.sheet, layouts+regionAutos, w.b.Meta.Lang, masters, w.outlineXML())},
 		{Name: "meta.xml", Data: metaXML(b.Meta,
-			slices.Concat(office.Props(b), regionProps, office.LeadingMarks(w.sheet), office.LiftedProps(w.lifted), stacked,
-				office.RunningOut(b, w.sheet)))},
+			slices.Concat(office.Props(b), regionProps, office.LeadingMarks(w.sheet), office.BoxMarks(w.sheet),
+				office.LiftedProps(w.lifted), stacked, office.RunningOut(b, w.sheet)))},
 	}
 	parts = append(parts, w.newMedia...)
 	parts = append(parts, regionMedia...)

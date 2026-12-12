@@ -14,7 +14,7 @@ func TestUnknownProperties(t *testing.T) {
 break-before = true
 colour = "#cc0000"
 letter-spacing = "3pt"
-padding = "6pt"
+margin = "6pt"
 
 [page]
 paper = "a5"
@@ -33,7 +33,7 @@ size = 10
 	want := map[string]string{
 		"paragraph.Wrong.break-before": "page-break-before",
 		"paragraph.Wrong.colour":       "color",
-		"paragraph.Wrong.padding":      "",
+		"paragraph.Wrong.margin":       "",
 		"page.fonts":                   "",
 		"paragraphs":                   "paragraph",
 	}

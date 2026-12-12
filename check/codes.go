@@ -84,6 +84,7 @@ var Codes = func() map[string]CodeInfo {
 		{CodeUnknownCheckCode, Warning, "", "a code in --error, --ignore or [check] that check does not have"},
 		{CodeUnknownProfile, Warning, "", "a check profile that does not exist"},
 		{CodeCheckSetting, Warning, "", "a [check] setting that cannot be read"},
+		{CodeLowContrast, Warning, "", "text too close in colour to its background (a style's, a span's, the page): under WCAG's 4.5:1"},
 		{CodeLowResolution, Warning, "print", "a picture under the profile's resolution (300 dpi) at its placed size"},
 		{CodeInBleed, Warning, "print", "ink in the bleed that does not reach the trim (cut off, or a hairline left)"},
 		{CodeOutsideSafe, Warning, "print", "ink between the trim and the safe margin, which a cut may take"},

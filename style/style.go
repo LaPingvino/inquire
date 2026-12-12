@@ -57,6 +57,13 @@ type Props struct {
 	OutlineLevel    *int       `toml:"outline-level,omitempty"`
 	Border          *string    `toml:"border,omitempty"`
 	HeaderBold      *bool      `toml:"header-bold,omitempty"`
+	// Padding is the room inside a box, one to four lengths in CSS
+	// order (top right bottom left): on a character style the room
+	// around its text inside its background (a pill), on a table style
+	// each cell's room inside its borders
+	Padding *Padding `toml:"padding,omitempty"`
+	// Radius rounds a character style's background box's corners
+	Radius *units.Length `toml:"radius,omitempty"`
 	// LineHeight is an office line height: "150%" of the font's own
 	// single line, "12pt" exactly, "at-least 12pt"; set, it is used
 	// instead of Leading
@@ -260,6 +267,10 @@ func Over(base, top Props) Props {
 	}
 	setS(&o.Border, top.Border)
 	setB(&o.HeaderBold, top.HeaderBold)
+	if top.Padding != nil {
+		o.Padding = top.Padding
+	}
+	set(&o.Radius, top.Radius)
 	setS(&o.LineHeight, top.LineHeight)
 	setS(&o.Tabs, top.Tabs)
 	set(&o.TabDistance, top.TabDistance)

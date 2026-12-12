@@ -370,6 +370,15 @@ func paraPropsXML(p *style.Props) string {
 	return ""
 }
 
+// textBackground is a text style's background (its spans'), as
+// style:text-properties' fo:background-color ("" none).
+func textBackground(p *style.Props) string {
+	if p.Background == nil {
+		return ""
+	}
+	return ` fo:background-color="` + office.Attr(*p.Background) + `"`
+}
+
 // readProps reads a style's paragraph and text properties.
 func readProps(n *office.Node, p *style.Props) {
 	pp, tp := n.Child(Style, "paragraph-properties"), n.Child(Style, "text-properties")
@@ -384,6 +393,9 @@ func readProps(n *office.Node, p *style.Props) {
 	}
 	if pp != nil {
 		readTabs(pp, p)
+	}
+	if bg := tp.Get(FO, "background-color"); pp == nil && tp != nil && bg != "" && bg != "transparent" {
+		p.Background = &bg // a text style's (a span's) background
 	}
 	if v := n.Get(Style, "default-outline-level"); v != "" {
 		if l, err := strconv.Atoi(v); err == nil {
@@ -417,7 +429,11 @@ func styleXML(fam, name string, p *style.Props, display string, xname func(fam, 
 		b.WriteString(paraPropsXML(p))
 	}
 	if fam != style.Table {
-		if a := propsAttrs(p, true); a != "" {
+		a := propsAttrs(p, true)
+		if fam == style.Character {
+			a += textBackground(p)
+		}
+		if a != "" {
 			b.WriteString("<style:text-properties" + a + "/>")
 		}
 	}

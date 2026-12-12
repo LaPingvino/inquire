@@ -91,6 +91,13 @@ type SpanLook struct {
 	LetterSpacing *float64
 	// Weight is the font's weight (100–900; 0: the paragraph's)
 	Weight int
+	// Background is a box behind the span's text (RGB; nil: none), as
+	// tall as its letters and Padding further out on each side (top,
+	// right, bottom, left: the left and right taken into the line's
+	// width), its corners rounded by Radius (a pill)
+	Background *[3]int
+	Padding    [4]float64
+	Radius     float64
 }
 
 // Align is a paragraph's alignment.
@@ -470,6 +477,9 @@ func spanLooked(st style, l *SpanLook) style {
 	}
 	if l.Weight > 0 {
 		st.weight = l.Weight
+	}
+	if l.Background != nil {
+		st.hl = highlight{on: true, color: *l.Background, pad: l.Padding, radius: l.Radius}
 	}
 	return st
 }

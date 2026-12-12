@@ -410,7 +410,11 @@ func styleXML(fam, name string, p *style.Props, isDefault bool, display string) 
 			b.WriteString("<w:pPr>" + x + "</w:pPr>")
 		}
 	}
-	if x := propsXML(p, true); x != "" {
+	x := propsXML(p, true)
+	if fam == style.Character && p.Background != nil { // a character style's shading is its runs' (after w:u, in schema order)
+		x += shd(p.Background)
+	}
+	if x != "" {
 		b.WriteString("<w:rPr>" + x + "</w:rPr>")
 	}
 	if fam == style.Table {

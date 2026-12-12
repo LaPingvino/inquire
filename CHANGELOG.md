@@ -5,6 +5,21 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+### Added
+
+- A character style's (or a span's) `background` paints in the PDF: a box
+  behind its text, as tall as its letters, one a line it runs over (white
+  text on a pill was printed on nothing: lost). `padding` (one to four
+  lengths; its left and right taken into the line) and `radius` make it a
+  pill. DOCX writes it as `w:shd` in the style's `w:rPr`, ODT as
+  `fo:background-color` in its `style:text-properties` (a span's own in
+  its run or automatic style, which neither wrote before); padding and
+  radius, which neither format says, ride along as the custom property
+  `inquire:box:Style` and read back. Checked in LibreOffice.
+- `low_contrast` (warning): text whose colour is under WCAG's 4.5:1
+  against its background: a style's colour on its own background, a span's
+  own colours, a colour on the white page with no background behind it.
+
 ## [0.12.0] - 2026-12-12
 
 ### Added

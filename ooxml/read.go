@@ -236,6 +236,9 @@ func (r *reader) readStyles(data []byte) {
 			p = style.Over(defaults, p)
 			p.BasedOn, p.Next = r.styleRef(si.basedOn), r.styleRef(si.n.Child(W, "next").Get(W, "val"))
 		}
+		if mark := r.props[style.BoxMarkProp(si.id)]; fam == style.Character && mark != "" {
+			style.ReadBoxMark(&p, mark) // a pill's padding and radius, which run shading cannot say
+		}
 		if mark := r.props[style.LeadingMarkProp(si.id)]; fam == style.Paragraph && mark != "" {
 			style.ReadLeadingMark(&p, mark) // InQuire's leading, written as an exact line
 		}
@@ -262,6 +265,9 @@ func (r *reader) styleRef(id string) string {
 func (r *reader) styleProps(si *styleInfo, fam string) style.Props {
 	var p style.Props
 	readProps(si.n.Child(W, "pPr"), si.n.Child(W, "rPr"), &p)
+	if rPr := si.n.Child(W, "rPr"); fam == style.Character && p.Background == nil && rPr.Child(W, "shd") != nil {
+		p.Background = getShd(rPr) // a character style's shading, on its runs
+	}
 	p.BasedOn = r.styleRef(si.basedOn)
 	p.Next = r.styleRef(si.n.Child(W, "next").Get(W, "val"))
 	if fam == style.Paragraph && p.OutlineLevel == nil {

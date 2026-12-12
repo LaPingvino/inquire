@@ -1252,6 +1252,17 @@ type style struct {
 	// widows and orphans are a paragraph's least lines at a page's top
 	// and foot (keeps.go)
 	widows, orphans int
+	// hl is a span's background box (SpanLook.Background)
+	hl highlight
+}
+
+// highlight is a span's background box: its colour, its padding (top,
+// right, bottom, left) and its corners' radius.
+type highlight struct {
+	on     bool
+	color  [3]int
+	pad    [4]float64
+	radius float64
 }
 
 // tabSet is a paragraph's tab stops and the default stops' distance.
@@ -1351,6 +1362,9 @@ type piece struct {
 	// broken: the line ends inside its word (one too long for a line):
 	// read with a soft hyphen after it, the word going on
 	broken bool
+	// pad: room inside a span's background box (its padding), w wide,
+	// nothing drawn
+	pad bool
 }
 
 // cut is the piece's characters a..b (of its text), its marks' places
@@ -1475,6 +1489,10 @@ func (p *pdfWriter) pieces(spans []Span, base style) []piece {
 			continue
 		}
 		text := strings.ReplaceAll(s.Text, "\n", " ")
+		hl := st.hl.on && i > 0 && spanHighlight(spans[i-1], base) == st.hl // a box going on from the span before
+		if st.hl.on && st.hl.pad[3] > 0 && !hl {
+			out = append(out, piece{pad: true, st: st, w: st.hl.pad[3]})
+		}
 		var word strings.Builder
 		flush := func() {
 			if word.Len() > 0 {
@@ -1496,6 +1514,9 @@ func (p *pdfWriter) pieces(spans []Span, base style) []piece {
 			word.WriteRune(r)
 		}
 		flush()
+		if st.hl.on && st.hl.pad[1] > 0 && (i+1 == len(spans) || spanHighlight(spans[i+1], base) != st.hl) {
+			out = append(out, piece{pad: true, st: st, w: st.hl.pad[1]})
+		}
 	}
 	// a space between words read right to left in their face (a cell of
 	// Courier Badi's, as wide as its letters' spacing wants)
@@ -1507,11 +1528,20 @@ func (p *pdfWriter) pieces(spans []Span, base style) []piece {
 		}
 	}
 	for i := range out {
-		if !out[i].brk && out[i].pic == nil && !out[i].tab && out[i].box == nil && out[i].anchored == nil {
+		if !out[i].brk && out[i].pic == nil && !out[i].tab && out[i].box == nil && out[i].anchored == nil && !out[i].pad {
 			out[i].w = p.width(out[i])
 		}
 	}
 	return out
+}
+
+// spanHighlight is the background box a span prints with over base
+// (off: none).
+func spanHighlight(s Span, base style) highlight {
+	if s.Look == nil || s.Look.Background == nil {
+		return highlight{}
+	}
+	return spanLooked(base, s.Look).hl
 }
 
 // defaultTab is the distance between default tab stops (1.25cm).
@@ -2301,6 +2331,7 @@ func (p *pdfWriter) officeLineOf(line []piece, base style) (h, baseAt float64) {
 // links them: a link's text where it is on the line, a note's number to
 // the note (the note's number back to its first reference).
 func (p *pdfWriter) drawLine(line []piece, x, y, lh float64) {
+	p.highlights(line, x, y, lh)
 	if p.tag.Tagged() && slices.ContainsFunc(line, func(pc piece) bool { return pc.rtl }) {
 		p.drawLogical(line, x, y, lh)
 		return
@@ -2333,6 +2364,38 @@ func (p *pdfWriter) drawLine(line []piece, x, y, lh float64) {
 		p.link(pc.st.href, at, y, w, lh)
 		closeLink()
 		i = j
+	}
+}
+
+// highlights paints the background boxes of a line's spans (pills)
+// under their text: one box a run of pieces in one box, from its
+// padding's left to its right, as tall as the run's letters and its
+// padding over and under them.
+func (p *pdfWriter) highlights(line []piece, x, y, lh float64) {
+	for i := 0; i < len(line); {
+		hl := line[i].st.hl
+		if !hl.on {
+			x += line[i].w
+			i++
+			continue
+		}
+		at, size, w := x, 0.0, 0.0
+		for ; i < len(line) && line[i].st.hl == hl; i++ {
+			size = max(size, line[i].st.size)
+			w += line[i].w
+		}
+		x += w
+		base := y + lh/2 + 0.3*size // as draw puts the text's baseline
+		if p.baseline > 0 {
+			base = p.baseline
+		}
+		top, foot := base-0.78*size-hl.pad[0], base+0.24*size+hl.pad[2]
+		p.d.SetFillColor(hl.color[0], hl.color[1], hl.color[2])
+		if r := min(hl.radius, (foot-top)/2, w/2); r > 0 {
+			p.d.RoundRect(at, top, w, foot-top, r, "F")
+		} else {
+			p.d.Rect(at, top, w, foot-top, "F")
+		}
 	}
 }
 
@@ -2496,8 +2559,8 @@ func (p *pdfWriter) draw(pc piece, x, y, lh float64) {
 		p.drawFloat(pc.box, x, base-pc.up, pc.w, pc.ph)
 		return
 	}
-	if pc.anchored != nil {
-		return // drawn with its paragraph's first line (flowHanging)
+	if pc.anchored != nil || pc.pad {
+		return // drawn with its paragraph's first line (flowHanging); a padding is room
 	}
 	defer p.standIn(pc)()
 	defer p.readAs(pc)()

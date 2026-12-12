@@ -244,6 +244,9 @@ func (r *reader) styles(root *office.Node) {
 		if p.Next == name {
 			p.Next = ""
 		}
+		if mark := r.props[style.BoxMarkProp(name)]; fam == style.Character && mark != "" {
+			style.ReadBoxMark(&p, mark) // a pill's padding and radius, which run shading cannot say
+		}
 		if mark := r.props[style.LeadingMarkProp(name)]; fam == style.Paragraph && mark != "" {
 			style.ReadLeadingMark(&p, mark) // InQuire's leading, written as an exact line
 		}

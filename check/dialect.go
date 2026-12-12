@@ -59,7 +59,7 @@ func spelling(b *bundle.Bundle, addrs []string) []Problem {
 				}
 			}
 			if msg != "" {
-				ps = append(ps, Problem{Warning, "dialect_spelling", addrs[i], msg})
+				ps = append(ps, Problem{Severity: Warning, Code: "dialect_spelling", Address: addrs[i], Message: msg})
 			}
 		}
 	}

@@ -25,9 +25,10 @@ func layerTraps(b *bundle.Bundle) []Problem {
 		}
 		sort.Strings(names)
 		for _, name := range names {
-			ps = append(ps, Problem{Warning, "unknown_layer", name, "not a layer of a bundle (" + strings.Join(
-				[]string{bundle.StylesFile, bundle.LayoutFile, bundle.DataFile}, ", ") +
-				"): it is not read; [meta] and the fields go into " + bundle.DataFile})
+			ps = append(ps, Problem{Severity: Warning, Code: "unknown_layer", Address: name,
+				Message: "not a layer of a bundle (" + strings.Join(
+					[]string{bundle.StylesFile, bundle.LayoutFile, bundle.DataFile}, ", ") +
+					"): it is not read; [meta] and the fields go into " + bundle.DataFile})
 		}
 	}
 	where, text := bundle.DataFile, b.DataTOML
@@ -48,7 +49,7 @@ func layerTraps(b *bundle.Bundle) []Problem {
 	}
 	sort.Strings(odd)
 	for _, k := range odd {
-		ps = append(ps, Problem{Warning, "unknown_meta", where, "[meta] " + k + " is no metadata (" +
+		ps = append(ps, Problem{Severity: Warning, Code: "unknown_meta", Address: where, Message: "[meta] " + k + " is no metadata (" +
 			strings.Join(sortedKeys(known), ", ") + "): it is not read; a value for {{data." + k + "}} goes outside [meta]"})
 	}
 	return ps
