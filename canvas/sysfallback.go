@@ -82,3 +82,10 @@ func SystemFace(name string, weight int, italic bool) (data []byte, found sysfon
 	}
 	return CollectionFace(b, index), found, true
 }
+
+// FaceFile is a font file's face as the PDF prints it, the same one
+// (and so the same embedded subset) text set in it with AddFont uses:
+// a picture's text in the document's face shares its font.
+func FaceFile(data []byte) (*pdfw.FontFile, error) {
+	return pdfw.CachedFont(glyphCoded(data).data, 0)
+}

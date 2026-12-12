@@ -498,8 +498,8 @@ func (r *painter) blend(x, y int, s [4]float32, a float32) {
 	}
 }
 
-// text paints a run of text as its glyphs' outlines.
-func (r *painter) text(t *textRun, c *clip) {
+// glyphPath is a run's glyphs' outlines, in the picture's points.
+func glyphPath(t *textRun) path {
 	sn, cs := math.Sincos(t.Angle)
 	dir := pt{cs, -sn} // along the baseline
 	up := pt{-sn, -cs} // up from it
@@ -530,6 +530,15 @@ func (r *painter) text(t *textRun, c *clip) {
 		}
 		p.close()
 	}
+	return p
+}
+
+// text paints a run of text as its glyphs' outlines.
+func (r *painter) text(t *textRun, c *clip) {
+	sn, cs := math.Sincos(t.Angle)
+	dir := pt{cs, -sn} // along the baseline
+	up := pt{-sn, -cs} // up from it
+	p := glyphPath(t)
 	if t.Underline || t.Strike {
 		w := 0.0
 		gl := layout(t)

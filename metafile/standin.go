@@ -39,3 +39,19 @@ func (p *Picture) StandIn(w float64) ([]byte, error) {
 	}
 	return p.PNG(dpi)
 }
+
+// DrawableSVG decodes data as an SVG with text that draws as vectors
+// (its text in the computer's fonts: DecodeSVG), nil otherwise: a
+// writer's PNG of it has its text, which the raster path (oksvg) leaves
+// out. One without text is left to oksvg, which draws a gradient's
+// middle stops too.
+func DrawableSVG(data []byte) *Picture {
+	if !IsSVG(data) {
+		return nil
+	}
+	p, err := DecodeSVG(data)
+	if err != nil || len(p.Labels()) == 0 || !(p.W > 0 && p.H > 0) || !finite(p.W) || !finite(p.H) {
+		return nil
+	}
+	return p
+}

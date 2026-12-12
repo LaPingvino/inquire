@@ -1597,13 +1597,15 @@ nested metafiles) are played there, so the two outputs draw the same list:
 
 - `Picture.PNG(dpi)` paints it on a transparent ground with a scanline
   filler of its own (even-odd and non-zero fills; rasterx's scanner has
-  no even-odd) and rasterx's stroker; text as the glyphs' outlines, the
-  standard fonts in the Go fonts stretched to the standard widths, what
-  they lack from the computer's fonts (`pdfw/sysfont`).
+  no even-odd) and rasterx's stroker; text as the glyphs' outlines: a
+  face found for an SVG's text in its own, the standard fonts in the Go
+  fonts stretched to the standard widths, what they lack from the
+  computer's fonts (`pdfw/sysfont`).
 - `Picture.Draw(d, x, y, w, h)` draws it into a PDF as vectors through
   `canvas.Doc.DrawVector` (the page's state saved, the rectangle clipped):
   paths as PDF paths, text in the standard fonts (characters they lack in
-  embedded system fonts), bitmaps as images, gradients as bands. A
+  embedded system fonts; an SVG's in the faces found for it, below),
+  bitmaps as images, gradients as bands. A
   `Recorder` records a stand-in picture (the PNG painting) as an Image mark,
   so `render --png` and the desktop show what the PDF prints.
 
@@ -1615,8 +1617,8 @@ rule, dashes, caps, joins, `currentColor`; presentation attributes and
 `style="…"`; groups, `transform`, nested `svg` and the `viewBox` with
 `preserveAspectRatio`; `<use>` (of a symbol too); `clip-path`;
 linear and radial gradients (by their first and last stop, through
-`href` chains, either units); text in a standard font of its kind; PNG
-and JPEG pictures it embeds as `data:`. What it does not draw — a CSS
+`href` chains, either units); text (below); PNG and JPEG pictures it
+embeds as `data:`. What it does not draw — a CSS
 `<style>` sheet, masks, filters, patterns, markers, text on a path, a
 linked picture, a gradient's middle stops — is named in
 `Picture.Unsupported`, and render and check warn `svg_unsupported` with
@@ -1626,6 +1628,48 @@ that cannot be drawn at all (not a picture, damaged) warns
 `picture_unreadable` (a missing one is check's `missing_asset`): the
 grey placeholder box is never silent. (0.9.0 drew an SVG in the text as
 its raster and one in a frame as an empty box.)
+
+An SVG's **text** prints in the faces its `font-family` list names,
+looked up the way the document's text looks up a family
+(`DecodeSVGFonts`, given `PDFFonts.Face` or `Family` by typeset): the
+computer's faces, a family's metric-compatible stand-in, the
+document's own face, the face nearest the weight and slant. The first
+family found prints, embedded and subset, and shares the body's subset
+when the body uses the same face (`canvas.FaceFile`). A generic family
+(`sans-serif`, `serif`, `monospace`…) prints in the PDF's standard font
+of its kind, and so does Helvetica, Arial, Times or Courier when the
+computer lacks it, without a warning. Elsewhere (a writer's PNG) the
+lookup is the computer's fonts alone (`SystemFonts`). Tspans are read
+in the file's order, each in its own fill, stroke, font, size, weight,
+slant and letter spacing. A text chunk starts at the text's x/y and at
+each tspan that sets one, and is anchored (`text-anchor`) by its width
+in the faces that print it; `dx`/`dy` shift what follows. White space
+is collapsed as a browser collapses it (kept under
+`xml:space="preserve"`). `paint-order="stroke"` (a map label's halo)
+draws the stroke as the glyphs' outline under every fill of the text,
+so no halo covers a neighbour's letters and the text is read back
+once; without it the stroke is drawn over the fill. The `font`
+shorthand and numeric and relative weights are read. What prints
+otherwise than asked is said with the body text's codes, prefixed by
+the picture: `font_substituted` when no family of the list is found
+(naming the standard font used), `font_stand_in`, `font_face`. Not
+drawn, and named in `svg_unsupported`: a position list for each
+character (it is drawn from its first value), `rotate`, `textPath`,
+`tref`. Also not drawn: `word-spacing`, `baseline-shift`,
+`dominant-baseline`, `textLength`, kerning (the body text has none
+either), and a variable font's other instances (its default one
+prints, as in the body).
+
+A writer that turns an SVG with text into a PNG (the PNG PowerPoint
+gets beside the SVG, RTF, Word 97 `.doc`) draws it through the same
+reader (`metafile.DrawableSVG`), so its text is there in the
+computer's fonts (not the document's: a writer has no PDF fonts), and
+what of its text prints otherwise than asked is in convert's report
+("map.svg (drawn as a PNG for RTF): font "Jost" is not on this
+computer…"). oksvg, which drops text entirely but draws a gradient's
+middle stops, still draws an SVG without text. Formats that keep the
+SVG (DOCX, ODT, ODP, HTML, EPUB, SILE) keep its bytes as they are, its
+fonts named in it for the application that shows it.
 
 An EMF+ file is drawn by the EMF records it keeps beside its EMF+ ones (a
 dual file, as Office writes them); an EMF+-only file draws nothing
@@ -2100,7 +2144,8 @@ Exit status: 0 ok, 1 problems found (`check`) or failure, 2 usage.
   not hyphenate, so `lang=` has no hyphenation to choose. A later step
   could add hyphenation patterns, chosen by the block's language.
 * **Arbitrary fonts.** PDF uses the embedded Noto Sans (and canvas's
-  script fallbacks). Rare scripts take a system font at runtime, never a
+  script fallbacks), and the computer's faces for the families styles
+  and SVG text name. Rare scripts take a system font at runtime, never a
   bundled one; so does Arabic in proportional text (the computer's
   sans-serif Arabic face, Courier Badi's monospaced Arabic where there is
   none, as in the browser).

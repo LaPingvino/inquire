@@ -53,6 +53,9 @@ type Picture struct {
 	// Unsupported names what an SVG has that is not drawn (an element,
 	// a feature), each once, in the order met
 	Unsupported []string
+	// Notes say what an SVG's text prints otherwise than it asks (a
+	// font not found, a stand-in, another weight), each once
+	Notes []Note
 }
 
 // Bounds is the picture's size in points.

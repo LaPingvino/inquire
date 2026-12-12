@@ -32,12 +32,19 @@ var ErrNotSVG = errors.New("metafile: not an SVG file")
 // rectangles, circles, ellipses, lines, polylines and polygons with
 // their fill, stroke, dashes, caps, joins and opacities, groups and
 // transforms, the viewBox (and preserveAspectRatio), <use>, clip paths,
-// linear and radial gradients (by their first and last stops), text (in
-// a standard font of its kind), and pictures it embeds as data: URIs.
+// linear and radial gradients (by their first and last stops), text
+// (its tspans, in the faces its font-family names, found among the
+// computer's fonts: SystemFonts), and pictures it embeds as data: URIs.
 // What it does not draw (CSS <style> sheets, masks, filters, patterns,
 // markers, text on a path, linked pictures…) is named in the Picture's
-// Unsupported, so the caller can say so; what it can, it draws.
-func DecodeSVG(data []byte) (pic *Picture, err error) {
+// Unsupported, so the caller can say so; what it can, it draws. Text
+// printed otherwise than asked (a font not found) is said in its Notes.
+func DecodeSVG(data []byte) (*Picture, error) { return DecodeSVGFonts(data, SystemFonts) }
+
+// DecodeSVGFonts is DecodeSVG with the text's families found by fonts
+// (nil: none is, the text prints in the standard fonts): a document's
+// pictures find them as its text does.
+func DecodeSVGFonts(data []byte, fonts Fonts) (pic *Picture, err error) {
 	defer func() {
 		if recovering {
 			if r := recover(); r != nil {
@@ -52,7 +59,8 @@ func DecodeSVG(data []byte) (pic *Picture, err error) {
 	if root == nil || root.name != "svg" {
 		return nil, ErrNotSVG
 	}
-	s := &svgPlayer{pic: &Picture{Kind: SVG}, ids: map[string]*svgNode{}, said: map[string]bool{}}
+	s := &svgPlayer{pic: &Picture{Kind: SVG}, ids: map[string]*svgNode{}, said: map[string]bool{}, fonts: fonts,
+		faces: map[faceKey]fontSpec{}}
 	s.index(root)
 	vb, hasVB := viewBox(root.attr["viewBox"])
 	w, wok := svgLength(root.attr["width"], 0, 16)
@@ -97,12 +105,15 @@ func IsSVG(data []byte) bool {
 }
 
 // svgNode is an element of an SVG file: its local name, attributes
-// (by local name: xlink:href is "href"), children and text.
+// (by local name: xlink:href is "href"), children and text; seq is its
+// content in order, the runs of text between its children as nodes with
+// no name (a <text>'s tspans among its words).
 type svgNode struct {
 	name     string
 	attr     map[string]string
 	children []*svgNode
 	text     string
+	seq      []*svgNode
 }
 
 func parseSVGTree(data []byte) (*svgNode, error) {
@@ -137,6 +148,7 @@ func parseSVGTree(data []byte) (*svgNode, error) {
 			if len(stack) > 0 {
 				p := stack[len(stack)-1]
 				p.children = append(p.children, n)
+				p.seq = append(p.seq, n)
 			} else if root == nil {
 				root = n
 			}
@@ -147,7 +159,13 @@ func parseSVGTree(data []byte) (*svgNode, error) {
 			}
 		case xml.CharData:
 			if len(stack) > 0 {
-				stack[len(stack)-1].text += string(t)
+				p := stack[len(stack)-1]
+				p.text += string(t)
+				if k := len(p.seq); k > 0 && p.seq[k-1].name == "" {
+					p.seq[k-1].text += string(t)
+				} else {
+					p.seq = append(p.seq, &svgNode{text: string(t)})
+				}
 			}
 		}
 	}
@@ -307,10 +325,13 @@ type svgStyle struct {
 	cap, join        int
 	dashes           []float64
 	color            color.RGBA // currentColor
-	font             string
+	font             string // the font-family list
 	fontSize         float64
-	bold, italic     bool
+	weight           int // 100–900
+	italic           bool
 	anchor           string
+	spacing          float64 // letter-spacing, in user units
+	strokeFirst      bool    // paint-order: the stroke under the fill (a halo)
 	hidden           bool
 }
 
@@ -324,14 +345,16 @@ type paint struct {
 
 func defaultSVGStyle() svgStyle {
 	return svgStyle{fill: paint{c: color.RGBA{0, 0, 0, 255}}, stroke: paint{none: true}, fillOp: 1, strokeOp: 1, opacity: 1,
-		width: 1, color: color.RGBA{0, 0, 0, 255}, fontSize: 16}
+		width: 1, color: color.RGBA{0, 0, 0, 255}, fontSize: 16, weight: 400}
 }
 
 type svgPlayer struct {
-	pic  *Picture
-	ids  map[string]*svgNode
-	said map[string]bool
-	use  int // <use> depth, against loops
+	pic   *Picture
+	ids   map[string]*svgNode
+	said  map[string]bool
+	use   int // <use> depth, against loops
+	fonts Fonts
+	faces map[faceKey]fontSpec
 }
 
 // unsupported names what is not drawn, once.
@@ -361,7 +384,8 @@ func props(n *svgNode) map[string]string {
 	for _, k := range []string{"fill", "stroke", "stroke-width", "fill-opacity", "stroke-opacity", "opacity",
 		"fill-rule", "stroke-linecap", "stroke-linejoin", "stroke-dasharray", "color", "font-family", "font-size",
 		"font-weight", "font-style", "text-anchor", "display", "visibility", "clip-path", "mask", "filter",
-		"marker-start", "marker-mid", "marker-end", "stop-color", "stop-opacity", "font"} {
+		"marker-start", "marker-mid", "marker-end", "stop-color", "stop-opacity", "font", "letter-spacing",
+		"paint-order"} {
 		if v, ok := n.attr[k]; ok {
 			out[k] = strings.TrimSpace(v)
 		}
@@ -402,6 +426,9 @@ func (s *svgPlayer) styled(st svgStyle, n *svgNode) svgStyle {
 		if f, ok := svgLength(v, 1, st.fontSize); ok {
 			st.opacity *= math.Max(0, math.Min(1, f))
 		}
+	}
+	if v, ok := p["font"]; ok {
+		fontShorthand(v, p)
 	}
 	if v, ok := p["font-size"]; ok {
 		if f, ok := svgLength(v, st.fontSize, st.fontSize); ok {
@@ -448,22 +475,96 @@ func strokeStyled(st svgStyle, p map[string]string) svgStyle {
 	return st
 }
 
-// textStyled is st with an element's font and text anchor.
+// textStyled is st with an element's font, text anchor, letter spacing
+// and paint order.
 func textStyled(st svgStyle, p map[string]string) svgStyle {
-	if v, ok := p["font-family"]; ok {
-		st.font = strings.Trim(strings.TrimSpace(strings.Split(v, ",")[0]), `"'`)
+	if v, ok := p["font-family"]; ok && v != "inherit" {
+		st.font = v
 	}
 	if v, ok := p["font-weight"]; ok {
-		w, err := strconv.Atoi(v)
-		st.bold = v == "bold" || v == "bolder" || err == nil && w >= 600
+		st.weight = fontWeight(v, st.weight)
 	}
-	if v, ok := p["font-style"]; ok {
-		st.italic = v == "italic" || v == "oblique"
+	if v, ok := p["font-style"]; ok && v != "inherit" {
+		st.italic = v == "italic" || strings.HasPrefix(v, "oblique")
 	}
-	if v, ok := p["text-anchor"]; ok {
+	if v, ok := p["text-anchor"]; ok && v != "inherit" {
 		st.anchor = v
 	}
+	if v, ok := p["letter-spacing"]; ok {
+		if v == "normal" {
+			st.spacing = 0
+		} else if f, ok := svgLength(v, st.fontSize, st.fontSize); ok {
+			st.spacing = f
+		}
+	}
+	if v, ok := p["paint-order"]; ok {
+		fill, stroke := strings.Index(v, "fill"), strings.Index(v, "stroke")
+		st.strokeFirst = stroke >= 0 && (fill < 0 || stroke < fill)
+	}
 	return st
+}
+
+// fontWeight is a font-weight value over the inherited weight w.
+func fontWeight(v string, w int) int {
+	switch v {
+	case "normal":
+		return 400
+	case "bold":
+		return 700
+	case "bolder": // CSS's relative weights
+		switch {
+		case w < 350:
+			return 400
+		case w < 550:
+			return 700
+		}
+		return 900
+	case "lighter":
+		switch {
+		case w < 550:
+			return 100
+		case w < 750:
+			return 400
+		}
+		return 700
+	}
+	if n, err := strconv.Atoi(v); err == nil && n >= 1 && n <= 1000 {
+		return n
+	}
+	return w
+}
+
+// fontShorthand spreads a font value ("italic bold 12px Jost, sans-serif")
+// over the properties it sets, those given on their own winning.
+func fontShorthand(v string, p map[string]string) {
+	fields := strings.Fields(v)
+	for i, f := range fields {
+		if f == "" || f[0] < '0' || f[0] > '9' && f[0] != '.' { // style and weight words before the size
+			switch f {
+			case "italic", "oblique":
+				setIfUnset(p, "font-style", f)
+			case "bold", "bolder", "lighter":
+				setIfUnset(p, "font-weight", f)
+			}
+			continue
+		}
+		if _, err := strconv.Atoi(f); err == nil && len(f) == 3 { // a numeric weight
+			setIfUnset(p, "font-weight", f)
+			continue
+		}
+		size, _, _ := strings.Cut(f, "/") // the size, a line height after it
+		setIfUnset(p, "font-size", size)
+		if fam := strings.Join(fields[i+1:], " "); fam != "" {
+			setIfUnset(p, "font-family", fam)
+		}
+		return
+	}
+}
+
+func setIfUnset(p map[string]string, k, v string) {
+	if _, ok := p[k]; !ok {
+		p[k] = v
+	}
 }
 
 func (s *svgPlayer) parsePaint(v string, inherit paint, cur color.RGBA) paint {
@@ -970,64 +1071,6 @@ func (s *svgPlayer) gradient(p, pts path, m mat, st svgStyle, clip *clip) {
 			P1: p0.add(d.mul(stops[len(stops)-1].off)), Steps: 64}
 	}
 	s.pic.add(op{Kind: opGradient, Path: pts, EvenOdd: st.evenOdd, Grad: &gr, Clip: clip})
-}
-
-// text draws a <text> (its tspans' text joined) in the standard font
-// of its kind, anchored as text-anchor says.
-func (s *svgPlayer) text(n *svgNode, m mat, st svgStyle, clip *clip) {
-	var b strings.Builder
-	var walk func(k *svgNode)
-	walk = func(k *svgNode) {
-		b.WriteString(k.text)
-		for _, c := range k.children {
-			if c.name == "textPath" {
-				s.unsupported("textPath")
-			}
-			walk(c)
-		}
-	}
-	walk(n)
-	txt := strings.Join(strings.Fields(b.String()), " ")
-	if txt == "" || st.fill.none {
-		return
-	}
-	xs, ys := numbers(n.attr["x"]), numbers(n.attr["y"])
-	x, y := 0.0, 0.0
-	if len(xs) > 0 {
-		x = xs[0]
-	}
-	if len(ys) > 0 {
-		y = ys[0]
-	}
-	fs := fontSpec{Family: st.font, Weight: 400, Italic: st.italic}
-	if st.bold {
-		fs.Weight = 700
-	}
-	if fs.Family == "" {
-		fs.Family = "sans-serif"
-	} else if !strings.Contains(strings.ToLower(fs.Family), "sans") && !strings.Contains(strings.ToLower(fs.Family), "serif") &&
-		!strings.Contains(strings.ToLower(fs.Family), "mono") {
-		s.unsupported("text in " + st.font + " (drawn in a standard font of its kind)")
-	}
-	w := textWidth(fs, txt, st.fontSize)
-	switch st.anchor {
-	case "middle":
-		x -= w / 2
-	case "end":
-		x -= w
-	}
-	k := m.scale()
-	c := st.fill.c
-	if st.fill.cur {
-		c = st.color
-	}
-	if st.fill.ref != "" {
-		c = s.gradientMean(st.fill.ref)
-	}
-	o := m.apply(pt{x, y})
-	d := m.apply(pt{x + 1, y}).sub(o)
-	s.pic.add(op{Kind: opText, Clip: clip, Text: &textRun{Origin: o, Angle: math.Atan2(-d.Y, d.X), Size: st.fontSize * k,
-		Text: txt, Font: fs, Color: alpha(c, st.fillOp*st.opacity), Width: w * k}})
 }
 
 // image draws an <image> the SVG embeds (a data: URI of a PNG or JPEG);

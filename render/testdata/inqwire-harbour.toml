@@ -1,0 +1,45 @@
+# A small made-up line for InQuire's SVG text fixture: `inqwire render inqwire-harbour.toml` (InqWire 0.1.0) makes inqwire-harbour.svg.
+[map]
+title = "Harbour line"
+width = 300
+height = 200
+margin = 16
+font = { family = "Jost, sans-serif", size = 9 }
+legend = { title = "Lines", corner = "nw" }
+
+[station.quay]
+name = "Quay"
+at = [0.00, 0.00]
+modes = ["ferry"]
+label = { prefer = ["e"], sublabel = "ferry · line A" }
+
+[station.market]
+name = "Market Square"
+at = [-0.01, -0.006]
+label = { prefer = ["w"] }
+
+[station.hill]
+name = "Hill"
+at = [-0.02, -0.012]
+label = { prefer = ["s"] }
+
+[station.far]
+name = "Far Shore"
+at = [0.004, 0.012]
+label = { prefer = ["w", "sw"] }
+
+[line.a]
+name = "A Quay–Hill"
+mode = "tram"
+colour = "#0C807E"
+width = 3
+stations = ["quay", "market", "hill"]
+
+[ferry.cross]
+name = "Ferry"
+stations = ["far", "quay"]
+
+[water.bay]
+name = "Bay"
+at = [0.012, 0.004]
+ring = [[0.006, -0.004], [0.03, -0.004], [0.03, 0.02], [0.006, 0.02]]

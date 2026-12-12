@@ -45,10 +45,10 @@ an error, `--ignore` drops it.
 | `unknown_layout_key` | warning | a layout.toml key InQuire does not have: ignored, with the one meant |
 | `front_matter_table` | warning | a layout or styles table written at the top of a file's front matter (`[master.X]`, `[paragraph.Body]`, `[[frames]]`): top-level tables are data, so it would do nothing; the message gives the right spelling (`[layout.master.X]`) |
 | `picture_unreadable` | warning | a picture that cannot be drawn: a placeholder box prints instead |
-| `svg_unsupported` | warning | an SVG element or feature the PDF does not draw, named; the rest of the picture is drawn |
-| `font_substituted` | warning | a font family the computer lacks: another family prints (named) |
-| `font_stand_in` | info | a family printed in its metric-compatible stand-in (Arial in Liberation Sans) |
-| `font_face` | warning | a weight or style of a family the computer lacks: another face of it prints (named) |
+| `svg_unsupported` | warning | an SVG element or feature the PDF does not draw, named; the rest of the picture is drawn (its text's fonts are not among them: see `font_substituted`) |
+| `font_substituted` | warning | a font family the computer lacks: another family prints (named); for an SVG's text, prefixed by the picture, when no family of its font-family list is found (the standard font it prints in named) |
+| `font_stand_in` | info | a family printed in its metric-compatible stand-in (Arial in Liberation Sans), in the text or an SVG's |
+| `font_face` | warning | a weight or style of a family the computer lacks: another face of it prints (named), in the text or an SVG's |
 | `frame_on_blank_page` | warning | a page frame anchored to a page left blank (a break to a recto or verso, or `pad-pages`): it is not drawn |
 | `layout_value` | warning | a layout.toml value its key does not take (`number-format = "roman"`, `openings`, a part's `start`, `margin-notes`): the default is used |
 | `unknown_part` | warning | `{part=name}` on a block with no `[parts.name]`: the part starts where the text is, its numbers going on |

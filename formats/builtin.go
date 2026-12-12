@@ -270,7 +270,10 @@ func dropPassthrough(b *bundle.Bundle) {
 }
 
 // writePPTX patches the imported package when the bundle came from one.
-func writePPTX(b *bundle.Bundle, w io.Writer, _ Options) error { return pptx.Export(b, w) }
+func writePPTX(b *bundle.Bundle, w io.Writer, opt Options) error {
+	opt.warn(svgFontLosses(b, "applications without SVG")) // the SVG is kept: only its PNG drawing has the computer's fonts
+	return pptx.Export(b, w)
+}
 
 func readODP(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
 	data, err := all(r, size)
@@ -353,6 +356,7 @@ func readRTF(r io.ReaderAt, size int64, _ Options) (*bundle.Bundle, error) { ret
 
 func writeRTF(b *bundle.Bundle, w io.Writer, opt Options) error {
 	opt.warn(office.BookLosses(b, "RTF"))
+	opt.warn(svgFontLosses(b, "RTF"))
 	return rtf.Write(b, w, rtf.Options{ShowChanges: opt.ShowChanges})
 }
 
@@ -421,6 +425,7 @@ var lossyDoc = []string{
 
 func writeDoc(b *bundle.Bundle, w io.Writer, opt Options) error {
 	opt.warn(office.BookLosses(b, ".doc"))
+	opt.warn(svgFontLosses(b, ".doc"))
 	if l := b.Layout; l != nil && (l.Page.MirrorMargins || l.Page.Gutter > 0) {
 		opt.warn([]string{"mirror-margins and the gutter: a .doc is written with plain left and right margins (the " +
 			"gutter not in them); DOCX and ODT keep both"})

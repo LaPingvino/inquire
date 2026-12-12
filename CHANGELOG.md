@@ -5,6 +5,38 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+### Added
+
+- An SVG's text prints in the fonts it names (handover 098/099 §7: an
+  InqWire map's labels in `font-family="Jost, sans-serif"` printed in
+  Helvetica and warned `svg_unsupported`). The font-family list is
+  looked up the way the document's own text is: the computer's fonts,
+  a family's metric-compatible stand-in, the document's own face, the
+  face nearest the weight and slant. The face is embedded and subset,
+  and shares the body's subset when the body uses the same face. A
+  generic family (`sans-serif`, `serif`, `monospace`) prints in the
+  standard font of its kind. SVG text now honours tspans (in the file's
+  order, each with its own fill, stroke, font, size, weight, slant and
+  letter spacing, x/y/dx/dy), `text-anchor` per text chunk (measured in
+  the face that prints), `letter-spacing`, `paint-order` (a halo stroke
+  is drawn as the glyphs' outline under every fill, so the text is read
+  back once), numeric and relative `font-weight`, the `font` shorthand,
+  and white space collapsed as a browser does. Only real fallbacks are
+  reported: `font_substituted` (no family in the list was found; names
+  the standard font used), `font_stand_in` and `font_face`, the same
+  codes as the body text uses.
+- `render --png` and the desktop paint the same faces (the PNG stand-in
+  draws their outlines). An SVG that a writer turns into a PNG (the
+  PowerPoint fallback beside the SVG, RTF, Word 97 `.doc`) is now drawn
+  through the same reader, with its text in the computer's fonts.
+  oksvg, used before, drops text entirely; it still draws an SVG
+  without text (it draws a gradient's middle stops). A font that such a
+  PNG lacks is listed in convert's report. Formats that keep the SVG (DOCX, ODT,
+  EPUB, HTML, SILE) keep it as it is; its fonts stay referenced by name.
+- `render/testdata/inqwire-harbour.svg`, a small map made by InqWire
+  0.1.0 (halos, start/middle/end anchors, bold, italic, sublabels), as a
+  fixture, with the map spec that makes it.
+
 ## [0.16.0] - 2026-12-12
 
 ### Added

@@ -1,0 +1,31 @@
+<!-- Made by InqWire v0.1.0 (inqwire render) from a small made-up map: halos (paint-order stroke), start/middle/end anchors, bold, italic, a sublabel. InQuire never imports InqWire; this is only its output. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200" viewBox="0 0 300 200">
+<title>Harbour line</title>
+<defs><clipPath id="canvas"><rect x="0" y="0" width="300" height="200"/></clipPath></defs>
+<g clip-path="url(#canvas)">
+<rect x="0" y="0" width="300" height="200" fill="white"/>
+<path id="area-bay" d="M228.72,120.49 L226.91,122.76 L226.67,124.38 L227.99,125.36 L230.87,125.7 L381.03,126.22 L389.97,124.97 L396.35,121.17 L400.19,114.81 L401.49,105.88 L401.77,-20.52 L400.52,-29.44 L396.7,-35.8 L390.34,-39.59 L381.41,-40.82 L254.32,-40.2 L245.39,-38.88 L239.01,-35.02 L235.19,-28.63 L233.91,-19.69 L233.91,107.96 L233.59,111.5 L232.61,114.76 L230.99,117.76 Z" fill-rule="evenodd" fill="#dceef7" stroke="none"/>
+<path id="edge-a.1" d="M179.27,97.63 C165.66,111.24 152.06,124.84 138.45,138.45" fill="none" stroke="#0C807E" stroke-width="3"/>
+<path id="edge-a.2" d="M138.45,138.45 C124.84,152.06 111.24,165.66 97.63,179.27" fill="none" stroke="#0C807E" stroke-width="3"/>
+<path id="edge-cross.1" d="M220.08,16 C206.48,43.21 192.87,70.42 179.27,97.63" fill="none" stroke="#1f78b4" stroke-width="1.5" stroke-dasharray="5 3"/>
+<circle id="node-quay" cx="179.27" cy="97.63" r="4.5" fill="white" stroke="#222" stroke-width="1.6"/>
+<circle id="node-market" cx="138.45" cy="138.45" r="3.5" fill="white" stroke="#222" stroke-width="1.2"/>
+<circle id="node-hill" cx="97.63" cy="179.27" r="4.5" fill="white" stroke="#222" stroke-width="2"/>
+<circle id="node-far" cx="220.08" cy="16" r="3.5" fill="white" stroke="#222" stroke-width="1.2"/>
+<text x="186.77" y="94.89" font-family="Jost, sans-serif" font-size="9" font-weight="bold" stroke="white" stroke-width="2.52" stroke-linejoin="round" paint-order="stroke" fill="black">Quay</text>
+<text x="186.77" y="105.55" font-family="Jost, sans-serif" font-size="7.65" stroke="white" stroke-width="2.14" stroke-linejoin="round" paint-order="stroke" fill="#555">ferry · line A</text>
+<text x="144.95" y="140.88" font-family="Jost, sans-serif" font-size="9" stroke="white" stroke-width="2.52" stroke-linejoin="round" paint-order="stroke" fill="black">Market Square</text>
+<text x="97.63" y="193.7" font-family="Jost, sans-serif" font-size="9" font-weight="bold" text-anchor="middle" stroke="white" stroke-width="2.52" stroke-linejoin="round" paint-order="stroke" fill="black">Hill</text>
+<text x="213.58" y="18.43" font-family="Jost, sans-serif" font-size="9" text-anchor="end" stroke="white" stroke-width="2.52" stroke-linejoin="round" paint-order="stroke" fill="black">Far Shore</text>
+<text x="272" y="73.39" font-family="Jost, sans-serif" font-size="9" font-style="italic" text-anchor="middle" fill="#2b6a94">Bay</text>
+<g id="legend">
+<rect x="6" y="6" width="113.33" height="66.17" fill="white" stroke="#888"/>
+<text x="12" y="23.52" font-family="Jost, sans-serif" font-size="14.4" font-weight="bold" fill="#111">Harbour line</text>
+<text x="12" y="41.84" font-family="Jost, sans-serif" font-size="7.65" font-weight="bold">Lines</text>
+<line x1="12" y1="50.34" x2="36" y2="50.34" fill="none" stroke="#0C807E" stroke-width="3"/>
+<text x="42" y="52.4" font-family="Jost, sans-serif" font-size="7.65" fill="black">A Quay–Hill</text>
+<line x1="12" y1="60.89" x2="36" y2="60.89" fill="none" stroke="#1f78b4" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="42" y="62.96" font-family="Jost, sans-serif" font-size="7.65" fill="black">Ferry</text>
+</g>
+</g>
+</svg>

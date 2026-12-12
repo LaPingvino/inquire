@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/gofont/gobold"
@@ -23,18 +24,22 @@ import (
 	"github.com/LaPingvino/inquire/pdfw/sysfont"
 )
 
-// Text is printed in the PDF's standard fonts (Helvetica, Times,
-// Courier: a metafile's face by its name's kind), measured by their
-// widths; characters they lack in the computer's fonts (pdfw/sysfont,
-// none in the browser), embedded. A PNG paints the standard fonts in the
-// Go fonts, each run stretched to its standard width, as canvas does.
+// Text is printed in the face found for it (an SVG's font-family, as
+// the document finds a family: File), else in the PDF's standard fonts
+// (Helvetica, Times, Courier: a metafile's face by its name's kind),
+// measured by their widths; characters they lack in the computer's
+// fonts (pdfw/sysfont, none in the browser), embedded. A PNG paints a
+// found face's own outlines, the standard fonts in the Go fonts, each
+// run stretched to its standard width, as canvas does.
 
 // fontSpec is a metafile's font: its face's name, weight (100–900) and
-// slant.
+// slant; File the face found for it (nil: the standard font of its
+// kind).
 type fontSpec struct {
 	Family string
 	Weight int
 	Italic bool
+	File   *pdfw.FontFile
 }
 
 func (f fontSpec) bold() bool { return f.Weight >= 600 }
@@ -77,17 +82,17 @@ func (f fontSpec) stdStyle() string {
 // stdName is the standard font's PostScript name.
 func (f fontSpec) stdName() string { return pdfw.StdName(f.std(), f.stdStyle()) }
 
-// textPiece is a run of text in one font: the standard font (File nil)
-// or a font of the computer's.
+// textPiece is a run of text in one font: the standard font (File nil),
+// the face found for it or a font of the computer's.
 type textPiece struct {
 	Text  string
 	File  *pdfw.FontFile
 	Width float64 // in ems
 }
 
-// pieces splits text into runs of the standard font and of the
-// computer's fonts for what it lacks (none found: left to the standard
-// font, printed as '?').
+// pieces splits text into runs of the face found (or the standard
+// font) and of the computer's fonts for what it lacks (none found: left
+// to the standard font, printed as '?').
 func pieces(f fontSpec, text string) []textPiece {
 	var out []textPiece
 	widths := pdfw.StdWidths(f.stdName())
@@ -104,6 +109,10 @@ func pieces(f fontSpec, text string) []textPiece {
 	for _, r := range text {
 		s := string(r)
 		if r < 0x20 && r != '\t' {
+			continue
+		}
+		if f.File != nil && f.File.Has(r) {
+			add(s, f.File)
 			continue
 		}
 		if _, ok := pdfw.WinAnsi(s); ok || unicode.IsSpace(r) {
@@ -223,14 +232,22 @@ type placedGlyph struct {
 	sx   float64 // the horizontal stretch of the glyph
 }
 
+// naturalWidth is a run's width in points as its fonts set it, its
+// letter spacing after each character.
+func naturalWidth(t *textRun, ps []textPiece) float64 {
+	w := 0.0
+	for _, p := range ps {
+		w += p.Width*t.Size + t.Spacing*float64(utf8.RuneCountInString(p.Text))
+	}
+	return w
+}
+
 // layout places a run's glyphs: by its Advances if given, else at the
-// standard font's widths, the whole stretched to Width if given.
+// fonts' widths (and its letter spacing), the whole stretched to Width
+// if given.
 func layout(t *textRun) []placedGlyph {
 	ps := pieces(t.Font, t.Text)
-	natural := 0.0
-	for _, p := range ps {
-		natural += p.Width * t.Size
-	}
+	natural := naturalWidth(t, ps)
 	stretch := 1.0
 	if t.Width > 0 && natural > 0 && t.Advances == nil {
 		stretch = t.Width / natural
@@ -250,6 +267,7 @@ func layout(t *textRun) []placedGlyph {
 			} else if enc, _ := pdfw.WinAnsi(string(r)); widths != nil && len(enc) == 1 {
 				adv = float64(widths[enc[0]]) / 1000 * t.Size
 			}
+			glyphAdv := adv
 			g := placedGlyph{x: x, sx: stretch}
 			if sf != nil {
 				upem := float64(sf.UnitsPerEm())
@@ -259,7 +277,7 @@ func layout(t *textRun) []placedGlyph {
 						// the Go font's glyph stretched to the standard width
 						if p.File == nil {
 							if a, err := sf.GlyphAdvance(&buf, gi, fixed.I(int(upem)), font.HintingNone); err == nil && a > 0 {
-								g.sx *= adv / t.Size / (float64(a) / 64 / upem)
+								g.sx *= glyphAdv / t.Size / (float64(a) / 64 / upem)
 							}
 						}
 					}
@@ -271,7 +289,7 @@ func layout(t *textRun) []placedGlyph {
 					adv = t.Advances[i]
 				}
 			} else {
-				adv *= stretch
+				adv = (adv + t.Spacing) * stretch
 			}
 			x += adv
 			i++
