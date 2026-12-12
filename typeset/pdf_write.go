@@ -465,6 +465,9 @@ type pdfWriter struct {
 	topMark string
 	// captioning: the lines laid out are a picture's caption
 	captioning bool
+	// forced: a block's break (a page, frame, recto or verso) came before
+	// the next line traced
+	forced bool
 }
 
 // familyFace is the PDF's face for a family ("" if PDFFonts.Family has
@@ -979,6 +982,9 @@ func (p *pdfWriter) emit(h float64, refs []*note, draw func(y float64)) {
 			t.Block = p.cur
 		}
 		t.Mark, t.Collected = p.topMark, p.collect != nil
+		if p.collect == nil {
+			t.Forced, p.forced = p.forced, false
+		}
 		line = func(y float64) {
 			drawn(y)
 			p.traced(t, x, y, w, h)
@@ -2201,8 +2207,12 @@ func (p *pdfWriter) flowHanging(spans []Span, base style, left, right, hang floa
 		if p.captioning {
 			kind = TraceCaption
 		}
+		broken := ""
+		if n := len(line); n > 0 && line[n-1].broken {
+			broken = line[n-1].text
+		}
 		p.traceHere(Trace{Kind: kind, Line: i, Lines: len(lines), Widows: max(base.widows, 1), Orphans: max(base.orphans, 1),
-			Past: max(lineWidth(line)-room(i), 0)})
+			Past: max(lineWidth(line)-room(i), 0), Broken: broken})
 		p.emit(tall, refs(line), func(y float64) {
 			if i == 0 && first != nil {
 				first(y)

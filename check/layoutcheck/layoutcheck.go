@@ -14,6 +14,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/LaPingvino/inquire/check"
 	"github.com/LaPingvino/inquire/render"
@@ -31,6 +33,7 @@ const (
 	CodeOrphan        = "orphan_line"
 	CodeSparsePage    = "sparse_page"
 	CodeSVGLabels     = "svg_labels"
+	CodeWordBroken    = "word_broken"
 )
 
 // past is how far past its column a line may run before it is said (a
@@ -55,6 +58,7 @@ func Run(res *render.Result, s check.Settings) []check.Problem {
 	add := func(code string, l render.Line, msg string, args ...any) { ps = append(ps, problem(code, l, msg, args...)) }
 	cells(res.Lines, add)
 	labels(res.Lines, add)
+	brokenWords(res.Lines, add)
 	for _, l := range res.Lines {
 		switch {
 		case l.Kind == "overflow":
@@ -121,6 +125,46 @@ func cells(ls []render.Line, say func(string, render.Line, string, ...any)) {
 		say(CodeCellOverflow, first, "column %d of a table (%.0fpt wide), %s: %s wider than the column, broken to fit; "+
 			"a wider column (columns=) or a smaller size", k.col+1, first.W, where, strings.Join(words, "; "))
 	}
+}
+
+// brokenWords says the words of the text (not a table's: cell_overflow
+// says those) too long for a line, broken across lines to fit: once a
+// block, with the start of each break.
+func brokenWords(ls []render.Line, say func(string, render.Line, string, ...any)) {
+	var order []int
+	byBlock := map[int][]render.Line{}
+	for _, l := range ls {
+		if l.Broken == "" || l.Collected || l.What == "table" || l.What == "grid" || breaksAnywhere(l.Broken) {
+			continue
+		}
+		if byBlock[l.Block] == nil {
+			order = append(order, l.Block)
+		}
+		byBlock[l.Block] = append(byBlock[l.Block], l)
+	}
+	for _, blk := range order {
+		bs := byBlock[blk]
+		var at []string
+		for i, l := range bs {
+			if i == 3 {
+				at = append(at, "…")
+				break
+			}
+			at = append(at, strconv.Quote(l.Broken+"…"))
+		}
+		say(CodeWordBroken, bs[0], "%s: a word too long for its line (%.0fpt) is broken across lines to fit (%d break(s): %s); "+
+			"a smaller size, a wider column, or a break the text allows (a space, a zero-width space)", nameOf(bs[0]), bs[0].W,
+			len(bs), strings.Join(at, ", "))
+	}
+}
+
+// breaksAnywhere: a run that ends in a script whose lines may break
+// between any two characters (Chinese, Japanese, Korean, Thai…), where
+// a break inside a "word" is no fault.
+func breaksAnywhere(s string) bool {
+	r, _ := utf8.DecodeLastRuneInString(s)
+	return unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Hangul, unicode.Thai, unicode.Lao,
+		unicode.Khmer, unicode.Myanmar) || r >= 0x3000 && r <= 0x303f || r >= 0xff00 && r <= 0xffef
 }
 
 // labels says the SVG pictures whose text overlaps or runs past their
@@ -198,7 +242,11 @@ func flowing(ls []render.Line) []render.Line {
 
 // moved reports whether b is on a later page, or a later column of the
 // same page, than a.
-func moved(a, b render.Line) bool { return b.Page > a.Page || b.Page == a.Page && b.Frame > a.Frame }
+func moved(a, b render.Line) bool {
+	// (a later frame lower on the page is the next band beside a float,
+	// not a column: the text goes on down)
+	return b.Page > a.Page || b.Page == a.Page && b.Frame > a.Frame && b.Y < a.Y-1
+}
 
 // foot is where a break after a leaves it: "the foot of page N" or "the
 // foot of a column of page N".
@@ -217,7 +265,7 @@ func foot(a, b render.Line) string {
 func breaks(flow []render.Line, say func(string, render.Line, string, ...any)) {
 	for i := 0; i+1 < len(flow); i++ {
 		a, b := flow[i], flow[i+1]
-		if !moved(a, b) {
+		if !moved(a, b) || b.Forced { // (a break the document asks: nothing layout could keep)
 			continue
 		}
 		if a.Block == b.Block {

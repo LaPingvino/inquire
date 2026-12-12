@@ -101,7 +101,9 @@ func TestEmptyAndMargins(t *testing.T) {
 		t.Errorf("got\n%s", got)
 	}
 	d = doc(t, guide)
-	d.Margins = units.Box{72, 200, 72, 72}
+	for i := range d.Res.Lines { // a text area narrower than the text was laid out in
+		d.Res.Lines[i].Area[2] -= 128
+	}
 	if got := failed(Run(d, Spec{})); !strings.Contains(got, "text inside the margins: page 1") {
 		t.Errorf("got\n%s", got)
 	}

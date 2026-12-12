@@ -38,15 +38,20 @@ func contrast(b *bundle.Bundle, addrs []string) []Problem {
 		}
 		return "#000000"
 	}
-	say := func(where, fg, bg, on string) {
+	sayN := func(where, fg, bg, on string, n int) {
 		r, ok := ContrastRatio(fg, bg)
 		if !ok || r >= minContrast {
 			return
 		}
+		places := ""
+		if n > 1 {
+			places = fmt.Sprintf(" (in %d places, the first here)", n)
+		}
 		ps = append(ps, Problem{Severity: Warning, Code: CodeLowContrast, Address: where,
-			Message: fmt.Sprintf("text %s on %s%s has a contrast of %.1f:1, under WCAG's %.1f:1: hard to read, or not seen at all",
-				fg, bg, on, r, minContrast)})
+			Message: fmt.Sprintf("text %s on %s%s has a contrast of %.1f:1, under WCAG's %.1f:1: hard to read, or not seen at all%s",
+				fg, bg, on, r, minContrast, places)})
 	}
+	say := func(where, fg, bg, on string) { sayN(where, fg, bg, on, 1) }
 	for _, fam := range []string{style.Paragraph, style.Character} {
 		for _, n := range b.Styles.Names(fam) {
 			if !b.Styles.Own[fam][n] {
@@ -66,15 +71,31 @@ func contrast(b *bundle.Bundle, addrs []string) []Problem {
 			}
 		}
 	}
+	type pair struct{ fg, bg string }
+	type seen struct {
+		first, on string
+		n         int
+	}
+	var order []pair
+	spans := map[pair]*seen{} // a pair of colours once, with how often
 	for i, top := range b.Doc.Blocks {
 		model.Walk([]*model.Block{top}, func(bl, _ *model.Block) bool {
 			spanContrast(b, bl.Inlines, ink(body, style.Props{}), "#ffffff", func(fg, bg, on string) {
 				if !strings.EqualFold(bg, "#ffffff") || paper {
-					say(addrs[i], fg, bg, on)
+					k := pair{strings.ToLower(fg), strings.ToLower(bg)}
+					if spans[k] == nil {
+						order = append(order, k)
+						spans[k] = &seen{first: addrs[i], on: on}
+					}
+					spans[k].n++
 				}
 			})
 			return true
 		})
+	}
+	for _, k := range order {
+		sn := spans[k]
+		sayN(sn.first, k.fg, k.bg, sn.on, sn.n)
 	}
 	return ps
 }

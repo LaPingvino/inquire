@@ -52,9 +52,16 @@ type Line struct {
 	Header  bool `json:"header,omitempty"`
 	Repeat  bool `json:"repeat,omitempty"`
 	// Past: how far its content runs past its box's right edge, in
-	// points; Collected: laid out apart (a note, a cell's or frame's
+	// points; Broken: it ends inside a word too long for a line, broken
+	// to fit (what of the word it holds); Collected: laid out apart (a note, a cell's or frame's
 	// text); Note: what an overflow or a shrunk picture says
 	Past      float64 `json:"past,omitempty"`
+	Broken    string  `json:"broken,omitempty"`
+	// Forced: the first line after a break the document asks (a page
+	// break, a part's start)
+	Forced bool `json:"forced,omitempty"`
+	// Area is the page's text area (its frames together), in points
+	Area [4]float64 `json:"area"`
 	Collected bool    `json:"collected,omitempty"`
 	Note      string  `json:"note,omitempty"`
 }
@@ -80,7 +87,8 @@ func (ls *lines) trace(t typeset.Trace) {
 	}
 	l := Line{Kind: traceKinds[t.Kind], Address: t.Mark, Page: t.Page, Frame: t.Frame, X: round1(t.X), Y: round1(t.Y),
 		W: round1(t.W), H: round1(t.H), Line: t.Line, Lines: t.Lines, Widows: t.Widows, Orphans: t.Orphans, Row: t.Row,
-		Rows: t.Rows, Col: t.Col, Header: t.Header, Repeat: t.Repeat, Past: round1(t.Past), Collected: t.Collected, Note: t.Note}
+		Rows: t.Rows, Col: t.Col, Header: t.Header, Repeat: t.Repeat, Past: round1(t.Past), Collected: t.Collected, Note: t.Note,
+		Broken: t.Broken, Forced: t.Forced, Area: [4]float64{round1(t.Area.X), round1(t.Area.Y), round1(t.Area.W), round1(t.Area.H)}}
 	if b := t.Block; b != nil {
 		n, ok := ls.seq[b]
 		if !ok {
@@ -119,5 +127,9 @@ func firstWords(s string) string {
 	if len(w) > 6 {
 		w = append(w[:6], "…")
 	}
-	return strings.Join(w, " ")
+	out := strings.Join(w, " ")
+	if r := []rune(out); len(r) > 60 {
+		out = string(r[:59]) + "…"
+	}
+	return out
 }

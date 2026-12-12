@@ -86,6 +86,7 @@ var Codes = func() map[string]CodeInfo {
 		{CodeCheckSetting, Warning, "", "a [check] setting that cannot be read"},
 		{CodeLowContrast, Warning, "", "text too close in colour to its background (a style's, a span's, the page): under WCAG's 4.5:1"},
 		{"cell_overflow", Warning, "", "a table cell's content wider than its column (a word broken, a picture): with its page"},
+		{"word_broken", Warning, "", "a word too long for its line (a URL, a long compound) broken across lines to fit: with its page"},
 		{"text_outside", Warning, "", "a line running past its column (a picture in it, a word that cannot break): with its page"},
 		{CodeFigureNoText, Warning, "", "a picture standing as a block with neither alt text nor a caption"},
 		{CodeCaptionAlone, Warning, "", "a caption (style Caption, a figure or table counter) with no picture or table beside it"},

@@ -193,3 +193,53 @@ func TestPictureShrunk(t *testing.T) {
 		t.Errorf("no picture_shrunk: %+v", ps)
 	}
 }
+
+// A picture in a line wider than its column runs past it (text_outside,
+// with page and box); a word too long for its line is broken across
+// lines and said (word_broken).
+func TestTextOutside(t *testing.T) {
+	svg := []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="300" height="20" viewBox="0 0 300 20"><rect width="300" height="20"/></svg>`)
+	ps := run(t, `+++
+[layout.page]
+paper = "200pt×300pt"
+margins = "36pt"
++++
+Text ![bar](wide.svg) more text.
+
+See https://example.org/a/very/long/address/without/any/place/to/break/it for more.
+`, map[string][]byte{"wide.svg": svg}, check.Settings{})
+	p := has(ps, CodeTextOutside)
+	if p == nil || p.Page != 1 || p.Box == nil || p.Box.X+p.Box.W > 165 || !strings.Contains(p.Message, "past its column") {
+		t.Errorf("no text_outside: %+v", ps)
+	}
+	if p := has(ps, CodeWordBroken); p == nil || p.Page != 1 || !strings.Contains(p.Message, `"https://example.org/`) {
+		t.Errorf("no word_broken: %+v", ps)
+	}
+}
+
+// A heading before a break the document asks (a PageBreak, a style's
+// page-break-before) is not stranded by layout: nothing is said.
+func TestForcedBreakNotStranded(t *testing.T) {
+	ps := run(t, `+++
+[layout.page]
+paper = "288pt×288pt"
+[styles.paragraph.Chapter]
+based-on = "Heading1"
+page-break-before = true
++++
+# Part One
+
+{.PageBreak}
+Text of part one.
+
+## A heading
+
+{.Chapter}
+Next chapter
+
+Text.
+`, nil, layoutProfile)
+	if p := has(ps, CodeHeadingAtFoot); p != nil {
+		t.Errorf("said: %+v", p)
+	}
+}

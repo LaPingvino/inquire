@@ -295,6 +295,7 @@ func (p *pdfWriter) breakBefore(l *Look) {
 	if l == nil || p.collect != nil || p.fixed {
 		return
 	}
+	p.forced = p.forced || l.Break != BreakNone && !p.measuring
 	switch l.Break {
 	case BreakPage:
 		if !p.pageFresh || p.heldStart() {

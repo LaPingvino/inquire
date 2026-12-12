@@ -45,6 +45,15 @@ type Trace struct {
 	Header, Repeat bool
 	// Col is an overflowing cell's column, from 0
 	Col int
+	// Area is the page's text area where it is drawn (its frames
+	// together): what it should stay inside
+	Area Frame
+	// Forced: the first line after a block's break (page-break-before, a
+	// part's start, a PageBreak)
+	Forced bool
+	// Broken: the line ends inside a word too long for it, broken to
+	// fit; what of the word is on the line
+	Broken string
 	// Past is how far the line's own content (its text, a picture) goes
 	// past the right edge of its box, in points (0: inside it)
 	Past float64
@@ -74,7 +83,7 @@ func (p *pdfWriter) traced(t Trace, x, y, w, h float64) {
 		x += s.dx
 		d = s.Drawer
 	}
-	t.Page, t.Frame = p.textPage(), p.frame
+	t.Page, t.Frame, t.Area = p.textPage(), p.frame, p.textArea()
 	t.X, t.Y, t.W, t.H = x, y, w, h
 	l.Trace(t)
 }

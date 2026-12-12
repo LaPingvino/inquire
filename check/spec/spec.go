@@ -346,6 +346,9 @@ func margins(d Doc, slack float64) Outcome {
 			left, right = m[1], m[3]+d.Gutter
 		}
 		x0, y0, x1, y1 := left, m[0], pg.Width-right, pg.Height-m[2]
+		if a := l.Area; a[2] > 0 { // the text area it was laid out in (a master's frames)
+			x0, y0, x1, y1 = a[0], a[1], a[0]+a[2], a[1]+a[3]
+		}
 		past := outside(l, x0, y0, x1, y1, slack)
 		if len(past) == 0 {
 			continue

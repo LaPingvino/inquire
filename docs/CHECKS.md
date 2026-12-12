@@ -55,11 +55,12 @@ an error, `--ignore` drops it.
 | `keep_too_tall` | warning | a block kept together (`keep-together`) taller than a page: it is split where it must, its widows and orphans kept |
 | `low_contrast` | warning | text whose colour is too close to what it is drawn on, under WCAG 2's 4.5:1: a paragraph or character style's colour on its own background (white text on a pale pill), a span's own `color`/`background`, a style's or span's colour on the white page when it has no background (white text with nothing behind it); with a page master that has a background of its own the white-page case is not said |
 | `cell_overflow` | warning | a table cell's content wider than its column: a word broken to fit, a picture wider than it; once a column of a table, with how many cells, their rows and pages; a row taller than a page (it runs past the page's foot: a row does not break); a table's columns asked wider than the text all together (set narrower in proportion) |
+| `word_broken` | warning | a word of the text too long for its line (a URL, a long compound) broken across lines to fit, where the text has no break: once a paragraph, with its page and where it breaks (a table's cells: `cell_overflow`) |
 | `text_outside` | warning | a line running past its column (a picture in it wider than the column, a word that cannot break): how far, on which page |
 | `svg_labels` | warning | an SVG picture whose text (a map's labels) overlaps other text in it, or runs past its edges (the viewBox cuts it off): each pair and each cut label named, measured in the font it prints in; once a picture, with the pages it is on. A rotated label is checked against the edges, not against other labels (its box is too rough) |
 | `figure_no_text` | warning | a picture standing as a block (a paragraph of it alone) with neither alt text (`![what it shows](map.svg)`) nor a caption (its title, or a `Caption` paragraph right before or after it): a screen reader says only "Picture", another format has no words for it |
 | `caption_alone` | warning | a caption paragraph (style `Caption`, or `{numbering=figure}`/`table`) with no picture or table right before or after it |
-| `picture_shrunk` | warning | a picture asked wider (`width=`) than its column, or taller than a page: set smaller, by how much, on which page |
+| `picture_shrunk` | warning | a block picture asked wider (`width=`) than its column, or taller than a page: set smaller, by how much, on which page. One without `width=` is set at its own size or its column's width, whichever is less, by design, and not said (an SVG's pixel size is no author's ask); a picture inside a line wider than its column is `text_outside` |
 | `unknown_check_code` | warning | a code in `--error`, `--ignore` or `[check]` that check does not have |
 | `unknown_profile` | warning | a check profile that does not exist |
 | `check_setting` | warning | a `[check]` setting that cannot be read |
@@ -258,8 +259,8 @@ allow = ["sparse_page"]                  # these never do
 Without a file, the defaults run: no empty pages, the text inside the
 margins, no check errors. Strings are matched on the text drawn on the
 page with spaces and line breaks taken as one (a phrase may wrap), and
-also with none (a word drawn in pieces). The margins are the document's
-page margins (`mirror-margins` and `gutter` taken in); notes, frames and
-running heads, which stand in the margins by design, are not held to
-them. A document's `[check]` (`ignore`, `error`, `min-fill`,
+also with none (a word drawn in pieces). The margins are the text area each
+line was laid out in: the page's margins (`mirror-margins` and `gutter`
+taken in), or a master's frames together; notes, floating frames and
+running heads, which stand outside it by design, are not held to it. A document's `[check]` (`ignore`, `error`, `min-fill`,
 `sparse-pages`) applies as in `check`.

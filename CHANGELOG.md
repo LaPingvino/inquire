@@ -47,6 +47,11 @@ releases before it are described by their tags' messages.)
   `header_at_foot`, `widow_line`, `orphan_line` (keeps that could not be
   held) and `sparse_page` (`[check] min-fill`, `sparse-pages`).
   `render.Result.Lines` is the trace they are read from.
+- `word_broken` (warning): a word of the text too long for its line (a
+  URL, a long compound) broken across lines to fit, once a paragraph,
+  with its page; not said for scripts that break between any two
+  characters (Chinese, Japanese, Thai…). `low_contrast` says a pair of
+  colours used on many spans once, with how often.
 - `inquire test DOC [--spec spec.toml]`: golden assertions on the
   laid-out document from a small TOML file (`DOC.test.toml` by default):
   page count range, strings present or absent on given pages, no empty
