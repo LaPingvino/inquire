@@ -80,7 +80,19 @@ const monoFont = "Courier New"
 
 var props = []prop{
 	flagProp(false, "keepNext", func(p *style.Props) **bool { return &p.KeepWithNext }),
-	flagProp(false, "pageBreakBefore", func(p *style.Props) **bool { return &p.PageBreakBefore }),
+	flagProp(false, "keepLines", func(p *style.Props) **bool { return &p.KeepTogether }),
+	{false, "pageBreakBefore", func(p *style.Props) string { // a side as a page break (the side: a section's)
+		if p.PageBreakBefore == nil {
+			return ""
+		}
+		on := p.PageBreakBefore.On()
+		return flagProp(false, "pageBreakBefore", func(*style.Props) **bool { b := &on; return &b }).put(p)
+	}, func(n *office.Node, p *style.Props) {
+		if b := onOff(n.Child(W, "pageBreakBefore")); b != nil {
+			p.PageBreakBefore = style.BreakOf(*b)
+		}
+	}},
+	{false, "widowControl", putWidows, getWidows},
 	{false, "shd", func(p *style.Props) string { return shd(p.Background) },
 		func(n *office.Node, p *style.Props) { p.Background = getShd(n) }},
 	{false, "tabs", putTabs, getTabs},
@@ -159,6 +171,31 @@ var props = []prop{
 			p.Underline = &b
 		}
 	}},
+}
+
+// putWidows writes widows and orphans as w:widowControl: Word's is on
+// (2 lines each) or off; other numbers travel beside it as the style's
+// inquire:widows property (office.WidowMarks).
+func putWidows(p *style.Props) string {
+	if p.Widows == nil && p.Orphans == nil {
+		return ""
+	}
+	if style.WidowControl(p) {
+		return "<w:widowControl/>"
+	}
+	return `<w:widowControl w:val="0"/>`
+}
+
+// getWidows reads w:widowControl: on is 2 lines each, off none (1).
+func getWidows(n *office.Node, p *style.Props) {
+	if b := onOff(n.Child(W, "widowControl")); b != nil {
+		v := 1
+		if *b {
+			v = 2
+		}
+		w, o := v, v
+		p.Widows, p.Orphans = &w, &o
+	}
 }
 
 func shd(c *string) string {

@@ -3,6 +3,7 @@
 package typeset
 
 import (
+	"math"
 	"slices"
 
 	"github.com/LaPingvino/inquire/canvas"
@@ -29,8 +30,15 @@ type Look struct {
 	IndentLeft, IndentRight, IndentFirst float64
 	// Break is where the block starts: on the next page or frame
 	Break Break
-	// KeepWithNext keeps the block on the page of what follows it
+	// KeepWithNext keeps the block on the page of what follows it (a
+	// heading with a nil Look is kept with it)
 	KeepWithNext bool
+	// KeepTogether keeps the block (a paragraph, a group) on one page,
+	// when it fits on one
+	KeepTogether bool
+	// Widows and Orphans are the fewest lines of a paragraph left alone at
+	// a page's top and foot (0: 2; 1: no control)
+	Widows, Orphans int
 	// Font is the text's family ("": the PDF's own face), printed in the
 	// face PDFFonts.Family finds for it
 	Font string
@@ -105,6 +113,8 @@ const (
 	BreakNone  Break = iota
 	BreakPage        // on the next page (none on a page nothing is on yet)
 	BreakFrame       // in the next frame of the page (the next page after its last)
+	BreakRecto       // on the next right-hand (odd) page, a blank page before it if need be
+	BreakVerso       // on the next left-hand (even) page, so
 )
 
 // Frame is a rectangle on a page, in points from its top left.
@@ -120,6 +130,8 @@ type Placed struct {
 	Fill   *[3]int
 	Image  *Image
 	Blocks []*Block
+	// Rotate turns it about its centre, as a Float's
+	Rotate float64
 }
 
 // Layout lays a document out on pages of its own size, its text flowing
@@ -176,6 +188,31 @@ type Layout struct {
 	// FirstNumber, if set, is the number the text's first page counts
 	// as: the PDF's page labels say so (nil: from 1)
 	FirstNumber *int
+	// Labels, if set, are the PDF's page labels (over FirstNumber), told
+	// the number of the text's pages: from each page given (from 1) on,
+	// numbered in a style ("D" decimal, "r"/"R" roman, "a"/"A" letters)
+	// from First, or with a Prefix alone
+	Labels func(pages int) []PageLabel
+	// Blank is told the pages (from 1) left blank so a block starts on
+	// the side its break asks (BreakRecto, BreakVerso) or to pad the
+	// count (PadTo): nothing is drawn on them, not Under nor Over's
+	// (Over is still asked: it should leave them so)
+	Blank func(n int)
+	// PadTo, over 1, pads the document with blank pages to a multiple of
+	// it (a book's signatures: 4, 8, 16), the title page counted
+	PadTo int
+	// Begun is told the page (from 1) a block with Tell set starts on,
+	// and whether it starts at the top of the page's first frame
+	Begun func(b *Block, n int, top bool)
+}
+
+// PageLabel is a run of the PDF's page labels from page Page (of the
+// text, from 1): Style "D", "r", "R", "a", "A" from First, or a Prefix.
+type PageLabel struct {
+	Page   int
+	Style  string
+	First  int
+	Prefix string
 }
 
 // filled tells the Layout how full the page's frames got.
@@ -254,6 +291,37 @@ func (p *pdfWriter) breakBefore(l *Look) {
 		}
 	case BreakFrame:
 		p.advance(true)
+	case BreakRecto, BreakVerso:
+		odd := l.Break == BreakRecto // a recto is an odd page of the PDF
+		switch {
+		case !p.pageFresh || p.heldStart():
+			if (p.d.PageNo()+1)%2 == 1 != odd {
+				p.blankPage()
+			}
+			p.newPage()
+		case p.d.PageNo()%2 == 1 != odd: // an empty page on the other side: left blank
+			p.tellBlank()
+			p.newPage()
+		}
+	}
+}
+
+// blankPage adds a page left blank: nothing under its text, no floats,
+// no notes carried on (they go on the page after it).
+func (p *pdfWriter) blankPage() {
+	if p.textPage() > 0 {
+		p.filled()
+	}
+	p.finishPage()
+	p.d.AddPage()
+	p.y, p.atTop, p.usedPage = p.top, true, 0
+	p.tellBlank()
+}
+
+// tellBlank tells the Layout this page is blank.
+func (p *pdfWriter) tellBlank() {
+	if l := p.doc.Layout; l != nil && l.Blank != nil && p.textPage() > 0 {
+		l.Blank(p.textPage())
 	}
 }
 
@@ -279,6 +347,18 @@ func (p *pdfWriter) place(ps []Placed) {
 	art := p.tag.Artifacts(true)
 	defer func() { p.tag.Artifacts(art); p.tag.SetStruct(was) }()
 	for _, pl := range ps {
+		if t, dx, ok := turner(p.d); ok && math.Mod(pl.Rotate, 360) != 0 { // turned about its centre, its text across a quarter turn
+			cx, cy := pl.X+pl.W/2, pl.Y+pl.H/2
+			if math.Mod(math.Abs(pl.Rotate), 180) == 90 {
+				pl.W, pl.H = pl.H, pl.W
+			}
+			pl.X, pl.Y = cx-pl.W/2, cy-pl.H/2
+			t.Turn(cx+dx, cy, pl.Rotate)
+			pl.Rotate = 0
+			p.place([]Placed{pl})
+			t.EndTurn()
+			continue
+		}
 		if pl.Fill != nil {
 			p.d.SetFillColor(pl.Fill[0], pl.Fill[1], pl.Fill[2])
 			p.d.Rect(pl.X, pl.Y, pl.W, pl.H, "F")
@@ -321,6 +401,7 @@ func (p *pdfWriter) looked(base style, l *Look) style {
 }
 
 func lookedOver(base style, l *Look) style {
+	base.widows, base.orphans = widowsOf(l), orphansOf(l)
 	if l == nil {
 		return base
 	}

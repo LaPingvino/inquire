@@ -155,6 +155,13 @@ func (w *writer) mastersXML() (layouts, masters, autos string, media []office.Pa
 		hw.existing[p.Name] = true
 	}
 	hw.holdFrames, hw.inLine = true, w.inLine
+	if w.ownMasters() {
+		layouts, masters = w.runningMasters(hw)
+		if w.movedMargins != "" { // (the page's own, its header and footer having moved them)
+			props = append(props, office.Prop{Name: office.PropPrefix + "page-margins", Value: w.movedMargins})
+		}
+		return layouts, masters, strings.Join(hw.autoXML, ""), hw.newMedia, props
+	}
 	master := func(name, pm string, g regions, next string) string {
 		var s strings.Builder
 		s.WriteString(`<style:master-page style:name="` + name + `" style:page-layout-name="` + pm + `"`)

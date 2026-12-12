@@ -64,6 +64,14 @@ type Block struct {
 	// Mark names the block to a Layout's Started (InQuire's address);
 	// it is not printed.
 	Mark string
+	// MarginNote is a block printed in the page's margin beside the
+	// block's first line (its first baseline on the block's), on the
+	// side Doc.MarginNotes says or MarginSide; a note over one before it
+	// on that side of the page goes down under it
+	MarginNote *Block
+	MarginSide string
+	// Tell has the Layout's Begun told the page the block starts on
+	Tell bool
 	// Boxes name the block to a Layout's Placed (InQuire's block ids, an
 	// outer one first): every line it lays out, its own blocks' too, is
 	// told under each.
@@ -160,6 +168,17 @@ type Doc struct {
 	// code (InQuire's check codes) and a message: a picture that cannot
 	// be drawn, an SVG element left out, a font not found.
 	Warn func(code, msg string)
+	// MarginNotes is where blocks' margin notes go (margin.go)
+	MarginNotes MarginNotes
+}
+
+// MarginNotes is where a block's margin note (Block.MarginNote) prints:
+// Side "outside" (the default: a recto's right, a verso's left),
+// "inside", "left" or "right"; Gap points from the text; Width (0: the
+// margin less twice the gap).
+type MarginNotes struct {
+	Side       string
+	Gap, Width float64
 }
 
 // warn tells Warn, if set.

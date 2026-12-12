@@ -152,10 +152,17 @@ func (r *reader) geometry(f *office.Node, name string) layout.Frame {
 		return 0
 	}
 	lf.X, lf.Y, lf.W, lf.H = lenOf(f.Get(SVG, "x")), lenOf(f.Get(SVG, "y")), lenOf(f.Get(SVG, "width")), lenOf(f.Get(SVG, "height"))
+	if deg, ox, oy, ok := turnOf(f.Get(Draw, "transform")); ok && deg != 0 { // turned: the box it covers
+		lf.Rotate = layout.Angle(deg)
+		lf.X, lf.Y, lf.W, lf.H = office.TurnedBox(ox, oy, lf.W, lf.H, deg)
+	}
 	if f.Is(Draw, "custom-shape") { // a shape holding text: its corners, fill and line
 		lf.Radius = shapeRadius(f, lf.W, lf.H)
 		lf.Grow = g(Draw, "auto-grow-height") == "true"
 		shapeLook(&lf, g)
+	}
+	if tb := f.Child(Draw, "text-box"); tb != nil { // text set across: a quarter turn (tb-rl's CJK too, its glyphs then turned)
+		lf.Rotate = layout.Angle(map[string]float64{"bt-lr": 90, "tb-rl": 270, "tb": 270}[g(Style, "writing-mode")])
 	}
 	if tb := f.Child(Draw, "text-box"); tb != nil && lf.H == 0 {
 		lf.H, lf.Grow = lenOf(tb.Get(FO, "min-height")), true

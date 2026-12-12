@@ -4,8 +4,12 @@ package layout
 
 import (
 	"fmt"
+	"maps"
+	"math"
 	"reflect"
 	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/BurntSushi/toml"
 
@@ -64,6 +68,41 @@ type Frame struct {
 	// Radius rounds its corners (its fill and border): the corners'
 	// radius
 	Radius units.Length `toml:"radius,omitempty"`
+	// Rotate turns it about its centre, degrees counter-clockwise (90:
+	// its text reads bottom to top, a book's spine; 270 top to bottom):
+	// X, Y, W, H are the box it covers on the page, its text set in that
+	// box turned. 90 or "90deg"
+	Rotate Angle `toml:"rotate,omitempty"`
+}
+
+// Angle is an angle in degrees: a number, or a string with deg (or
+// turn, rad) after it.
+type Angle float64
+
+// UnmarshalTOML reads 90, 90.5, "90deg", "0.25turn", "1.5708rad".
+func (a *Angle) UnmarshalTOML(v any) error {
+	switch x := v.(type) {
+	case int64:
+		*a = Angle(x)
+		return nil
+	case float64:
+		*a = Angle(x)
+		return nil
+	case string:
+		s := strings.TrimSpace(x)
+		k := 1.0
+		for unit, f := range map[string]float64{"deg": 1, "turn": 360, "rad": 180 / math.Pi} {
+			if t, ok := strings.CutSuffix(s, unit); ok {
+				s, k = strings.TrimSpace(t), f
+				break
+			}
+		}
+		if f, err := strconv.ParseFloat(s, 64); err == nil {
+			*a = Angle(f * k)
+			return nil
+		}
+	}
+	return fmt.Errorf("rotate: %v is not an angle (90, \"90deg\")", v)
 }
 
 // Master is a master page.
@@ -122,7 +161,73 @@ type Page struct {
 	Notes string `toml:"notes,omitempty"`
 	// NotesPerChapter: the notes' numbers start again in each chapter
 	NotesPerChapter bool `toml:"notes-per-chapter,omitempty"`
+	// MarginNotes is the side blocks' margin notes ({margin-note="12"})
+	// print on: MarginOutside (the default: a recto's right, a verso's
+	// left), MarginInside, "left" or "right"; MarginNoteGap the room
+	// between the note and the text (9pt), MarginNoteWidth its width (the
+	// margin less twice the gap)
+	MarginNotes     string       `toml:"margin-notes,omitempty"`
+	MarginNoteGap   units.Length `toml:"margin-note-gap,omitempty"`
+	MarginNoteWidth units.Length `toml:"margin-note-width,omitempty"`
+	// Header and Footer are the running head and foot, text with fields
+	// ({{page}}, {{pages}}, {{section}}, {{subsection}}, {{title}}…), on
+	// every page; the -recto and -verso ones on right-hand (odd) and
+	// left-hand (even) pages instead (docs/SECTIONS.md: the master's
+	// right and left variants). Styles Header and Footer, HeaderRecto,
+	// HeaderVerso, FooterRecto, FooterVerso
+	Header      string `toml:"header,omitempty"`
+	Footer      string `toml:"footer,omitempty"`
+	HeaderRecto string `toml:"header-recto,omitempty"`
+	HeaderVerso string `toml:"header-verso,omitempty"`
+	FooterRecto string `toml:"footer-recto,omitempty"`
+	FooterVerso string `toml:"footer-verso,omitempty"`
+	// Openings is what of the running head and foot prints on an opening
+	// page (one whose text starts with a level-1 heading or a part):
+	// "footer" (the default), "header", "both" or "none". Blank pages
+	// (Blank) have neither
+	Openings string `toml:"openings,omitempty"`
+	// NumberFormat is the pages' numbers' form: "decimal" (1), "lower-roman"
+	// (i), "upper-roman" (I), "lower-alpha" (a), "upper-alpha" (A); a part
+	// may restart them in another
+	NumberFormat string `toml:"number-format,omitempty"`
+	// PadPages, over 1, pads the page count with blank pages to a multiple
+	// of it (a book's signatures)
+	PadPages int `toml:"pad-pages,omitempty"`
 }
+
+// The running content on opening pages (Page.Openings).
+const (
+	OpeningsFooter = "footer"
+	OpeningsHeader = "header"
+	OpeningsBoth   = "both"
+	OpeningsNone   = "none"
+)
+
+// Part is what a part of the document is (docs/SECTIONS.md): a block
+// with part=NAME starts it, layout.toml's [parts.NAME] says how.
+type Part struct {
+	// Start is where it starts: "page" (a new page), "right" (the next
+	// right-hand page, a blank one before it if need be), "left", or
+	// "continue" (where the text has got to; the default)
+	Start string `toml:"start,omitempty"`
+	// Numbering restarts the page numbers at its first page, in a form
+	// of its own (nil: they go on)
+	Numbering *PartNumbering `toml:"numbering,omitempty"`
+}
+
+// PartNumbering is a part's page numbering: the number its first page
+// counts as, and the numbers' form (Page.NumberFormat's; "": the one in
+// force).
+type PartNumbering struct {
+	Restart *int   `toml:"restart,omitempty"`
+	Format  string `toml:"format,omitempty"`
+}
+
+// The sides of the page a margin note goes on (Page.MarginNotes).
+const (
+	MarginOutside = "outside"
+	MarginInside  = "inside"
+)
 
 // Where the notes print (Page.Notes).
 const (
@@ -139,6 +244,8 @@ type Layout struct {
 	// Frames are the anchored frames: placed by the blocks that name
 	// them (frame=name), not by a master
 	AnchoredFrames []Frame `toml:"frames"`
+	// Parts are the document's parts, by name (docs/SECTIONS.md)
+	Parts map[string]*Part `toml:"parts,omitempty"`
 	// Check is how `inquire check` checks the document (docs/CHECKS.md):
 	// it travels with it; the command's flags override it
 	Check *Check `toml:"check,omitempty"`
@@ -152,6 +259,7 @@ type Layout struct {
 var Aliases = map[string]string{
 	"width": "w", "height": "h", "left": "x", "top": "y",
 	"background-color": "background", "bg": "background", "fill": "background", "colour": "background", "color": "background",
+	"rotation": "rotate", "angle": "rotate", "turn": "rotate", "orientation-angle": "rotate",
 	"border-radius": "radius", "corner-radius": "radius", "rounded": "radius",
 	"z-index": "z", "layer": "z", "src": "image", "picture": "image",
 	"anchor-page": "page", "on-page": "page",
@@ -162,8 +270,14 @@ var Aliases = map[string]string{
 	"mirror": "mirror-margins", "mirrored": "mirror-margins", "mirrored-margins": "mirror-margins",
 	"facing-pages": "mirror-margins", "binding": "gutter", "binding-offset": "gutter",
 	"wrapping": "wrap", "text-wrap": "wrap", "auto-height": "grow",
+	"margin-note": "margin-notes", "sidenotes": "margin-notes", "side-notes": "margin-notes", "marginalia": "margin-notes",
+	"margin-note-side": "margin-notes",
+	"running-head":     "header", "running-header": "header", "head": "header", "foot": "footer", "running-foot": "footer",
+	"header-left": "header-verso", "header-even": "header-verso", "header-right": "header-recto", "header-odd": "header-recto",
+	"footer-left": "footer-verso", "footer-even": "footer-verso", "footer-right": "footer-recto", "footer-odd": "footer-recto",
+	"page-number-format": "number-format", "numbering-format": "number-format", "folio-format": "number-format",
+	"pad-to": "pad-pages", "page-multiple": "pad-pages", "signature": "pad-pages",
 }
-
 
 // Parse reads layout.toml ("" is no layout: flow on plain pages).
 func Parse(src string) (*Layout, error) {
@@ -306,4 +420,89 @@ func (p Page) SideMargins(n int, left, right float64) (float64, float64) {
 		return outside, inside
 	}
 	return inside, outside
+}
+
+// FormatNumber writes a page's number in a form (Page.NumberFormat):
+// decimal, lower-roman, upper-roman, lower-alpha, upper-alpha; a number
+// under 1 in roman or letters is written as a decimal.
+func FormatNumber(n int, format string) string {
+	if n < 1 {
+		return strconv.Itoa(n)
+	}
+	switch format {
+	case "lower-roman", "upper-roman":
+		vals := []int{1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1}
+		syms := []string{"m", "cm", "d", "cd", "c", "xc", "l", "xl", "x", "ix", "v", "iv", "i"}
+		var b strings.Builder
+		for i, v := range vals {
+			for n >= v {
+				b.WriteString(syms[i])
+				n -= v
+			}
+		}
+		if format == "upper-roman" {
+			return strings.ToUpper(b.String())
+		}
+		return b.String()
+	case "lower-alpha", "upper-alpha":
+		var s []byte
+		for ; n > 0; n = (n - 1) / 26 {
+			s = append([]byte{byte('a' + (n-1)%26)}, s...)
+		}
+		if format == "upper-alpha" {
+			return strings.ToUpper(string(s))
+		}
+		return string(s)
+	}
+	return strconv.Itoa(n)
+}
+
+// PartStart is the break a part's start asks for ("" none, "page",
+// "recto", "verso").
+func (p *Part) PartStart() string {
+	if p == nil {
+		return ""
+	}
+	return map[string]string{"page": "page", "right": "recto", "recto": "recto", "odd": "recto",
+		"left": "verso", "verso": "verso", "even": "verso"}[p.Start]
+}
+
+// Running reports whether the page has running heads or feet of its
+// own ([page] header, footer and their sides).
+func (p Page) Running() bool {
+	return p.Header != "" || p.Footer != "" || p.HeaderRecto != "" || p.HeaderVerso != "" ||
+		p.FooterRecto != "" || p.FooterVerso != ""
+}
+
+// BadValues are the layout's values that are none of their key's (each
+// "key: the value, what it can be"): they are read as the default.
+func (l *Layout) BadValues() []string {
+	if l == nil {
+		return nil
+	}
+	formats := map[string]bool{"": true, "decimal": true, "lower-roman": true, "upper-roman": true, "lower-alpha": true, "upper-alpha": true}
+	const formatList = "decimal, lower-roman, upper-roman, lower-alpha, upper-alpha"
+	var out []string
+	if !formats[l.Page.NumberFormat] {
+		out = append(out, "[page] number-format = "+strconv.Quote(l.Page.NumberFormat)+": is none of "+formatList+" (decimal is used)")
+	}
+	if o := l.Page.Openings; o != "" && o != OpeningsFooter && o != OpeningsHeader && o != OpeningsBoth && o != OpeningsNone {
+		out = append(out, "[page] openings = "+strconv.Quote(o)+": is none of footer, header, both, none (footer is used)")
+	}
+	if m := l.Page.MarginNotes; m != "" && m != MarginOutside && m != MarginInside && m != "left" && m != "right" {
+		out = append(out, "[page] margin-notes = "+strconv.Quote(m)+": is none of outside, inside, left, right (outside is used)")
+	}
+	for _, name := range slices.Sorted(maps.Keys(l.Parts)) {
+		p := l.Parts[name]
+		if p == nil {
+			continue
+		}
+		if p.Start != "" && p.Start != "continue" && p.PartStart() == "" {
+			out = append(out, "[parts."+name+"] start = "+strconv.Quote(p.Start)+": is none of page, right, left, continue (continue is used)")
+		}
+		if p.Numbering != nil && !formats[p.Numbering.Format] {
+			out = append(out, "[parts."+name+"] numbering format = "+strconv.Quote(p.Numbering.Format)+": is none of "+formatList)
+		}
+	}
+	return out
 }

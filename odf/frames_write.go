@@ -1,7 +1,9 @@
 package odf
 
 import (
+	"cmp"
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/LaPingvino/inquire/internal/office"
@@ -14,6 +16,9 @@ import (
 // of 6cm when layout.toml has none).
 func (w *writer) frameOf(b *model.Block) layout.Frame {
 	name := layout.FrameOf(b)
+	if f, ok := w.running[name]; ok {
+		return f
+	}
 	if w.b.Layout != nil {
 		if f, ok := w.b.Layout.Anchored(name); ok {
 			return f
@@ -38,6 +43,9 @@ var wrapOut = map[string]string{layout.WrapNone: "none", layout.WrapLeft: "left"
 func (w *writer) graphicStyle(f layout.Frame, picture bool) string {
 	var a strings.Builder
 	a.WriteString(placeAttrs(f))
+	if m := verticalMode(float64(f.Rotate)); m != "" && !picture { // a quarter turn: its text set across, the frame as it is
+		a.WriteString(` style:writing-mode="` + m + `"`)
+	}
 	switch {
 	case f.Background != "":
 		a.WriteString(` fo:background-color="` + office.Attr(f.Background) + `"`)
@@ -105,7 +113,16 @@ func placeAttrs(f layout.Frame) string {
 		if vp == "" {
 			vp = "from-top"
 		}
-		fmt.Fprintf(&a, ` style:horizontal-pos="%s" style:horizontal-rel="%s" style:vertical-pos="%s" style:vertical-rel="%s"`, hp, rel, vp, rel)
+		hrel, vrel := rel, rel
+		if rel == "paragraph" { // measured from the page or its margins instead
+			hrel = cmp.Or(map[string]string{"page": "page", "margin": "page-content"}[f.HRel], rel)
+			vrel = cmp.Or(map[string]string{"page": "page", "margin": "page-content"}[f.VRel], rel)
+		}
+		fmt.Fprintf(&a, ` style:horizontal-pos="%s" style:horizontal-rel="%s" style:vertical-pos="%s" style:vertical-rel="%s"`,
+			hp, hrel, vp, vrel)
+		if hp == "inside" || hp == "outside" { // the page's side counts: mirrored on even pages
+			a.WriteString(` style:mirror="horizontal-on-even"`)
+		}
 	} else if f.Y != 0 {
 		a.WriteString(` style:vertical-pos="from-top" style:vertical-rel="baseline"`) // raised (lowered) by its y
 	}
@@ -137,13 +154,26 @@ func (w *writer) frameSize(f layout.Frame, picture bool) string {
 	return s.String()
 }
 
+// verticalMode is the writing mode a text frame turned a quarter has:
+// bt-lr (90°: bottom to top, LibreOffice's), tb-rl (270°: top to
+// bottom); "" for other angles.
+func verticalMode(deg float64) string {
+	switch math.Mod(math.Mod(deg, 360)+360, 360) {
+	case 90:
+		return "bt-lr"
+	case 270:
+		return "tb-rl"
+	}
+	return ""
+}
+
 // freshFrame is a frame's block as a new draw:frame.
 func (w *writer) freshFrame(b *model.Block) string {
 	f := w.frameOf(b)
 	pic := layout.FramePicture(b)
 	picture := pic != nil
-	if !picture && f.Radius > 0 {
-		return w.freshShape(b, f) // rounded: a shape holding the text
+	if !picture && (f.Radius > 0 || f.Rotate != 0 && verticalMode(float64(f.Rotate)) == "") {
+		return w.freshShape(b, f) // rounded, or turned but by a quarter: a shape holding the text (a text frame does not turn)
 	}
 	var s strings.Builder
 	fmt.Fprintf(&s, `<draw:frame draw:style-name="%s"`, w.graphicStyle(f, picture))

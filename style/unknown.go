@@ -31,7 +31,9 @@ var Aliases = map[string]string{
 	"line-spacing": "line-height", "linespacing": "line-height",
 	"tracking": "letter-spacing", "kerning": "letter-spacing", "char-spacing": "letter-spacing",
 	"character-spacing": "letter-spacing", "letterspacing": "letter-spacing", "spacing": "letter-spacing",
-	"keep-next": "keep-with-next", "keep-together": "keep-with-next",
+	"keep-next": "keep-with-next", "keepnext": "keep-with-next", "keep-lines": "keep-together", "keeplines": "keep-together",
+	"no-break": "keep-together", "unbreakable": "keep-together", "page-break-inside": "keep-together",
+	"widow-control": "widows", "widowcontrol": "widows", "widow": "widows", "orphan-control": "orphans", "orphan": "orphans",
 	"underlined": "underline", "text-decoration": "underline",
 	"strikethrough": "strike", "strike-through": "strike", "line-through": "strike",
 	"monospace": "mono", "code": "mono",
@@ -42,10 +44,16 @@ var Aliases = map[string]string{
 
 // hints say where a property styles.toml lacks lives instead.
 var hints = map[string]string{
-	"padding": "a frame has padding ([[layout.frames]] padding); a paragraph's room is space-before/after and indent-left/right",
-	"margin":  "a paragraph's room is space-before/after and indent-left/right; a frame's margin is layout.toml's",
-	"opacity": "no style property sets opacity",
+	"padding":        "a frame has padding ([[layout.frames]] padding); a paragraph's room is space-before/after and indent-left/right",
+	"margin":         "a paragraph's room is space-before/after and indent-left/right; a frame's margin is layout.toml's",
+	"opacity":        "no style property sets opacity",
 	"mirror-margins": "mirrored margins are layout.toml's [page]",
+	"margin-note": "a margin note is a paragraph's attribute ({margin-note=\"12\"}); its look is the MarginNote style, " +
+		"its side layout.toml's [page] margin-notes",
+	"side-number": "a number in the margin is a paragraph's margin note ({margin-note=\"12\"}); " +
+		"its side is layout.toml's [page] margin-notes",
+	"widow-control":  "widow control is on by default: widows = 2 is the fewest lines alone at a page's top (1: none)",
+	"orphan-control": "orphan control is on by default: orphans = 2 is the fewest lines alone at a page's foot (1: none)",
 }
 
 // Hint is what to use instead of a key styles.toml does not have, when

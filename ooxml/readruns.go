@@ -202,6 +202,18 @@ func knownField(instr string) string {
 	if strings.EqualFold(f[0], "SEQ") && len(f) > 1 && !strings.HasPrefix(f[1], `\`) {
 		return seqField + f[1] // a caption's number: its counter's
 	}
+	if strings.EqualFold(f[0], "STYLEREF") && len(f) > 1 { // the heading in force: a section's
+		ref := f[1]
+		if q := strings.Index(instr, `"`); q >= 0 {
+			ref, _, _ = strings.Cut(instr[q+1:], `"`)
+		}
+		switch strings.ToLower(strings.ReplaceAll(ref, " ", "")) {
+		case "heading1", "1":
+			return "section"
+		case "heading2", "2":
+			return "subsection"
+		}
+	}
 	return map[string]string{"PAGE": "page", "NUMPAGES": "pages", "TITLE": "title", "AUTHOR": "author"}[strings.ToUpper(f[0])]
 }
 

@@ -153,7 +153,7 @@ func ink(d canvas.Drawing, g geometry) []check.Problem {
 	for i, pg := range d.Pages {
 		page := rect{0, 0, pg.Width, pg.Height}
 		trim := page.inset(g.bleed)
-		rest := bleedArt(pg.Marks, page, trim, g, func(side string, short float64) { bleedShort.note(side, i+1, short) })
+		rest := bleedArt(canvas.Unturned(pg.Marks), page, trim, g, func(side string, short float64) { bleedShort.note(side, i+1, short) })
 		if len(rest) == 0 {
 			continue
 		}

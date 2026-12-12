@@ -127,7 +127,9 @@ func Read(data []byte, opt Options) (*bundle.Bundle, error) {
 	if sect != nil {
 		blocks = append(blocks, r.headerFooters(sect)...) // after the body, as an ODT's
 	}
-	r.otherHeaders(body)
+	if r.props[office.RunningProp] == "" || r.opt.Passthrough { // (InQuire's own sections: its running content, kept)
+		r.otherHeaders(body)
+	}
 	return r.finish(blocks, data)
 }
 
@@ -237,6 +239,9 @@ func (r *reader) readStyles(data []byte) {
 		if mark := r.props[style.LeadingMarkProp(si.id)]; fam == style.Paragraph && mark != "" {
 			style.ReadLeadingMark(&p, mark) // InQuire's leading, written as an exact line
 		}
+		if mark := r.props[style.WidowsMarkProp(si.id)]; fam == style.Paragraph && mark != "" {
+			style.ReadWidowsMark(&p, mark) // widows and orphans Word's switch cannot say
+		}
 		r.idx.Styles[fam+"/"+si.id] = propsHash(style.Rounded(&p))
 		if d := r.sheet.Get(fam, si.id); d != nil && propsHash(d) == propsHash(&p) {
 			continue // as the defaults have it
@@ -309,6 +314,10 @@ func (r *reader) finish(blocks []*model.Block, src []byte) (*bundle.Bundle, erro
 	b.Notes = r.losses
 	if !r.opt.Passthrough { // (a patch keeps the paragraphs' properties as they were)
 		office.DropLeadingAttrs(r.sheet, r.props, blocks)
+		blocks = office.MarginNotesIn(blocks, r.layout) // (a patch keeps them as the frames they are)
+		var said []string
+		blocks, said = office.RunningIn(blocks, r.layout, r.sheet, r.props)
+		b.Notes = append(b.Notes, said...)
 	}
 	b.SetBlocks(blocks)
 	b.Meta.Lang = r.defLang

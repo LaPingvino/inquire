@@ -61,6 +61,7 @@ type Doc struct {
 	alpha           float64
 	blend           string
 
+	turns       []turnSaved // the states Turn saved
 	header      func()
 	headerHome  bool
 	inHeader    bool

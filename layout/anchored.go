@@ -2,6 +2,7 @@ package layout
 
 import (
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strconv"
@@ -101,7 +102,7 @@ func FrameBlocks(b *model.Block) []*model.Block {
 
 // Empty reports whether the layout says nothing: no file is written.
 func (l *Layout) Empty() bool {
-	return l == nil || l.Page.empty() && len(l.Masters) == 0 && len(l.Sequence) == 0 && len(l.AnchoredFrames) == 0
+	return l == nil || l.Page.empty() && len(l.Masters) == 0 && len(l.Sequence) == 0 && len(l.AnchoredFrames) == 0 && len(l.Parts) == 0
 }
 
 // Encode writes the layout as layout.toml: lengths in cm.
@@ -139,6 +140,42 @@ func (l *Layout) Encode() string {
 		if l.Page.SpaceAtTop {
 			b.WriteString("space-at-top = true\n")
 		}
+		kv(&b, "margin-notes", l.Page.MarginNotes)
+		if l.Page.MarginNoteGap > 0 {
+			kv(&b, "margin-note-gap", Cm(l.Page.MarginNoteGap))
+		}
+		if l.Page.MarginNoteWidth > 0 {
+			kv(&b, "margin-note-width", Cm(l.Page.MarginNoteWidth))
+		}
+		kv(&b, "header", l.Page.Header)
+		kv(&b, "footer", l.Page.Footer)
+		kv(&b, "header-recto", l.Page.HeaderRecto)
+		kv(&b, "header-verso", l.Page.HeaderVerso)
+		kv(&b, "footer-recto", l.Page.FooterRecto)
+		kv(&b, "footer-verso", l.Page.FooterVerso)
+		kv(&b, "openings", l.Page.Openings)
+		kv(&b, "number-format", l.Page.NumberFormat)
+		if l.Page.PadPages > 1 {
+			fmt.Fprintf(&b, "pad-pages = %d\n", l.Page.PadPages)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(l.Parts)) {
+		p := l.Parts[name]
+		if p == nil {
+			continue
+		}
+		fmt.Fprintf(&b, "\n[parts.%s]\n", strconv.Quote(name))
+		kv(&b, "start", p.Start)
+		if n := p.Numbering; n != nil {
+			var f []string
+			if n.Restart != nil {
+				f = append(f, fmt.Sprintf("restart = %d", *n.Restart))
+			}
+			if n.Format != "" {
+				f = append(f, "format = "+strconv.Quote(n.Format))
+			}
+			b.WriteString("numbering = { " + strings.Join(f, ", ") + " }\n")
+		}
 	}
 	for _, name := range sortedMasters(l.Masters) {
 		m := l.Masters[name]
@@ -167,7 +204,8 @@ func (l *Layout) Encode() string {
 
 func (p Page) empty() bool {
 	return p.Paper == "" && p.Margins == nil && p.Columns == 0 && p.ColumnGap == 0 && p.PageNumbers == nil && !p.SpaceAtTop &&
-		p.FirstNumber == nil && p.NumberFirstPage == nil && !p.MirrorMargins && p.Gutter == 0
+		p.FirstNumber == nil && p.NumberFirstPage == nil && !p.MirrorMargins && p.Gutter == 0 && p.MarginNotes == "" &&
+		p.MarginNoteGap == 0 && p.MarginNoteWidth == 0 && !p.Running() && p.Openings == "" && p.NumberFormat == "" && p.PadPages < 2
 }
 
 func sortedMasters(m map[string]*Master) []string {
@@ -219,6 +257,9 @@ func writeFrame(b *strings.Builder, f Frame) {
 	}
 	if f.Radius != 0 {
 		kv(b, "radius", Cm(f.Radius))
+	}
+	if f.Rotate != 0 {
+		fmt.Fprintf(b, "rotate = %s\n", strconv.FormatFloat(float64(f.Rotate), 'f', -1, 64))
 	}
 	if s, ok := f.Margin.(string); ok {
 		kv(b, "margin", s)

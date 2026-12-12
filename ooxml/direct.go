@@ -117,7 +117,8 @@ var pPrOrder = func() map[string]int {
 
 // directPPr are the w:pPr children direct formatting gives (keyed by
 // their local names).
-var directPPr = map[string]bool{"shd": true, "tabs": true, "spacing": true, "ind": true, "jc": true}
+var directPPr = map[string]bool{"shd": true, "tabs": true, "spacing": true, "ind": true, "jc": true,
+	"keepLines": true, "widowControl": true}
 
 // directElements are the w:pPr children a block's direct formatting
 // gives, by local name.
@@ -226,7 +227,7 @@ func (r *reader) direct(b *model.Block, pPr *office.Node, sid string, empty bool
 	}
 	base := r.paraBase(sid)
 	style.SetDirect(&b.Attr, style.DirectOnly(p, base), false)
-	if p.PageBreakBefore != nil && *p.PageBreakBefore && (base.PageBreakBefore == nil || !*base.PageBreakBefore) {
+	if p.PageBreakBefore.On() && !base.PageBreakBefore.On() {
 		b.Attr.Set("page-break-before", "true")
 	}
 	if p.KeepWithNext != nil && *p.KeepWithNext && (base.KeepWithNext == nil || !*base.KeepWithNext) {

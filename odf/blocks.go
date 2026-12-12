@@ -150,11 +150,11 @@ func (w *writer) para(u unit, t *tmpl) string {
 		open = t.startTag(t.n)
 		if t.kind != u.b.Kind || t.class != u.b.Attr.Style() || t.level != u.b.Level || t.direct != directKey(u.b.Attr) {
 			w.useStyle(style.Paragraph, st)
-			open = restyle(open, w.paraStyleName(st, office.LeadingAttr(w.sheet, st, u.b, office.AsChar(w.pending))), level)
+			open = restyle(open, w.paraStyleName(st, office.KeepAttr(office.LeadingAttr(w.sheet, st, u.b, office.AsChar(w.pending)), u.keep)), level)
 		}
 	} else {
 		w.useStyle(style.Paragraph, st)
-		a := office.LeadingAttr(w.sheet, st, u.b, office.AsChar(w.pending))
+		a := office.KeepAttr(office.LeadingAttr(w.sheet, st, u.b, office.AsChar(w.pending)), u.keep)
 		open = `<` + tag + ` text:style-name="` + office.Attr(w.paraStyleName(st, a)) + `"`
 		if level > 0 {
 			open += fmt.Sprintf(` text:outline-level="%d"`, level)

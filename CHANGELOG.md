@@ -9,6 +9,40 @@ releases before it are described by their tags' messages.)
 
 ### Added
 
+- Running heads and feet in layout.toml: `[page] header`, `footer`,
+  `header-recto`, `header-verso`, `footer-recto`, `footer-verso`, text with
+  `{{page}}`, `{{pages}}`, `{{section}}`, `{{subsection}}`, `{{title}}`;
+  `[page] openings` (what prints on a page opening with a level-1 heading
+  or part: `footer` by default); none on blank pages. `{page}` in single
+  braces is said (`field_braces`).
+- `page-break-before = "recto"` / `"verso"` (also `right`/`left`): the
+  block starts on the next right-/left-hand page, a blank page put in when
+  needed; `true` and `false` read and write as before. Parts
+  (`{part=name}`, `[parts.name] start`, `numbering = { restart, format }`)
+  and `[page] number-format` (decimal, lower/upper-roman, lower/upper-alpha):
+  `{{page}}` and the PDF's page labels follow them. `[page] pad-pages = 4`
+  pads the page count with blank pages. A frame anchored to a page left
+  blank is said (`frame_on_blank_page`); a value a key does not take
+  (`number-format = "roman"`) is `layout_value`, `{part=x}` without
+  `[parts.x]` `unknown_part`.
+- Turned frames: `rotate = 90` (or `"90deg"`, any angle) on a frame turns
+  it about its centre in the box it covers: its text reads bottom to top at
+  90 (a spine), top to bottom at 270. In the PDF, its picture and ink
+  checks; ODT `style:writing-mode` bt-lr/tb-rl (a quarter) or
+  `draw:transform`; DOCX `bodyPr vert` vert270/vert or `a:xfrm rot`; read
+  back from both.
+- The running heads and feet, parts and sides go to ODT and DOCX as their
+  own: ODT master pages with `style:header`/`style:header-left`,
+  `style:num-format`, an opening or side master page (`style:page-usage`
+  right/left) named on a section's first paragraph with
+  `style:page-number`; DOCX a `w:sectPr` per section (`w:type` oddPage,
+  evenPage, nextPage; `w:pgNumType` fmt and start; `w:titlePg`), default,
+  even and first header and footer parts, `w:evenAndOddHeaders`.
+  `{{section}}`/`{{subsection}}` are `text:chapter` and `STYLEREF "heading
+  1"`, read back both ways. The layout's keys, parts and sides are kept in
+  a custom property and read back as written (`pad-pages` is said: kept,
+  not done by the office document).
+
 - `letter-spacing` (tracking) as a style property and direct formatting
   on paragraphs and spans: drawn in the PDF (`Tc`) and measured into line
   breaking, written as ODF `fo:letter-spacing` and DOCX `w:spacing` in
@@ -44,6 +78,27 @@ releases before it are described by their tags' messages.)
   (`w:mirrorMargins`, `w:gutter`) written and read back.
 - docs/CHECKS.md: every problem code `check` gives, in one list
   (`check.Codes`).
+- Keeping text together (findings 092, the Iqán book): `widows` and
+  `orphans` (the fewest lines of a paragraph alone at a page's top and
+  foot; 2 by default on Normal, 1 switches it off), `keep-together` (a
+  paragraph, or a div: its blocks, on one page) as style properties and
+  direct formatting. `keep-with-next` now keeps a block with the next
+  block's first lines as measured (a heading over an entry kept together
+  goes with the whole entry; a row of headings together), the whole
+  block when it does not break itself, else its last lines; headings
+  keep with next by default and `keep-with-next = false` frees one. A
+  block kept together that is taller than a page is split and warned
+  `keep_too_tall`. ODT `fo:widows`/`fo:orphans`/`fo:keep-together`, DOCX
+  `w:widowControl`/`w:keepLines` written and read back (a div kept
+  together as its paragraphs' keeps; Word's widow control is 2 lines or
+  none, so other numbers of a style travel as `inquire:widows:Style`).
+- Margin notes: `{margin-note="12"}` on a paragraph or heading prints
+  in the margin beside its first line, baselines aligned, on the side
+  `[page] margin-notes` says (`outside` by default, following mirrored
+  margins; `inside`, `left`, `right`; `margin-side` per block), in the
+  `MarginNote` style, a note overlapping the one before pushed down.
+  ODT and DOCX get a text frame anchored to the paragraph in the
+  outside margin (checked in LibreOffice), read back as the note.
 
 ### Fixed
 

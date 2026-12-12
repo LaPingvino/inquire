@@ -33,7 +33,7 @@ func (r *renderer) float(b *model.Block) (*typeset.Float, layout.Frame, bool) {
 	f := &typeset.Float{Frame: typeset.Frame{X: lf.X.Pt(), Y: lf.Y.Pt(), W: lf.W.Pt(), H: lf.H.Pt()},
 		HPos: lf.HPos, VPos: lf.VPos, HRel: lf.HRel, VRel: lf.VRel, Grow: lf.Grow, FitWidth: lf.FitWidth,
 		Wrap: wraps[lf.Wrap], Z: lf.Z, Fill: rgb(lf.Background),
-		Padding: lf.Padding, Radius: lf.Radius.Pt(), Box: name}
+		Padding: lf.Padding, Radius: lf.Radius.Pt(), Box: name, Rotate: float64(lf.Rotate)}
 	if lf.Anchor == layout.AnchorChar {
 		f.Wrap, f.Inline = typeset.WrapNone, true
 	}
@@ -126,9 +126,11 @@ func (r *renderer) noteFields(f *typeset.Float, b *model.Block) {
 		})
 	}
 	model.WalkInlines(layout.FrameBlocks(b), func(in *model.Inline) {
-		if in.Kind == model.Field && (in.Text == "page" || in.Text == "pages") {
+		if in.Kind == model.Field && (in.Text == "page" || in.Text == "pages" || in.Text == "section" || in.Text == "subsection") {
 			fields = true
 			r.needPages = r.needPages || in.Text == "pages"
+			// a heading's text, or a part's numbers: known when the page's text is laid out
+			r.needFirst = r.needFirst || in.Text != "pages" && (in.Text != "page" || len(r.b.Layout.Parts) > 0)
 		}
 	})
 	if !fields || nested || f.Image != nil && len(f.Blocks) == 0 {
@@ -148,11 +150,16 @@ func (r *renderer) onPage(f *typeset.Float, n int, again bool) *typeset.Float {
 	if !ok {
 		return f
 	}
-	r.page = strconv.Itoa(r.b.Layout.PageNumber(n))
+	known := r.run // (what the page knows while it is laid out: a first laying out's, if one was made)
+	if r.o.prev != nil {
+		known = r.o.prev
+	}
+	r.page = known.label(r.b.Layout, n)
+	r.section, r.subsection = known.heading(n, 1), known.heading(n, 2)
 	if r.o.pages > 0 {
 		r.pages = strconv.Itoa(r.o.pages)
 	}
-	defer func() { r.page, r.pages = "", "" }()
+	defer func() { r.page, r.pages, r.section, r.subsection = "", "", "", "" }()
 	nf := *f
 	nf.Blocks, nf.Again = nil, again
 	for _, c := range layout.FrameBlocks(b) {

@@ -184,7 +184,7 @@ func (r *reader) direct(b *model.Block, styleName string) {
 	}
 	base := r.sheet.Resolve(style.Paragraph, named)
 	style.SetDirect(&b.Attr, style.DirectOnly(p, base), false)
-	if p.PageBreakBefore != nil && *p.PageBreakBefore {
+	if p.PageBreakBefore.On() {
 		b.Attr.Set("page-break-before", "true")
 	}
 	if p.KeepWithNext != nil && *p.KeepWithNext && (base.KeepWithNext == nil || !*base.KeepWithNext) {

@@ -25,6 +25,7 @@ type unit struct {
 	list    *model.Block // the top-level list the item is in
 	own     *model.Block // the list the item is an item of (list or a sublist in it)
 	id      string       // the bookmark the element carries
+	keep    string       // the keep of the div it is in (office.DivKeep)
 }
 
 // unitsOf lays a top-level block out as body elements.
@@ -51,8 +52,15 @@ func unitsOf(top *model.Block) []unit {
 			if b.Kind == model.Quote && b.Attr.Style() != "" {
 				q.qstyle = b.Attr.Style()
 			}
+			start := len(out)
 			for _, c := range b.Children {
 				walk(c, q)
+			}
+			if k := office.DivKeep(b); k != "" && len(out) > start {
+				for i := start; i < len(out)-1; i++ {
+					out[i].keep = office.KeepInDiv
+				}
+				out[len(out)-1].keep = k
 			}
 		}
 	}

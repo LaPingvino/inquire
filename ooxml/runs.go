@@ -191,8 +191,10 @@ func (w *writer) field(name string, f *office.Formats, link bool) string {
 			`<w:fldChar w:fldCharType="end"/></w:r>`
 	}
 	switch name {
-	case "page", "pages":
-		instr := map[string]string{"page": "PAGE", "pages": "NUMPAGES"}[name]
+	case "page", "pages", "section", "subsection":
+		// (a section: the heading of its level in force on the page, Word's STYLEREF)
+		instr := map[string]string{"page": "PAGE", "pages": "NUMPAGES", "section": `STYLEREF "heading 1"`,
+			"subsection": `STYLEREF "heading 2"`}[name]
 		return `<w:r>` + rPr + `<w:fldChar w:fldCharType="begin"/></w:r><w:r>` + rPr + `<w:instrText xml:space="preserve"> ` + instr +
 			` </w:instrText></w:r><w:r>` + rPr + `<w:fldChar w:fldCharType="separate"/></w:r><w:r>` + rPr +
 			`<w:t>1</w:t></w:r><w:r>` + rPr + `<w:fldChar w:fldCharType="end"/></w:r>`

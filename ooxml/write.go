@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strings"
 
@@ -67,6 +68,10 @@ type writer struct {
 	// regions: a fresh document's header and footer frames, written as
 	// its header and footer parts (nil: patching, the package keeps its own)
 	regions []*model.Block
+	// sections (running.go): a fresh document's (office.Sections; nil
+	// none but the body's own); sectStart: the next paragraph starts one
+	sections  []office.Section
+	sectStart bool
 }
 
 // numbers are the document's named lists and counters.
@@ -109,13 +114,17 @@ func ExportWarn(b *bundle.Bundle, out io.Writer, warn func(loss string)) error {
 			}
 		}
 	}
-	return fresh(metaview.View(b, isSVM), out) // Word shows WMF and EMF, not SVM: its PNG drawing
+	return fresh(metaview.View(office.MarginNotesOut(b), isSVM), out) // Word shows WMF and EMF, not SVM: its PNG drawing
 }
 
 // WriteLosses are what Export loses of b, to be said (convert's
 // warnings): its frame chain's limits.
 func WriteLosses(b *bundle.Bundle) []string {
-	out := office.ChainLosses(b, patchable(b), true)
+	out := slices.Concat(office.ChainLosses(b, patchable(b), true), office.MarginLosses(b, patchable(b)),
+		office.RunningLosses(b, hasRegions(b), patchable(b)), office.TurnLosses(b))
+	if office.HasMainFlow(b.Layout) && len(office.Sections(b, b.Styles)) > 1 {
+		out = append(out, "the text runs in a frame chain: its sections (parts, recto and verso starts, openings) are not written")
+	}
 	for _, fam := range []string{style.Paragraph, style.Character} {
 		for _, n := range b.Styles.Names(fam) {
 			p := b.Styles.Get(fam, n)
@@ -128,6 +137,7 @@ func WriteLosses(b *bundle.Bundle) []string {
 			}
 		}
 	}
+	out = append(out, widowsLosses(b)...)
 	seen := map[style.Weight]bool{}
 	model.WalkInlines(b.Doc.Blocks, func(in *model.Inline) { // a span's weight with no font of its own
 		w, err := style.ParseWeight(in.Attr.Get("weight"))
@@ -137,6 +147,37 @@ func WriteLosses(b *bundle.Bundle) []string {
 		seen[w] = true
 		out = append(out, fmt.Sprintf("a span's weight %d: Word has bold only, and the span names no font whose face "+
 			"at that weight could stand for it; written as %s", w, boldOrNot(w)))
+	})
+	return out
+}
+
+// widowsLosses are the widows and orphans Word's single switch cannot
+// say (2 lines each, or none): a paragraph's own, and a style's in a
+// patched file (a fresh one keeps them as inquire:widows properties).
+func widowsLosses(b *bundle.Bundle) []string {
+	var out []string
+	onOff := func(p *style.Props) string {
+		if style.WidowControl(p) {
+			return "on (2 lines)"
+		}
+		return "off"
+	}
+	if patchable(b) {
+		for _, n := range b.Styles.Names(style.Paragraph) {
+			if p := b.Styles.Get(style.Paragraph, n); p != nil && style.WidowsMark(p) != "" {
+				out = append(out, fmt.Sprintf("style %s's widows and orphans (%s): Word's widow control is 2 lines or "+
+					"none; written as %s", n, style.WidowsMark(p), onOff(p)))
+			}
+		}
+	}
+	said := false
+	model.Walk(b.Doc.Blocks, func(x, _ *model.Block) bool {
+		if d, ok := style.Direct(x.Attr, false); ok && !said && style.WidowsMark(&d) != "" {
+			said = true
+			out = append(out, fmt.Sprintf("a paragraph's own widows and orphans (%s): Word's widow control is 2 lines or "+
+				"none; written as %s", style.WidowsMark(&d), onOff(&d)))
+		}
+		return true
 	})
 	return out
 }
@@ -171,9 +212,16 @@ func (w *writer) body() string {
 	boxes, pages := w.chainBoxes()
 	pageFrames := map[int][]string{}
 	var s strings.Builder
-	for _, top := range w.b.Doc.Blocks {
+	k := 0 // the section the text is in
+	for i, top := range w.b.Doc.Blocks {
 		if top.Kind == model.Footnote {
 			continue
+		}
+		if _, ok := office.SectionAt(w.sections, i); ok && boxes == nil {
+			s.WriteString(w.flushPending())
+			s.WriteString(w.sectionBreak(k))
+			k++
+			w.sectStart = true
 		}
 		for _, u := range unitsOf(top) {
 			if boxes != nil && isFrame(u.b) {
@@ -198,6 +246,7 @@ func (w *writer) body() string {
 			}
 			s.WriteString(w.unitXML(u, nil))
 		}
+		w.sectStart = false // (a section starting with a table: no later paragraph's)
 	}
 	s.WriteString(w.flushPending())
 	if boxes != nil {
@@ -210,11 +259,24 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 	w := newWriter(b)
 	w.holdFrames = true
 	w.regions = []*model.Block{}
+	w.sections = office.Sections(w.b, w.sheet)
 	body := w.body()
 	pw, ph, _ := office.Page(w.b, w.sheet)
-	hdrRef, titlePg, hdrParts := w.regionParts(pw, ph)
+	var hdrRef string
+	var titlePg, sided bool
+	var hdrParts []office.Part
+	if w.b.Layout != nil && w.b.Layout.Page.Running() { // (the region frames give way: office.RunningLosses)
+		n := 0
+		hdrRef, sided, hdrParts = w.runningParts(pw, ph, &n)
+		hdrRef = sortRefs(hdrRef)
+	} else {
+		hdrRef, titlePg, hdrParts = w.regionParts(pw, ph)
+	}
+	last := max(len(w.sections)-1, 0)
+	// every section names the parts (inherited, said Word; LibreOffice reads a section's own)
+	body = strings.ReplaceAll(body, sectRefs, hdrRef)
 	bg := w.masterBackground()
-	doc := xmlHeader + `<w:document ` + docNS + `>` + bg + `<w:body>` + body + w.sectPr(hdrRef, titlePg) + `</w:body></w:document>`
+	doc := xmlHeader + `<w:document ` + docNS + `>` + bg + `<w:body>` + body + w.sectPr(hdrRef, titlePg, last) + `</w:body></w:document>`
 	parts := []office.Part{{Name: "word/document.xml", Data: []byte(doc)}}
 	parts = append(parts, hdrParts...)
 	w.docRels.id(relStyles, "styles.xml", false)
@@ -222,7 +284,7 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 	parts = append(parts, office.Part{Name: "word/styles.xml", Data: stylesXML(weighted(w.sheet), w.b.Meta.Lang, ink)})
 	w.docRels.id(relSettings, "settings.xml", false)
 	mirror := w.b.Layout != nil && w.b.Layout.Page.MirrorMargins
-	parts = append(parts, office.Part{Name: "word/settings.xml", Data: settingsXML(w.b.Meta.Lang, bg != "", mirror)})
+	parts = append(parts, office.Part{Name: "word/settings.xml", Data: settingsXML(w.b.Meta.Lang, bg != "", mirror, sided)})
 	if len(w.num.nums) > 0 {
 		w.docRels.id(relNumbering, "numbering.xml", false)
 		parts = append(parts, office.Part{Name: "word/numbering.xml", Data: w.num.xml()})
@@ -248,7 +310,7 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 	pkgRels.id(relDoc, "word/document.xml", false)
 	pkgRels.id(relCore, "docProps/core.xml", false)
 	pkgRels.id(relApp, "docProps/app.xml", false)
-	props := append(office.Props(b), office.LeadingMarks(w.sheet)...)
+	props := slices.Concat(office.Props(b), office.LeadingMarks(w.sheet), office.WidowsMarks(w.sheet), office.RunningOut(b, w.sheet))
 	if ink {
 		props = append(props, office.Prop{Name: inkProp, Value: inkColor})
 	}
@@ -279,11 +341,16 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 
 // sectPr is the page: its size and margins (office.Page: layout.toml's
 // [page], styles.toml's, the document's paper), its header.
-func (w *writer) sectPr(hdrRef string, titlePg bool) string {
+func (w *writer) sectPr(hdrRef string, titlePg bool, k int) string {
 	pw, ph, m := office.Page(w.b, w.sheet)
 	tw := func(pt float64) int { return int(pt*20 + 0.5) }
+	typ, num, title := w.sectExtra(k)
+	titlePg = titlePg || title
 	rest := "" // in the schema's order: pgNumType, cols, titlePg
-	if lay := w.b.Layout; lay != nil && lay.Page.FirstNumber != nil {
+	switch lay := w.b.Layout; {
+	case num != "":
+		rest += num
+	case len(w.sections) == 0 && lay != nil && lay.Page.FirstNumber != nil:
 		rest += fmt.Sprintf(`<w:pgNumType w:start="%d"/>`, *lay.Page.FirstNumber)
 	}
 	if lay := w.b.Layout; lay != nil && lay.Page.Columns > 1 {
@@ -296,7 +363,7 @@ func (w *writer) sectPr(hdrRef string, titlePg bool) string {
 	if lay := w.b.Layout; lay != nil {
 		gutter = tw(lay.Page.Gutter.Pt())
 	}
-	return fmt.Sprintf(`<w:sectPr>`+hdrRef+`<w:pgSz w:w="%d" w:h="%d"/><w:pgMar w:top="%d" w:right="%d" w:bottom="%d" w:left="%d" `+
+	return fmt.Sprintf(`<w:sectPr>`+hdrRef+typ+`<w:pgSz w:w="%d" w:h="%d"/><w:pgMar w:top="%d" w:right="%d" w:bottom="%d" w:left="%d" `+
 		`w:header="708" w:footer="708" w:gutter="%d"/>%s</w:sectPr>`, tw(pw), tw(ph), tw(m[0]), tw(m[1]), tw(m[2]), tw(m[3]), gutter, rest)
 }
 

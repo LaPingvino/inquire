@@ -196,7 +196,7 @@ func decls(p, normal style.Props, base float64) []string {
 	if p.KeepWithNext != nil && *p.KeepWithNext {
 		out = append(out, "page-break-after: avoid", "break-after: avoid")
 	}
-	if p.PageBreakBefore != nil && *p.PageBreakBefore {
+	if p.PageBreakBefore.On() {
 		out = append(out, "page-break-before: always", "break-before: page")
 	}
 	if p.Border != nil {
@@ -338,7 +338,7 @@ func readDecls(p *style.Props, body string) {
 			}
 		case "page-break-before", "break-before":
 			if v == "always" || v == "page" {
-				p.PageBreakBefore = &t
+				p.PageBreakBefore = style.BreakOf(t)
 			}
 		}
 	}

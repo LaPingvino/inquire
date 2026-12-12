@@ -106,7 +106,16 @@ func describe(p style.Props) string {
 		num("indent-first", *p.IndentFirst, true)
 	}
 	flag("keep-with-next", p.KeepWithNext)
-	flag("page-break-before", p.PageBreakBefore)
+	flag("keep-together", p.KeepTogether)
+	if p.Widows != nil {
+		parts = append(parts, fmt.Sprintf("widows=%d", *p.Widows))
+	}
+	if p.Orphans != nil {
+		parts = append(parts, fmt.Sprintf("orphans=%d", *p.Orphans))
+	}
+	if p.PageBreakBefore.On() {
+		parts = append(parts, "page-break-before="+p.PageBreakBefore.String())
+	}
 	str("border", p.Border)
 	return strings.Join(parts, " ")
 }

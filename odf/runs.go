@@ -248,6 +248,8 @@ func (w *writer) field(name string) string {
 		return `<text:page-number text:select-page="current">1</text:page-number>`
 	case "pages":
 		return `<text:page-count>1</text:page-count>`
+	case "section", "subsection": // the heading of its level in force on the page
+		return `<text:chapter text:display="name" text:outline-level="` + map[string]string{"section": "1", "subsection": "2"}[name] + `"/>`
 	}
 	v, ok := w.b.Field(name)
 	if !ok {

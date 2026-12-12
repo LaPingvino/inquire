@@ -734,7 +734,9 @@ header-bold = true
 | `tabs` (`"8.5cm center; 17cm right ."`) | `w:tabs` (`w:leader`) | `style:tab-stops` (`style:leader-text`) | stops from the text's left: left, center, right, decimal(`,`), an optional leader drawn up to them |
 | `tab-distance` | — | `style:tab-stop-distance` | the default stops past the last (1.25cm) |
 | `indent-left`, `indent-right`, `indent-first` | `w:ind left/right/firstLine` | `fo:margin-left/right`, `fo:text-indent` | indents |
-| `keep-with-next` | `w:keepNext` | `fo:keep-with-next` | kept with next |
+| `keep-with-next` (headings: on by default) | `w:keepNext` | `fo:keep-with-next` | on the page of the next block's first lines (its orphans; all of a block that does not break): the whole block when it does not break itself (a heading), else its last lines (its widows), as word processors keep with next |
+| `keep-together` (on a paragraph, or a div: its blocks) | `w:keepLines`; a div's paragraphs each with `w:keepLines` and all but the last `w:keepNext` (Word has no group) | `fo:keep-together`; a div as in DOCX | whole on one page when it fits on one; taller than a page it is split and said (`keep_too_tall`) |
+| `widows`, `orphans` (2 by default; 1: none) | `w:widowControl` (on is 2 lines each; other numbers of a style kept as the custom property `inquire:widows:Style`, a paragraph's own said lost) | `fo:widows`, `fo:orphans` (absent: none, so an ODT's style without them reads back as 1) | the fewest lines of a paragraph alone at a page's top and at its foot: a break falls only where both are left, a paragraph too short for both goes whole |
 | `page-break-before` | `w:pageBreakBefore` | `fo:break-before="page"` | new page/frame |
 | `outline-level` | `w:outlineLvl` | `style:default-outline-level` | headings only make the PDF outline **[designed: by level]** |
 
@@ -945,6 +947,40 @@ master = "TwoColumn"       # the rest
   frame, and a box's (a frame's, a cell's) last paragraph's space after
   inside it, as word processors do (ODT imports set it unless the
   document's `AddParaTableSpacingAtStart` is off).
+
+* **Turned frames** **[done]**: a frame's `rotate = 90` (degrees
+  counter-clockwise, or `"90deg"`) turns it about its centre: x, y, w, h
+  stay the box it covers on the page, its text set across it at a quarter
+  turn (90 reads bottom to top: a spine; 270 top to bottom), any other
+  angle in the box turned (a watermark). The PDF turns it with a matrix;
+  the recorded drawing keeps the turn (pictures, ink checks). ODT writes a
+  quarter turn as the text frame's `style:writing-mode` (bt-lr, tb-rl), any
+  other angle as a shape's `draw:transform`; DOCX as the text box's
+  `bodyPr vert` (vert270, vert) or `a:xfrm rot`; both read back. LibreOffice
+  26.8 draws the quarter turns as InQuire does; a text box turned by
+  another angle was not seen turned there (not checked in Word). A
+  picture frame and a master's frame are written unturned (said).
+* **Margin notes** **[done]**: `{margin-note="12"}` on a paragraph or
+  heading prints its text (Djot inline) in the page's margin beside the
+  block's first line, its first baseline on the block's (verse numbers,
+  sidenotes). `[page] margin-notes` is the side: `"outside"` (the
+  default: a recto's right, a verso's left, following
+  `mirror-margins`), `"inside"`, `"left"`, `"right"`; `margin-side` on
+  the block overrides it. `margin-note-gap` (9pt) is the room between
+  note and text, `margin-note-width` its width (the margin less twice
+  the gap); the note's look is the `MarginNote` paragraph style, set
+  toward the text unless the style aligns it. A note that would overlap
+  the one before it on that side of the page goes down under it. A
+  fresh ODT or DOCX has each as a text frame anchored to its paragraph,
+  named `MarginNote-N`, as wide as the margin less the gap, against the
+  page's edge on the notes' side (ODT `style:horizontal-pos="outside"`
+  `style:horizontal-rel="page"` `style:mirror="horizontal-on-even"`;
+  DOCX `wp:positionH relativeFrom="page"` aligned `outside`), dropped
+  by its first baseline's difference; read back, the frames are the
+  notes again. An office paragraph's alignment cannot swap with the
+  page's side, so there an outside or inside note is centred in its
+  frame. A patched file writes no new frames: a note added to an
+  imported file's paragraph is said lost (`convert`).
 
 ### 5.0 Anchored frames **[done]**
 

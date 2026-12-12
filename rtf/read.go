@@ -302,7 +302,7 @@ func (rd *reader) styleWord(d *styleDef, w *node) {
 	case "keepn":
 		p.KeepWithNext = &on
 	case "pagebb":
-		p.PageBreakBefore = &on
+		p.PageBreakBefore = style.BreakOf(on)
 	}
 }
 

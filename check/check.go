@@ -51,7 +51,8 @@ var KnownClasses = map[string]bool{"incremental": true, "nonincremental": true, 
 	"PageBreak": true, "fragile": true, "alert": true}
 
 // Builtin fields.
-var Builtin = map[string]bool{"page": true, "pages": true, "date": true, "title": true, "author": true}
+var Builtin = map[string]bool{"page": true, "pages": true, "date": true, "title": true, "author": true,
+	"section": true, "subsection": true}
 
 // Run checks a document; extra problems (a renderer's overflow) may be
 // added by the caller.

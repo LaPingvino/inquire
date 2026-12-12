@@ -213,6 +213,10 @@ func (r *renderer) field(name string) string {
 		if r.pages != "" {
 			return r.pages
 		}
+	case "section", "subsection":
+		if r.page != "" { // (in a page's frame: the heading on its page, maybe none)
+			return map[string]string{"section": r.section, "subsection": r.subsection}[name]
+		}
 	}
 	if v, ok := r.b.Field(name); ok {
 		return v

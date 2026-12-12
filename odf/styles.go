@@ -51,6 +51,22 @@ func lenProp(inText bool, space, attr string, f func(p *style.Props) **units.Len
 		}}
 }
 
+// intProp is a property written as a whole number.
+func intProp(space, attr string, f func(p *style.Props) **int) prop {
+	return prop{false,
+		func(p *style.Props) string {
+			if v := *f(p); v != nil {
+				return fmt.Sprintf(` %s:%s="%d"`, prefix(space), attr, *v)
+			}
+			return ""
+		},
+		func(n *office.Node, p *style.Props) {
+			if v, err := strconv.Atoi(n.Get(space, attr)); err == nil && v >= 0 {
+				*f(p) = &v
+			}
+		}}
+}
+
 // boolProp is a property written as attr="on" when true and attr="off"
 // when false.
 func boolProp(inText bool, space, attr, on, off string, f func(p *style.Props) **bool) prop {
@@ -107,7 +123,22 @@ var props = []prop{
 	lenProp(false, Style, "tab-stop-distance", func(p *style.Props) **units.Length { return &p.TabDistance }),
 	{false, putAlign, getAlign},
 	boolProp(false, FO, "keep-with-next", "always", "auto", func(p *style.Props) **bool { return &p.KeepWithNext }),
-	boolProp(false, FO, "break-before", "page", "auto", func(p *style.Props) **bool { return &p.PageBreakBefore }),
+	boolProp(false, FO, "keep-together", "always", "auto", func(p *style.Props) **bool { return &p.KeepTogether }),
+	intProp(FO, "widows", func(p *style.Props) **int { return &p.Widows }),
+	intProp(FO, "orphans", func(p *style.Props) **int { return &p.Orphans }),
+	{false, func(p *style.Props) string { // a side as a page break (the side: the paragraph's master page)
+		if p.PageBreakBefore == nil {
+			return ""
+		}
+		if p.PageBreakBefore.On() {
+			return ` fo:break-before="page"`
+		}
+		return ` fo:break-before="auto"`
+	}, func(n *office.Node, p *style.Props) {
+		if n.Has(FO, "break-before") {
+			p.PageBreakBefore = style.BreakOf(n.Get(FO, "break-before") == "page")
+		}
+	}},
 	strProp(false, FO, "background-color", func(p *style.Props) **string { return &p.Background }),
 	{true, putFont, getFont},
 	lenProp(true, FO, "font-size", func(p *style.Props) **units.Length { return &p.Size }),

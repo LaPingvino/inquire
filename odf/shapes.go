@@ -91,7 +91,18 @@ func (w *writer) freshShape(b *model.Block, f layout.Frame) string {
 		f.H, f.Grow = units.Length(72/2.54), true
 	}
 	var s strings.Builder
-	s.WriteString(`<draw:custom-shape draw:style-name="` + w.shapeStyle(f) + `"` + placeOf(f))
+	place := placeOf(f)
+	if f.Rotate != 0 { // turned: the unturned box placed by draw:transform (rotate, then translate), its text across
+		g := f
+		g.HPos, g.VPos, g.X, g.Y = "", "", 0, 0
+		place = placeOf(g)
+		place = place[:strings.Index(place, ` svg:x=`)]
+		ox, oy := office.TurnOrigin(f.X, f.Y, f.W, f.H, float64(f.Rotate))
+		f.W, f.H = office.Inner(f.W, f.H, float64(f.Rotate))
+		place += fmt.Sprintf(` draw:transform="rotate (%s) translate (%s %s)"`,
+			strconv.FormatFloat(float64(f.Rotate)*math.Pi/180, 'f', 10, 64), ptLen(&ox), ptLen(&oy))
+	}
+	s.WriteString(`<draw:custom-shape draw:style-name="` + w.shapeStyle(f) + `"` + place)
 	s.WriteString(` svg:width="` + ptLen(&f.W) + `" svg:height="` + ptLen(&f.H) + `"`)
 	s.WriteString(zAttr(&f.Z) + ">")
 	els, _ := w.frameEls(b)
@@ -241,4 +252,32 @@ func shapeLook(lf *layout.Frame, g func(space, local string) string) {
 		}
 		lf.Border = borderIn(width + " " + color)
 	}
+}
+
+// turnOf reads a draw:transform that turns and moves ("rotate (r)
+// translate (x y)"): the angle in degrees counter-clockwise (rounded to
+// a hundredth), where the unturned box's corner lands.
+func turnOf(t string) (deg float64, x, y units.Length, ok bool) {
+	t = strings.ReplaceAll(strings.ReplaceAll(t, "(", " ( "), ")", " ) ")
+	f := strings.Fields(t)
+	for i := 0; i+2 < len(f); i++ {
+		switch {
+		case f[i] == "rotate" && f[i+1] == "(":
+			r, err := strconv.ParseFloat(f[i+2], 64)
+			if err != nil {
+				return 0, 0, 0, false
+			}
+			deg = math.Round(r*180/math.Pi*100) / 100
+			deg = math.Mod(math.Mod(deg, 360)+360, 360)
+			ok = true
+		case f[i] == "translate" && f[i+1] == "(" && i+3 < len(f):
+			if l := readLen(f[i+2]); l != nil {
+				x = *l
+			}
+			if l := readLen(f[i+3]); l != nil {
+				y = *l
+			}
+		}
+	}
+	return deg, x, y, ok
 }

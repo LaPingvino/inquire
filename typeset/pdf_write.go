@@ -314,12 +314,12 @@ func (d *Doc) WritePDF(w io.Writer, f PDFFonts) (canvas.Drawing, error) {
 		p.titlePage(d.TitlePage)
 	}
 	p.newPage()
-	for i, b := range d.Blocks {
+	p.eachBlock(d.Blocks, func(i int, b *Block) {
 		if c := p.chapterAt[b]; c > 0 && d.NotesAt == NotesAtChapterEnd {
 			p.endnotes(c) // the chapters' before
 		}
 		p.block(b, 0, false, i == 0)
-	}
+	})
 	p.finished = true
 	p.filled()
 	if d.NotesAt == NotesAtPageFoot {
@@ -333,9 +333,12 @@ func (d *Doc) WritePDF(w io.Writer, f PDFFonts) (canvas.Drawing, error) {
 		for p.textPage() < l.MinPages { // pages frames are anchored to, past the text's end
 			p.newPage()
 		}
+		for l.PadTo > 1 && p.d.PageNo()%l.PadTo != 0 { // blank pages to a multiple (a book's signatures)
+			p.blankPage()
+		}
 	}
 	p.finishPage()
-	if p.skip > 0 || d.Layout != nil && d.Layout.FirstNumber != nil {
+	if p.skip > 0 || d.Layout != nil && (d.Layout.FirstNumber != nil || d.Layout.Labels != nil) {
 		p.pageLabels()
 	}
 	p.overPages()
@@ -442,6 +445,18 @@ type pdfWriter struct {
 	// reach is how far under the next line's top what is anchored to it
 	// reaches (footLine.reach)
 	reach float64
+	// afterStack are the blocks after the one being laid out, at its
+	// level and its containers' (keeps.go); measuring: blocks are being
+	// measured, not laid out
+	afterStack [][]*Block
+	measuring  bool
+	// margin is the block whose margin note goes with the next first
+	// line laid out (margin.go); noteFoot where the last notes on a
+	// page's left and right end
+	margin   *Block
+	noteFoot [2]notesFoot
+	// begun is the block with Tell whose first line is still to come
+	begun *Block
 }
 
 // familyFace is the PDF's face for a family ("" if PDFFonts.Family has
@@ -655,6 +670,8 @@ type footLine struct {
 	// picture drawn from its paragraph's corner): a box it is laid out in
 	// is at least as tall
 	reach float64
+	// refs are the notes the line refers to (a block measured: keeps.go)
+	refs []*note
 }
 
 func (p *pdfWriter) setup() {
@@ -948,7 +965,7 @@ func (p *pdfWriter) emit(h float64, refs []*note, draw func(y float64)) {
 		}
 	}
 	if p.collect != nil {
-		*p.collect = append(*p.collect, footLine{gap: p.gapNext, h: h, draw: line, reach: p.reach})
+		*p.collect = append(*p.collect, footLine{gap: p.gapNext, h: h, draw: line, reach: p.reach, refs: refs})
 		p.reach = 0
 		p.gapNext = 0
 		*p.collected = append(*p.collected, refs...)
@@ -964,6 +981,10 @@ func (p *pdfWriter) emit(h float64, refs []*note, draw func(y float64)) {
 		if p.mark != "" && !p.fixed && l.Started != nil {
 			l.Started(p.mark, p.textPage(), p.atTop && p.frame == 0)
 			p.mark = ""
+		}
+		if p.begun != nil && !p.fixed && l.Begun != nil {
+			l.Begun(p.begun, p.textPage(), p.atTop && p.frame == 0)
+			p.begun = nil
 		}
 	}
 	if dx := p.left - p.origin; dx != 0 && !p.fixed {
@@ -1228,6 +1249,9 @@ type style struct {
 	// weight is the family's weight asked (100–900; 0: what its name
 	// says, else 400): its regular face's, bold the heavier one
 	weight int
+	// widows and orphans are a paragraph's least lines at a page's top
+	// and foot (keeps.go)
+	widows, orphans int
 }
 
 // tabSet is a paragraph's tab stops and the default stops' distance.
@@ -2089,13 +2113,20 @@ func (p *pdfWriter) flowHanging(spans []Span, base style, left, right, hang floa
 	})
 	tail := p.tailKeep
 	p.tailKeep = 0
+	withNote := p.margin
+	p.margin = nil
+	hs, lineRefs := make([]float64, len(lines)), make([][]*note, len(lines))
 	for i, line := range lines {
-		switch { // the last two lines with what follows; a short paragraph whole
-		case tail > 0 && len(lines) > 3 && i == len(lines)-2:
-			p.keep(2*lh + tail)
-		case tail > 0 && len(lines) <= 3 && i == 0:
-			p.keep(float64(len(lines))*lh + tail)
+		hs[i] = lineHeight(line, lh)
+		if base.lh.set() {
+			hs[i], _ = p.officeLineOf(line, base)
 		}
+		lineRefs[i] = refs(line)
+	}
+	for i, line := range lines {
+		// no fewer than its orphans at a page's foot, its widows at the
+		// next one's top (with what it is kept with: tail)
+		p.keepLines(i, hs, lineRefs, max(base.orphans, 1), max(base.widows, 1), tail)
 		wide := right + plan(i) // the line's right edge in the band it is planned in
 		x := p.lineX(line, i, left, wide, hang, a, rtl)
 		p.lineRTL = rtl // (set again: a note laid out by the line before sets its own)
@@ -2110,6 +2141,13 @@ func (p *pdfWriter) flowHanging(spans []Span, base style, left, right, hang floa
 		p.emit(tall, refs(line), func(y float64) {
 			if i == 0 && first != nil {
 				first(y)
+			}
+			if i == 0 && withNote != nil { // its margin note, on its first baseline
+				b := y + tall - lh/2 + 0.3*base.size
+				if baseAt > 0 {
+					b = y + baseAt
+				}
+				p.marginNote(withNote, b)
 			}
 			if i == 0 {
 				p.drawAnchored(anchored, left+hang, y)
@@ -2538,9 +2576,7 @@ func complexText(text string) bool {
 
 // blocks prints blocks indent points in; quoted text is in italic.
 func (p *pdfWriter) blocks(bs []*Block, indent float64, quoted bool) {
-	for i, b := range bs {
-		p.block(b, indent, quoted, i == 0)
-	}
+	p.eachBlock(bs, func(i int, b *Block) { p.block(b, indent, quoted, i == 0) })
 }
 
 //nolint:gocyclo,funlen // one case a kind of block
@@ -2549,6 +2585,9 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 	look := b.Look
 	p.breakBefore(look)
 	p.lang = b.Lang
+	if b.Tell && p.collect == nil && !p.fixed {
+		p.begun = b
+	}
 	if b.Mark != "" && p.collect == nil && !p.fixed {
 		p.markStart(b.Mark)
 		defer p.markStart("") // a block without lines (a picture) starts where it was
@@ -2558,7 +2597,9 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 		p.boxes = append(slices.Clip(p.boxes), b.Boxes...)
 	}
 	if b.Float != nil {
-		p.blockFloat(b.Float)
+		if !p.measuring { // (a float measures as nothing)
+			p.blockFloat(b.Float)
+		}
 		return
 	}
 	left := p.left + indent // (after the break: it may move it)
@@ -2577,11 +2618,9 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 		defer p.open(cmp.Or(b.Tag, "P"))()
 		l, r, firstLine := indents(look, left, p.right)
 		st := p.looked(body, look)
-		if look != nil && look.KeepWithNext {
-			p.keep(st.lineHeight() + 2*textSize*leading)
-			p.tailKeep = textSize * leading
-			defer func() { p.tailKeep = 0 }()
-		}
+		p.keepAhead(b, indent, quoted)
+		defer func() { p.tailKeep = 0 }()
+		p.noteWith(b)
 		p.flowHanging(b.Spans, st, l+firstLine, r, -firstLine, alignOf(look), nil)
 	case Heading:
 		lv := min(max(b.Level, 1), 6)
@@ -2590,9 +2629,10 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 			p.gap(gapBefore(look, st.size*0.9))
 		}
 		defer p.open("H" + strconv.Itoa(lv))()
-		// with two lines of what follows on its page
-		p.keep(st.lineHeight() + 2*textSize*leading)
+		p.keepAhead(b, indent, quoted) // (by default with what follows on its page)
+		defer func() { p.tailKeep = 0 }()
 		l, r, firstLine := indents(look, left, p.right)
+		p.noteWith(b)
 		p.flowHanging(b.Spans, st, l+firstLine, r, -firstLine, alignOf(look),
 			p.headingPlace(b, indent == 0 && !quoted && p.collect == nil && !p.fixed))
 		if look == nil || look.SpaceAfter == nil {
@@ -2600,9 +2640,9 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 		}
 	case Group:
 		defer p.open(cmp.Or(b.Tag, "Div"))()
-		for i, c := range b.Children {
-			p.block(c, indent, quoted, first && i == 0)
-		}
+		p.keepAhead(b, indent, quoted)
+		p.tailKeep = 0 // (a group's own lines are its children's)
+		p.eachBlock(b.Children, func(i int, c *Block) { p.block(c, indent, quoted, first && i == 0) })
 	case Quote:
 		if !first || p.spaceAtTop() {
 			p.gap(gapBefore(look, textSize*0.6))
@@ -3007,6 +3047,14 @@ func (p *pdfWriter) pageLabels() {
 		pages = pages[1:]
 	}
 	first := 1
+	if l := p.doc.Layout; l != nil && l.Labels != nil {
+		for _, lb := range l.Labels(len(pages)) {
+			if lb.Page >= 1 && lb.Page <= len(pages) {
+				p.tag.PDF().SetPageLabel(pdfw.PageLabel{Page: pages[lb.Page-1], Style: lb.Style, First: lb.First, Prefix: lb.Prefix})
+			}
+		}
+		return
+	}
 	if l := p.doc.Layout; l != nil && l.FirstNumber != nil {
 		first = *l.FirstNumber
 	}

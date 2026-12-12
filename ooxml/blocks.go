@@ -158,16 +158,21 @@ func styleOf(u unit) string {
 }
 
 func (w *writer) freshPPr(u unit) string {
-	els := directElements(office.LeadingAttr(w.sheet, styleOf(u), u.b, office.AsChar(w.pending)))
+	a := office.KeepAttr(office.LeadingAttr(w.sheet, styleOf(u), u.b, office.AsChar(w.pending)), u.keep)
+	els := directElements(a)
 	if s := styleOf(u); s != "" {
 		w.useStyle(style.Paragraph, s)
 		els["pStyle"] = `<w:pStyle w:val="` + office.Attr(s) + `"/>`
 	}
-	if u.b.Attr.Get("keep-with-next") == "true" {
+	if a.Get("keep-with-next") == "true" {
 		els["keepNext"] = "<w:keepNext/>"
 	}
-	if u.b.Attr.Get("page-break-before") == "true" {
+	if br, ok := style.ParseBreak(u.b.Attr.Get("page-break-before")); ok && br.On() { // (a side: a section's start)
 		els["pageBreakBefore"] = "<w:pageBreakBefore/>"
+	}
+	if w.sectStart { // a section's first paragraph: its section break is its page's
+		els["pageBreakBefore"] = `<w:pageBreakBefore w:val="0"/>`
+		w.sectStart = false
 	}
 	if u.level >= 0 && !u.cont {
 		id := w.numOf(u.list, u.own)

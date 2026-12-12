@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -99,7 +100,8 @@ func LibreOfficePage(t *testing.T, data []byte, ext, dpi string) image.Image {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, soffice, "-env:UserInstallation=file://"+filepath.Join(dir, "profile"),
-		"--headless", "--convert-to", "pdf", "--outdir", dir, doc)
+		"--headless", "--convert-to", `pdf:writer_pdf_Export:{"IsSkipEmptyPages":{"type":"boolean","value":"false"}}`, // (its blank pages too)
+		"--outdir", dir, doc)
 	cmd.Env = append(os.Environ(), "TMPDIR="+dir)
 	_ = cmd.Run()
 	pdf := filepath.Join(dir, "doc.pdf")
@@ -133,4 +135,65 @@ func SolidPNG(w, h int, c color.Color) []byte {
 	var buf bytes.Buffer
 	_ = png.Encode(&buf, img)
 	return buf.Bytes()
+}
+
+// LibreOfficePDF has LibreOffice print an office file (of extension
+// ext) and gives the PDF's path; the test is skipped when LibreOffice
+// cannot (not installed, or no room to run: a sandbox).
+func LibreOfficePDF(t *testing.T, data []byte, ext string) string {
+	t.Helper()
+	soffice, err := exec.LookPath("soffice")
+	if err != nil {
+		t.Skip("no LibreOffice")
+	}
+	dir := t.TempDir()
+	doc := filepath.Join(dir, "doc"+ext)
+	if err = os.WriteFile(doc, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, soffice, "-env:UserInstallation=file://"+filepath.Join(dir, "profile"),
+		"--headless", "--convert-to", `pdf:writer_pdf_Export:{"IsSkipEmptyPages":{"type":"boolean","value":"false"}}`, // (its blank pages too)
+		"--outdir", dir, doc)
+	cmd.Env = append(os.Environ(), "TMPDIR="+dir)
+	_ = cmd.Run()
+	pdf := filepath.Join(dir, "doc.pdf")
+	if _, err = os.Stat(pdf); err != nil {
+		t.Skip("LibreOffice made no PDF here")
+	}
+	return pdf
+}
+
+// PDFText is the text of each page of a PDF (pdftotext; args: -layout,
+// -bbox …); the test is skipped without pdftotext.
+func PDFText(t *testing.T, pdf string, args ...string) []string {
+	t.Helper()
+	ptt, err := exec.LookPath("pdftotext")
+	if err != nil {
+		t.Skip("no pdftotext")
+	}
+	out, err := exec.Command(ptt, append(args, pdf, "-")...).Output()
+	if err != nil {
+		t.Skipf("pdftotext: %v", err)
+	}
+	sep := "\f"
+	if slices.Contains(args, "-bbox") {
+		sep = "<page "
+	}
+	pages := strings.Split(string(out), sep)
+	if sep != "\f" {
+		pages = pages[1:]
+	}
+	if len(pages) > 0 && strings.TrimSpace(pages[len(pages)-1]) == "" {
+		pages = pages[:len(pages)-1]
+	}
+	return pages
+}
+
+// LibreOfficeText has LibreOffice print an office file (of extension
+// ext) and gives the text of each page of the PDF (pdftotext -layout).
+func LibreOfficeText(t *testing.T, data []byte, ext string) []string {
+	t.Helper()
+	return PDFText(t, LibreOfficePDF(t, data, ext), "-layout")
 }

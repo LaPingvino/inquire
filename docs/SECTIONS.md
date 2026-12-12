@@ -50,6 +50,42 @@ numbering = "continue"
 `start = "right"` is the intention ("chapters open on a right-hand page");
 the blank page it may need is a *page role*, not content.
 
+**[done: `start` and `numbering`]** A part's `start` (`page`, `right`,
+`left`, `continue`) and `numbering = { restart, format }` are laid out;
+its `master` waits for masters' variants. `page-break-before = "recto"`
+(or `"verso"`) on a style or block is the same start without a part: a
+blank page is put in when the next page is on the other side. A blank page
+has no running head or foot, no page frames (a frame anchored to it is
+said, `frame_on_blank_page`), and its footnotes go on. `[page] pad-pages =
+4` pads the count with blank pages to a multiple (signatures).
+
+**[done] Running heads and feet without masters.** `[page] header` and
+`footer`, or `header-recto`/`header-verso` and `footer-recto`/`footer-verso`
+(right-hand and left-hand pages, by the PDF's parity: the title page
+counts), are text with fields — `{{page}}` in the part's form, `{{pages}}`,
+`{{section}}` and `{{subsection}}` (the level-1/2 heading first begun on the
+page, else the one in force), `{{title}}`. They print in styles Header and
+Footer (HeaderRecto… when defined) and are the roles `left`/`right` below
+in short. An *opening page* (its text starts with a level-1 heading or a
+part) prints what `[page] openings` leaves: `footer` (default), `header`,
+`both`, `none` — the role `first`. Blank pages print neither.
+
+**[done] In ODT and DOCX** (office.Sections): a section starts at a
+part, a side's break and an opening level-1 heading on a new page. ODT
+says it with master pages (Standard the running one, `header-left` for
+verso, `num-format` per number form; a section's first paragraph names
+its opening or side master, `page-usage` right/left, `page-number` for a
+restart); DOCX with a `w:sectPr` per section (`type` oddPage/evenPage/
+nextPage, `pgNumType`, `titlePg`) and default/even/first header parts.
+The layout's own keys ride along in a custom property (`inquire:running`)
+and come back as written; a foreign office file's sections still read as
+the last section's headers. LibreOffice decides recto and verso by the
+page *number*, not the sheet, and shows a DOCX section's first-page
+header only where the page style changes: a section that changes
+nothing else (no restart, no new form) gets the running head on its
+opening page there. Not checked in Word. The section break is a paragraph
+of its own, 1pt high.
+
 ### Masters and page roles: what a page looks like
 
 A master is a page design (size, margins, columns, frames for headers and
@@ -85,10 +121,11 @@ first-number` is the document's `numbering.restart`, and `[page]
 number-first-page = false` is its master's `first` variant without the
 page number; when parts come, they become the first part's.
 
-`numbering` on a part restarts or continues the page counter and sets its
+**[done]** `numbering` on a part restarts or continues the page counter and sets its
 form (`decimal`, `lower-roman`, `upper-roman`, `lower-alpha`, `upper-alpha`).
 `{{page}}` shows the part's form; `{{pages}}` the document's total;
-`{{part.pages}}` the part's.
+`{{part.pages}}` the part's (not yet). `[page] number-format` is the form
+before any part restarts it; the PDF's page labels follow both.
 
 ### Flow regions: columns mid-page
 

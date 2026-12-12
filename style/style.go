@@ -34,21 +34,29 @@ type Props struct {
 	Strike    *bool   `toml:"strike,omitempty"`
 	// LetterSpacing is the room added after each character (tracking;
 	// negative tightens): ODF fo:letter-spacing, DOCX w:spacing in w:rPr
-	LetterSpacing   *units.Length `toml:"letter-spacing,omitempty"`
-	Mono            *bool         `toml:"mono,omitempty"`
-	Color           *string       `toml:"color,omitempty"`
-	Background      *string       `toml:"background,omitempty"`
-	Align           *string       `toml:"align,omitempty"`
-	SpaceBefore     *units.Length `toml:"space-before,omitempty"`
-	SpaceAfter      *units.Length `toml:"space-after,omitempty"`
-	IndentLeft      *units.Length `toml:"indent-left,omitempty"`
-	IndentRight     *units.Length `toml:"indent-right,omitempty"`
-	IndentFirst     *units.Length `toml:"indent-first,omitempty"`
-	KeepWithNext    *bool         `toml:"keep-with-next,omitempty"`
-	PageBreakBefore *bool         `toml:"page-break-before,omitempty"`
-	OutlineLevel    *int          `toml:"outline-level,omitempty"`
-	Border          *string       `toml:"border,omitempty"`
-	HeaderBold      *bool         `toml:"header-bold,omitempty"`
+	LetterSpacing *units.Length `toml:"letter-spacing,omitempty"`
+	Mono          *bool         `toml:"mono,omitempty"`
+	Color         *string       `toml:"color,omitempty"`
+	Background    *string       `toml:"background,omitempty"`
+	Align         *string       `toml:"align,omitempty"`
+	SpaceBefore   *units.Length `toml:"space-before,omitempty"`
+	SpaceAfter    *units.Length `toml:"space-after,omitempty"`
+	IndentLeft    *units.Length `toml:"indent-left,omitempty"`
+	IndentRight   *units.Length `toml:"indent-right,omitempty"`
+	IndentFirst   *units.Length `toml:"indent-first,omitempty"`
+	KeepWithNext  *bool         `toml:"keep-with-next,omitempty"`
+	// KeepTogether keeps the paragraph's lines on one page (ODF
+	// fo:keep-together, DOCX w:keepLines); on a div, its blocks
+	KeepTogether *bool `toml:"keep-together,omitempty"`
+	// Widows and Orphans are the fewest lines of a paragraph left alone
+	// at the top of a page and at the foot of one (2 by default; 1:
+	// none): ODF fo:widows/fo:orphans, DOCX w:widowControl (2 only)
+	Widows          *int       `toml:"widows,omitempty"`
+	Orphans         *int       `toml:"orphans,omitempty"`
+	PageBreakBefore *PageBreak `toml:"page-break-before,omitempty"`
+	OutlineLevel    *int       `toml:"outline-level,omitempty"`
+	Border          *string    `toml:"border,omitempty"`
+	HeaderBold      *bool      `toml:"header-bold,omitempty"`
 	// LineHeight is an office line height: "150%" of the font's own
 	// single line, "12pt" exactly, "at-least 12pt"; set, it is used
 	// instead of Leading
@@ -237,7 +245,16 @@ func Over(base, top Props) Props {
 	set(&o.IndentRight, top.IndentRight)
 	set(&o.IndentFirst, top.IndentFirst)
 	setB(&o.KeepWithNext, top.KeepWithNext)
-	setB(&o.PageBreakBefore, top.PageBreakBefore)
+	setB(&o.KeepTogether, top.KeepTogether)
+	if top.Widows != nil {
+		o.Widows = top.Widows
+	}
+	if top.Orphans != nil {
+		o.Orphans = top.Orphans
+	}
+	if top.PageBreakBefore != nil {
+		o.PageBreakBefore = top.PageBreakBefore
+	}
 	if top.OutlineLevel != nil {
 		o.OutlineLevel = top.OutlineLevel
 	}
