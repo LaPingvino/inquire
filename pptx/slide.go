@@ -408,6 +408,11 @@ func svgPNG(data []byte, ext string) ([]byte, bool) {
 	if ext != "svg" {
 		return nil, false
 	}
+	if p := metafile.DrawableSVG(data); p != nil { // with its text, in its fonts
+		if drawing, err := p.StandIn(0); err == nil {
+			return drawing, true
+		}
+	}
 	img, err := images.DrawSVG(data, 1600)
 	if err != nil {
 		return nil, false

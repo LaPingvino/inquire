@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/LaPingvino/inquire/images"
+	"github.com/LaPingvino/inquire/metafile"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/units"
 )
@@ -52,9 +53,19 @@ func (w *writer) picture(in model.Inline, c cstate) {
 	}
 	var kind string
 	var cfg image.Config
+	natural := 0.0 // its own width in twips, when not its pixels at 96 dpi
 	if ok {
 		var err error
 		cfg, kind, err = image.DecodeConfig(bytes.NewReader(data))
+		if p := metafile.DrawableSVG(data); p != nil && err != nil { // an SVG with its text, in its fonts
+			if drawing, derr := p.StandIn(0); derr == nil {
+				if c, cerr := png.DecodeConfig(bytes.NewReader(drawing)); cerr == nil {
+					data, kind, err = drawing, "png", nil
+					cfg = c
+					natural = p.W * 20
+				}
+			}
+		}
 		if err != nil || kind != "png" && kind != "jpeg" {
 			img, derr := images.Decode(data, in.URL)
 			var buf bytes.Buffer
@@ -73,6 +84,9 @@ func (w *writer) picture(in model.Inline, c cstate) {
 	}
 	// its size: width= (height kept in proportion), else 96 dpi, within the text's width
 	wd := float64(cfg.Width) * 15
+	if natural > 0 {
+		wd = natural
+	}
 	if v := in.Attr.Get("width"); v != "" {
 		if f, err := units.ParseLength(v); err == nil && f > 0 {
 			wd = f * 20

@@ -3,6 +3,7 @@
 package metafile
 
 import (
+	"image/color"
 	"math"
 	"strings"
 	"unicode/utf8"
@@ -37,103 +38,28 @@ type textPos struct {
 	set          bool
 }
 
+// placedBit is a bit laid out: its face, the start of its baseline in
+// user units, its width.
+type placedBit struct {
+	bit  textBit
+	face fontSpec
+	x, y float64
+	w    float64
+}
+
 // text draws a <text>.
 func (s *svgPlayer) text(n *svgNode, m mat, st svgStyle, clip *clip) {
 	var bits []textBit
 	pos := s.positions(n)
 	s.textBits(n, st, &pos, &bits)
 	bits = collapseSpace(bits, n.attr["space"] == "preserve")
-	type placed struct {
-		bit  textBit
-		face fontSpec
-		x, y float64 // the start of its baseline, in user units
-		w    float64
-	}
-	var out []placed
-	cx, cy := 0.0, 0.0
-	chunk := 0 // the index in out where the chunk began
-	startX := 0.0
-	anchor := func(end int) {
-		if chunk >= end {
-			return
-		}
-		shift := 0.0
-		switch out[chunk].bit.st.anchor {
-		case "middle":
-			shift = (cx - startX) / 2
-		case "end":
-			shift = cx - startX
-		}
-		for i := chunk; i < end; i++ {
-			out[i].x -= shift
-		}
-	}
-	for i, b := range bits {
-		if (b.hasX || b.hasY) && i > 0 {
-			anchor(len(out))
-			chunk = len(out)
-		}
-		if b.hasX {
-			cx = b.x
-		}
-		if b.hasY {
-			cy = b.y
-		}
-		cx, cy = cx+b.dx, cy+b.dy
-		if i == 0 || b.hasX || b.hasY {
-			startX = cx
-		}
-		face := s.face(b.st.font, b.st.weight, b.st.italic)
-		w := 0.0
-		if b.text != "" {
-			w = textWidth(face, b.text, b.st.fontSize) + b.st.spacing*float64(utf8.RuneCountInString(b.text))
-		}
-		out = append(out, placed{b, face, cx, cy, w})
-		cx += w
-	}
-	anchor(len(out))
-	k := m.scale()
 	var halos, rest []op
-	for _, p := range out {
-		b := p.bit
-		if b.text == "" || b.st.hidden {
+	for _, p := range s.place(bits) {
+		if p.bit.text == "" || p.bit.st.hidden {
 			continue
 		}
-		o := m.apply(pt{p.x, p.y})
-		d := m.apply(pt{p.x + 1, p.y}).sub(o)
-		t := &textRun{Origin: o, Angle: math.Atan2(-d.Y, d.X), Size: b.st.fontSize * k, Text: b.text, Font: p.face,
-			Width: p.w * k, Spacing: b.st.spacing * k}
-		var fill, stroke []op
-		if f := b.st.fill; !f.none {
-			c := f.c
-			if f.cur {
-				c = b.st.color
-			}
-			if f.ref != "" {
-				c = s.gradientMean(f.ref)
-			}
-			tf := *t
-			tf.Color = alpha(c, b.st.fillOp*b.st.opacity)
-			fill = []op{{Kind: opText, Clip: clip, Text: &tf}}
-		}
-		if sk := b.st.stroke; !sk.none && b.st.width > 0 {
-			c := sk.c
-			if sk.cur {
-				c = b.st.color
-			}
-			if sk.ref != "" {
-				c = s.gradientMean(sk.ref)
-			}
-			ds := make([]float64, len(b.st.dashes))
-			for i, v := range b.st.dashes {
-				ds[i] = v * k
-			}
-			if g := glyphPath(t); len(g) > 0 {
-				stroke = []op{{Kind: opStroke, Path: g, Clip: clip, Pen: pen{Color: alpha(c, b.st.strokeOp*b.st.opacity),
-					Width: b.st.width * k, Dashes: ds, Cap: b.st.cap, Join: b.st.join}}}
-			}
-		}
-		if b.st.strokeFirst {
+		fill, stroke := s.bitOps(p, m, clip)
+		if p.bit.st.strokeFirst {
 			halos = append(halos, stroke...)
 			rest = append(rest, fill...)
 		} else {
@@ -144,6 +70,92 @@ func (s *svgPlayer) text(n *svgNode, m mat, st svgStyle, clip *clip) {
 	for _, o := range append(halos, rest...) {
 		s.pic.add(o)
 	}
+}
+
+// place lays the bits out in chunks, each anchored by its width.
+func (s *svgPlayer) place(bits []textBit) []placedBit {
+	var out []placedBit
+	cx, cy := 0.0, 0.0
+	chunk := 0 // the index in out where the chunk began
+	startX := 0.0
+	anchor := func() {
+		if chunk >= len(out) {
+			return
+		}
+		shift := 0.0
+		switch out[chunk].bit.st.anchor {
+		case "middle":
+			shift = (cx - startX) / 2
+		case "end":
+			shift = cx - startX
+		}
+		for i := chunk; i < len(out); i++ {
+			out[i].x -= shift
+		}
+	}
+	for i, b := range bits {
+		starts := b.hasX || b.hasY
+		if starts && i > 0 {
+			anchor()
+			chunk = len(out)
+		}
+		if b.hasX {
+			cx = b.x
+		}
+		if b.hasY {
+			cy = b.y
+		}
+		cx, cy = cx+b.dx, cy+b.dy
+		if i == 0 || starts {
+			startX = cx
+		}
+		face := s.face(b.st.font, b.st.weight, b.st.italic)
+		w := 0.0
+		if b.text != "" {
+			w = textWidth(face, b.text, b.st.fontSize) + b.st.spacing*float64(utf8.RuneCountInString(b.text))
+		}
+		out = append(out, placedBit{b, face, cx, cy, w})
+		cx += w
+	}
+	anchor()
+	return out
+}
+
+// paintColor is a paint's colour (a gradient's mean).
+func (s *svgPlayer) paintColor(pt paint, st svgStyle) color.RGBA {
+	switch {
+	case pt.ref != "":
+		return s.gradientMean(pt.ref)
+	case pt.cur:
+		return st.color
+	}
+	return pt.c
+}
+
+// bitOps are a placed bit's fill (its text) and stroke (its glyphs'
+// outline), in the picture's points.
+func (s *svgPlayer) bitOps(p placedBit, m mat, clip *clip) (fill, stroke []op) {
+	b, k := p.bit, m.scale()
+	o := m.apply(pt{p.x, p.y})
+	d := m.apply(pt{p.x + 1, p.y}).sub(o)
+	t := &textRun{Origin: o, Angle: math.Atan2(-d.Y, d.X), Size: b.st.fontSize * k, Text: b.text, Font: p.face,
+		Width: p.w * k, Spacing: b.st.spacing * k}
+	if !b.st.fill.none {
+		tf := *t
+		tf.Color = alpha(s.paintColor(b.st.fill, b.st), b.st.fillOp*b.st.opacity)
+		fill = []op{{Kind: opText, Clip: clip, Text: &tf}}
+	}
+	if !b.st.stroke.none && b.st.width > 0 {
+		ds := make([]float64, len(b.st.dashes))
+		for i, v := range b.st.dashes {
+			ds[i] = v * k
+		}
+		if g := glyphPath(t); len(g) > 0 {
+			stroke = []op{{Kind: opStroke, Path: g, Clip: clip, Pen: pen{Color: alpha(s.paintColor(b.st.stroke, b.st),
+				b.st.strokeOp*b.st.opacity), Width: b.st.width * k, Dashes: ds, Cap: b.st.cap, Join: b.st.join}}}
+		}
+	}
+	return fill, stroke
 }
 
 // positions are an element's x, y, dx and dy (the first of each list:

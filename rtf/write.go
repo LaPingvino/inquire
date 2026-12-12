@@ -688,10 +688,13 @@ func rtfPict(data []byte, name string) pict {
 }
 
 // metafilePNG is a metafile RTF has no keyword for (an SVM, a WMF
-// without its placeable header) as its PNG drawing, shown at its own
+// without its placeable header, an SVG) as its PNG drawing, shown at its own
 // size.
 func metafilePNG(data []byte) (pict, bool) {
 	p := mf.Drawable(data)
+	if p == nil {
+		p = mf.DrawableSVG(data) // an SVG too: drawn with its text
+	}
 	if p == nil {
 		return pict{}, false
 	}
