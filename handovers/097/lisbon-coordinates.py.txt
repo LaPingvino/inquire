@@ -1,0 +1,133 @@
+# Braço de Prata/Oriente to Alverca, sharing Braço-Oriente-Alverca with Azambuja.
+SINTRA=[(-9.386,38.799),(-9.340,38.783),(-9.303,38.768),(-9.250,38.758),(-9.210,38.750),
+        (-9.166,38.742),(-9.148,38.747),(-9.133,38.743),(-9.104,38.745),(-9.099,38.768),
+        (-9.060,38.820),(-9.024,38.892)]
+SINTRA_ROSSIO=[(-9.166,38.742),(-9.167,38.728),(-9.155,38.718),(-9.140,38.714)]
+CASCAIS=[(-9.422,38.698),(-9.397,38.704),(-9.374,38.695),(-9.359,38.692),(-9.334,38.686),
+         (-9.316,38.687),(-9.294,38.695),(-9.276,38.698),(-9.256,38.698),(-9.231,38.705),
+         (-9.205,38.696),(-9.178,38.703),(-9.144,38.706)]
+AZAMBUJA=[(-8.869,39.069),(-8.920,39.010),(-8.989,38.955),(-9.024,38.892),(-9.060,38.820),
+          (-9.099,38.768),(-9.104,38.745),(-9.115,38.728),(-9.122,38.714)]
+SHARED=[(-9.104,38.745),(-9.099,38.768),(-9.060,38.820),(-9.024,38.892)]  # Sintra+Azambuja together
+# Fertagus true order: Roma-Areeiro, Entrecampos, Sete Rios, Campolide, bridge,
+# Pragal, Corroios, Foros de Amora, Fogueteiro, Coina, Penalva, Pinhal Novo,
+# Venda do Alcaide, Palmela, Setúbal. NOT Rossio/Cais do Sodré.
+FERTAGUS=[(-9.133,38.743),(-9.148,38.747),(-9.166,38.742),(-9.167,38.728),(-9.178,38.703),
+          (-9.175,38.688),(-9.171,38.675),(-9.153,38.642),(-9.135,38.630),(-9.119,38.621),
+          (-9.060,38.618),(-8.955,38.615),(-8.912,38.628),(-8.895,38.565),(-8.890,38.540),
+          (-8.888,38.523)]
+SADO=[(-9.072,38.666),(-9.000,38.650),(-8.912,38.628),(-8.900,38.575),(-8.888,38.523)]
+p=Proj(-9.460,-8.825,38.495,39.095,y0=130,y1=985,expand=(-9.145,38.712,2.1,165))
+b=""
+# Tagus estuary as a filled water body along the real coastline (Joop):
+# Atlantic south of the Cascais coast, narrow gorge at the 25 de Abril
+# bridge, then the broad Mar da Palha; east shore Alcochete/Montijo, Rio
+# Coina inlet, the Barreiro peninsula (tip at Barreiro station/ferry),
+# Baía do Seixal notch west of it, Almada/Cacilhas shore, Caparica coast.
+# Traced clockwise: north shore W->E, up the upper Tagus, down the east
+# bank, around the Barreiro peninsula and Seixal bay, back west.
+b+=water(p,[
+    # north shore: Cascais coast -> Belém -> Cais/Terreiro -> Santa Apolónia
+    (-9.470,38.676),(-9.405,38.674),(-9.360,38.672),(-9.320,38.672),
+    (-9.280,38.686),(-9.240,38.690),(-9.205,38.688),(-9.175,38.694),
+    (-9.150,38.699),(-9.132,38.702),(-9.118,38.708),(-9.104,38.722),
+    (-9.094,38.748),(-9.088,38.778),
+    # west bank of the upper Tagus, narrowing north
+    (-9.040,38.820),(-9.005,38.880),(-8.975,38.950),(-8.935,39.020),
+    (-8.900,39.095),
+    # east bank back down: Vila Franca shore, Alcochete, Montijo
+    (-8.845,39.095),(-8.885,39.010),(-8.910,38.930),(-8.930,38.855),
+    (-8.955,38.780),(-8.965,38.725),(-8.975,38.685),
+    # Moita shore west, Rio Coina inlet south (railway bridges it)
+    (-9.000,38.658),(-9.008,38.662),(-9.016,38.640),(-9.026,38.614),
+    # up the east shore of the Barreiro peninsula to its northern tip
+    (-9.046,38.626),(-9.054,38.650),(-9.066,38.669),
+    # down its west shore: Baía do Seixal notch (Seixal at its head)
+    (-9.080,38.658),(-9.088,38.640),(-9.096,38.622),
+    # up the bay's west shore, Almada shore east->west to Cacilhas point
+    (-9.112,38.640),(-9.118,38.664),(-9.132,38.679),(-9.146,38.689),
+    # south shore west: Cristo Rei point, Porto Brandao shore, Trafaria
+    # shore, then the Caparica coast south-west, Atlantic bottom edge west
+    (-9.165,38.686),(-9.190,38.682),(-9.205,38.679),(-9.220,38.676),
+    (-9.235,38.672),(-9.255,38.660),(-9.275,38.640),(-9.300,38.620),
+    (-9.340,38.610),(-9.470,38.610)],
+    [("Mar da Palha",-9.005,38.745,20,"middle"),
+     ("Rio Tejo",-8.912,38.885,19,"middle"),
+     ("Baía do Seixal",-9.102,38.650,11,"middle")])
+b+=line(p,"#007A33",SHARED,17)  # shared corridor drawn thicker
+b+=line(p,"#007A33",SINTRA,10); b+=line(p,"#007A33",SINTRA_ROSSIO,10)
+b+=line(p,"#007A33",[(-9.323,38.777),(-9.330,38.820),(-9.320,38.870)],7)  # Oeste connector
+x,y=p(-9.323,38.777)
+b+=f'<circle cx="{x:.0f}" cy="{y:.0f}" r="7" fill="#FFFFFF" stroke="#222222" stroke-width="3"/>'
+b+=(f'<text x="{x+14:.0f}" y="{y-30:.0f}" font-family="sans-serif" font-size="16" font-weight="bold" '
+    f'fill="#222222" stroke="#FFFFFF" stroke-width="4" paint-order="stroke">Mira-Sintra-Meleças</text>')
+b+=(f'<text x="{x+14:.0f}" y="{y-54:.0f}" font-family="sans-serif" font-size="15" '
+    f'fill="#007A33" stroke="#FFFFFF" stroke-width="4" paint-order="stroke">Linha do Oeste ↑</text>')
+b+=line(p,"#007A33",CASCAIS,10)
+b+=line(p,"#007A33",AZAMBUJA,10); b+=line(p,"#007A33",SADO,10)
+b+=line(p,"#8E0045",FERTAGUS,10,"12 8")
+b+=line(p,"#3D85C6",[(-9.144,38.706),(-9.148,38.687)],6,"3 7")
+b+=line(p,"#3D85C6",[(-9.133,38.707),SADO[0]],6,"3 7")
+# West ferries: regular Belém-Porto Brandão-Trafaria, plus the Algés boat
+# (Porto Brandão-Trafaria-Algés, TTSL experimental weekdays since 13 Jul 2026,
+# Pedrouços/Algés pier; Belém-line fare). Trial drawn thinner, labelled.
+ALGES_PIER=(-9.224,38.698); BELEM_PIER=(-9.207,38.691)
+PORTO_BRANDAO=(-9.212,38.680); TRAFARIA=(-9.235,38.674)
+# both coasts as shorelines (Joop: loop missed the other coast)
+b+=line(p,"#8FB8D4",[(-9.260,38.701),(-9.235,38.700),(-9.218,38.698),(-9.200,38.695),(-9.180,38.694)],4)  # north: Alges-Belem
+b+=line(p,"#8FB8D4",[(-9.262,38.656),(-9.248,38.668),TRAFARIA,(-9.220,38.677),PORTO_BRANDAO,(-9.195,38.683),(-9.170,38.687),(-9.148,38.689)],4)  # south: Trafaria-Porto Brandao-Cacilhas
+b+=line(p,"#3D85C6",[BELEM_PIER,PORTO_BRANDAO],6,"3 7")       # regular Belem leg
+b+=line(p,"#3D85C6",[PORTO_BRANDAO,TRAFARIA],6,"3 7")          # shared south-bank leg
+b+=line(p,"#3D85C6",[TRAFARIA,ALGES_PIER],5,"2 6")             # Alges trial leg
+for lon,lat,txt,anchor in [(-9.292,38.720,"north bank","middle"),(-9.352,38.600,"south bank","middle")]:
+    x,y=p(lon,lat)
+    b+=(f'<text x="{x:.0f}" y="{y:.0f}" font-family="sans-serif" font-size="14" font-style="italic" '
+        f'fill="#3D85C6" stroke="#FFFFFF" stroke-width="4" paint-order="stroke" text-anchor="{anchor}">{txt}</text>')
+for lon,lat in (ALGES_PIER,BELEM_PIER,PORTO_BRANDAO,TRAFARIA):
+    x,y=p(lon,lat)
+    b+=f'<circle cx="{x:.0f}" cy="{y:.0f}" r="7" fill="#FFFFFF" stroke="#3D85C6" stroke-width="3.5"/>'
+b+=hub(p,*CASCAIS[9],"Algés",anchor="middle",dx=0,dy=-18,size=19)
+x,y=p(*PORTO_BRANDAO)
+for i,word in enumerate(("Porto","Brandão")):
+    b+=(f'<text x="{x-30:.0f}" y="{y+58+i*19:.0f}" font-family="sans-serif" font-size="17" font-weight="bold" '
+        f'fill="#222222" stroke="#FFFFFF" stroke-width="4" paint-order="stroke" text-anchor="middle">{word}</text>')
+for lon,lat,label,anchor,dx,dy in [
+    (*TRAFARIA,"Trafaria","end",-13,14)]:
+    x,y=p(lon,lat)
+    b+=(f'<text x="{x+dx:.0f}" y="{y+dy:.0f}" font-family="sans-serif" font-size="17" font-weight="bold" '
+        f'fill="#222222" stroke="#FFFFFF" stroke-width="4" paint-order="stroke" text-anchor="{anchor}">{label}</text>')
+for pts in (SINTRA,CASCAIS,AZAMBUJA,SADO):
+    for lon,lat in pts[1:-1]: b+=tick(p,lon,lat)
+for i,(lon,lat) in enumerate(FERTAGUS):
+    if i not in (0,4,5,6,7,12,14): b+=tick(p,lon,lat)  # 4/5 bridge, 6 Pragal capsule, 7/12 hubs
+b+=hub(p,*SINTRA[0],"Sintra",dy=-16,dx=0,anchor="middle")
+b+=hub(p,*SINTRA[2],"Cacém",anchor="end",dx=-15,dy=26)
+b+=hub(p,*SINTRA[5],"Sete Rios",anchor="middle",dx=-6,dy=-22,size=19)
+b+=hub(p,*SINTRA_ROSSIO[-1],"Rossio",anchor="end",dx=-36,dy=-20,size=19)
+b+=hub(p,*CASCAIS[0],"Cascais",dy=-16,dx=10,anchor="middle",size=19)
+b+=hub(p,*CASCAIS[5],"Oeiras",dy=32,dx=0,anchor="middle")
+b+=hub(p,*CASCAIS[10],"Belém",dy=-30,dx=30,anchor="middle",size=19)
+b+=hub(p,*CASCAIS[-1],"Cais do Sodré",anchor="end",dx=-22,dy=60,size=19)
+b+=hub(p,*AZAMBUJA[0],"Azambuja",anchor="end",dx=-16,dy=-12)
+b+=hub(p,*AZAMBUJA[2],"Vila Franca",anchor="end",dx=-16)
+b+=hub(p,*AZAMBUJA[3],"Alverca",anchor="end",dx=-16,dy=-6,size=19)
+b+=hub(p,*AZAMBUJA[5],"Oriente",dx=16,dy=-4)
+b+=hub(p,*AZAMBUJA[-1],"Santa Apolónia",dx=15,dy=32,size=19)
+b+=hub(p,-9.133,38.707,"Terreiro do Paço",dx=15,dy=-26,size=19)
+# MTS removed from this map (Joop, 12 Dec): it has its own map (mts-map.svg,
+# declarative spec maps/mts.toml). Pragal = Fertagus hub, Cacilhas = ferry.
+px,py=p(-9.171,38.675)          # Pragal Fertagus station
+cx,cy=p(-9.148,38.687)          # Cacilhas ferry terminus
+b+=(f'<circle cx="{px:.0f}" cy="{py:.0f}" r="9" fill="#FFFFFF" stroke="#222222" stroke-width="3.5"/>'
+    f'<text x="{px-16:.0f}" y="{py+7:.0f}" font-family="sans-serif" font-size="19" font-weight="bold" '
+    f'fill="#222222" stroke="#FFFFFF" stroke-width="4" paint-order="stroke" text-anchor="end">Pragal</text>'
+    f'<text x="{px+34:.0f}" y="{py+34:.0f}" font-family="sans-serif" font-size="13" '
+    f'fill="#555555" stroke="#FFFFFF" stroke-width="4" paint-order="stroke" text-anchor="middle">Fertagus · MTS map →</text>')
+b+=(f'<circle cx="{cx:.0f}" cy="{cy:.0f}" r="9" fill="#FFFFFF" stroke="#222222" stroke-width="3.5"/>'
+    f'<text x="{cx+16:.0f}" y="{cy+30:.0f}" font-family="sans-serif" font-size="19" font-weight="bold" '
+    f'fill="#222222" stroke="#FFFFFF" stroke-width="4" paint-order="stroke">Cacilhas</text>'
+    f'<text x="{cx+16:.0f}" y="{cy+48:.0f}" font-family="sans-serif" font-size="13" '
+    f'fill="#3D85C6" stroke="#FFFFFF" stroke-width="4" paint-order="stroke">ferry · MTS map →</text>')
+b+=hub(p,*FERTAGUS[7],"Corroios",dx=15)
+b+=hub(p,*SADO[0],"Barreiro",dx=18,dy=34,size=19)
+b+=hub(p,*FERTAGUS[12],"Pinhal Novo",anchor="middle",dx=0,dy=-24,size=19)
