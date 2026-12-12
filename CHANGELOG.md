@@ -5,6 +5,8 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-12
+
 ### Fixed
 
 - No unembedded fonts in a PDF (handover 103: Helvetica in a KDP
