@@ -5,6 +5,21 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+### Changed
+
+- A paragraph of underscores only (three or more) is a writing line, text
+  as written, no longer a thematic break drawn as a short grey centred
+  rule whatever its length (finding 091 §7): it keeps its length and its
+  paragraph's alignment, and one longer than its line is set in one line
+  exactly the measure wide, its underscores closer together, none
+  dropped. That is Djot's own rule (its breaks are `*` and `-` only);
+  `.md` keeps CommonMark's `___` break. The `.dj` writer leaves a writing
+  line's underscores unescaped. ODT and DOCX get the letter spacing the
+  PDF's laying out finds for an overlong one (dropped again on reading
+  back); LibreOffice draws no spacing tighter than a sixth of the size, so
+  a line over about one and a half measures breaks there, and `convert`
+  says so (docs/DESIGN.md §3.1).
+
 ## [0.14.0] - 2026-12-12
 
 ### Added

@@ -131,6 +131,7 @@ func Read(data []byte, opt Options) (*bundle.Bundle, error) {
 	office.ApplyTOCProps(blocks, r.props)
 	if !r.opt.Passthrough { // (read for patching: as the index has it)
 		office.PageBreaksIn(blocks)
+		office.WritingLinesIn(blocks)
 	}
 	if sect != nil {
 		blocks = append(blocks, r.headerFooters(sect)...) // after the body, as an ODT's

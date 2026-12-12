@@ -185,6 +185,12 @@ type Layout struct {
 	// text's first (as Started's); x and y are its top left corner in
 	// points from the page's top left, y going down.
 	Placed func(box string, n int, x, y, w, h float64)
+	// Fitted is told each writing line (WritingLine) set closer to fit
+	// its line: its block, its underscores (n), their width as their
+	// font sets them, letter spacing included (natural), the width they
+	// were fitted to and their size (an office file's letter spacing for
+	// them is worked out from it: render.FitWritingLines)
+	Fitted func(b *Block, n int, natural, width, size float64)
 	// MinPages is the fewest pages the text has (from its first): a page
 	// a frame is anchored to is made when the text ends before it.
 	MinPages int

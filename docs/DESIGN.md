@@ -167,6 +167,7 @@ plain text.
 | `\| a \| b \|` + `\|---\|---\|` | table | first row the header; `:--:` aligns |
 | `::: {table=grid}` > `{table=row}` > `{table=cell}` | grid table | cells that hold blocks (§3.3) |
 | `* * *` or `---` | thematic break | in slides: a slide break (§9) |
+| `__________` (underscores only, three or more) | writing line | text, not a break (as in Djot, whose breaks are `*` and `-` only; CommonMark's `___` break holds in `.md`): a paragraph of underscores, the line a form or planner leaves to write on. It keeps its length, as many underscores as written, and its paragraph's alignment; one longer than its line is set in one line exactly the measure wide, its underscores closer together and none dropped. ODT and DOCX get the letter spacing InQuire's laying out finds for that (a writing line's negative spacing is dropped again on reading back, as it is worked out anew); LibreOffice draws no spacing tighter than a sixth of the size, so a line more than about one and a half measures long breaks there, and `convert` says so |
 | `::: Name` … `:::` | div | a named container: `::: notes`, `::: columns`, any style |
 | `::: toc` … `:::` | table of contents | filled from the headings where it is laid out (§3.10) |
 | `[^n]: text` | footnote | indented lines continue it |

@@ -116,6 +116,7 @@ func Read(data []byte, opt Options) (*bundle.Bundle, error) {
 	office.ApplyTOCProps(blocks, r.props)
 	if !r.opt.Passthrough { // (read for patching: as the index has it)
 		office.PageBreaksIn(blocks)
+		office.WritingLinesIn(blocks)
 	}
 	return r.finish(blocks, data)
 }

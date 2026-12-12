@@ -2193,6 +2193,7 @@ func (p *pdfWriter) flowHanging(spans []Span, base style, left, right, hang floa
 		}
 		return right - left - hang + plan(i)
 	}
+	p.fitWritingLine(ps, room(0))
 	lines := p.linesAt(ps, room)
 	tail := p.tailKeep
 	p.tailKeep = 0
@@ -2259,6 +2260,53 @@ func (p *pdfWriter) flowHanging(spans []Span, base style, left, right, hang floa
 			p.drawLine(line, x, y+tall-lh, lh)
 		})
 	}
+}
+
+// WritingLine reports whether a paragraph's text is a writing line: only
+// underscores, three or more (spaces around them aside), the line a form
+// leaves to write on. It is text, not a rule: as long as its underscores
+// (or the measure), aligned as its paragraph is (docs/DESIGN.md §3.2).
+func WritingLine(text string) bool {
+	t := strings.TrimSpace(text)
+	return len(t) >= 3 && strings.Trim(t, "_") == ""
+}
+
+// fitWritingLine sets a writing line (WritingLine) longer than the line's
+// width w in one line exactly w wide: its underscores drawn closer
+// together (a negative letter spacing), every one kept, instead of broken
+// over two lines.
+func (p *pdfWriter) fitWritingLine(ps []piece, w float64) {
+	n, natural, size := 0, 0.0, 0.0
+	for _, pc := range ps {
+		switch {
+		case pc.space:
+		case pc.brk || pc.tab || pc.pic != nil || pc.box != nil || pc.note != nil || pc.anchored != nil ||
+			pc.text == "" || strings.Trim(pc.text, "_") != "":
+			return
+		default:
+			n += utf8.RuneCountInString(pc.text)
+			natural += pc.w
+			size = max(size, pc.st.size)
+		}
+	}
+	if n < 3 || natural <= w {
+		return
+	}
+	if l := p.doc.Layout; l != nil && l.Fitted != nil && p.cur != nil && !p.measuring {
+		l.Fitted(p.cur, n, natural, w, size)
+	}
+	// the last underscore's spacing is past its ink: n-1 gaps take it all
+	squeeze := (w - natural) / float64(n-1) * (1 - 1e-9)
+	last := -1
+	for i := range ps {
+		if ps[i].space {
+			continue
+		}
+		ps[i].st.track += squeeze
+		ps[i].w = p.width(ps[i])
+		last = i
+	}
+	ps[last].w -= squeeze // (its width to its ink's end: aligned right, it ends at the margin)
 }
 
 // pullAnchored takes the pictures anchored to the paragraph out of its

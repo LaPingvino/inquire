@@ -12,6 +12,7 @@ import (
 	"github.com/LaPingvino/inquire/internal/office"
 	"github.com/LaPingvino/inquire/layout"
 	"github.com/LaPingvino/inquire/model"
+	"github.com/LaPingvino/inquire/render"
 	"github.com/LaPingvino/inquire/style"
 	"github.com/LaPingvino/inquire/units"
 )
@@ -133,11 +134,11 @@ func ExportWarn(b *bundle.Bundle, out io.Writer, warn func(loss string)) error {
 	if src, ok := b.Files[Source]; ok {
 		if idxData, ok := b.Files[office.IndexFile]; ok {
 			if idx, err := office.ReadIndex(idxData); err == nil && idx.Format == "odt" {
-				return patch(office.PageBreaksOut(b), src, idx, out, warn) // (a {.PageBreak} added: a real break)
+				return patch(office.PageBreaksOut(render.FitWritingLines(b)), src, idx, out, warn) // (a {.PageBreak} added: a real break)
 			}
 		}
 	}
-	return fresh(office.View(b), out)
+	return fresh(office.View(render.FitWritingLines(b)), out)
 }
 
 // WriteLosses are what Export loses of b, to be said (convert's
@@ -157,7 +158,7 @@ func WriteLosses(b *bundle.Bundle) []string {
 		}
 	}
 	return slices.Concat(office.ChainLosses(b, patched, false), office.MarginLosses(b, patched), office.RunningLosses(b, regions, patched),
-		office.TurnLosses(b))
+		office.TurnLosses(b), render.WritingLineLosses(b))
 }
 
 func (w *writer) useStyle(fam, name string) {

@@ -14,6 +14,7 @@ import (
 	"github.com/LaPingvino/inquire/layout"
 	"github.com/LaPingvino/inquire/metafile"
 	"github.com/LaPingvino/inquire/model"
+	"github.com/LaPingvino/inquire/render"
 	"github.com/LaPingvino/inquire/style"
 )
 
@@ -116,18 +117,18 @@ func ExportWarn(b *bundle.Bundle, out io.Writer, warn func(loss string)) error {
 	if src, ok := b.Files[Source]; ok {
 		if idxData, ok := b.Files[office.IndexFile]; ok {
 			if idx, err := office.ReadIndex(idxData); err == nil && idx.Format == "docx" {
-				return patch(office.PageBreaksOut(b), src, idx, out, warn) // (a {.PageBreak} added: a real break)
+				return patch(office.PageBreaksOut(render.FitWritingLines(b)), src, idx, out, warn) // (a {.PageBreak} added: a real break)
 			}
 		}
 	}
-	return fresh(metaview.View(office.View(b), isSVM), out) // Word shows WMF and EMF, not SVM: its PNG drawing
+	return fresh(metaview.View(office.View(render.FitWritingLines(b)), isSVM), out) // Word shows WMF and EMF, not SVM: its PNG drawing
 }
 
 // WriteLosses are what Export loses of b, to be said (convert's
 // warnings): its frame chain's limits.
 func WriteLosses(b *bundle.Bundle) []string {
 	out := slices.Concat(office.ChainLosses(b, patchable(b), true), office.MarginLosses(b, patchable(b)),
-		office.RunningLosses(b, hasRegions(b), patchable(b)), office.TurnLosses(b))
+		office.RunningLosses(b, hasRegions(b), patchable(b)), office.TurnLosses(b), render.WritingLineLosses(b))
 	if office.HasMainFlow(b.Layout) && len(office.Sections(b, b.Styles)) > 1 {
 		out = append(out, "the text runs in a frame chain: its sections (parts, recto and verso starts, openings) are not written")
 	}
