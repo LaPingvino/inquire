@@ -67,6 +67,7 @@ func (d *Doc) setFill(p *pdfw.Page, c Ink) {
 		p.SetFillCMYK(c.C, c.M, c.Y, c.K)
 		return
 	}
+	d.paintedRGB = true
 	p.SetFillRGB(c.R, c.G, c.B)
 }
 
@@ -78,5 +79,6 @@ func (d *Doc) setStroke(p *pdfw.Page, c Ink) {
 		p.SetStrokeCMYK(c.C, c.M, c.Y, c.K)
 		return
 	}
+	d.paintedRGB = true
 	p.SetStrokeRGB(c.R, c.G, c.B)
 }

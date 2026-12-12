@@ -158,7 +158,7 @@ anyway, for overflow) and looks at what is drawn.
 | `past_trim` | print | warning | a frame running past the page's edge (the trim and its bleed): what is there is cut off |
 | `font_stand_in` | print | warning | under a print profile any font substitution is a warning, a metric-compatible stand-in too |
 | `gutter_too_small` | kdp | warning | an inside margin under KDP's least gutter for the page count |
-| `rgb_color` | print (not kdp) | warning | the PDF paints colours in RGB, which a press converts by its own profile (black text into all four inks): once for the document's colours unless `[layout.page] color-space = "cmyk"`, naming those it gives in RGB (styles, frames, masters, the page) to give as `cmyk(…)`; once per RGB picture (CMYK and grey ones are not), color-space or not. KDP takes RGB and converts it itself |
+| `rgb_color` | print (not kdp) | warning | the PDF paints colours in RGB, which a press converts by its own profile (a black into all four inks): once when it paints any fill, stroke or gradient of its own in RGB (none under `[layout.page] color-space = "cmyk"`), naming the colours the document gives in RGB (styles, frames, masters, the page, blocks and spans) to give as `cmyk(…)`; once per RGB picture (CMYK and grey ones are not), color-space or not. An EMF/WMF picture's vectors are not looked at. KDP takes RGB and converts it itself |
 
 **Ink, not boxes.** The safe margin is checked against the ink as it
 prints: the page is drawn (at two pixels a point) without the art that

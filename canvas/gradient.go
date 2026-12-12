@@ -204,6 +204,8 @@ func (d *Doc) FillGradient(x, y, w, h, r float64, g Gradient) {
 	space := "DeviceRGB"
 	if cmyk {
 		space = "DeviceCMYK"
+	} else {
+		d.paintedRGB = true
 	}
 	offsets := make([]float64, len(g.Stops))
 	colors := make([][]float64, len(g.Stops))

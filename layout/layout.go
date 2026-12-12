@@ -506,6 +506,9 @@ func (l *Layout) BadValues() []string {
 	if o := l.Page.Openings; o != "" && o != OpeningsFooter && o != OpeningsHeader && o != OpeningsBoth && o != OpeningsNone {
 		out = append(out, "[page] openings = "+strconv.Quote(o)+": is none of footer, header, both, none (footer is used)")
 	}
+	if c := strings.ToLower(l.Page.ColorSpace); c != "" && c != "rgb" && c != "cmyk" {
+		out = append(out, "[page] color-space = "+strconv.Quote(l.Page.ColorSpace)+": is none of rgb, cmyk (rgb is used)")
+	}
 	if m := l.Page.MarginNotes; m != "" && m != MarginOutside && m != MarginInside && m != "left" && m != "right" {
 		out = append(out, "[page] margin-notes = "+strconv.Quote(m)+": is none of outside, inside, left, right (outside is used)")
 	}

@@ -126,7 +126,7 @@ func TestInkPastSafe(t *testing.T) {
 		t.Errorf("ink over the safe line not said:\n%s", got)
 	}
 	got = run(t, src, nil, check.Settings{Profile: "print", Safe: 15})
-	if strings.Contains(got, "outside_safe_margin") {
+	if got != "" {
 		t.Errorf("ink inside the safe line said:\n%s", got)
 	}
 }
@@ -224,7 +224,7 @@ Two.
 func TestRGBColor(t *testing.T) {
 	files := map[string][]byte{"low.png": lowPNG()}
 	got := run(t, printSrc, files, check.Settings{Profile: "print"})
-	for _, want := range []string{"rgb_color: the PDF paints its colours in RGB", "frame BG background #336699",
+	for _, want := range []string{"rgb_color: the PDF paints colours in RGB", "frame BG background #336699",
 		"rgb_color: picture low.png (page 1) is RGB"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %q in\n%s", want, got)
@@ -232,7 +232,7 @@ func TestRGBColor(t *testing.T) {
 	}
 	press := strings.Replace(printSrc, "page-numbers = false\n", "page-numbers = false\ncolor-space = \"cmyk\"\n", 1)
 	got = run(t, press, files, check.Settings{Profile: "print"})
-	if strings.Contains(got, "paints its colours in RGB") || !strings.Contains(got, "picture low.png (page 1) is RGB") {
+	if strings.Contains(got, "paints colours in RGB") || !strings.Contains(got, "picture low.png (page 1) is RGB") {
 		t.Errorf("color-space = cmyk:\n%s", got)
 	}
 	if got := run(t, printSrc, files, check.Settings{Profile: "kdp"}); strings.Contains(got, "rgb_color") {

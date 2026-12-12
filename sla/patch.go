@@ -219,7 +219,7 @@ func (w *writer) adopt(d *doc) {
 		w.cnames[styleIn(name)] = name
 	}
 	for name, c := range d.colors {
-		w.known[c.hex()] = name
+		w.known[c.value()] = name
 	}
 	w.notesN = len(d.notes)
 }

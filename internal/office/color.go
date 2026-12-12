@@ -175,6 +175,74 @@ func ColorsOut(b *bundle.Bundle) (*bundle.Bundle, []Prop) {
 	return &nb, props
 }
 
+// FlatView is b as a format with one colour a place and RGB only writes
+// it (HTML, EPUB, LaTeX, RTF, .doc, PowerPoint, Impress…): every CMYK
+// colour as its RGB stand-in (keepCMYK: as given, for a format with CMYK
+// colours: Scribus), every gradient as its first colour; b itself when
+// it has neither. losses say what went, for format's convert warnings.
+func FlatView(b *bundle.Bundle, format string, keepCMYK bool) (*bundle.Bundle, []string) {
+	nb, props := ColorsOut(b)
+	if nb == b {
+		return b, nil
+	}
+	var cmyk, grads int
+	for _, p := range props {
+		if strings.HasPrefix(p.Value, "linear-gradient") {
+			grads++
+		} else if hasCMYK(p.Value) {
+			cmyk++
+		}
+	}
+	cmyk += len(directCMYK(b))
+	if keepCMYK { // (ColorsOut's RGB undone: the bundle's own, its gradients flat)
+		nb = b
+	}
+	flat := func(v *string) {
+		if g, ok := canvas.GradientOf(*v); ok {
+			c := g.Stops[0].Ink
+			*v = fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B)
+			if keepCMYK && c.CMYK {
+				*v = units.CMYKString(c.C, c.M, c.Y, c.K)
+			}
+		}
+	}
+	if l := nb.Layout; l != nil && (grads > 0 || keepCMYK) {
+		c := *l
+		c.Page.Background = l.Page.Background
+		flat(&c.Page.Background)
+		c.AnchoredFrames = slices.Clone(l.AnchoredFrames)
+		for i := range c.AnchoredFrames {
+			flat(&c.AnchoredFrames[i].Background)
+		}
+		c.Masters = maps.Clone(l.Masters)
+		for name, m := range c.Masters {
+			if m == nil {
+				continue
+			}
+			mm := *m
+			flat(&mm.Background)
+			mm.Frames = slices.Clone(m.Frames)
+			for i := range mm.Frames {
+				flat(&mm.Frames[i].Background)
+			}
+			c.Masters[name] = &mm
+		}
+		if nb == b {
+			cp := *b
+			nb = &cp
+		}
+		nb.Layout = &c
+	}
+	var losses []string
+	if grads > 0 {
+		losses = append(losses, fmt.Sprintf("%d gradient background(s) written to %s as their first colour", grads, format))
+	}
+	if cmyk > 0 && !keepCMYK {
+		losses = append(losses, fmt.Sprintf("%d CMYK colour(s) written to %s as the RGB that stands for them", cmyk, format))
+	}
+	return nb, losses
+}
+
 // directColor reports whether a direct attribute holds a colour.
 func directColor(kv model.KV) bool {
 	switch kv.Key {

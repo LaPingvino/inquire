@@ -10,22 +10,23 @@ import (
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/inquire/check"
+	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
 	"github.com/LaPingvino/inquire/units"
 )
 
 // rgbColors: under the print profile, what the PDF paints in RGB, which
 // a press converts to its inks by a profile of its own (black text as a
-// rich black of all four, a colour shifting): the document's colours
-// unless [layout.page] color-space = "cmyk" paints them in device CMYK,
-// naming those it gives in RGB (to be given as cmyk(…), the conversion
-// being a guess); and each RGB picture (a CMYK or grey one is not).
+// rich black of all four, a colour shifting): its own colours when it
+// paints any in RGB (canvas.Drawing.RGB; [layout.page] color-space =
+// "cmyk" paints them in device CMYK), naming those the document gives in
+// RGB (to be given as cmyk(…), the conversion being a guess); and each
+// RGB picture (a CMYK or grey one is not).
 func rgbColors(b *bundle.Bundle, d canvas.Drawing) []check.Problem {
 	var ps []check.Problem
-	if b.Layout == nil || !strings.EqualFold(b.Layout.Page.ColorSpace, "cmyk") {
+	if d.RGB {
 		given := rgbGiven(b)
-		msg := `the PDF paints its colours in RGB (black text too once another colour was painted before it, ` +
-			`which a press may print in all four inks): ` +
+		msg := `the PDF paints colours in RGB, which a press converts by its own profile (a black into all four inks): ` +
 			`[layout.page] color-space = "cmyk" paints them in device CMYK, black on the black ink alone`
 		if len(given) > 0 {
 			msg += fmt.Sprintf("; give these as cmyk(c, m, y, k) for colours of your own choosing, not a conversion's: %s",
@@ -115,6 +116,27 @@ func rgbGiven(b *bundle.Bundle) []string {
 				}
 			}
 		}
+	}
+	if b.Doc != nil { // on blocks and spans themselves
+		var ins func([]model.Inline)
+		attr := func(a model.Attr) {
+			for _, k := range []string{"color", "background"} {
+				if v := a.Get(k); v != "" {
+					note(k+"="+v+" on a block or span", v)
+				}
+			}
+		}
+		ins = func(xs []model.Inline) {
+			for _, x := range xs {
+				attr(x.Attr)
+				ins(x.Children)
+			}
+		}
+		model.Walk(b.Doc.Blocks, func(x, _ *model.Block) bool {
+			attr(x.Attr)
+			ins(x.Inlines)
+			return true
+		})
 	}
 	slices.Sort(out)
 	return slices.Compact(out)

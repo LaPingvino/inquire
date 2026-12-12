@@ -99,6 +99,9 @@ type Drawing struct {
 	// the writer said (SourceImage)
 	Images  map[string]image.Image
 	Sources map[string]string
+	// RGB: the PDF paints a colour of its own in RGB (a fill, a stroke, a
+	// gradient; not a picture's pixels): a press converts it
+	RGB bool
 	// Next, in a drawing its writer stopped before its end (Lexington's
 	// Resume), is the start of the page it stopped before.
 	Next *PageStart
@@ -236,6 +239,7 @@ func NewRecorder(d *Doc) *Recorder {
 // Drawing is what was drawn, a page for each of the PDF's.
 func (r *Recorder) Drawing() Drawing {
 	d := r.drawing
+	d.RGB = r.paintedRGB
 	r.recorded(r.PageCount())
 	d.Pages = slices.Clone(r.drawing.Pages[:r.PageCount()])
 	for i := range d.Pages {

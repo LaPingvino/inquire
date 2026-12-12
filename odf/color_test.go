@@ -111,3 +111,48 @@ func TestHeaderGradient(t *testing.T) {
 		t.Errorf("gradient %s named but not defined", name)
 	}
 }
+
+// A patched file given a new frame with a gradient defines it in its
+// styles.xml, by a name of its own, beside the gradients it had.
+func TestPatchGradient(t *testing.T) {
+	b, err := bundle.Parse(colorSrc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var first bytes.Buffer
+	if err := Export(b, &first); err != nil {
+		t.Fatal(err)
+	}
+	p, err := Read(first.Bytes(), Options{Passthrough: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	box, _ := p.Layout.Anchored("Box")
+	box.Name, box.Background = "New", "linear-gradient(45deg, #00ff00, #000000)"
+	p.Layout.AnchoredFrames = append(p.Layout.AnchoredFrames, box)
+	p.LayoutTOML = p.Layout.Encode()
+	p.Content += "\n::: {#New frame=New}\nA new box.\n:::\n"
+	p.Reparse()
+	var out bytes.Buffer
+	if err := Export(p, &out); err != nil {
+		t.Fatal(err)
+	}
+	content, styles := part(t, out.Bytes(), "content.xml"), part(t, out.Bytes(), "styles.xml")
+	for _, x := range []string{content, styles} {
+		for i := strings.Index(x, `draw:fill-gradient-name="`); i >= 0; {
+			name := x[i+len(`draw:fill-gradient-name="`):]
+			name = name[:strings.Index(name, `"`)]
+			if !strings.Contains(styles, `<draw:gradient draw:name="`+name+`"`) {
+				t.Errorf("gradient %s named but not defined", name)
+			}
+			j := strings.Index(x[i+1:], `draw:fill-gradient-name="`)
+			if j < 0 {
+				break
+			}
+			i += 1 + j
+		}
+	}
+	if !strings.Contains(styles, `draw:start-color="#00ff00"`) {
+		t.Errorf("the new gradient is not in styles.xml")
+	}
+}

@@ -59,6 +59,7 @@ type Doc struct {
 	render          int
 	draw, fill, txt Ink
 	deviceCMYK      bool // every colour painted in device CMYK (SetDeviceCMYK)
+	paintedRGB      bool // an RGB colour painted (Drawing.RGB)
 	alpha           float64
 	blend           string
 

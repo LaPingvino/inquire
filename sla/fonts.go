@@ -62,6 +62,15 @@ type color struct {
 
 // hex is the colour as #rrggbb (a CMYK colour by the naive conversion;
 // the CMYK values themselves stay in the source a passthrough keeps).
+// value is a colour as InQuire's files write it: a CMYK one as
+// cmyk(…) (units.CMYKString), an RGB one as #rrggbb.
+func (c color) value() string {
+	if c.cmyk {
+		return units.CMYKString(c.c/100, c.m/100, c.y/100, c.k/100)
+	}
+	return c.hex()
+}
+
 func (c color) hex() string {
 	r, g, b := c.r, c.g, c.b
 	if c.cmyk {

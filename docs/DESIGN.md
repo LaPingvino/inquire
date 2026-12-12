@@ -844,8 +844,12 @@ points. Colours are `#rrggbb` (or `#rgb`), or a press's inks as
 `cmyk(c, m, y, k)` (CSS's `device-cmyk(c m y k)` too): each a percentage
 (`cmyk(0%, 60%, 100%, 0%)`), a share from 0 to 1, or, when any bare
 number is over 1, a percentage (`cmyk(0, 60, 100, 0)`). The PDF paints a
-CMYK colour in device CMYK (`k`/`K`) as given; the PNG and every format
-that has RGB only show the naive conversion (no profile). ODT and DOCX
+CMYK colour in device CMYK (`k`/`K`) as given; Scribus keeps it as a
+CMYK colour (and a Scribus file's CMYK colours read as `cmyk(…)`); the
+PNG and every format that has RGB only (HTML, EPUB, LaTeX, RTF, `.doc`,
+PowerPoint, Impress…) get the naive conversion (no profile), said by
+`convert`, as is a gradient written as its first colour where a format
+has none. ODT and DOCX
 write that RGB and keep the CMYK colour of a style, a frame, a master or
 the page in a custom property (`inquire:color:style:paragraph/Normal/
 color`…) that reading back sets again where the colour is still the one

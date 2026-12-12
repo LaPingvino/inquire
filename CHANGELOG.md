@@ -26,6 +26,8 @@ releases before it are described by their tags' messages.)
   not under `kdp`, which takes RGB). ODT and DOCX write the RGB stand-in
   and keep a style's, frame's, master's or the page's CMYK colour in a
   custom property, read back; one on a block or span is said lost.
+  Scribus writes and reads CMYK colours as such; the other formats get
+  the RGB stand-in and, for a gradient, its first colour, said.
 - Linear gradient backgrounds (`linear-gradient(…)`, CSS's form) on
   frames, masters and the new `[layout.page] background` (every page's
   without a master): an axial shading in the PDF (DeviceCMYK when its

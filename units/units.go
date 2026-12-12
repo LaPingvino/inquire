@@ -223,6 +223,13 @@ func CMYK(s string) (c, m, y, k float64, ok bool) {
 	return v[0], v[1], v[2], v[3], true
 }
 
+// CMYKString writes a CMYK colour (inks 0–1) as InQuire's files do:
+// "cmyk(0%, 60%, 100%, 0%)".
+func CMYKString(c, m, y, k float64) string {
+	p := func(v float64) string { return strconv.FormatFloat(math.Round(v*10000)/100, 'f', -1, 64) + "%" }
+	return "cmyk(" + p(c) + ", " + p(m) + ", " + p(y) + ", " + p(k) + ")"
+}
+
 // CMYKToRGB is the RGB that stands for a CMYK colour on a screen (the
 // naive conversion, no profile: a press's colour is the CMYK itself).
 func CMYKToRGB(c, m, y, k float64) (r, g, b uint8) {
