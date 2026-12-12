@@ -5,6 +5,7 @@ import (
 
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/internal/tomlkeys"
+	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
 )
 
@@ -37,6 +38,18 @@ func LayerKeys(b *bundle.Bundle) []Problem {
 		for _, k := range b.Layout.Unknown {
 			ps = append(ps, Problem{Warning, CodeUnknownLayoutKey, "layout " + k.Table, unknownMsg(k, "layout key")})
 		}
+		for _, v := range b.Layout.BadValues() {
+			ps = append(ps, Problem{Warning, CodeLayoutValue, "layout", v})
+		}
+	}
+	if b.Doc != nil {
+		model.Walk(b.Doc.Blocks, func(bl, _ *model.Block) bool {
+			if name := bl.Attr.Get("part"); name != "" && (b.Layout == nil || b.Layout.Parts[name] == nil) {
+				ps = append(ps, Problem{Warning, CodeUnknownPart, "part " + name,
+					"{part=" + name + "}: layout.toml has no [parts." + name + "]: it starts where the text is, its numbers going on"})
+			}
+			return true
+		})
 	}
 	return ps
 }

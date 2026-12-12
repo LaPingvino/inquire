@@ -157,6 +157,7 @@ func writeText(b *bundle.Bundle, w io.Writer, opt Options) error {
 }
 
 func writeHTML(b *bundle.Bundle, w io.Writer, opt Options) error {
+	opt.warn(office.BookLosses(b, "HTML"))
 	return html.Write(b, w, html.Options{ShowChanges: opt.ShowChanges})
 }
 
@@ -165,6 +166,7 @@ func readEPUB(r io.ReaderAt, size int64, _ Options) (*bundle.Bundle, error) {
 }
 
 func writeEPUB(b *bundle.Bundle, w io.Writer, opt Options) error {
+	opt.warn(office.BookLosses(b, "EPUB"))
 	return epub.Write(b, w, epub.Options{ShowChanges: opt.ShowChanges})
 }
 
@@ -338,6 +340,7 @@ var lossyRTF = []string{"layout", "passthrough (office parts kept for export)", 
 func readRTF(r io.ReaderAt, size int64, _ Options) (*bundle.Bundle, error) { return rtf.Read(r, size) }
 
 func writeRTF(b *bundle.Bundle, w io.Writer, opt Options) error {
+	opt.warn(office.BookLosses(b, "RTF"))
 	return rtf.Write(b, w, rtf.Options{ShowChanges: opt.ShowChanges})
 }
 
@@ -405,6 +408,7 @@ var lossyDoc = []string{
 }
 
 func writeDoc(b *bundle.Bundle, w io.Writer, opt Options) error {
+	opt.warn(office.BookLosses(b, ".doc"))
 	if l := b.Layout; l != nil && (l.Page.MirrorMargins || l.Page.Gutter > 0) {
 		opt.warn([]string{"mirror-margins and the gutter: a .doc is written with plain left and right margins (the " +
 			"gutter not in them); DOCX and ODT keep both"})

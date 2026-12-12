@@ -121,7 +121,10 @@ func ExportWarn(b *bundle.Bundle, out io.Writer, warn func(loss string)) error {
 // warnings): its frame chain's limits.
 func WriteLosses(b *bundle.Bundle) []string {
 	out := slices.Concat(office.ChainLosses(b, patchable(b), true), office.MarginLosses(b, patchable(b)),
-		office.RunningLosses(b, hasRegions(b), patchable(b)))
+		office.RunningLosses(b, hasRegions(b), patchable(b)), office.TurnLosses(b))
+	if office.HasMainFlow(b.Layout) && len(office.Sections(b, b.Styles)) > 1 {
+		out = append(out, "the text runs in a frame chain: its sections (parts, recto and verso starts, openings) are not written")
+	}
 	for _, fam := range []string{style.Paragraph, style.Character} {
 		for _, n := range b.Styles.Names(fam) {
 			p := b.Styles.Get(fam, n)
@@ -243,6 +246,7 @@ func (w *writer) body() string {
 			}
 			s.WriteString(w.unitXML(u, nil))
 		}
+		w.sectStart = false // (a section starting with a table: no later paragraph's)
 	}
 	s.WriteString(w.flushPending())
 	if boxes != nil {

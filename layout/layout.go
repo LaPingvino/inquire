@@ -4,6 +4,7 @@ package layout
 
 import (
 	"fmt"
+	"maps"
 	"math"
 	"reflect"
 	"slices"
@@ -471,4 +472,37 @@ func (p *Part) PartStart() string {
 func (p Page) Running() bool {
 	return p.Header != "" || p.Footer != "" || p.HeaderRecto != "" || p.HeaderVerso != "" ||
 		p.FooterRecto != "" || p.FooterVerso != ""
+}
+
+// BadValues are the layout's values that are none of their key's (each
+// "key: the value, what it can be"): they are read as the default.
+func (l *Layout) BadValues() []string {
+	if l == nil {
+		return nil
+	}
+	formats := map[string]bool{"": true, "decimal": true, "lower-roman": true, "upper-roman": true, "lower-alpha": true, "upper-alpha": true}
+	const formatList = "decimal, lower-roman, upper-roman, lower-alpha, upper-alpha"
+	var out []string
+	if !formats[l.Page.NumberFormat] {
+		out = append(out, "[page] number-format = "+strconv.Quote(l.Page.NumberFormat)+": is none of "+formatList+" (decimal is used)")
+	}
+	if o := l.Page.Openings; o != "" && o != OpeningsFooter && o != OpeningsHeader && o != OpeningsBoth && o != OpeningsNone {
+		out = append(out, "[page] openings = "+strconv.Quote(o)+": is none of footer, header, both, none (footer is used)")
+	}
+	if m := l.Page.MarginNotes; m != "" && m != MarginOutside && m != MarginInside && m != "left" && m != "right" {
+		out = append(out, "[page] margin-notes = "+strconv.Quote(m)+": is none of outside, inside, left, right (outside is used)")
+	}
+	for _, name := range slices.Sorted(maps.Keys(l.Parts)) {
+		p := l.Parts[name]
+		if p == nil {
+			continue
+		}
+		if p.Start != "" && p.Start != "continue" && p.PartStart() == "" {
+			out = append(out, "[parts."+name+"] start = "+strconv.Quote(p.Start)+": is none of page, right, left, continue (continue is used)")
+		}
+		if p.Numbering != nil && !formats[p.Numbering.Format] {
+			out = append(out, "[parts."+name+"] numbering format = "+strconv.Quote(p.Numbering.Format)+": is none of "+formatList)
+		}
+	}
+	return out
 }

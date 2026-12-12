@@ -30,7 +30,9 @@ var pageFmts = map[string]string{"decimal": "decimal", "lower-roman": "lowerRoma
 // sectionBreak is the paragraph ending section k (its w:sectPr), written
 // before the next one's first block.
 func (w *writer) sectionBreak(k int) string {
-	return `<w:p><w:pPr>` + w.sectPr(sectRefs, false, k) + `</w:pPr></w:p>`
+	// (a line of its own in Word: as low as it can be, so it pushes nothing over a page)
+	return `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr>` +
+		w.sectPr(sectRefs, false, k) + `</w:pPr></w:p>`
 }
 
 // sectExtra are section k's w:type, w:pgNumType and whether it has a

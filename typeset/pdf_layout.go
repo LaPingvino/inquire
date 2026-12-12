@@ -3,6 +3,7 @@
 package typeset
 
 import (
+	"math"
 	"slices"
 
 	"github.com/LaPingvino/inquire/canvas"
@@ -129,6 +130,8 @@ type Placed struct {
 	Fill   *[3]int
 	Image  *Image
 	Blocks []*Block
+	// Rotate turns it about its centre, as a Float's
+	Rotate float64
 }
 
 // Layout lays a document out on pages of its own size, its text flowing
@@ -344,6 +347,18 @@ func (p *pdfWriter) place(ps []Placed) {
 	art := p.tag.Artifacts(true)
 	defer func() { p.tag.Artifacts(art); p.tag.SetStruct(was) }()
 	for _, pl := range ps {
+		if t, dx, ok := turner(p.d); ok && math.Mod(pl.Rotate, 360) != 0 { // turned about its centre, its text across a quarter turn
+			cx, cy := pl.X+pl.W/2, pl.Y+pl.H/2
+			if math.Mod(math.Abs(pl.Rotate), 180) == 90 {
+				pl.W, pl.H = pl.H, pl.W
+			}
+			pl.X, pl.Y = cx-pl.W/2, cy-pl.H/2
+			t.Turn(cx+dx, cy, pl.Rotate)
+			pl.Rotate = 0
+			p.place([]Placed{pl})
+			t.EndTurn()
+			continue
+		}
 		if pl.Fill != nil {
 			p.d.SetFillColor(pl.Fill[0], pl.Fill[1], pl.Fill[2])
 			p.d.Rect(pl.X, pl.Y, pl.W, pl.H, "F")

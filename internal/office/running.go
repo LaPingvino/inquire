@@ -1,12 +1,14 @@
 package office
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/BurntSushi/toml"
 	"strconv"
 
 	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/djot"
 	"github.com/LaPingvino/inquire/layout"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
@@ -160,22 +162,6 @@ func OnOpening(p layout.Page, region string) bool {
 	return region == layout.RegionFooter
 }
 
-// RunningProps keep what office documents cannot say of the running
-// content: the padding to a multiple of pages.
-func RunningProps(lay *layout.Layout) []Prop {
-	if lay == nil || lay.Page.PadPages < 2 {
-		return nil
-	}
-	return []Prop{{Name: PropPrefix + "pad-pages", Value: strconv.Itoa(lay.Page.PadPages)}}
-}
-
-// ReadRunningProps takes them back.
-func ReadRunningProps(lay *layout.Layout, props map[string]string) {
-	if v, err := strconv.Atoi(props[PropPrefix+"pad-pages"]); err == nil && lay != nil {
-		lay.Page.PadPages = v
-	}
-}
-
 // RunningLosses says what of the running content an office document
 // does not do: the padding (kept, not done), a part going on mid-page
 // that restarts its numbers (a new page), the running content beside
@@ -273,15 +259,25 @@ func RunningOut(b *bundle.Bundle, s *style.Sheet) []Prop {
 // RunningIn takes the running content back from its custom property:
 // the layout's keys, the parts and sides on their blocks and styles, the
 // region frames the office document's headers and footers read as (and
-// their blocks) dropped for them. It returns the blocks.
-func RunningIn(blocks []*model.Block, lay *layout.Layout, s *style.Sheet, props map[string]string) []*model.Block {
+// their blocks) dropped for them. What it cannot take back as it was
+// (a header edited in the office program: its frames kept, the keys not;
+// a part's or side's block no longer found) is said in the notes.
+func RunningIn(blocks []*model.Block, lay *layout.Layout, s *style.Sheet, props map[string]string) ([]*model.Block, []string) {
 	v := props[RunningProp]
 	if v == "" || lay == nil {
-		return blocks
+		return blocks, nil
 	}
 	var k runningKeep
 	if _, err := toml.Decode(v, &k); err != nil {
-		return blocks
+		return blocks, []string{"the running heads' and parts' keys InQuire kept cannot be read: " + err.Error()}
+	}
+	var notes []string
+	regions := runningRegions(blocks, lay)
+	if k.Page.Running() && !sameRunning(regions, k.Page) {
+		notes = append(notes, "the headers or footers were edited since InQuire wrote them: read as they are now "+
+			"(frames), not as [page] header and footer")
+		k.Page.Header, k.Page.Footer, k.Page.HeaderRecto, k.Page.HeaderVerso, k.Page.FooterRecto, k.Page.FooterVerso = "", "", "", "", "", ""
+		regions = nil
 	}
 	p := &lay.Page
 	p.Header, p.Footer, p.HeaderRecto, p.HeaderVerso = k.Page.Header, k.Page.Footer, k.Page.HeaderRecto, k.Page.HeaderVerso
@@ -296,35 +292,100 @@ func RunningIn(blocks []*model.Block, lay *layout.Layout, s *style.Sheet, props 
 			st.PageBreakBefore = &b
 		}
 	}
-	regions := map[string]bool{}
 	var frames []layout.Frame
 	for _, f := range lay.AnchoredFrames {
-		if (f.Region == layout.RegionHeader || f.Region == layout.RegionFooter) && p.Running() {
-			regions[f.Name] = true
-			continue
+		if regions[f.Name] == nil {
+			frames = append(frames, f)
 		}
-		frames = append(frames, f)
 	}
 	lay.AnchoredFrames = frames
 	var out []*model.Block
-	next := 0
 	for _, bl := range blocks {
-		if regions[layout.FrameOf(bl)] {
-			continue
+		if regions[layout.FrameOf(bl)] == nil {
+			out = append(out, bl)
 		}
-		if bl.Attr.Get("page-break-before") == "false" && (bl.Kind == model.Heading || bl.Kind == model.Para) {
-			bl.Attr.Delete("page-break-before") // (a section's first paragraph: its section broke the page)
+	}
+	return out, append(notes, placeStarts(out, k.Starts)...)
+}
+
+// runningRegions are the region frames' blocks, by frame name.
+func runningRegions(blocks []*model.Block, lay *layout.Layout) map[string]*model.Block {
+	names := map[string]bool{}
+	for _, f := range lay.AnchoredFrames {
+		if f.Region == layout.RegionHeader || f.Region == layout.RegionFooter {
+			names[f.Name] = true
 		}
-		if next < len(k.Starts) && startKey(bl) == k.Starts[next].Text {
-			if st := k.Starts[next]; st.Part != "" {
-				bl.Attr.Set("part", st.Part)
-			}
-			if st := k.Starts[next]; st.Side != "" {
-				bl.Attr.Set("page-break-before", st.Side)
-			}
-			next++
+	}
+	out := map[string]*model.Block{}
+	for _, bl := range blocks {
+		if n := layout.FrameOf(bl); names[n] {
+			out[n] = bl
 		}
-		out = append(out, bl)
 	}
 	return out
+}
+
+// sameRunning reports whether each region frame's text is one the page's
+// running heads and feet say (an opening's empty one too).
+func sameRunning(regions map[string]*model.Block, p layout.Page) bool {
+	texts := map[string]bool{"": true}
+	for _, t := range []string{p.Header, p.Footer, p.HeaderRecto, p.HeaderVerso, p.FooterRecto, p.FooterVerso} {
+		texts[strings.Join(strings.Fields(djot.WriteInlines(djot.ParseInlines(t))), " ")] = true
+	}
+	for _, b := range regions {
+		var parts []string
+		model.Walk(b.Children, func(c, _ *model.Block) bool {
+			if c.Kind == model.Para {
+				parts = append(parts, djot.WriteInlines(c.Inlines))
+			}
+			return true
+		})
+		if !texts[strings.Join(strings.Fields(strings.Join(parts, " ")), " ")] {
+			return false
+		}
+	}
+	return true
+}
+
+// placeStarts puts the parts and sides back on their blocks, each found
+// by its text after the one before (a block edited or gone is said); a
+// part's or side's first paragraph loses the page-break-before = false a
+// DOCX section's start reads as.
+func placeStarts(blocks []*model.Block, starts []runningStart) []string {
+	var notes []string
+	from := 0
+	for _, st := range starts {
+		at := -1
+		for i := from; i < len(blocks); i++ {
+			if startKey(blocks[i]) == st.Text {
+				at = i
+				break
+			}
+		}
+		if at < 0 {
+			what := "part " + st.Part
+			if st.Part == "" {
+				what = "the " + st.Side + " start"
+			}
+			notes = append(notes, fmt.Sprintf("%s of the block starting %q: no such block now (edited?), left out", what, st.Text))
+			continue
+		}
+		bl := blocks[at]
+		if bl.Attr.Get("page-break-before") == "false" {
+			bl.Attr.Delete("page-break-before")
+		}
+		if st.Part != "" {
+			bl.Attr.Set("part", st.Part)
+		}
+		if st.Side != "" {
+			bl.Attr.Set("page-break-before", st.Side)
+		}
+		from = at + 1
+	}
+	for _, bl := range blocks { // an opening's own section (a level-1 heading on a new page) read so too
+		if bl.Kind == model.Heading && bl.Level == 1 && bl.Attr.Get("page-break-before") == "false" {
+			bl.Attr.Delete("page-break-before")
+		}
+	}
+	return notes
 }

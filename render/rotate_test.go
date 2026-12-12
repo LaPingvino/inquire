@@ -90,3 +90,51 @@ func TestRotatedFrame(t *testing.T) {
 		}
 	}
 }
+
+// A master's text frame turns too (a watermark at 45°): its text's box
+// on the page is about as tall as it is wide.
+func TestRotatedMasterFrame(t *testing.T) {
+	b, err := bundle.Parse(`+++
+[layout.page]
+paper = "432pt×648pt"
+page-numbers = false
+[layout.master.Default]
+[[layout.master.Default.frames]]
+name = "Text"
+x = "50pt"
+y = "50pt"
+w = "332pt"
+h = "548pt"
+flow = "main"
+[[layout.master.Default.frames]]
+name = "Watermark"
+x = "66pt"
+y = "274pt"
+w = "300pt"
+h = "100pt"
+text = "DRAFT"
+style = "Mark"
+rotate = 45
+[styles.paragraph.Mark]
+based-on = "Normal"
+size = 60
++++
+Body.
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := PDF(b, &bytes.Buffer{}, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mark *canvas.Box
+	for _, m := range canvas.Unturned(res.Drawing.Pages[0].Marks) {
+		if bx, ok := m.(canvas.Box); ok && bx.W > 100 {
+			mark = &bx
+		}
+	}
+	if mark == nil || mark.H < 0.7*mark.W || mark.H > 1.4*mark.W {
+		t.Errorf("the watermark's box on the page: %+v, want about square (turned 45°)", mark)
+	}
+}

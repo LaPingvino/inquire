@@ -81,9 +81,10 @@ The layout's own keys ride along in a custom property (`inquire:running`)
 and come back as written; a foreign office file's sections still read as
 the last section's headers. LibreOffice decides recto and verso by the
 page *number*, not the sheet, and shows a DOCX section's first-page
-header only where the page style changes (a section that restarts or
-changes nothing gets the running head on its opening page there; Word
-follows `titlePg`).
+header only where the page style changes: a section that changes
+nothing else (no restart, no new form) gets the running head on its
+opening page there. Not checked in Word. The section break is a paragraph
+of its own, 1pt high.
 
 ### Masters and page roles: what a page looks like
 

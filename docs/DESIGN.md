@@ -957,8 +957,9 @@ master = "TwoColumn"       # the rest
   quarter turn as the text frame's `style:writing-mode` (bt-lr, tb-rl), any
   other angle as a shape's `draw:transform`; DOCX as the text box's
   `bodyPr vert` (vert270, vert) or `a:xfrm rot`; both read back. LibreOffice
-  draws the quarter turns as InQuire does but not a text box turned by
-  another angle (Word does).
+  26.8 draws the quarter turns as InQuire does; a text box turned by
+  another angle was not seen turned there (not checked in Word). A
+  picture frame and a master's frame are written unturned (said).
 * **Margin notes** **[done]**: `{margin-note="12"}` on a paragraph or
   heading prints its text (Djot inline) in the page's margin beside the
   block's first line, its first baseline on the block's (verse numbers,

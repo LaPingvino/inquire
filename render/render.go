@@ -513,10 +513,10 @@ func (r *renderer) under(master string, w, h float64) []typeset.Placed {
 	}
 	for _, f := range r.b.Layout.Frames(master) {
 		if c := rgb(f.Background); c != nil {
-			out = append(out, typeset.Placed{Frame: frameOf(f), Fill: c})
+			out = append(out, typeset.Placed{Frame: frameOf(f), Fill: c, Rotate: float64(f.Rotate)})
 		}
 		if f.Image != "" {
-			out = append(out, typeset.Placed{Frame: frameOf(f), Image: r.image(f.Image)})
+			out = append(out, typeset.Placed{Frame: frameOf(f), Image: r.image(f.Image), Rotate: float64(f.Rotate)})
 		}
 	}
 	return out
@@ -543,7 +543,7 @@ func (r *renderer) fixed(f layout.Frame, n, pages int) typeset.Placed {
 		st = "Footer"
 	}
 	bl := &model.Block{Kind: model.Para, Attr: model.Attr{Classes: []string{st}}, Inlines: djot.ParseInlines(f.Text)}
-	return typeset.Placed{Frame: frameOf(f), Blocks: r.blocks([]*model.Block{bl}, "")}
+	return typeset.Placed{Frame: frameOf(f), Blocks: r.blocks([]*model.Block{bl}, ""), Rotate: float64(f.Rotate)}
 }
 
 func (r *renderer) image(src string) *typeset.Image {

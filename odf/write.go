@@ -152,7 +152,8 @@ func WriteLosses(b *bundle.Bundle) []string {
 			regions = regions || f.Region != ""
 		}
 	}
-	return slices.Concat(office.ChainLosses(b, patched, false), office.MarginLosses(b, patched), office.RunningLosses(b, regions, patched))
+	return slices.Concat(office.ChainLosses(b, patched, false), office.MarginLosses(b, patched), office.RunningLosses(b, regions, patched),
+		office.TurnLosses(b))
 }
 
 func (w *writer) useStyle(fam, name string) {

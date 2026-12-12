@@ -119,7 +119,6 @@ func TestPageBreakSides(t *testing.T) {
 	}
 }
 
-
 // {{section}} on a page is the level-1 heading first begun on it, else
 // the one in force; a new level-1 heading clears the level-2 one.
 func TestRunningHeading(t *testing.T) {
