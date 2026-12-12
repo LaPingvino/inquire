@@ -26,6 +26,10 @@ type Look struct {
 	// SpaceBefore and SpaceAfter are the gaps over and under the block,
 	// in points (nil: the default gap over it, none under it)
 	SpaceBefore, SpaceAfter *float64
+	// KeepSpace: SpaceBefore is set on the block itself (its direct
+	// formatting), kept at the top of a page or column wherever the block
+	// lands (pdfWriter.keptAtTop)
+	KeepSpace bool
 	// IndentLeft and IndentRight are taken off the text's width;
 	// IndentFirst is added to the first line's left (negative: hanging)
 	IndentLeft, IndentRight, IndentFirst float64

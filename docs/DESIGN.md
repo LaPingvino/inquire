@@ -818,7 +818,7 @@ header-bold = true
 | `padding` (one to four lengths, CSS order; a number is points) | a character style's: none, kept as the custom property `inquire:box:Style` ("1pt 4pt; 6pt", with the radius), read back; a table style's: `w:tblCellMar` | a character style's: as DOCX; a table style's: each cell's `fo:padding` | a character style's: room around its text inside its background, the left and right taken into the line (a pill); a table style's: its cells' room inside their borders |
 | `radius` | none: kept with the padding (`inquire:box:Style`) | as DOCX | a character style's background box's corners rounded |
 | `align` (left, center, right, justify) | `w:jc` | `fo:text-align` | alignment (justify sets as left) |
-| `space-before`, `space-after` | `w:spacing before/after` | `fo:margin-top/bottom` | gaps |
+| `space-before`, `space-after` | `w:spacing before/after` | `fo:margin-top/bottom` | gaps (at a page's top: §5, `space-at-top`) |
 | `leading` | `w:spacing line` exact (size × leading; at least that in a paragraph holding a picture) | `fo:line-height` exact (the same; `style:line-height-at-least` with a picture) | line height: size × leading |
 | `line-height` (`150%`, `12pt`, `at-least 12pt`) | `w:spacing line` + `lineRule` auto (a share)/exact/atLeast | `fo:line-height`, `style:line-height-at-least` | an office line: the font's own ascent, descent and line gap (hhea; by the tallest piece on it) times the share, or the height exactly or at least; overrides `leading` |
 | `tabs` (`"8.5cm center; 17cm right ."`) | `w:tabs` (`w:leader`) | `style:tab-stops` (`style:leader-text`) | stops from the text's left: left, center, right, decimal(`,`), an optional leader drawn up to them |
@@ -1038,7 +1038,16 @@ master = "TwoColumn"       # the rest
   keeps a paragraph's space before it at the top of a page, column or
   frame, and a box's (a frame's, a cell's) last paragraph's space after
   inside it, as word processors do (ODT imports set it unless the
-  document's `AddParaTableSpacingAtStart` is off).
+  document's `AddParaTableSpacingAtStart` is off). Without it, the
+  space before a block at a page's or column's top follows print layout
+  and Word: **kept at the document's start and after a break the
+  document asks for** (`page-break-before`, a `{.PageBreak}`,
+  `frame-break`; whatever sets the space, the style or the block), and
+  **kept wherever the block lands when `space-before` is set on the block
+  itself** (`{space-before=144pt}`); **collapsed where the flow's own page
+  or column break pushes a block over** (ordinary flow: a heading at the
+  top of a page because the page before was full starts at the margin).
+  A frame's and a cell's first block start at its padding.
 
 * **Turned frames** **[done]**: a frame's `rotate = 90` (degrees
   counter-clockwise, or `"90deg"`) turns it about its centre: x, y, w, h

@@ -19,6 +19,15 @@ releases before it are described by their tags' messages.)
   back); LibreOffice draws no spacing tighter than a sixth of the size, so
   a line over about one and a half measures breaks there, and `convert`
   says so (docs/DESIGN.md §3.1).
+- `space-before` at the top of a page is kept at the document's start and
+  after a break the document asks for (`page-break-before`, `{.PageBreak}`,
+  `frame-break`), whatever sets it, and anywhere when it is set on the
+  block itself; only a block the flow's own page break pushes over loses
+  it, as before (finding 091 §4: 144pt vanished at a cover's start and
+  after a page break). That is Word's rule; the first heading of a
+  document now stands its space-before below the margin, as in Word and
+  LibreOffice (docs/DESIGN.md §5). `merge --by place` takes the flow's
+  top from the page's margin, not from where its first block stands.
 
 ## [0.14.0] - 2026-12-12
 

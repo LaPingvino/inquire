@@ -441,8 +441,14 @@ type pdfWriter struct {
 	baseline float64
 	tabStart func(i int) float64
 	// topGap is the space before the next line at the top of a frame,
-	// kept there (Layout.SpaceAtTop)
-	topGap float64
+	// kept there (Layout.SpaceAtTop, keptAtTop); keepGap: the gap being
+	// put is kept at a page's or column's top (keptAtTop); gapCarry is
+	// such a gap put at the foot of one, put again over the line if it
+	// goes on to the next; flowed: a line of the flowing text is laid out
+	topGap   float64
+	keepGap  bool
+	gapCarry float64
+	flowed   bool
 	// reach is how far under the next line's top what is anchored to it
 	// reaches (footLine.reach)
 	reach float64
@@ -956,9 +962,39 @@ func (p *pdfWriter) gap(h float64) {
 	switch {
 	case !p.atTop:
 		p.y += h
-	case p.doc.Layout.SpaceAtTop && !p.fixed:
+		if p.keepGap && !p.fixed {
+			p.gapCarry += h
+		}
+	case (p.doc.Layout.SpaceAtTop || p.keepGap) && !p.fixed:
 		p.topGap += h // put over the first line, wherever the frame's top turns out to be
 	}
+}
+
+// gapTop puts the gap before a block: none at a page's or column's top
+// (nor a container's first block's), unless the layout keeps space there
+// (Layout.SpaceAtTop) or the block asks for it (keptAtTop).
+func (p *pdfWriter) gapTop(look *Look, def float64, first bool) {
+	keep := p.keptAtTop(look)
+	if first && !keep && !p.spaceAtTop() {
+		return
+	}
+	p.keepGap = keep
+	p.gap(gapBefore(look, def))
+	p.keepGap = false
+}
+
+// keptAtTop reports whether the flowing text keeps a block's space before
+// it at the top of a page or column, as print layout and word processors
+// do: at the document's start and after a break the document asks for
+// (Look.Break: page-break-before, a {.PageBreak}, frame-break), and,
+// wherever the block lands, when the space is set on the block itself
+// (Look.KeepSpace). A block a page break of the flow's own pushes over
+// loses it: the collapse of ordinary flow (docs/DESIGN.md §4).
+func (p *pdfWriter) keptAtTop(look *Look) bool {
+	if p.fixed || p.collect != nil || p.measuring || look == nil || look.SpaceBefore == nil || *look.SpaceBefore <= 0 {
+		return false
+	}
+	return look.KeepSpace || look.Break != BreakNone || !p.flowed
 }
 
 // emit lays out a line h high where the text has got to, on the next
@@ -1033,7 +1069,7 @@ func (p *pdfWriter) emit(h float64, refs []*note, draw func(y float64)) {
 	p.y += h
 	p.atTop = false
 	if !p.fixed {
-		p.pageFresh = false
+		p.pageFresh, p.flowed = false, true
 	}
 	p.placeNotes(news)
 }
@@ -1052,9 +1088,9 @@ func (p *pdfWriter) makeRoom(h float64, news []*note) {
 		p.advance(false)
 	}
 	if p.atTop && !p.fixed {
-		p.y += p.topGap
+		p.y += p.topGap + p.gapCarry
 	}
-	p.topGap = 0
+	p.topGap, p.gapCarry = 0, 0
 }
 
 // markStart sets the mark told with the next line laid out; a mark not
@@ -2787,9 +2823,7 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 	defer p.gapAfter(look)
 	switch b.Kind {
 	case Para:
-		if !first || p.spaceAtTop() {
-			p.gap(gapBefore(look, textSize*0.6))
-		}
+		p.gapTop(look, textSize*0.6, first)
 		if img := b.Picture(); img != nil {
 			p.picture(img, b.Spans, left)
 			return
@@ -2804,9 +2838,7 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 	case Heading:
 		lv := min(max(b.Level, 1), 6)
 		st := p.looked(style{size: headingSizes[lv], bold: true, italic: quoted || lv == 6}, look)
-		if !first || p.spaceAtTop() {
-			p.gap(gapBefore(look, st.size*0.9))
-		}
+		p.gapTop(look, st.size*0.9, first)
 		defer p.open("H" + strconv.Itoa(lv))()
 		p.keepAhead(b, indent, quoted) // (by default with what follows on its page)
 		defer func() { p.tailKeep = 0 }()
@@ -2823,15 +2855,11 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 		p.tailKeep = 0 // (a group's own lines are its children's)
 		p.eachBlock(b.Children, func(i int, c *Block) { p.block(c, indent, quoted, first && i == 0) })
 	case Quote:
-		if !first || p.spaceAtTop() {
-			p.gap(gapBefore(look, textSize*0.6))
-		}
+		p.gapTop(look, textSize*0.6, first)
 		defer p.open("BlockQuote")()
 		p.blocks(b.Children, indent+indentStp, true)
 	case List:
-		if !first || p.spaceAtTop() {
-			p.gap(gapBefore(look, textSize*0.6))
-		}
+		p.gapTop(look, textSize*0.6, first)
 		n := b.Start
 		if n == 0 {
 			n = 1
@@ -2884,9 +2912,7 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 			closeItem()
 		}
 	case Code:
-		if !first || p.spaceAtTop() {
-			p.gap(gapBefore(look, textSize*0.6))
-		}
+		p.gapTop(look, textSize*0.6, first)
 		st := style{size: codeSize, mono: true}
 		if look != nil && look.Size > 0 {
 			st.size = look.Size
@@ -2921,16 +2947,12 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 			p.d.Rect(left+(p.right-left-w)/2, y+textSize*leading/2, w, 0.75, "F")
 		})
 	case Table:
-		if !first || p.spaceAtTop() {
-			p.gap(gapBefore(look, textSize*0.6))
-		}
+		p.gapTop(look, textSize*0.6, first)
 		defer p.open("Table")()
 		p.keepAhead(b, indent, quoted)
 		p.table(b, left)
 	case CellTable:
-		if !first || p.spaceAtTop() {
-			p.gap(gapBefore(look, 0))
-		}
+		p.gapTop(look, 0, first)
 		defer p.open("Table")()
 		p.keepAhead(b, indent, quoted)
 		p.grid(b, left)

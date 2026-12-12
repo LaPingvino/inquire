@@ -752,10 +752,12 @@ func (r *renderer) styleOf(b *model.Block, def string) string {
 
 func (r *renderer) look(b *model.Block, def string) *typeset.Look {
 	p := resolveLine(r.b.Styles, r.styleOf(b, def))
-	if d, ok := style.Direct(b.Attr, false); ok { // its direct formatting over its style
+	d, direct := style.Direct(b.Attr, false)
+	if direct { // its direct formatting over its style
 		p = style.GrownBy(p, d) // (a bigger size under an exact line: at least it)
 	}
 	l := LookOf(p)
+	l.KeepSpace = direct && d.SpaceBefore != nil // (kept at a page's top)
 	if b.Attr.HasClass("PageBreak") && l.Break == typeset.BreakNone {
 		l.Break = typeset.BreakPage
 	}
