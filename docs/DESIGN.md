@@ -168,6 +168,7 @@ plain text.
 | `::: {table=grid}` > `{table=row}` > `{table=cell}` | grid table | cells that hold blocks (§3.3) |
 | `* * *` or `---` | thematic break | in slides: a slide break (§9) |
 | `::: Name` … `:::` | div | a named container: `::: notes`, `::: columns`, any style |
+| `::: toc` … `:::` | table of contents | filled from the headings where it is laid out (§3.10) |
 | `[^n]: text` | footnote | indented lines continue it |
 | `{=raw #id}` | passthrough block | an opaque piece kept from an import (§7) |
 
@@ -699,6 +700,61 @@ A reader names lists only when the file says they are one (a shared
 numbering used apart, a continue-list): `list-1`, `list-2` … unless the
 file keeps a name (DOCX `w:name`, RTF `\listname`, an ODT `xml:id`
 InQuire wrote).
+
+### 3.10 Table of contents **[done]**
+
+A div of class `toc` is a table of contents, filled from the headings
+where the document is laid out:
+
+```djot
+{levels="1-2" leaders=dots title="Enhavo"}
+::: toc
+:::
+
+# Parto Unua {toc-subtitle="§§ 1–147"}
+
+## Antaŭparolo {toc=false}
+```
+
+* `levels` — the heading levels it lists: `"1-3"` (the default), `"2-3"`,
+  `"2"` (1 to 2);
+* `leaders` — what fills the room before a page number: `dots` (the
+  default), `middle-dots`, `dashes`, `line`, `none`;
+* `title` — a title over the entries, in style `TOCHeading`; blocks inside
+  the div print before it;
+* on a heading: `toc=false` leaves it out; `toc-subtitle="…"` puts a line
+  under its entry (style `TOCSubtitle`, at its indent), the finding's
+  italic §§ ranges. Headings in frames, notes and speaker notes are not
+  listed.
+
+An entry is a paragraph in `TOC1`–`TOC6` (by level; Word's `toc 1`…,
+LibreOffice's `Contents 1`…): the heading's text with its number, linked
+to it, a right tab at the column's edge with the leader, and the page it
+starts on as that page prints its number (a part's form: roman in the
+front matter, decimal after a restart). The page numbers are known only
+once the pages are: the PDF is laid out with the numbers the last laying
+out found until they no longer change (a long table of contents pushing
+the text on settles in a few), at most six times; if they still move, the
+last laying out is printed and `toc_unsettled` says which entries kept
+moving.
+
+| Format | Out | Read |
+|---|---|---|
+| PDF, PNG | the entries, linked, settled as above | — |
+| ODT | `text:table-of-content`: its source's `text:outline-level` (the level it lists up to), its title template, an entry template a level (link, chapter, text, right tab stop with `style:leader-char`, page number) LibreOffice updates it by; its body the entries as InQuire laid them out | the levels, title and leader from its source; the entries are made again |
+| DOCX | a content control of the "Table of Contents" gallery holding the title (`TOCHeading`) and a `TOC \o "from-to" \h \z \u` field whose result is the entries as InQuire laid them out, the headings bookmarked | the levels from the field, the title from the TOC Heading paragraph, the leader from the first entry's right tab |
+| LaTeX | `\tableofcontents` (its title as `\contentsname`, `tocdepth` the levels) | — |
+| RTF, DOC, SILE, SLA | the entries written out, with the pages InQuire's PDF has (said) | — |
+| HTML, EPUB, FB2, text, slides | the entries written out as links, no page numbers (said) | — |
+
+What ODT and DOCX cannot say rides along as custom properties
+(`inquire:toc:N`, the table of contents' attributes; `inquire:toc-heading:ID`,
+a heading's `toc` and `toc-subtitle`), read back onto the blocks; ODT also
+cannot start from a level other than 1 (DOCX can). A subtitle is a
+paragraph of the entries as written; Word and LibreOffice drop it when
+they update the table of contents. A patched office document (an import
+kept with its package) keeps its own table of contents as it was, a
+passthrough block: it is not laid out in the PDF.
 
 ## 4. Layer 2: styles (`styles.toml`)
 

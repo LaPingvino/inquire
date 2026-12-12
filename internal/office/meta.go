@@ -60,7 +60,7 @@ func Props(b *bundle.Bundle) []Prop {
 		}
 		return true
 	})
-	return ps
+	return append(ps, TOCProps(b.Doc.Blocks)...)
 }
 
 // PageFlags are layout.toml's page-numbers and space-at-top as the

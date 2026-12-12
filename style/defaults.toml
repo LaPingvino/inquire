@@ -123,6 +123,50 @@ size = 9
 color = "#555555"
 align = "center"
 
+# a table of contents (a toc block): its title, its entries by heading
+# level (Word's "toc 1"…, LibreOffice's "Contents 1"…: the page number on
+# a right tab at the column's edge) and a line under an entry
+# (toc-subtitle=)
+[paragraph.TOCHeading]
+based-on = "Normal"
+size = 20
+bold = true
+space-before = "0pt"
+space-after = "12pt"
+keep-with-next = true
+
+[paragraph.TOC1]
+based-on = "Normal"
+space-after = "3pt"
+
+[paragraph.TOC2]
+based-on = "TOC1"
+indent-left = "0.25in"
+
+[paragraph.TOC3]
+based-on = "TOC1"
+indent-left = "0.5in"
+
+[paragraph.TOC4]
+based-on = "TOC1"
+indent-left = "0.75in"
+
+[paragraph.TOC5]
+based-on = "TOC1"
+indent-left = "1in"
+
+[paragraph.TOC6]
+based-on = "TOC1"
+indent-left = "1.25in"
+
+[paragraph.TOCSubtitle]
+based-on = "Normal"
+size = 9.5
+italic = true
+color = "#444444"
+space-before = "0pt"
+space-after = "3pt"
+
 [paragraph.SlideTitle]
 based-on = "Normal"
 size = 32

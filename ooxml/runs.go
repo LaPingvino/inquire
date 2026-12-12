@@ -256,7 +256,7 @@ func (w *writer) rPr(f *office.Formats, code, link bool) string {
 	case code:
 		w.useStyle(style.Character, "CodeChar")
 		els["rStyle"] = `<w:rStyle w:val="CodeChar"/>`
-	case link && els["rStyle"] == "":
+	case link && els["rStyle"] == "" && !w.plainLinks:
 		w.useStyle(style.Character, "Hyperlink")
 		els["rStyle"] = `<w:rStyle w:val="Hyperlink"/>`
 	}

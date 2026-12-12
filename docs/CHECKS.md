@@ -51,6 +51,7 @@ an error, `--ignore` drops it.
 | `frame_on_blank_page` | warning | a page frame anchored to a page left blank (a break to a recto or verso, or `pad-pages`): it is not drawn |
 | `layout_value` | warning | a layout.toml value its key does not take (`number-format = "roman"`, `openings`, a part's `start`, `margin-notes`): the default is used |
 | `unknown_part` | warning | `{part=name}` on a block with no `[parts.name]`: the part starts where the text is, its numbers going on |
+| `toc_unsettled` | warning | a table of contents (`::: toc`) whose page numbers kept changing over six layings out (an entry's number growing a line, pushing a heading to the next page and back): the last laying out is printed; the message names the entries still moving |
 | `field_braces` | warning | a running head or foot (`[page] header`, `footer`…) with `{page}`, `{section}`… in single braces: printed as written; `{{page}}` is the field |
 | `keep_too_tall` | warning | a block kept together (`keep-together`) taller than a page: it is split where it must, its widows and orphans kept |
 | `low_contrast` | warning | text whose colour is too close to what it is drawn on, under WCAG 2's 4.5:1: a paragraph or character style's colour on its own background (white text on a pale pill), a span's own `color`/`background`, a style's or span's colour on the white page when it has no background (white text with nothing behind it); with a page master that has a background of its own the white-page case is not said |

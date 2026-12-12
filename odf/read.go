@@ -38,6 +38,7 @@ type region struct {
 
 // reader is the state of one import.
 type reader struct {
+	tocs    int // the tables of contents read
 	opt     Options
 	pkg     *office.Package
 	content []byte
@@ -112,6 +113,7 @@ func Read(data []byte, opt Options) (*bundle.Bundle, error) {
 		return nil, err
 	}
 	blocks := r.body(text)
+	office.ApplyTOCProps(blocks, r.props)
 	return r.finish(blocks, data)
 }
 

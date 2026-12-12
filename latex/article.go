@@ -1,6 +1,7 @@
 package latex
 
 import (
+	"fmt"
 	"io"
 	"strings"
 
@@ -98,6 +99,18 @@ func articleBlock(w *Writer, bl *model.Block, class string) (string, bool) {
 			return figure(w, pic, bl.ID()), true
 		}
 	case model.Div:
+		if model.IsTOC(bl) { // LaTeX's own, made from the sections (its title the contents' name)
+			t := model.TOCOf(bl)
+			s := w.Blocks(bl.Children) + "\\begingroup\n"
+			if t.Title != "" {
+				s += "\\renewcommand{\\contentsname}{" + Escape(t.Title) + "}\n"
+			}
+			depth := t.To // (article: a section is depth 1, report: a chapter 0)
+			if class == "report" {
+				depth--
+			}
+			return s + fmt.Sprintf("\\setcounter{tocdepth}{%d}\n\\tableofcontents\n\\endgroup\n\n", depth), true
+		}
 		if bl.Attr.Style() == "center" {
 			return "\\begin{center}\n" + w.Blocks(bl.Children) + "\\end{center}\n\n", true
 		}

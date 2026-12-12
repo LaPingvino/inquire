@@ -512,7 +512,8 @@ func readBorder(tblPr *office.Node) *string {
 var displayNames = map[string]string{"Heading1": "heading 1", "Heading2": "heading 2", "Heading3": "heading 3",
 	"Heading4": "heading 4", "Heading5": "heading 5", "Heading6": "heading 6", "Code": "Source Code",
 	"CodeChar": "Verbatim Char", "FootnoteText": "footnote text", "Caption": "caption", "ListBullet": "List Bullet",
-	"ListNumber": "List Number"}
+	"ListNumber": "List Number", "TOCHeading": "TOC Heading", "TOC1": "toc 1", "TOC2": "toc 2", "TOC3": "toc 3",
+	"TOC4": "toc 4", "TOC5": "toc 5", "TOC6": "toc 6"}
 
 // plumbing styles the writer adds for links, notes and comments; they are
 // not listed in styles.toml on import

@@ -5,6 +5,27 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+### Added
+
+- A table of contents: `::: toc` (with `levels="1-2"`, `leaders=dots|none|…`,
+  `title="…"`), filled from the headings where the document is laid out:
+  an entry a heading (`TOC1`–`TOC6`), its text linked to it, a right tab
+  with the leader and the page it starts on in its part's number form
+  (roman front matter, a restart after); `toc=false` on a heading leaves
+  it out, `toc-subtitle="…"` puts a line under its entry. The PDF is laid
+  out again with the numbers found until they settle (`toc_unsettled`
+  when six layings out are not enough). ODT writes
+  `text:table-of-content` (levels, title, entry templates with the
+  leader, its body the entries with InQuire's pages), DOCX a TOC field
+  (`\o "from-to" \h`) in Word's table-of-contents content control with
+  the entries as its result, the headings bookmarked; both read back as a
+  toc block (before, a table of contents was left out with a loss), what
+  they cannot say kept as custom properties. Checked in LibreOffice: its
+  PDF prints the entries and numbers, and it keeps both as a live index
+  on converting either into the other. LaTeX writes `\tableofcontents`;
+  the other formats write the entries out, with the PDF's pages where they
+  have pages, and say so (docs/DESIGN.md §3.10).
+
 ## [0.13.0] - 2026-12-12
 
 ### Added

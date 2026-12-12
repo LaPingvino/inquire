@@ -22,6 +22,12 @@ const Source = office.SourcePrefix + "docx"
 
 // writer is the state of one export.
 type writer struct {
+	// tocPages are the headings' pages tables of contents show
+	// (render.TOCPages), laid out once
+	tocPages map[string]string
+	// plainLinks: links are written without the Hyperlink style (a table
+	// of contents' entries, as Word writes them)
+	plainLinks bool
 	// lifted are the frames written as a character in a paragraph of
 	// their own (liftedFrame), by name
 	lifted  []string

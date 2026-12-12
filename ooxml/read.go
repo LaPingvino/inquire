@@ -42,6 +42,7 @@ type styleInfo struct {
 
 // reader is the state of one import.
 type reader struct {
+	tocs    int // the tables of contents read
 	opt     Options
 	pkg     *office.Package
 	docData []byte
@@ -124,6 +125,7 @@ func Read(data []byte, opt Options) (*bundle.Bundle, error) {
 		r.readMaster(doc.Root(), sect)
 	}
 	blocks := r.body(body)
+	office.ApplyTOCProps(blocks, r.props)
 	if sect != nil {
 		blocks = append(blocks, r.headerFooters(sect)...) // after the body, as an ODT's
 	}

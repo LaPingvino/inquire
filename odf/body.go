@@ -132,6 +132,8 @@ func (r *reader) element(e *office.Node) item {
 		if it, ok := r.list(e); ok {
 			return it
 		}
+	case e.Is(Text, "table-of-content") && !r.opt.Passthrough:
+		return r.tocItem(e)
 	case e.Is(Table, "table"):
 		if it, ok := r.table(e); ok {
 			return it

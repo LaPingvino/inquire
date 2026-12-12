@@ -27,6 +27,9 @@ type running struct {
 	opening  map[int]bool
 	heads    []headAt
 	restarts []restartAt
+	// at is the page each heading with an id starts on (a table of
+	// contents' numbers)
+	at map[string]int
 	// told are the blocks laid out with Tell: what each is
 	told map[*typeset.Block]told
 }
@@ -48,10 +51,11 @@ type told struct {
 	level int
 	text  string
 	part  *layout.Part
+	id    string // a heading's (any level)
 }
 
 func newRunning() *running {
-	return &running{blank: map[int]bool{}, opening: map[int]bool{}, told: map[*typeset.Block]told{}}
+	return &running{blank: map[int]bool{}, opening: map[int]bool{}, told: map[*typeset.Block]told{}, at: map[string]int{}}
 }
 
 // begun takes what the layout tells: block b starts on page n.
@@ -60,7 +64,12 @@ func (rn *running) begun(b *typeset.Block, n int, top bool) {
 	if !ok {
 		return
 	}
-	if t.level > 0 {
+	if t.id != "" {
+		if _, ok := rn.at[t.id]; !ok {
+			rn.at[t.id] = n
+		}
+	}
+	if t.level > 0 && t.level <= 2 {
 		rn.heads = append(rn.heads, headAt{n, t.level, t.text})
 	}
 	if top && (t.level == 1 || t.part != nil) {
@@ -152,15 +161,16 @@ func labelStyle(format string) string {
 }
 
 // tell marks the first of a block's lowered blocks to be told where it
-// starts: a heading of level 1 or 2 (running heads), a part's first
-// block (its start's break, its numbering).
+// starts: a heading (running heads show levels 1 and 2, a table of
+// contents any), a part's first block (its start's break, its
+// numbering).
 func (r *renderer) tell(b *model.Block, pbs []*typeset.Block) {
 	if len(pbs) == 0 || r.run == nil {
 		return
 	}
 	var t told
-	if b.Kind == model.Heading && b.Level <= 2 {
-		t.level, t.text = b.Level, model.BlockText(b)
+	if b.Kind == model.Heading {
+		t.level, t.text, t.id = b.Level, model.BlockText(b), b.ID()
 	}
 	if name := b.Attr.Get("part"); name != "" {
 		t.part = r.b.Layout.Parts[name]
