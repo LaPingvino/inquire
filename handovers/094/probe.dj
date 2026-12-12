@@ -1,0 +1,22 @@
++++
+[meta]
+title = "probe 013"
+[styles.character.Pill]
+color = "#ffffff"
+background = "#D22630"
+padding = "1pt 6pt"
+radius = "6pt"
+[styles.table.T]
+size = "9pt"
+padding = "2pt"
+header-bold = true
+keep-together = true
++++
+# Probe
+
+Line with [705]{.Pill} and [Azul]{.Pill} pills inline.
+
+| Head A | Head B |
+|---|---|
+| a1 | b1 |
+| a2 | b2 |

@@ -3,6 +3,11 @@
 Newest first. Each entry is a directory in this folder, identical to
 the `inquire-findings-<version>.zip` given to Joop at the time.
 
+- `094/` — 2026-12-12. InQuire 0.13.0 probe: pills, table header
+  repeat, `inquire test` and layout check verified on transit guide
+  (47pp), Iqán (160pp), planner (76pp), all unchanged. Findings:
+  sparse_page ignores frame content (planner 75/76 pages "0% full");
+  low_contrast false positive on intentional white anchor styles.
 - `093/` — 2026-12-12. Automated testing needs for InQuire files
   (from the transit-guide build): `check --strict-layout` JSON for
   pagination orphan/widow/empty-page detection, table header
