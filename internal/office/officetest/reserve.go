@@ -100,7 +100,8 @@ func LibreOfficePage(t *testing.T, data []byte, ext, dpi string) image.Image {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, soffice, "-env:UserInstallation=file://"+filepath.Join(dir, "profile"),
-		"--headless", "--convert-to", "pdf", "--outdir", dir, doc)
+		"--headless", "--convert-to", `pdf:writer_pdf_Export:{"IsSkipEmptyPages":{"type":"boolean","value":"false"}}`, // (its blank pages too)
+		"--outdir", dir, doc)
 	cmd.Env = append(os.Environ(), "TMPDIR="+dir)
 	_ = cmd.Run()
 	pdf := filepath.Join(dir, "doc.pdf")
@@ -153,7 +154,8 @@ func LibreOfficePDF(t *testing.T, data []byte, ext string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, soffice, "-env:UserInstallation=file://"+filepath.Join(dir, "profile"),
-		"--headless", "--convert-to", "pdf", "--outdir", dir, doc)
+		"--headless", "--convert-to", `pdf:writer_pdf_Export:{"IsSkipEmptyPages":{"type":"boolean","value":"false"}}`, // (its blank pages too)
+		"--outdir", dir, doc)
 	cmd.Env = append(os.Environ(), "TMPDIR="+dir)
 	_ = cmd.Run()
 	pdf := filepath.Join(dir, "doc.pdf")

@@ -70,6 +70,21 @@ in short. An *opening page* (its text starts with a level-1 heading or a
 part) prints what `[page] openings` leaves: `footer` (default), `header`,
 `both`, `none` — the role `first`. Blank pages print neither.
 
+**[done] In ODT and DOCX** (office.Sections): a section starts at a
+part, a side's break and an opening level-1 heading on a new page. ODT
+says it with master pages (Standard the running one, `header-left` for
+verso, `num-format` per number form; a section's first paragraph names
+its opening or side master, `page-usage` right/left, `page-number` for a
+restart); DOCX with a `w:sectPr` per section (`type` oddPage/evenPage/
+nextPage, `pgNumType`, `titlePg`) and default/even/first header parts.
+The layout's own keys ride along in a custom property (`inquire:running`)
+and come back as written; a foreign office file's sections still read as
+the last section's headers. LibreOffice decides recto and verso by the
+page *number*, not the sheet, and shows a DOCX section's first-page
+header only where the page style changes (a section that restarts or
+changes nothing gets the running head on its opening page there; Word
+follows `titlePg`).
+
 ### Masters and page roles: what a page looks like
 
 A master is a page design (size, margins, columns, frames for headers and

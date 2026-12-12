@@ -170,6 +170,10 @@ func (w *writer) freshPPr(u unit) string {
 	if br, ok := style.ParseBreak(u.b.Attr.Get("page-break-before")); ok && br.On() { // (a side: a section's start)
 		els["pageBreakBefore"] = "<w:pageBreakBefore/>"
 	}
+	if w.sectStart { // a section's first paragraph: its section break is its page's
+		els["pageBreakBefore"] = `<w:pageBreakBefore w:val="0"/>`
+		w.sectStart = false
+	}
 	if u.level >= 0 && !u.cont {
 		id := w.numOf(u.list, u.own)
 		els["numPr"] = fmt.Sprintf(`<w:numPr><w:ilvl w:val="%d"/><w:numId w:val="%d"/></w:numPr>`, min(u.level, 8), id)

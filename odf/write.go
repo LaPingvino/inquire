@@ -37,7 +37,13 @@ type writer struct {
 	seqNames []string
 	notes    map[string]*model.Block // footnotes by label
 
-	prefix   string            // automatic style names start with it
+	prefix string // automatic style names start with it
+	// sections: a fresh document's (office.Sections, running.go); pnCount
+	// the paragraph styles made to start a master page; running the
+	// running heads' and feet's frames, by name
+	sections []office.Section
+	pnCount  int
+	running  map[string]layout.Frame
 	auto     map[string]string // automatic style by its definition
 	autoXML  []string
 	changes  []string // text:changed-region elements
@@ -140,7 +146,13 @@ func WriteLosses(b *bundle.Bundle) []string {
 			patched = err == nil && idx.Format == "odt"
 		}
 	}
-	return append(office.ChainLosses(b, patched, false), office.MarginLosses(b, patched)...)
+	regions := false
+	if b.Layout != nil {
+		for _, f := range b.Layout.AnchoredFrames {
+			regions = regions || f.Region != ""
+		}
+	}
+	return slices.Concat(office.ChainLosses(b, patched, false), office.MarginLosses(b, patched), office.RunningLosses(b, regions, patched))
 }
 
 func (w *writer) useStyle(fam, name string) {
@@ -197,9 +209,14 @@ func (w *writer) body() string {
 		x string
 	}
 	var pages []pageFrame
-	for _, top := range w.b.Doc.Blocks {
+	starts := map[int]int{} // where each section after the first starts in the flow
+	for i, top := range w.b.Doc.Blocks {
 		if top.Kind == model.Footnote {
 			continue
+		}
+		if _, ok := office.SectionAt(w.sections, i); ok {
+			s.WriteString(w.flushPending())
+			starts[i] = s.Len()
 		}
 		for _, u := range unitsOf(top) {
 			if f := w.frameOf(u.b); isFrame(u.b) && f.Anchor == layout.AnchorPage {
@@ -222,7 +239,14 @@ func (w *writer) body() string {
 	for _, f := range pages {
 		p.WriteString(f.x)
 	}
-	flow := w.numberedFrom(s.String())
+	flow := s.String()
+	for k := len(w.sections) - 1; k > 0; k-- { // (from the end: the earlier starts stay where they are)
+		sec := w.sections[k]
+		if at, ok := starts[sec.Block]; ok {
+			flow = restyleFirst(flow, at, func(name string) string { return w.pageNumbered(name, sec.Restart, w.sectionMaster(k)) })
+		}
+	}
+	flow = w.numberedFrom(flow)
 	if chain := w.chainXML(flow); chain != "" {
 		return p.String() + chain
 	}
@@ -232,14 +256,28 @@ func (w *writer) body() string {
 // numberedFrom gives the flow's first paragraph (not one in a frame)
 // the page number the first page counts as ([page] first-number): ODF
 // says it as style:page-number on the paragraph that starts the page
-// style (Standard, named on it), LibreOffice's "change page number".
+// style (Standard, named on it), LibreOffice's "change page number". A
+// document of sections (office.Sections) starts its first one so.
 func (w *writer) numberedFrom(flow string) string {
 	lay := w.b.Layout
+	if len(w.sections) > 0 {
+		s := w.sections[0]
+		if master := w.sectionMaster(0); master != "Standard" || s.Restart != nil {
+			return restyleFirst(flow, 0, func(name string) string { return w.pageNumbered(name, s.Restart, master) })
+		}
+		return flow
+	}
 	if lay == nil || lay.Page.FirstNumber == nil {
 		return flow
 	}
+	return restyleFirst(flow, 0, func(name string) string { return w.pageNumbered(name, lay.Page.FirstNumber, "Standard") })
+}
+
+// restyleFirst gives the first paragraph of the flow from byte from on
+// (not one in a frame) the style restyle makes of its own.
+func restyleFirst(flow string, from int, restyle func(name string) string) string {
 	depth := 0
-	for i := 0; i < len(flow); i++ {
+	for i := from; i < len(flow); i++ {
 		if flow[i] != '<' {
 			continue
 		}
@@ -259,8 +297,7 @@ func (w *writer) numberedFrom(flow string) string {
 			}
 			name := tag[at+len(attr):]
 			name = name[:strings.IndexByte(name, '"')]
-			numbered := w.pageNumbered(name, *lay.Page.FirstNumber)
-			tag = tag[:at+len(attr)] + numbered + tag[at+len(attr)+len(name):]
+			tag = tag[:at+len(attr)] + restyle(name) + tag[at+len(attr)+len(name):]
 			return flow[:i] + tag + rest[end:]
 		}
 	}
@@ -268,16 +305,20 @@ func (w *writer) numberedFrom(flow string) string {
 }
 
 // pageNumbered is a paragraph style like name (an automatic style
-// copied, a named one its parent) that starts the Standard page style
-// counting from n.
-func (w *writer) pageNumbered(name string, n int) string {
-	props := fmt.Sprintf(` style:page-number="%d"`, n)
+// copied, a named one its parent) that starts a master page (Standard),
+// counting from n (nil: going on).
+func (w *writer) pageNumbered(name string, n *int, master string) string {
+	props := ""
+	if n != nil {
+		props = fmt.Sprintf(` style:page-number="%d"`, *n)
+	}
+	w.pnCount++
 	for _, x := range w.autoXML {
 		if !strings.HasPrefix(x, `<style:style style:name="`+name+`" style:family="paragraph"`) {
 			continue
 		}
-		nn := w.prefix + "PN1"
-		x = strings.Replace(x, `style:name="`+name+`"`, `style:name="`+nn+`" style:master-page-name="Standard"`, 1)
+		nn := fmt.Sprintf("%sPN%d", w.prefix, w.pnCount)
+		x = strings.Replace(x, `style:name="`+name+`"`, `style:name="`+nn+`" style:master-page-name="`+office.Attr(master)+`"`, 1)
 		if i := strings.Index(x, "<style:paragraph-properties"); i >= 0 {
 			i += len("<style:paragraph-properties")
 			x = x[:i] + props + x[i:]
@@ -288,7 +329,7 @@ func (w *writer) pageNumbered(name string, n int) string {
 		w.autoXML = append(w.autoXML, x)
 		return nn
 	}
-	return w.autoStyle("paragraph", ` style:parent-style-name="`+name+`" style:master-page-name="Standard"`,
+	return w.autoStyle("paragraph", ` style:parent-style-name="`+name+`" style:master-page-name="`+office.Attr(master)+`"`,
 		"<style:paragraph-properties"+props+"/>")
 }
 
@@ -297,6 +338,7 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 	w.holdFrames = true
 	w.inLine = markedFrames(b.Doc.Blocks)
 	w.regions = []*model.Block{}
+	w.sections = office.Sections(w.b, w.sheet)
 	body := w.body()
 	layouts, masters, regionAutos, regionMedia, regionProps := w.mastersXML()
 	stacked := stackRanks(&masters, &body)
@@ -312,7 +354,8 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 		{Name: "content.xml", Data: []byte(c.String())},
 		{Name: "styles.xml", Data: stylesXML(w.sheet, layouts+regionAutos, w.b.Meta.Lang, masters, w.outlineXML())},
 		{Name: "meta.xml", Data: metaXML(b.Meta,
-			slices.Concat(office.Props(b), regionProps, office.LeadingMarks(w.sheet), office.LiftedProps(w.lifted), stacked))},
+			slices.Concat(office.Props(b), regionProps, office.LeadingMarks(w.sheet), office.LiftedProps(w.lifted), stacked,
+				office.RunningOut(b, w.sheet)))},
 	}
 	parts = append(parts, w.newMedia...)
 	parts = append(parts, regionMedia...)
@@ -337,7 +380,12 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 // layout.toml's [page], styles.toml's, the document's paper), its
 // columns and the master's background, and the header and footer the
 // master page that uses it has (regions), placed as their frames are.
-func (w *writer) pageLayout(name string, g regions) string {
+func (w *writer) pageLayout(name string, g regions) string { return w.pageLayoutAs(name, g, "", "") }
+
+// pageLayoutAs is a page layout for pages of a side ("right", "left";
+// "": every page, or mirrored), its numbers in a form (office's:
+// "lower-roman"…; "": decimal).
+func (w *writer) pageLayoutAs(name string, g regions, side, numFormat string) string {
 	pw, ph, m := office.Page(w.b, w.sheet)
 	l := func(f float64) string { x := units.Length(f); return ptLen(&x) }
 	bgAttrs, inner := w.pageBackground()
@@ -362,6 +410,12 @@ func (w *writer) pageLayout(name string, g regions) string {
 	if lay := w.b.Layout; lay != nil {
 		if lay.Page.MirrorMargins { // margin-left the inside, margin-right the outside
 			usage = ` style:page-usage="mirrored"`
+		}
+		if side != "" {
+			usage = ` style:page-usage="` + side + `"`
+		}
+		if f := odfNumFormats[numFormat]; f != "" {
+			bgAttrs += ` style:num-format="` + f + `"`
 		}
 		if g := lay.Page.Gutter; g > 0 { // LibreOffice's margin-left holds the gutter, which it names beside
 			bgAttrs += ` loext:margin-gutter="` + ptLen(&g) + `"`

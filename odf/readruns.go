@@ -141,6 +141,9 @@ func (ps *pstate) walk(n *office.Node, marks []office.Mark) {
 			ps.leaf(model.Inline{Kind: model.Field, Text: "page"}, marks)
 		case k.Is(Text, "page-count"):
 			ps.leaf(model.Inline{Kind: model.Field, Text: "pages"}, marks)
+		case k.Is(Text, "chapter") && (k.Get(Text, "outline-level") == "1" || k.Get(Text, "outline-level") == "2") &&
+			(k.Get(Text, "display") == "name" || k.Get(Text, "display") == ""):
+			ps.leaf(model.Inline{Kind: model.Field, Text: map[string]string{"1": "section", "2": "subsection"}[k.Get(Text, "outline-level")]}, marks)
 		case k.Is(Text, "title"):
 			ps.leaf(model.Inline{Kind: model.Field, Text: "title"}, marks)
 		case k.Is(Text, "initial-creator"), k.Is(Text, "author-name"):

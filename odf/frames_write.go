@@ -15,6 +15,9 @@ import (
 // of 6cm when layout.toml has none).
 func (w *writer) frameOf(b *model.Block) layout.Frame {
 	name := layout.FrameOf(b)
+	if f, ok := w.running[name]; ok {
+		return f
+	}
 	if w.b.Layout != nil {
 		if f, ok := w.b.Layout.Anchored(name); ok {
 			return f

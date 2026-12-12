@@ -127,7 +127,9 @@ func Read(data []byte, opt Options) (*bundle.Bundle, error) {
 	if sect != nil {
 		blocks = append(blocks, r.headerFooters(sect)...) // after the body, as an ODT's
 	}
-	r.otherHeaders(body)
+	if r.props[office.RunningProp] == "" || r.opt.Passthrough { // (InQuire's own sections: its running content, kept)
+		r.otherHeaders(body)
+	}
 	return r.finish(blocks, data)
 }
 
@@ -313,6 +315,7 @@ func (r *reader) finish(blocks []*model.Block, src []byte) (*bundle.Bundle, erro
 	if !r.opt.Passthrough { // (a patch keeps the paragraphs' properties as they were)
 		office.DropLeadingAttrs(r.sheet, r.props, blocks)
 		blocks = office.MarginNotesIn(blocks, r.layout) // (a patch keeps them as the frames they are)
+		blocks = office.RunningIn(blocks, r.layout, r.sheet, r.props)
 	}
 	b.SetBlocks(blocks)
 	b.Meta.Lang = r.defLang

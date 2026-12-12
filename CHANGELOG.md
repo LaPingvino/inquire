@@ -21,6 +21,17 @@ releases before it are described by their tags' messages.)
   `{{page}}` and the PDF's page labels follow them. `[page] pad-pages = 4`
   pads the page count with blank pages. A frame anchored to a page left
   blank is said (`frame_on_blank_page`).
+- The running heads and feet, parts and sides go to ODT and DOCX as their
+  own: ODT master pages with `style:header`/`style:header-left`,
+  `style:num-format`, an opening or side master page (`style:page-usage`
+  right/left) named on a section's first paragraph with
+  `style:page-number`; DOCX a `w:sectPr` per section (`w:type` oddPage,
+  evenPage, nextPage; `w:pgNumType` fmt and start; `w:titlePg`), default,
+  even and first header and footer parts, `w:evenAndOddHeaders`.
+  `{{section}}`/`{{subsection}}` are `text:chapter` and `STYLEREF "heading
+  1"`, read back both ways. The layout's keys, parts and sides are kept in
+  a custom property and read back as written (`pad-pages` is said: kept,
+  not done by the office document).
 
 - `letter-spacing` (tracking) as a style property and direct formatting
   on paragraphs and spans: drawn in the PDF (`Tc`) and measured into line
