@@ -3,6 +3,14 @@
 Newest first. Each entry is a directory in this folder, identical to
 the `inquire-findings-<version>.zip` given to Joop at the time.
 
+- `096/` — 2026-12-12. InQuire 0.15.0 probe: writing lines, frame
+  clipping (+`clip = false`), pill wraps, gradient page background,
+  CMYK/`color-space`/`rgb_color`, Markdown dash widths — all
+  verified. Finding: space-before after a standalone `{.PageBreak}`
+  still collapses (kept at start and with `page-break-before`).
+  Planner 76pp / transit 47pp / covers unchanged; Iqán interior
+  160→164pp from kept part-title space-before — not rebuilt in
+  place, Joop's call (spine/parity).
 - `095/` — 2026-12-12. InQuire 0.14.0 probe: TOC (incl. roman
   front-matter numbers), Esperanto hyphenation, header/footer/
   margin frames to ODT/DOCX, `--drop-frames`, `{.PageBreak}`,

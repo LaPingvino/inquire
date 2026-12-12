@@ -1,0 +1,69 @@
++++
+[meta]
+title = "0.15 probe"
+[layout.page]
+paper = "A5"
+margins = "15mm"
+background = "linear-gradient(180deg, #001d3d, #000814)"
+[styles.paragraph.Body]
+color = "white"
+[styles.paragraph.Gap]
+space-before = "72pt"
+color = "white"
+[styles.paragraph.Navy]
+color = "cmyk(100%, 60%, 0, 40%)"
+[styles.character.Pill]
+background = "#d4a037"
+color = "black"
+padding = "2pt 6pt"
+radius = "6pt"
+[[layout.frames]]
+name = "ClipBox"
+anchor = "page"
+page = 1
+x = "15mm"
+y = "150mm"
+w = "50mm"
+h = "12mm"
+wrap = "through"
+border = "1pt white"
+[[layout.frames]]
+name = "OpenBox"
+anchor = "page"
+page = 1
+x = "80mm"
+y = "150mm"
+w = "50mm"
+h = "12mm"
+wrap = "through"
+border = "1pt white"
+clip = false
++++
+
+# Start gap {.Gap}
+
+Short writing line below.
+
+__________
+
+Overlong writing line below.
+
+________________________________________________________________________________________________________________________
+
+Pill wrap: [a very long pill label that must wrap over more than one line of this narrow page for sure]{.Pill} tail.
+
+CMYK text here. {.Navy}
+
+::: {frame=ClipBox}
+CLIPPED line one and line two and line three and line four overflowing the small box surely
+:::
+
+::: {frame=OpenBox}
+OPEN line one and line two and line three and line four overflowing the small box surely
+:::
+
+{.PageBreak}
+
+# After break gap {.Gap}
+
+End page two.

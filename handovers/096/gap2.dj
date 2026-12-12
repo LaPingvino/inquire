@@ -1,0 +1,26 @@
++++
+[meta]
+title = "gap2"
+[layout.page]
+paper = "A5"
+margins = "15mm"
+[styles.paragraph.Gap]
+space-before = "72pt"
++++
+
+# HeadStart {.Gap}
+
+Body.
+
+{.Gap}
+ParaGapMidPage text.
+
+{.PageBreak}
+
+# HeadAfterBreak {.Gap}
+
+Body two.
+
+# HeadBreakBefore {page-break-before="true" .Gap}
+
+Body three.
