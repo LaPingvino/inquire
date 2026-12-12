@@ -416,6 +416,11 @@ type pdfWriter struct {
 	lang               string   // the language of the block's element, opened next
 	usedPage, tailKeep float64
 	cutTold            int
+	// inked are the page's own frames' content (a float's box when it is
+	// painted, else its text) and bands the text's height in each frame
+	// before the one it is in: what the page's fill counts (filled)
+	inked []Frame
+	bands []textBand
 	// origin is the text's left edge where the block being laid out
 	// started: a line that moved on to a frame further left or right is
 	// drawn shifted by the difference

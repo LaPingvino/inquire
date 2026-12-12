@@ -5,6 +5,14 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+### Fixed
+
+- `sparse_page` counts a page's own anchored frames with its text
+  (finding 094 §1: a planner set in frames had 75 of 76 pages said 0%
+  full): a painted frame (background, border, picture) for its whole box,
+  an unpainted one for its text's height, where each stands in the text
+  area. `render --json`'s pages say it as `covered_pt` of `area_pt`.
+
 ## [0.15.0] - 2026-12-12
 
 ### Added

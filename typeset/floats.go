@@ -3,6 +3,7 @@
 package typeset
 
 import (
+	"cmp"
 	"math"
 	"slices"
 
@@ -219,6 +220,7 @@ func (p *pdfWriter) pageFloats(n int) {
 			}
 			p.drawn[f] = true
 			p.drawFloat(f, x, y, w, h)
+			p.ink(f, x, y, w, h)
 		}
 		p.exclude(f, x, y, w, h)
 	}
@@ -307,6 +309,7 @@ func (p *pdfWriter) blockFloat(f *Float) {
 		y += f.Gap[0]
 	}
 	p.drawFloat(f, x, y, w, h)
+	p.ink(f, x, y, w, h)
 	p.exclude(f, x, y, w, h)
 	if f.Wrap == WrapNone && f.VRel == "" && y-f.Gap[0]-top < 2*textSize*leading { // no line over it: its block's text goes on under it
 		p.y = y + h + f.Gap[2]
@@ -660,4 +663,92 @@ func lineHeight(line []piece, lh float64) float64 {
 		}
 	}
 	return h
+}
+
+// textBand is the height the flowing text took in a frame of the page:
+// from Y0 to Y1 in its base frame Base.
+type textBand struct {
+	base   int
+	y0, y1 float64
+}
+
+// band is the text's band in the frame it is in.
+func (p *pdfWriter) band() textBand {
+	b := 0
+	if p.frame < len(p.frameBase) {
+		b = p.frameBase[p.frame]
+	}
+	if p.atTop {
+		return textBand{b, p.top, p.top}
+	}
+	return textBand{b, p.top, p.y}
+}
+
+// ink notes what a page's own float puts on it, for the page's fill: its
+// whole box when it is painted (a fill, a border, a picture), else its
+// text's height under its padding.
+func (p *pdfWriter) ink(f *Float, x, y, w, h float64) {
+	if f.Fill != nil || f.Gradient != nil || f.Border > 0 || f.Image != nil {
+		p.inked = append(p.inked, Frame{X: x, Y: y, W: w, H: h})
+		return
+	}
+	if len(f.Blocks) == 0 {
+		return
+	}
+	_, used := p.floatLines(f)
+	top := y + f.Padding[0] + f.Border
+	p.inked = append(p.inked, Frame{X: x, Y: top, W: w, H: max(min(used, y+h-top), 0)})
+}
+
+// covered is the height of the page's frames (before floats cut them)
+// the text and the page's own floats' content cover together, summed
+// over the frames, and the frames' height (0, 0: no float has content in
+// them).
+func (p *pdfWriter) covered() (covered, area float64) {
+	if len(p.inked) == 0 {
+		return 0, 0
+	}
+	bands := append(slices.Clone(p.bands), p.band())
+	for i, fr := range p.baseFrames {
+		area += fr.H
+		var spans [][2]float64
+		for _, k := range p.inked {
+			if k.X >= fr.X+fr.W || k.X+k.W <= fr.X {
+				continue
+			}
+			if y0, y1 := max(k.Y, fr.Y), min(k.Y+k.H, fr.Y+fr.H); y1 > y0 {
+				spans = append(spans, [2]float64{y0, y1})
+			}
+		}
+		var text [][2]float64
+		for _, b := range bands {
+			if b.base == i && b.y1 > b.y0 {
+				text = append(text, [2]float64{b.y0, b.y1})
+			}
+		}
+		covered += union(append(spans, text...))
+	}
+	if covered == 0 {
+		return 0, 0
+	}
+	return covered, area
+}
+
+// union is the length the spans cover together.
+func union(spans [][2]float64) float64 {
+	if len(spans) == 0 {
+		return 0
+	}
+	s := slices.Clone(spans)
+	slices.SortFunc(s, func(a, b [2]float64) int { return cmp.Compare(a[0], b[0]) })
+	n, cur := 0.0, s[0]
+	for _, x := range s[1:] {
+		if x[0] > cur[1] {
+			n += cur[1] - cur[0]
+			cur = x
+			continue
+		}
+		cur[1] = max(cur[1], x[1])
+	}
+	return n + cur[1] - cur[0]
 }

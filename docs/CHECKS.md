@@ -90,7 +90,7 @@ take in:
 | `header_at_foot` | layout | warning | a table's header row alone at a page's foot, its first row on the next (a first row too tall to go with it) |
 | `orphan_line` | layout | warning | a paragraph split with fewer lines at a page's foot than its `orphans`: layout could not keep them (a page too short) |
 | `widow_line` | layout | warning | a paragraph split with fewer lines at a page's top than its `widows` |
-| `sparse_page` | layout | warning | a page whose text fills less than `[check] min-fill` (0.3) of its text area: not the last page, a page left blank, nor one `[check] sparse-pages` allows |
+| `sparse_page` | layout | warning | a page whose text fills less than `[check] min-fill` (0.3) of its text area: not the last page, a page left blank, nor one `[check] sparse-pages` allows. A page's own anchored frames count with its text: a painted frame (a background, a border, a picture) for its whole box, an unpainted one for the height of its text, each where it stands in the text area (a page set in frames is as full as they are; header, footer and margin frames outside the text area do not count) |
 
 ```
 inquire check --profile layout guide.dj            # how the pages broke too

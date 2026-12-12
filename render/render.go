@@ -180,13 +180,19 @@ func (bs *boxes) rounded() []Box {
 // Page is what a page of a document holds: the top-level block that
 // starts first on it (by address), the one going on from the page before
 // when the page does not start with a block of its own, and the height
-// its text takes and leaves free at its foot, in points.
+// its text takes and leaves free at its foot, in points (and what its
+// frames' content covers beside it).
 type Page struct {
 	N         int     `json:"page"`
 	First     string  `json:"first,omitempty"`
 	Continues string  `json:"continues,omitempty"`
 	Used      float64 `json:"used_pt"`
 	Free      float64 `json:"free_pt"`
+	// Covered is the height of its text area (Area, its frames' summed)
+	// its text and its own anchored frames' content cover together, set
+	// when a frame has content there: its fill is Covered/Area then
+	Covered float64 `json:"covered_pt,omitempty"`
+	Area    float64 `json:"area_pt,omitempty"`
 }
 
 // PDF writes the document as a PDF.
@@ -234,9 +240,9 @@ func (r *renderer) once(doc *typeset.Doc, w io.Writer) (*Result, error) {
 		}
 		last = mark
 	}
-	doc.Layout.Filled = func(n int, used, free float64) {
+	doc.Layout.Filled = func(n int, used, free, covered, area float64) {
 		pg := page(n)
-		pg.Used, pg.Free = round1(used), round1(free)
+		pg.Used, pg.Free, pg.Covered, pg.Area = round1(used), round1(free), round1(covered), round1(area)
 		if pg.First == "" && n > 1 && last != "" {
 			pg.Continues = last
 		}

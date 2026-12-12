@@ -343,8 +343,8 @@ func lastBreak(lines []render.Line) int {
 	return last
 }
 
-// sparse finds the pages whose text fills less than the least fill of
-// their text area, but the last, a blank one, and those [check]
+// sparse finds the pages whose text, with what their own frames hold,
+// fills less than the least fill of their text area, but the last, a blank one, and those [check]
 // sparse-pages allows.
 func sparse(res *render.Result, s check.Settings) []check.Problem {
 	least := s.MinFill
@@ -356,11 +356,14 @@ func sparse(res *render.Result, s check.Settings) []check.Problem {
 		if i == len(res.Pages)-1 || slices.Contains(res.Blank, pg.N) || slices.Contains(s.SparsePages, pg.N) {
 			continue
 		}
-		area := pg.Used + pg.Free
+		used, area := pg.Used, pg.Used+pg.Free
+		if pg.Area > 0 { // its own frames' content counts with its text
+			used, area = pg.Covered, pg.Area
+		}
 		if area <= 0 {
 			continue
 		}
-		if fill := pg.Used / area; fill < least {
+		if fill := used / area; fill < least {
 			ps = append(ps, check.Problem{Severity: check.Warning, Code: CodeSparsePage, Page: pg.N,
 				Message: fmt.Sprintf("page %d is %.0f%% full (under %.0f%%): %.0fpt free at its foot; "+
 					"allow it with [check] sparse-pages = [%d], or min-fill", pg.N, fill*100, least*100, pg.Free, pg.N)})
