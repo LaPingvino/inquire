@@ -277,9 +277,7 @@ func codeInfo(info string) (string, model.Attr) {
 				return "=" + format, model.Attr{}
 			}
 			lang := a.Style()
-			if len(a.Classes) > 0 {
-				a.Classes = a.Classes[1:]
-			}
+			a.Classes = a.Unstyled()
 			return lang, a
 		}
 	}

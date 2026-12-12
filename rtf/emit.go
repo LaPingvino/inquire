@@ -288,7 +288,7 @@ func (em *emitter) code(runs []run) {
 func (em *emitter) add(bl *model.Block) {
 	em.lists = nil
 	if bl.Kind == model.Para && bl.Attr.Style() != "" && isQuote(bl.Attr.Style()) {
-		bl.Attr.Classes = bl.Attr.Classes[1:]
+		bl.Attr.Classes = bl.Attr.Unstyled()
 		if n := len(em.blocks); n > 0 && em.blocks[n-1].Kind == model.Quote {
 			q := em.blocks[n-1]
 			q.Children = append(q.Children, bl)

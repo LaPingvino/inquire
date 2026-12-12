@@ -18,6 +18,14 @@ releases before it are described by their tags' messages.)
   warning on a style says the line to add), and a style 2pt or smaller
   is left by itself, as no one reads it whatever its colour. Real low
   contrast (gold headings on white) is still said.
+- A `{.PageBreak}` line before a block with a style of its own
+  (`# Title {.Gap}`, `{.Gap}` paragraph) no longer takes that style's
+  place (finding 096): the two attribute sets merge, and the break class
+  came first, so it was read as the block's style and the block fell
+  back to Heading 1 or Body, its space-before lost. `PageBreak` is now
+  passed over for the style, so the 0.15.0 promise holds: the style's
+  space-before stands at the new page's top. ODT and DOCX write the
+  block's style with the break, read back as both classes.
 
 ## [0.15.0] - 2026-12-12
 

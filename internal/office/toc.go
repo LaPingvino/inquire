@@ -36,7 +36,7 @@ func TOCProps(bs []*model.Block) []Prop {
 		switch {
 		case model.IsTOC(b):
 			n++
-			a := model.Attr{Classes: b.Attr.Classes[1:], KV: b.Attr.KV}
+			a := model.Attr{Classes: b.Attr.Unstyled(), KV: b.Attr.KV}
 			if s := a.String(); s != "" {
 				ps = append(ps, Prop{TOCProp(n), s})
 			}

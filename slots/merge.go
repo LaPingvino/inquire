@@ -789,12 +789,7 @@ func isPara(b *model.Block) bool { return b.Kind == model.Para || b.Kind == mode
 
 // setClass makes a block's style cls ("" none).
 func setClass(b *model.Block, cls string) {
-	if len(b.Attr.Classes) > 0 {
-		b.Attr.Classes = b.Attr.Classes[1:]
-	}
-	if cls != "" {
-		b.Attr.Classes = append([]string{cls}, b.Attr.Classes...)
-	}
+	b.Attr.SetStyle(cls)
 }
 
 // templateTypes are a template's main content type and its document's.
