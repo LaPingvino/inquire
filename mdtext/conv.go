@@ -1,9 +1,12 @@
 package mdtext
 
 import (
+	"bytes"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
@@ -23,6 +26,9 @@ type conv struct {
 	notes  map[int]string // footnote index → label
 	md     goldmark.Markdown
 	pc     parser.Context // the document's: its link references and footnotes
+	// dashCols are the tables' widths their delimiter rows' dashes give
+	// (dashWidths), set where no columns attribute says others
+	dashCols map[*model.Block]string
 }
 
 func (c *conv) lines(n ast.Node) string {
@@ -326,6 +332,12 @@ func isDirective(s string) bool {
 
 func (c *conv) table(n *east.Table) *model.Block {
 	b := &model.Block{Kind: model.Table}
+	if w := dashWidths(c.src, firstPos(n)); w != "" {
+		if c.dashCols == nil {
+			c.dashCols = map[*model.Block]string{}
+		}
+		c.dashCols[b] = w
+	}
 	for _, a := range n.Alignments {
 		b.Align = append(b.Align, map[east.Alignment]string{east.AlignLeft: "left", east.AlignRight: "right", east.AlignCenter: "center"}[a])
 	}
@@ -356,6 +368,53 @@ func (c *conv) table(n *east.Table) *model.Block {
 		}
 	}
 	return b
+}
+
+// dashLine is the width past which a pipe table's delimiter row's dashes
+// give its columns' widths (pandoc's --columns, 72).
+const dashLine = 72
+
+// dashWidths are the columns' widths a pipe table's delimiter row gives,
+// as pandoc reads them: when a line of the table is longer than dashLine
+// (its cells would wrap), each column's share of the dashes (colons
+// counted) is its share of the width, written as weights ("10* 30*");
+// "" otherwise, and when every column has the fewest dashes (---: no
+// width said, the columns as wide as their text needs). start is where
+// the table's header row starts in src.
+func dashWidths(src []byte, start int) string {
+	if start < 0 || start > len(src) {
+		return ""
+	}
+	start = bytes.LastIndexByte(src[:start], '\n') + 1
+	var lines []string
+	for _, l := range strings.Split(string(src[start:]), "\n") {
+		if strings.TrimSpace(l) == "" || !strings.Contains(l, "|") && len(lines) > 1 {
+			break
+		}
+		lines = append(lines, strings.TrimRight(l, "\r"))
+	}
+	if len(lines) < 2 {
+		return ""
+	}
+	long := false
+	for _, l := range lines {
+		long = long || utf8.RuneCountInString(l) > dashLine
+	}
+	d := strings.Trim(strings.TrimSpace(lines[1]), "|")
+	var ws []string
+	said := false
+	for _, cell := range strings.Split(d, "|") {
+		cell = strings.TrimSpace(cell)
+		if cell == "" || strings.Trim(cell, ":-") != "" {
+			return "" // not a delimiter row
+		}
+		said = said || len(cell) > 3
+		ws = append(ws, strconv.Itoa(len(cell))+"*")
+	}
+	if !long || !said {
+		return ""
+	}
+	return strings.Join(ws, " ")
 }
 
 // brTag reports whether raw HTML is a <br> tag.

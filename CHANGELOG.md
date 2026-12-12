@@ -33,6 +33,12 @@ releases before it are described by their tags' messages.)
   (LibreOffice's `loext:gradient-stop`), DOCX's `a:gradFill` on a frame
   and Word's VML page gradient (two colours: said), each checked in
   LibreOffice and kept as written in a custom property, read back.
+- A `.md` pipe table's delimiter dashes give its columns' widths as
+  pandoc reads them (finding 093: dash weights were ignored, the columns
+  as wide as their text): when a line of the table is longer than 72
+  characters and the dashes are not all `---`, each column's dashes are
+  its weight; an explicit `columns` attribute wins; the Markdown writer
+  writes whole weights back as dashes.
 
 ### Changed
 

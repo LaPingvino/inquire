@@ -267,7 +267,14 @@ The [grant]{.Term #grant-word} runs until 2027.
   keep-together=true keep-with-next=true}` on the line above: a table
   style (else `Table`), the columns' widths (a length, a share of the
   text's width, a weight of what is left, or `auto`: as wide as its text
-  needs), and keeps. The PDF sets its cells in the body's paragraph style
+  needs), and keeps. In a `.md` file a pipe table's delimiter row says
+  the widths as pandoc reads it: when a line of the table is longer than
+  72 characters and its dashes are not all `---`, each column's dashes
+  (colons counted) are its weight (`|----------|:----------------------|`:
+  `columns="10* 24*"`); a columns attribute over the table wins, and the
+  Markdown writer writes whole weights back as dashes (with no attribute
+  line when the dashes say it). Djot's own tables take the attribute
+  only. The PDF sets its cells in the body's paragraph style
   with the table style's text over it (font, size, colour, weight…), its
   padding (`padding`, 4pt by default), `border` (`none`: no rules) and
   `header-bold`; widths given are kept (asked wider than the text all

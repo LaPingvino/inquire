@@ -365,6 +365,12 @@ func (p *prepared) convert(src string, slides bool) []*model.Block {
 		t.b.Src = model.Range{Start: t.start, End: max(end, t.start)}
 		out[i] = t.b
 	}
+	model.Walk(out, func(b, _ *model.Block) bool { // the tables' dashes' widths, where no attribute gives others
+		if w, ok := c.dashCols[b]; ok && !b.Attr.Has("columns") {
+			b.Attr.Set("columns", w)
+		}
+		return true
+	})
 	finish(out)
 	return out
 }
