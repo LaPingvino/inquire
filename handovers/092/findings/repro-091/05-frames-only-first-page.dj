@@ -1,0 +1,44 @@
++++
+[meta]
+title = "Frames-only first page repro"
+kind = "document"
+[styles.paragraph.Normal]
+font = "DejaVu Sans"
+size = "12pt"
+[styles.paragraph.Break]
+based-on = "Normal"
+page-break-before = true
+[layout.page]
+paper = "288pt×432pt"
+page-numbers = false
+[[layout.frames]]
+name = "CoverBox"
+anchor = "page"
+page = 1
+x = "24pt"
+y = "24pt"
+w = "200pt"
+h = "80pt"
+wrap = "through"
+border = "1pt solid #000000"
+[[layout.frames]]
+name = "Page2Box"
+anchor = "page"
+page = 2
+x = "24pt"
+y = "24pt"
+w = "200pt"
+h = "80pt"
+wrap = "through"
+border = "1pt solid #cc0000"
++++
+::: {#CoverBox frame=CoverBox}
+COVER frame anchored page 1
+:::
+
+{.Break}
+Flow text meant for page 2.
+
+::: {#Page2Box frame=Page2Box}
+PAGE2 frame anchored page 2
+:::

@@ -1,0 +1,38 @@
++++
+[meta]
+title = "Font weight selection repro"
+kind = "document"
+[styles.paragraph.Plain]
+font = "Lato"
+size = "16pt"
+[styles.paragraph.Bold]
+font = "Lato"
+size = "16pt"
+bold = true
+[styles.paragraph.Regular]
+font = "Lato Regular"
+size = "16pt"
+[styles.paragraph.Light]
+font = "Lato Light"
+size = "16pt"
+[styles.paragraph.Medium]
+font = "Lato Medium"
+size = "16pt"
+[layout.page]
+paper = "360pt×576pt"
+page-numbers = false
++++
+{.Plain}
+Lato plain Ag 123
+
+{.Bold}
+Lato bold=true Ag 123
+
+{.Regular}
+Lato Regular Ag 123
+
+{.Light}
+Lato Light Ag 123
+
+{.Medium}
+Lato Medium Ag 123

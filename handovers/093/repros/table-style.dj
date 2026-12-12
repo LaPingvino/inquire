@@ -1,0 +1,14 @@
++++
+[meta]
+title = "repro"
+[layout.page]
+paper = "360pt×576pt"
+[styles.paragraph.Normal]
+font = "Roboto"
+size = "9.3pt"
++++
+| Route | Price |
+|---|---|
+| Trafaria / Porto Brandão | €1.50 |
+Table renders at default ~11pt (table style ignored in PDF), no cell
+padding control, dash columnWidths weak vs content.

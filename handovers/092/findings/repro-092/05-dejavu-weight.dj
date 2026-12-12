@@ -1,0 +1,13 @@
++++
+[meta]
+title = "DejaVu Sans weight repro"
+kind = "document"
+[layout.page]
+paper = "288pt×432pt"
+page-numbers = false
+[styles.paragraph.Normal]
+font = "DejaVu Sans"
+size = "11pt"
++++
+Table cell text: ʻAẓamat Raḥmat Sulṭán — underdots nearly invisible
+if this resolves to ExtraLight.

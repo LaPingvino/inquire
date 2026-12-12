@@ -1,0 +1,31 @@
+# Handover index
+
+Newest first. Each entry is a directory in this folder, identical to
+the `inquire-findings-<version>.zip` given to Joop at the time.
+
+- `093/` — 2026-12-12. Automated testing needs for InQuire files
+  (from the transit-guide build): `check --strict-layout` JSON for
+  pagination orphan/widow/empty-page detection, table header
+  repeat/keep-together, column fit/overflow, character-background
+  pills, table style/cell padding, dash `columnWidths`, SVG label
+  overlap; proposed `inquire test` golden tests; declarative
+  mapping-language proposal (`mapping-language.md`); 5 minimal
+  `.dj` repros; `test_guide.py` as reference suite.
+- `092/` — 2026-12-11. Esperanto Kitáb-i-Iqán book build:
+  widow/orphan control, margin notes (verse numbers), running
+  headers/footers, rotation, Esperanto hyphenation, DejaVu weight
+  handling. (Addressed by InQuire 0.12.0; contents/TOC still open.)
+- `091/` — 2026-12-11. Bahá'í pocket planner + cover: unknown style
+  keys named, letter-spacing, SVG vectors, font weight/slant and
+  substitution reporting, frames-only cover page break, page
+  numbering skip-cover, strict checks/profiles, mirrored margins,
+  ink checks. (Addressed by InQuire 0.11.0.)
+- `090/` — 2026-12-11. BELmonda Letero / newsletter frames round:
+  linked frame chains, header/footer and picture-only frames to
+  ODT/Word, rounded frames, style-patching silent gap.
+  (Addressed by InQuire 0.8.0–0.9.0.)
+
+Earlier rounds (052, 053, 060, 070, 080, 080b, 080c) were handed
+over as zips only, before this Git channel existed; they are not
+republished here. The full findings index Muĉjo keeps locally is
+`findings/README.md` inside the 092 directory.

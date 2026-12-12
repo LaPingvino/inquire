@@ -1,0 +1,9 @@
++++
+[meta]
+title = "repro"
+[layout.page]
+paper = "360pt×576pt"
++++
+- Consecutive inline pill images in a bullet list panicked
+  pdfWriter.flowHanging (0.11.0); commas between images workaround.
+  Regression-test this in `inquire test`.

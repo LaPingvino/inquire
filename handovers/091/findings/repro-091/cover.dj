@@ -1,0 +1,317 @@
++++
+[meta]
+title = "Baháʼí Pocket Planner 183–184 B.E. — KDP cover wrap"
+kind = "document"
+[styles.paragraph.Normal]
+font = "Noto Sans"
+size = "10pt"
+leading = 1.3
+color = "#ebeff8"
+space-after = "4pt"
+[styles.paragraph.Hidden]
+font = "Lato"
+size = "1pt"
+color = "#0a1634"
+space-after = "0pt"
+[styles.paragraph.FrontTitle]
+font = "Lato"
+size = "31pt"
+bold = true
+color = "#faf3de"
+align = "center"
+leading = 1.12
+space-after = "0pt"
+[styles.paragraph.FrontRule]
+font = "DejaVu Sans Bahai"
+size = "11pt"
+color = "#d4a037"
+align = "center"
+space-after = "0pt"
+[styles.paragraph.FrontYears]
+font = "Lato"
+size = "16pt"
+bold = true
+color = "#f6cd6e"
+align = "center"
+space-after = "3pt"
+[styles.paragraph.FrontSpan]
+font = "Noto Sans"
+size = "10pt"
+color = "#b2bed8"
+align = "center"
+space-after = "0pt"
+[styles.paragraph.Author]
+font = "Lato"
+size = "12pt"
+bold = true
+color = "#ebeff8"
+align = "center"
+space-after = "0pt"
+[styles.paragraph.BackHead]
+font = "Lato"
+size = "15pt"
+bold = true
+color = "#faf3de"
+align = "center"
+leading = 1.2
+space-after = "0pt"
+[styles.paragraph.Blurb]
+font = "Noto Sans"
+size = "10pt"
+color = "#ebeff8"
+align = "center"
+leading = 1.45
+space-after = "0pt"
+[styles.paragraph.Feat]
+font = "DejaVu Sans Bahai"
+size = "9.5pt"
+color = "#b2bed8"
+leading = 1.55
+space-after = "0pt"
+[styles.paragraph.QRCapHead]
+font = "Lato"
+size = "9pt"
+bold = true
+color = "#faf3de"
+leading = 1.3
+space-after = "2pt"
+[styles.paragraph.QRCap]
+font = "Noto Sans"
+size = "8.5pt"
+color = "#b2bed8"
+leading = 1.35
+space-after = "0pt"
+[styles.paragraph.SpineStar]
+font = "DejaVu Sans Bahai"
+size = "12pt"
+color = "#f6cd6e"
+align = "center"
+leading = 1.0
+space-after = "196pt"
+[layout.page]
+paper = "751pt×594pt"
+margins = "0pt 0pt 0pt 0pt"
+page-numbers = false
+[[layout.frames]]
+name = "BG"
+anchor = "page"
+page = 1
+x = "0pt"
+y = "0pt"
+w = "751pt"
+h = "594pt"
+wrap = "through"
+padding = "0pt"
+[[layout.frames]]
+name = "FrontStar"
+anchor = "page"
+page = 1
+x = "452pt"
+y = "88pt"
+w = "220pt"
+h = "220pt"
+wrap = "through"
+padding = "0pt"
+[[layout.frames]]
+name = "FrontTitle"
+anchor = "page"
+page = 1
+x = "392pt"
+y = "322pt"
+w = "340pt"
+h = "86pt"
+wrap = "through"
+padding = "0pt"
+[[layout.frames]]
+name = "FrontRule"
+anchor = "page"
+page = 1
+x = "462pt"
+y = "416pt"
+w = "200pt"
+h = "18pt"
+wrap = "through"
+padding = "0pt"
+[[layout.frames]]
+name = "FrontSub"
+anchor = "page"
+page = 1
+x = "412pt"
+y = "440pt"
+w = "300pt"
+h = "52pt"
+wrap = "through"
+padding = "0pt"
+[[layout.frames]]
+name = "Author"
+anchor = "page"
+page = 1
+x = "412pt"
+y = "526pt"
+w = "300pt"
+h = "22pt"
+wrap = "through"
+padding = "0pt"
+[[layout.frames]]
+name = "BackStar"
+anchor = "page"
+page = 1
+x = "152pt"
+y = "48pt"
+w = "74pt"
+h = "74pt"
+wrap = "through"
+padding = "0pt"
+[[layout.frames]]
+name = "BackHead"
+anchor = "page"
+page = 1
+x = "49pt"
+y = "136pt"
+w = "280pt"
+h = "46pt"
+wrap = "through"
+padding = "0pt"
+[[layout.frames]]
+name = "Blurb"
+anchor = "page"
+page = 1
+x = "41pt"
+y = "196pt"
+w = "296pt"
+h = "128pt"
+wrap = "through"
+padding = "0pt"
+[[layout.frames]]
+name = "Feats"
+anchor = "page"
+page = 1
+x = "52pt"
+y = "336pt"
+w = "286pt"
+h = "108pt"
+wrap = "through"
+padding = "0pt"
+[[layout.frames]]
+name = "QR"
+anchor = "page"
+page = 1
+x = "30pt"
+y = "462pt"
+w = "80pt"
+h = "80pt"
+wrap = "through"
+padding = "6pt"
+background = "#ffffff"
+[[layout.frames]]
+name = "QRCaption"
+anchor = "page"
+page = 1
+x = "120pt"
+y = "470pt"
+w = "84pt"
+h = "80pt"
+wrap = "through"
+padding = "0pt"
+[[layout.frames]]
+name = "SpineStars"
+anchor = "page"
+page = 1
+x = "363pt"
+y = "66pt"
+w = "25pt"
+h = "470pt"
+wrap = "through"
+padding = "0pt"
++++
+
+::: {#BG frame=BG}
+![](cover-bg.png)
+:::
+
+{.Hidden}
+.
+
+::: {#FrontStar frame=FrontStar}
+![](cover-star.png)
+:::
+
+::: {#FrontTitle frame=FrontTitle}
+{.FrontTitle}
+Baháʼí Pocket
+
+{.FrontTitle}
+Planner
+:::
+
+::: {#FrontRule frame=FrontRule}
+{.FrontRule}
+────── ◆ ──────
+:::
+
+::: {#FrontSub frame=FrontSub}
+{.FrontYears}
+183–184 B.E.
+
+{.FrontSpan}
+26 December 2026 – 24 March 2028
+:::
+
+::: {#Author frame=Author}
+{.Author}
+J O O P   K I E F T E
+:::
+
+::: {#BackStar frame=BackStar}
+![](cover-star.png)
+:::
+
+::: {#BackHead frame=BackHead}
+{.BackHead}
+A year that begins at sunset
+:::
+
+::: {#Blurb frame=Blurb}
+{.Blurb}
+The Baháʼí day starts the evening before — so this planner does too. Each week runs Saturday (Jalál) to Friday (Istiqlál), and a sunset column beside every day shows what begins that evening: the next day, a Feast, a Holy Day, Ayyám-i-Há, the Fast, Riḍván.
+:::
+
+::: {#Feats frame=Feats}
+{.Feat}
+🟙 65 week pages, December 2026 to March 2028
+
+{.Feat}
+🟙 Nineteen Day Feasts & Holy Days at a glance
+
+{.Feat}
+🟙 ISO and Badíʿ week numbers on every page
+
+{.Feat}
+🟙 Bonus pages: the nine-pointed star, and how to type 🟙 on your own computer
+:::
+
+::: {#QR frame=QR}
+![](qr-source.png)
+:::
+
+::: {#QRCaption frame=QRCaption}
+{.QRCapHead}
+Made with InQuire.
+
+{.QRCap}
+Scan for the source.
+
+{.QRCap}
+Corrections welcome.
+:::
+
+::: {#SpineStars frame=SpineStars}
+{.SpineStar}
+🟙
+
+{.SpineStar}
+🟙
+
+{.SpineStar}
+🟙
+:::

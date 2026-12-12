@@ -1,0 +1,24 @@
++++
+[meta]
+title = "SVG repro"
+kind = "document"
+[layout.page]
+paper = "288pt×432pt"
+page-numbers = false
+[[layout.frames]]
+name = "Pic"
+anchor = "page"
+page = 1
+x = "24pt"
+y = "24pt"
+w = "120pt"
+h = "120pt"
+wrap = "through"
+border = "1pt solid #000000"
++++
+::: {#Pic frame=Pic}
+![](star.svg)
+:::
+
+{.Normal}
+Text after the SVG frame.

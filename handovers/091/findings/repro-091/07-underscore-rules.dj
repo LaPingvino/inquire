@@ -1,0 +1,22 @@
++++
+[meta]
+title = "Underscore-only paragraphs repro"
+kind = "document"
+[styles.paragraph.Normal]
+font = "DejaVu Sans"
+size = "12pt"
+align = "left"
+[layout.page]
+paper = "360pt×576pt"
+margins = "24pt"
+page-numbers = false
++++
+Above.
+
+__________
+
+________________________________________
+
+________________________________________________________________________________
+
+Below.

@@ -1,0 +1,24 @@
++++
+[meta]
+title = "Unknown style properties repro"
+kind = "document"
+[styles.paragraph.Normal]
+font = "DejaVu Sans"
+size = "10pt"
+[styles.paragraph.Wrong]
+based-on = "Normal"
+break-before = true
+border = "1pt solid #cc0000"
+padding = "6pt"
+letter-spacing = "3pt"
+colour = "#cc0000"
+[layout.page]
+paper = "288pt×432pt"
+page-numbers = false
++++
+First paragraph.
+
+{.Wrong}
+This should break before, be bordered, padded, tracked and red if the properties existed.
+
+Third paragraph.

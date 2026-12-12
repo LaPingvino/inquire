@@ -1,0 +1,22 @@
++++
+[meta]
+title = "Frame rotation repro"
+kind = "document"
+[layout.page]
+paper = "432pt×648pt"
+page-numbers = false
+[[layout.frames]]
+name = "Spine"
+anchor = "page"
+page = 1
+x = "200pt"
+y = "100pt"
+w = "30pt"
+h = "300pt"
+rotate = 90
+rotation = "90deg"
+wrap = "through"
++++
+::: {#s frame=Spine}
+BAHÁ'U'LLÁH · KITÁB-I-IQÁN spine text should run bottom-to-top.
+:::

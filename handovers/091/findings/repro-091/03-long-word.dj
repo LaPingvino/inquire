@@ -1,0 +1,27 @@
++++
+[meta]
+title = "Long unbreakable word in frame repro"
+kind = "document"
+[styles.paragraph.Normal]
+font = "DejaVu Sans"
+size = "10pt"
+[layout.page]
+paper = "288pt×432pt"
+page-numbers = false
+[[layout.frames]]
+name = "Narrow"
+anchor = "page"
+page = 1
+x = "24pt"
+y = "24pt"
+w = "100pt"
+h = "60pt"
+wrap = "through"
+border = "1pt solid #000000"
+padding = "4pt"
++++
+::: {#Narrow frame=Narrow}
+Antidisestablishmentarianismfloccinaucinihilipilification
+:::
+
+Flow text.

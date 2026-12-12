@@ -1,0 +1,20 @@
++++
+[meta]
+title = "Esperanto hyphenation repro"
+kind = "document"
+lang = "eo"
+[layout.page]
+paper = "288pt×432pt"
+margins = "36pt"
+page-numbers = false
+[styles.paragraph.Body]
+font = "Gentium Plus"
+size = "11pt"
+align = "justify"
+hyphenation = true
+lang = "eo"
++++
+La plejmulto de la homoj ne komprenas la signifon de la
+profetaĵoj kaj de la malkaŝitaj versoj, kaj tial ili restas
+senigitaj de la kompreno de la celo de la religio kaj de la
+signifo de la vortoj de la profetoj de la pasinteco.

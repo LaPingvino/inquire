@@ -1,0 +1,17 @@
++++
+[meta]
+title = "Margin note / side number repro"
+kind = "document"
+[layout.page]
+paper = "432pt×648pt"
+margins = "58pt 52pt 62pt 52pt"
+page-numbers = false
+[styles.paragraph.Body]
+font = "Gentium Plus"
+size = "11pt"
+align = "justify"
+margin-note = "1"
+side-number = true
++++
+First numbered paragraph of the book. Its number 1 should sit in
+the outer margin aligned with this first line, not in the flow.

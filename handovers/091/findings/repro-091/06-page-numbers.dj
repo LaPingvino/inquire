@@ -1,0 +1,17 @@
++++
+[meta]
+title = "Page numbers default repro"
+kind = "document"
+[styles.paragraph.Normal]
+font = "DejaVu Sans"
+size = "12pt"
+[styles.paragraph.Break]
+based-on = "Normal"
+page-break-before = true
+[layout.page]
+paper = "288pt×432pt"
++++
+Cover flow text.
+
+{.Break}
+Page two flow text.

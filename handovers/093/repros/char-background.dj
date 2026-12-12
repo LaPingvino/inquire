@@ -1,0 +1,12 @@
++++
+[meta]
+title = "repro"
+[layout.page]
+paper = "360pt×576pt"
+[styles.character.Pill]
+background = "#C61D23"
+color = "#FFFFFF"
+bold = true
++++
+Before [4600]{.Pill} after — pill background should paint red in PDF;
+in 0.11.0 it does not, white text invisible.

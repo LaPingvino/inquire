@@ -1,0 +1,17 @@
++++
+[meta]
+title = "Header/footer keys repro"
+kind = "document"
+[layout.page]
+paper = "432pt×648pt"
+page-numbers = false
+header = "LIBRO DE CERTECO"
+footer = "· {page} ·"
+[styles.paragraph.Normal]
+font = "Gentium Plus"
+size = "11pt"
++++
+Body text page one.
+
+{.Body page-break-before=true}
+Body text page two. No running head or folio should appear if header/footer keys are ignored.

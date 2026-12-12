@@ -1,0 +1,27 @@
++++
+[meta]
+title = "Widow/orphan keep-together repro"
+kind = "document"
+[layout.page]
+paper = "288pt×288pt"
+margins = "36pt"
+page-numbers = false
+[styles.paragraph.Normal]
+font = "DejaVu Sans"
+size = "11pt"
+leading = 1.4
+[styles.paragraph.Entry]
+based-on = "Normal"
+keep-together = true
+keep-with-next = true
+widow-control = true
+orphan-control = true
++++
+Filler line to push the entry toward the page foot. Filler filler
+filler filler filler filler filler filler filler filler filler.
+Filler filler filler filler filler filler filler filler filler.
+
+{.Entry}
+*Headword** — definition that should not split across the page
+break, and its heading should not strand at the foot. More text
+follows here to force the split if keep-together is ignored.

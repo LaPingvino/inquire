@@ -1,0 +1,9 @@
++++
+[meta]
+title = "repro"
+[layout.page]
+paper = "360pt×576pt"
++++
+Paragraph breaking with one line alone at page top/bottom: no
+widow/orphan control in 0.11.0, no check report. 0.12 keep-together
+should also be *verifiable* via check JSON.

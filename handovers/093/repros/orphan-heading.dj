@@ -1,0 +1,10 @@
++++
+[meta]
+title = "repro"
+[layout.page]
+paper = "360pt×576pt"
++++
+Filler paragraph repeated to push the heading to the page foot.
+(Fill page, then:) ### Single tickets — heading + table header stranded
+at page bottom; no keep-with-next for tables, no repeat-header, and
+`inquire check` reports nothing.
