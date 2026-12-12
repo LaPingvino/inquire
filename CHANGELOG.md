@@ -5,6 +5,8 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-12
+
 ### Added
 
 - A table of contents can be styled to stand in for a hand-made contents
