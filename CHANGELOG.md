@@ -36,7 +36,8 @@ releases before it are described by their tags' messages.)
   full): a painted frame (background, border, picture) or one holding
   frames for its whole box, an unpainted one for its text's height, where
   each stands in the text area. Frames on every page and a master's are
-  furniture, not counted (they would hide a page really left short). `render --json`'s pages say it as `covered_pt` of `area_pt`.
+  furniture, not counted (they would hide a page really left short).
+  `render --json`'s pages say it as `covered_pt` of `area_pt`.
 - `low_contrast` leaves text meant not to be seen (finding 094 §2: white
   1pt anchors for page breaks, a permanent false warning): `[check]
   invisible-styles = ["Anchor", "Hidden"]` names such styles (the
