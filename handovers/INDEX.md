@@ -3,6 +3,13 @@
 Newest first. Each entry is a directory in this folder, identical to
 the `inquire-findings-<version>.zip` given to Joop at the time.
 
+- `101/` — 2026-12-12. CP Lisboa map redesign (Joop: "not
+  amazing", CP Porto much better; Fertagus/TTSL official diagrams
+  as structure reference, adapted not copied). Fixed Cascais→Santa
+  Apolónia error, Fertagus order, Oeste at Mira, added Seixal/
+  Montijo ferries; hub rings, parallel shared corridors, labelled
+  bridge. InqWire spec completed, check exit 0; area-feature label
+  fragility feedback. Guide EN 50pp, tests 40 OK.
 - `100/` — 2026-12-12. Messy maps redrawn clean (Joop): Lisbon
   suburban+ferries, CP Porto, interurban buses as clean schematics;
   InqWire specs still checked, renders not adopted for these three.
