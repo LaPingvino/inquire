@@ -3,6 +3,14 @@
 Newest first. Each entry is a directory in this folder, identical to
 the `inquire-findings-<version>.zip` given to Joop at the time.
 
+- `102/` — 2026-12-12. Olavo trial (via his assistant Isaac, real
+  634-line Portuguese Markdown doc; Muĉjo re-verified on v0.16.0):
+  Markdown ↔ Djot round trip escapes every literal `[` `]`
+  (80 bracketed labels in his doc, diff on 170 lines; semantically
+  lossless, second trip stable, link/citation untouched) vs README
+  "without loss" claim. Positives: outline/check/get/set --dryrun,
+  14pp PDF in 0.77s, DOCX/ODT/EPUB/HTML all worked. Minimal repro
+  `in.md`/`out.dj`/`back.md` alongside.
 - `101/` — 2026-12-12. CP Lisboa map redesign (Joop: "not
   amazing", CP Porto much better; Fertagus/TTSL official diagrams
   as structure reference, adapted not copied). Fixed Cascais→Santa
