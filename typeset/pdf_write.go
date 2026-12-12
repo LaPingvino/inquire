@@ -1436,8 +1436,9 @@ type piece struct {
 	// read with a soft hyphen after it, the word going on
 	broken bool
 	// pad: room inside a span's background box (its padding), w wide,
-	// nothing drawn
-	pad bool
+	// nothing drawn; padEnd: the box's end's (its right in text read
+	// left to right), else its start's
+	pad, padEnd bool
 	// hyphen: the line ends inside its word, at a hyphenation point: its
 	// text ends with the hyphen drawn, read as a soft hyphen
 	hyphen bool
@@ -1591,7 +1592,7 @@ func (p *pdfWriter) pieces(spans []Span, base style) []piece {
 		}
 		flush()
 		if st.hl.on && st.hl.pad[1] > 0 && (i+1 == len(spans) || spanHighlight(spans[i+1], base) != st.hl) {
-			out = append(out, piece{pad: true, st: st, w: st.hl.pad[1]})
+			out = append(out, piece{pad: true, padEnd: true, st: st, w: st.hl.pad[1]})
 		}
 	}
 	// a space between words read right to left in their face (a cell of
@@ -1958,9 +1959,21 @@ func (p *pdfWriter) linesAt(ps []piece, widthAt func(i int) float64) [][]piece {
 	var line []piece
 	w := 0.0
 	width := widthAt(0)
+	// a span's background box broken over lines closes on each with its
+	// padding and rounded ends (CSS's box-decoration-break: clone, as a
+	// word processor draws a character background line by line): the
+	// line's end gets the box's end padding, the next line's start, if
+	// the box goes on there, its start padding (carry)
+	var carry *highlight
 	end := func() {
 		for len(line) > 0 && line[len(line)-1].space {
 			line = line[:len(line)-1]
+		}
+		carry = nil
+		if n := len(line); n > 0 && clonesEnd(line[n-1]) {
+			last := line[n-1]
+			line = append(line, piece{pad: true, padEnd: true, st: last.st, w: last.st.hl.pad[1], off: last.off + pieceSize(last)})
+			carry = &last.st.hl
 		}
 		if lv != nil {
 			line = p.visual(line, lv)
@@ -1970,6 +1983,13 @@ func (p *pdfWriter) linesAt(ps []piece, widthAt func(i int) float64) [][]piece {
 		width = widthAt(len(lines))
 	}
 	for i := 0; i < len(ps); {
+		if carry != nil && !ps[i].space { // the box going on from the line before: its start padding
+			if pc := ps[i]; !pc.brk && !pc.pad && pc.st.hl == *carry && carry.pad[3] > 0 {
+				line = append(line, piece{pad: true, st: pc.st, w: carry.pad[3], off: pc.off})
+				w += carry.pad[3]
+			}
+			carry = nil
+		}
 		if ps[i].brk {
 			end()
 			i++
@@ -2013,14 +2033,16 @@ func (p *pdfWriter) linesAt(ps []piece, widthAt func(i int) float64) [][]piece {
 		for ; j < len(ps) && !ps[j].space && !ps[j].brk && !ps[j].tab; j++ {
 			ww += ps[j].w
 		}
-		if w+ww <= width+fits || len(line) == 0 && ww <= width+fits {
+		// a line ending in a box's text closes the box: its end padding
+		// is kept room for
+		if w+ww+cloneRoom(ps[j-1]) <= width+fits || len(line) == 0 && ww <= width+fits {
 			line = append(line, ps[i:j]...)
 			w += ww
 			i = j
 			continue
 		}
 		if len(line) > 0 {
-			if head, tail, ok := p.hyphenated(ps[i:j], width+fits-w); ok { // as much of the word as fits, hyphenated
+			if head, tail, ok := p.hyphenated(ps[i:j], width+fits-w-cloneRoom(ps[i])); ok { // as much of the word as fits, hyphenated
 				line = append(line, head...)
 				end()
 				ps = slices.Concat(ps[:i], tail, ps[j:])
@@ -2029,7 +2051,7 @@ func (p *pdfWriter) linesAt(ps []piece, widthAt func(i int) float64) [][]piece {
 			end()
 			continue
 		}
-		if head, tail, ok := p.hyphenated(ps[i:j], width+fits); ok { // a word longer than the line, hyphenated
+		if head, tail, ok := p.hyphenated(ps[i:j], width+fits-cloneRoom(ps[i])); ok { // a word longer than the line, hyphenated
 			line = append(line, head...)
 			end()
 			ps = slices.Concat(ps[:i], tail, ps[j:])
@@ -2067,7 +2089,7 @@ func (p *pdfWriter) linesAt(ps []piece, widthAt func(i int) float64) [][]piece {
 						continue
 					}
 				}
-				if w+c.w > width+fits && len(line) > 0 {
+				if w+c.w+cloneRoom(c) > width+fits && len(line) > 0 {
 					line[len(line)-1].broken = true
 					end()
 				}
@@ -2081,6 +2103,30 @@ func (p *pdfWriter) linesAt(ps []piece, widthAt func(i int) float64) [][]piece {
 		end()
 	}
 	return lines
+}
+
+// clonesEnd reports whether a line ending in pc closes a background box
+// there that its text goes on from: a box's text, not its own end.
+func clonesEnd(pc piece) bool {
+	return pc.st.hl.on && !pc.pad && pc.st.hl.pad[1] > 0 && !pc.brk && pc.box == nil && pc.anchored == nil
+}
+
+// cloneRoom is the room a line ending in pc keeps for its box's end
+// padding (clonesEnd).
+func cloneRoom(pc piece) float64 {
+	if clonesEnd(pc) {
+		return pc.st.hl.pad[1]
+	}
+	return 0
+}
+
+// pieceSize is how many characters of its paragraph a piece holds (a
+// picture one, a padding none).
+func pieceSize(pc piece) int {
+	if pc.pic != nil {
+		return 1
+	}
+	return utf8.RuneCountInString(pc.text)
 }
 
 // paraText is the text of a paragraph's pieces, each piece's offset in
@@ -2128,12 +2174,7 @@ func (p *pdfWriter) visual(line []piece, lv []canvas.Level) []piece {
 	if len(line) == 0 {
 		return line
 	}
-	size := func(pc piece) int {
-		if pc.pic != nil {
-			return 1
-		}
-		return utf8.RuneCountInString(pc.text)
-	}
+	size := pieceSize
 	from, last := line[0].off, line[len(line)-1]
 	to := last.off + size(last)
 	var out []piece
@@ -2141,6 +2182,20 @@ func (p *pdfWriter) visual(line []piece, lv []canvas.Level) []piece {
 		var parts []piece
 		for _, pc := range line {
 			n := size(pc)
+			if pc.pad { // a box's padding goes with the character it is beside: its end's with the one before
+				at := pc.off
+				if pc.padEnd {
+					at--
+				}
+				before := at < r.Start && (at >= from || r.Start != from) // (one before the line: the first run's)
+				after := at >= r.End && (at < to || r.End != to)          // (one past it: the last run's)
+				if before || after {
+					continue
+				}
+				pc.rtl = r.RTL
+				parts = append(parts, pc)
+				continue
+			}
 			a, b := max(r.Start, pc.off), min(r.End, pc.off+n)
 			if a >= b {
 				continue

@@ -32,6 +32,13 @@ releases before it are described by their tags' messages.)
   back); LibreOffice draws no spacing tighter than a sixth of the size, so
   a line over about one and a half measures breaks there, and `convert`
   says so (docs/DESIGN.md §3.1).
+- A pill (a character style's background with padding and radius) broken
+  over lines closes on each line with its padding and rounded ends, as
+  CSS's `box-decoration-break: clone` (finding 093: the text ran flush
+  into the box's edge at a wrap); the line breaker keeps room for the end
+  padding, in justified and right-to-left text too (where the paddings
+  were dropped before). ODT and DOCX draw a character background line
+  by line as well, without padding or radius (kept as before).
 - `space-before` at the top of a page is kept at the document's start and
   after a break the document asks for (`page-break-before`, `{.PageBreak}`,
   `frame-break`), whatever sets it, and anywhere when it is set on the
