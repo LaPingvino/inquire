@@ -948,6 +948,17 @@ master = "TwoColumn"       # the rest
   inside it, as word processors do (ODT imports set it unless the
   document's `AddParaTableSpacingAtStart` is off).
 
+* **Turned frames** **[done]**: a frame's `rotate = 90` (degrees
+  counter-clockwise, or `"90deg"`) turns it about its centre: x, y, w, h
+  stay the box it covers on the page, its text set across it at a quarter
+  turn (90 reads bottom to top: a spine; 270 top to bottom), any other
+  angle in the box turned (a watermark). The PDF turns it with a matrix;
+  the recorded drawing keeps the turn (pictures, ink checks). ODT writes a
+  quarter turn as the text frame's `style:writing-mode` (bt-lr, tb-rl), any
+  other angle as a shape's `draw:transform`; DOCX as the text box's
+  `bodyPr vert` (vert270, vert) or `a:xfrm rot`; both read back. LibreOffice
+  draws the quarter turns as InQuire does but not a text box turned by
+  another angle (Word does).
 * **Margin notes** **[done]**: `{margin-note="12"}` on a paragraph or
   heading prints its text (Djot inline) in the page's margin beside the
   block's first line, its first baseline on the block's (verse numbers,

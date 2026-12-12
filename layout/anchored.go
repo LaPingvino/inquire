@@ -258,6 +258,9 @@ func writeFrame(b *strings.Builder, f Frame) {
 	if f.Radius != 0 {
 		kv(b, "radius", Cm(f.Radius))
 	}
+	if f.Rotate != 0 {
+		fmt.Fprintf(b, "rotate = %s\n", strconv.FormatFloat(float64(f.Rotate), 'f', -1, 64))
+	}
 	if s, ok := f.Margin.(string); ok {
 		kv(b, "margin", s)
 	}

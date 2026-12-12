@@ -21,6 +21,12 @@ releases before it are described by their tags' messages.)
   `{{page}}` and the PDF's page labels follow them. `[page] pad-pages = 4`
   pads the page count with blank pages. A frame anchored to a page left
   blank is said (`frame_on_blank_page`).
+- Turned frames: `rotate = 90` (or `"90deg"`, any angle) on a frame turns
+  it about its centre in the box it covers: its text reads bottom to top at
+  90 (a spine), top to bottom at 270. In the PDF, its picture and ink
+  checks; ODT `style:writing-mode` bt-lr/tb-rl (a quarter) or
+  `draw:transform`; DOCX `bodyPr vert` vert270/vert or `a:xfrm rot`; read
+  back from both.
 - The running heads and feet, parts and sides go to ODT and DOCX as their
   own: ODT master pages with `style:header`/`style:header-left`,
   `style:num-format`, an opening or side master page (`style:page-usage`

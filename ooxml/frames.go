@@ -240,7 +240,15 @@ func shapeLook(lf *layout.Frame, d *office.Node) {
 			lf.Border = strconv.FormatFloat(math.Round(w.Pt()*100)/100, 'f', -1, 64) + "pt #" + c
 		}
 	}
+	if x := d.Find(WPS, "spPr").Child(A, "xfrm"); x != nil && x.Get("", "rot") != "" { // turned clockwise, in 60000ths of a degree
+		if r, err := strconv.Atoi(x.Get("", "rot")); err == nil && r%21600000 != 0 {
+			lf.Rotate = layout.Angle(math.Mod(360-float64(r)/60000, 360))
+		}
+	}
 	if bp := d.Find(WPS, "bodyPr"); bp != nil {
+		if q := map[string]float64{"vert270": 90, "vert": 270, "eaVert": 270}[bp.Get("", "vert")]; q != 0 && lf.Rotate == 0 {
+			lf.Rotate = layout.Angle(q) // text set across: a quarter turn
+		}
 		lf.Grow = bp.Child(A, "spAutoFit") != nil
 		lf.Padding = units.Box{3.6, 7.2, 3.6, 7.2} // Word's insets: 0.05in above and below, 0.1in each side
 		for i, k := range []string{"tIns", "rIns", "bIns", "lIns"} {
@@ -614,10 +622,28 @@ func wspGraphic(f layout.Frame, txbx string) string {
 		geom = fmt.Sprintf(`<a:prstGeom prst="roundRect"><a:avLst><a:gd name="adj" fmla="val %d"/></a:avLst></a:prstGeom>`,
 			min(int64(math.Round(float64(f.Radius/short)*100000)), 50000))
 	}
-	return fmt.Sprintf(`<a:graphic><a:graphicData uri="%s"><wps:wsp><wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/>`+
+	rot, vert := turnAttrs(float64(f.Rotate))
+	return fmt.Sprintf(`<a:graphic><a:graphicData uri="%s"><wps:wsp><wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm%s><a:off x="0" y="0"/>`+
 		`<a:ext cx="%d" cy="%d"/></a:xfrm>%s%s%s</wps:spPr>%s`+
-		`<wps:bodyPr wrap="square" lIns="%d" tIns="%d" rIns="%d" bIns="%d">%s</wps:bodyPr></wps:wsp>`+
-		`</a:graphicData></a:graphic>`, WPS, toEMU(f.W), toEMU(f.H), geom, fill, line, txbx, pad[3], pad[0], pad[1], pad[2], fit)
+		`<wps:bodyPr%s wrap="square" lIns="%d" tIns="%d" rIns="%d" bIns="%d">%s</wps:bodyPr></wps:wsp>`+
+		`</a:graphicData></a:graphic>`, WPS, rot, toEMU(f.W), toEMU(f.H), geom, fill, line, txbx, vert, pad[3], pad[0], pad[1], pad[2], fit)
+}
+
+// turnAttrs say a turned frame: a quarter turn as its text's direction
+// (bodyPr vert: vert270 bottom to top, vert top to bottom; the box as it
+// is), another angle as the shape's rotation (xfrm rot, clockwise in
+// 60000ths of a degree, about its centre).
+func turnAttrs(deg float64) (rot, vert string) {
+	switch q := math.Mod(math.Mod(deg, 360)+360, 360); q {
+	case 0:
+		return "", ""
+	case 90:
+		return "", ` vert="vert270"`
+	case 270:
+		return "", ` vert="vert"`
+	default:
+		return fmt.Sprintf(` rot="%d"`, int64(math.Round((360-q)*60000))), ""
+	}
 }
 
 // withPending puts the frames waiting for a paragraph in a run at its

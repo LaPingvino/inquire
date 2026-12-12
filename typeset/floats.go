@@ -3,6 +3,7 @@
 package typeset
 
 import (
+	"math"
 	"slices"
 
 	"github.com/LaPingvino/inquire/canvas"
@@ -62,6 +63,12 @@ type Float struct {
 	// Again: a copy of a float drawn on an earlier page (a running foot
 	// laid out again with the page's number): the page's furniture
 	Again bool
+	// Rotate turns it this many degrees counter-clockwise about its
+	// centre (90: its text reads bottom to top, a book's spine): Frame is
+	// the box it covers on the page, its text set in that box turned (W
+	// and H swapped at a quarter turn; any other angle in the box as it
+	// is, turned)
+	Rotate float64
 }
 
 // exclusion is a float's place on the page that text keeps out of.
@@ -499,6 +506,20 @@ func (p *pdfWriter) drawFloat(f *Float, x, y, w, h float64) {
 	if f.Box != "" {
 		p.placed([]string{f.Box}, x, y, w, h)
 	}
+	if t, dx, ok := turner(p.d); ok && math.Mod(f.Rotate, 360) != 0 {
+		g := *f
+		g.Rotate, g.Box = 0, ""
+		iw, ih := w, h
+		if q := math.Mod(math.Abs(f.Rotate), 180); q == 90 { // a quarter turn: the text set across the box
+			iw, ih = h, w
+		}
+		g.W, g.H = iw, ih
+		cx, cy := x+w/2, y+h/2
+		t.Turn(cx+dx, cy, f.Rotate)
+		p.drawFloat(&g, cx-iw/2, cy-ih/2, iw, ih)
+		t.EndTurn()
+		return
+	}
 	defer func(was float64) { p.baseline = was }(p.baseline)
 	p.baseline = 0 // (its lines set their own)
 	if f.Fill != nil {
@@ -541,6 +562,21 @@ func (p *pdfWriter) drawFloat(f *Float, x, y, w, h float64) {
 		p.d.SetDrawColor(f.BorderColor[0], f.BorderColor[1], f.BorderColor[2])
 		p.d.SetLineWidth(f.Border)
 		canvas.RoundedRect(p.d, x+f.Border/2, y+f.Border/2, w-f.Border, h-f.Border, max(f.Radius-f.Border/2, 0), "D")
+	}
+}
+
+// turner is the drawer's own Turner, under a float's shift (dx: what
+// the shift adds to x, the Turner's turning point being the page's).
+func turner(d canvas.Drawer) (t canvas.Turner, dx float64, ok bool) {
+	for {
+		switch x := d.(type) {
+		case shifted:
+			d, dx = x.Drawer, dx+x.dx
+		case canvas.Turner:
+			return x, dx, true
+		default:
+			return nil, 0, false
+		}
 	}
 }
 

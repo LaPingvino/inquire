@@ -4,6 +4,7 @@ package layout
 
 import (
 	"fmt"
+	"math"
 	"reflect"
 	"slices"
 	"strconv"
@@ -66,6 +67,41 @@ type Frame struct {
 	// Radius rounds its corners (its fill and border): the corners'
 	// radius
 	Radius units.Length `toml:"radius,omitempty"`
+	// Rotate turns it about its centre, degrees counter-clockwise (90:
+	// its text reads bottom to top, a book's spine; 270 top to bottom):
+	// X, Y, W, H are the box it covers on the page, its text set in that
+	// box turned. 90 or "90deg"
+	Rotate Angle `toml:"rotate,omitempty"`
+}
+
+// Angle is an angle in degrees: a number, or a string with deg (or
+// turn, rad) after it.
+type Angle float64
+
+// UnmarshalTOML reads 90, 90.5, "90deg", "0.25turn", "1.5708rad".
+func (a *Angle) UnmarshalTOML(v any) error {
+	switch x := v.(type) {
+	case int64:
+		*a = Angle(x)
+		return nil
+	case float64:
+		*a = Angle(x)
+		return nil
+	case string:
+		s := strings.TrimSpace(x)
+		k := 1.0
+		for unit, f := range map[string]float64{"deg": 1, "turn": 360, "rad": 180 / math.Pi} {
+			if t, ok := strings.CutSuffix(s, unit); ok {
+				s, k = strings.TrimSpace(t), f
+				break
+			}
+		}
+		if f, err := strconv.ParseFloat(s, 64); err == nil {
+			*a = Angle(f * k)
+			return nil
+		}
+	}
+	return fmt.Errorf("rotate: %v is not an angle (90, \"90deg\")", v)
 }
 
 // Master is a master page.
@@ -222,6 +258,7 @@ type Layout struct {
 var Aliases = map[string]string{
 	"width": "w", "height": "h", "left": "x", "top": "y",
 	"background-color": "background", "bg": "background", "fill": "background", "colour": "background", "color": "background",
+	"rotation": "rotate", "angle": "rotate", "turn": "rotate", "orientation-angle": "rotate",
 	"border-radius": "radius", "corner-radius": "radius", "rounded": "radius",
 	"z-index": "z", "layer": "z", "src": "image", "picture": "image",
 	"anchor-page": "page", "on-page": "page",

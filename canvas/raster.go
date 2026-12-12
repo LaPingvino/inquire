@@ -88,17 +88,38 @@ func (r *Rasterizer) Paint(p DrawnPage, scale float64) *image.RGBA {
 	for k := range img.Pix {
 		img.Pix[k] = 255
 	}
-	for _, m := range p.Marks {
-		switch m := m.(type) {
+	r.paintMarks(img, p, p.Marks, scale)
+	return img
+}
+
+// paintMarks paints marks on img; turned ones (Turn … TurnEnd) turned.
+func (r *Rasterizer) paintMarks(img *image.RGBA, p DrawnPage, marks []Mark, scale float64) {
+	for i := 0; i < len(marks); i++ {
+		switch m := marks[i].(type) {
 		case Box:
 			r.box(img, m, scale)
 		case Text:
 			r.text(img, m, scale)
 		case Image:
 			r.image(img, m, scale)
+		case Turn:
+			depth, j := 1, i+1
+			for ; j < len(marks) && depth > 0; j++ {
+				switch marks[j].(type) {
+				case Turn:
+					depth++
+				case TurnEnd:
+					depth--
+				}
+			}
+			end := j
+			if depth == 0 {
+				end = j - 1 // (the TurnEnd)
+			}
+			r.paintTurned(img, p, marks[i+1:end], m, scale)
+			i = j - 1
 		}
 	}
-	return img
 }
 
 func (r *Rasterizer) box(img *image.RGBA, b Box, scale float64) {

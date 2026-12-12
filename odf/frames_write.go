@@ -3,6 +3,7 @@ package odf
 import (
 	"cmp"
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/LaPingvino/inquire/internal/office"
@@ -42,6 +43,9 @@ var wrapOut = map[string]string{layout.WrapNone: "none", layout.WrapLeft: "left"
 func (w *writer) graphicStyle(f layout.Frame, picture bool) string {
 	var a strings.Builder
 	a.WriteString(placeAttrs(f))
+	if m := verticalMode(float64(f.Rotate)); m != "" && !picture { // a quarter turn: its text set across, the frame as it is
+		a.WriteString(` style:writing-mode="` + m + `"`)
+	}
 	switch {
 	case f.Background != "":
 		a.WriteString(` fo:background-color="` + office.Attr(f.Background) + `"`)
@@ -150,13 +154,26 @@ func (w *writer) frameSize(f layout.Frame, picture bool) string {
 	return s.String()
 }
 
+// verticalMode is the writing mode a text frame turned a quarter has:
+// bt-lr (90°: bottom to top, LibreOffice's), tb-rl (270°: top to
+// bottom); "" for other angles.
+func verticalMode(deg float64) string {
+	switch math.Mod(math.Mod(deg, 360)+360, 360) {
+	case 90:
+		return "bt-lr"
+	case 270:
+		return "tb-rl"
+	}
+	return ""
+}
+
 // freshFrame is a frame's block as a new draw:frame.
 func (w *writer) freshFrame(b *model.Block) string {
 	f := w.frameOf(b)
 	pic := layout.FramePicture(b)
 	picture := pic != nil
-	if !picture && f.Radius > 0 {
-		return w.freshShape(b, f) // rounded: a shape holding the text
+	if !picture && (f.Radius > 0 || f.Rotate != 0 && verticalMode(float64(f.Rotate)) == "") {
+		return w.freshShape(b, f) // rounded, or turned but by a quarter: a shape holding the text (a text frame does not turn)
 	}
 	var s strings.Builder
 	fmt.Fprintf(&s, `<draw:frame draw:style-name="%s"`, w.graphicStyle(f, picture))
