@@ -66,6 +66,10 @@ type Float struct {
 	// Again: a copy of a float drawn on an earlier page (a running foot
 	// laid out again with the page's number): the page's furniture
 	Again bool
+	// Repeated: a page's float that is on every page from one on (a
+	// header, a page's frame): furniture, not counted in a page's fill
+	// (Layout.Filled), on its first page neither
+	Repeated bool
 	// NoClip prints what runs past its edges (its text's lines past its
 	// foot); by default they are clipped to it, as print layout does
 	NoClip bool
@@ -220,6 +224,8 @@ func (p *pdfWriter) pageFloats(n int) {
 			}
 			p.drawn[f] = true
 			p.drawFloat(f, x, y, w, h)
+		}
+		if !f.Repeated {
 			p.ink(f, x, y, w, h)
 		}
 		p.exclude(f, x, y, w, h)
@@ -685,10 +691,12 @@ func (p *pdfWriter) band() textBand {
 }
 
 // ink notes what a page's own float puts on it, for the page's fill: its
-// whole box when it is painted (a fill, a border, a picture), else its
-// text's height under its padding.
+// whole box when it is painted (a fill, a border, a picture) or holds
+// floats of its own (placed in it, not in its lines), else its text's
+// height under its padding.
 func (p *pdfWriter) ink(f *Float, x, y, w, h float64) {
-	if f.Fill != nil || f.Gradient != nil || f.Border > 0 || f.Image != nil {
+	nested := slices.ContainsFunc(f.Blocks, func(b *Block) bool { return b.Float != nil })
+	if f.Fill != nil || f.Gradient != nil || f.Border > 0 || f.Image != nil || nested {
 		p.inked = append(p.inked, Frame{X: x, Y: y, W: w, H: h})
 		return
 	}

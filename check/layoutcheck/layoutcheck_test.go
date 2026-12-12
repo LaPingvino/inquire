@@ -178,6 +178,15 @@ func TestSparsePageFrames(t *testing.T) {
 	if ps := run(t, src(frame("200pt", ""), "Short."), nil, layoutProfile); !sparseOn2(ps) {
 		t.Errorf("an unpainted frame with one line made its page full: %+v", ps)
 	}
+	// a frame on every page is furniture: its first page is not full by it
+	if ps := run(t, src(frame("200pt", "background = \"#eeeeee\"\npages = \"all\"\nwrap = \"through\"\n"), "Short."), nil, layoutProfile); !sparseOn2(ps) {
+		t.Errorf("a frame on every page made a page full: %+v", ps)
+	}
+	// a frame holding frames counts whole
+	inner := "[[layout.frames]]\nname = \"In\"\nanchor = \"paragraph\"\nw = \"100pt\"\nh = \"150pt\"\nbackground = \"#cccccc\"\n"
+	if ps := run(t, src(frame("200pt", "")+inner, "::: {frame=In}\nIn.\n:::\n"), nil, layoutProfile); sparseOn2(ps) {
+		t.Errorf("a frame of frames said sparse: %+v", ps)
+	}
 }
 
 // A cell's word wider than its column (a declared width) is said once a
