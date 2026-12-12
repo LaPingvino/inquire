@@ -5,6 +5,8 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-12
+
 ### Added
 
 - Frames cut their text at their edges in the PDF and its PNG (finding
