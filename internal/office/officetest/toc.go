@@ -116,7 +116,44 @@ Two.
 // of its own, and that LibreOffice prints them where InQuire does.
 func TOCStyled(t *testing.T, ext string, export func(*bundle.Bundle) ([]byte, error), read func([]byte) (*bundle.Bundle, error)) {
 	t.Helper()
-	b, err := bundle.Parse(TOCStyledSource)
+	data, back, toc := tocThrough(t, ext, TOCStyledSource, export, read)
+	got := model.TOCOf(toc)
+	if got.LeaderAt(1) != "" || got.LeaderAt(2) != "." || got.Separator != "✦ ✦ ✦" || !got.SeparatorAt["title"] ||
+		!got.SeparatorAt["groups"] || !got.SeparatorAt["end"] || len(toc.Children) != 0 {
+		t.Errorf("%s: read back as %s with %d blocks", ext, toc.Attr.String(), len(toc.Children))
+	}
+	for _, st := range [][2]string{{"character", "TOCPage"}, {"character", "TOCPage1"}, {"character", "TOCLeader"},
+		{"paragraph", "TOCSubtitle1"}} {
+		if !back.Styles.Has(st[0], st[1]) {
+			t.Errorf("%s: style %s not read back", ext, st[1])
+		}
+	}
+	for _, v := range []struct{ from, to string }{
+		{`separator="✦ ✦ ✦"`, `separator="rule"`}, // a rule
+		{`title="Enhavo" `, ``},                   // no title: the ornament where it would be
+	} {
+		_, _, vt := tocThrough(t, ext, strings.Replace(TOCStyledSource, v.from, v.to, 1), export, read)
+		want := "✦ ✦ ✦"
+		if v.to != "" {
+			want = "rule"
+		}
+		if model.TOCOf(vt).Separator != want || len(vt.Children) != 0 {
+			t.Errorf("%s: %s read back as %s with %d blocks", ext, v.to, vt.Attr.String(), len(vt.Children))
+		}
+	}
+	pages := PDFText(t, LibreOfficePDF(t, data, ext), "-layout")
+	text := strings.Join(strings.Fields(pages[0]), "") // (pdftotext runs the ornament's spaced stars together)
+	if want := "Enhavo✦✦✦Unua1§§1–10Ĉapitro"; !strings.HasPrefix(text, want) || !strings.Contains(text, "1✦✦✦Dua1✦✦✦") {
+		t.Errorf("%s: LibreOffice's contents: %q, want %q…, 1✦✦✦Dua1✦✦✦", ext, text, want)
+	}
+}
+
+// tocThrough writes src in the format and reads it back: the file, the
+// document read and its first table of contents.
+func tocThrough(t *testing.T, ext, src string, export func(*bundle.Bundle) ([]byte, error),
+	read func([]byte) (*bundle.Bundle, error)) ([]byte, *bundle.Bundle, *model.Block) {
+	t.Helper()
+	b, err := bundle.Parse(src)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,48 +175,5 @@ func TOCStyled(t *testing.T, ext string, export func(*bundle.Bundle) ([]byte, er
 	if toc == nil {
 		t.Fatalf("%s: no table of contents read back:\n%s", ext, back.Content)
 	}
-	got := model.TOCOf(toc)
-	if got.LeaderAt(1) != "" || got.LeaderAt(2) != "." || got.Separator != "✦ ✦ ✦" || !got.SeparatorAt["title"] ||
-		!got.SeparatorAt["groups"] || !got.SeparatorAt["end"] || len(toc.Children) != 0 {
-		t.Errorf("%s: read back as %s with %d blocks", ext, toc.Attr.String(), len(toc.Children))
-	}
-	for _, st := range [][2]string{{"character", "TOCPage"}, {"character", "TOCPage1"}, {"character", "TOCLeader"},
-		{"paragraph", "TOCSubtitle1"}} {
-		if !back.Styles.Has(st[0], st[1]) {
-			t.Errorf("%s: style %s not read back", ext, st[1])
-		}
-	}
-	for _, v := range []struct{ from, to string }{
-		{`separator="✦ ✦ ✦"`, `separator="rule"`}, // a rule
-		{`title="Enhavo" `, ``},                   // no title: the ornament where it would be
-	} {
-		vb, err := bundle.Parse(strings.Replace(TOCStyledSource, v.from, v.to, 1))
-		if err != nil {
-			t.Fatal(err)
-		}
-		vd, err := export(vb)
-		if err != nil {
-			t.Fatal(err)
-		}
-		vback, err := read(vd)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var vt *model.Block
-		model.Walk(vback.Doc.Blocks, func(bl, _ *model.Block) bool {
-			if model.IsTOC(bl) && vt == nil {
-				vt = bl
-			}
-			return true
-		})
-		want := model.TOCOf(&model.Block{Attr: vb.Doc.Blocks[0].Attr})
-		if vt == nil || model.TOCOf(vt).Separator != want.Separator || len(vt.Children) != 0 {
-			t.Errorf("%s: %s read back as %+v", ext, v.to, vt)
-		}
-	}
-	pages := PDFText(t, LibreOfficePDF(t, data, ext), "-layout")
-	text := strings.Join(strings.Fields(pages[0]), "") // (pdftotext runs the ornament's spaced stars together)
-	if want := "Enhavo✦✦✦Unua1§§1–10Ĉapitro"; !strings.HasPrefix(text, want) || !strings.Contains(text, "1✦✦✦Dua1✦✦✦") {
-		t.Errorf("%s: LibreOffice's contents: %q, want %q…, 1✦✦✦Dua1✦✦✦", ext, text, want)
-	}
+	return data, back, toc
 }
