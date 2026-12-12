@@ -5,6 +5,8 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-12
+
 ### Added
 
 - A table of contents: `::: toc` (with `levels="1-2"`, `leaders=dots|none|…`,
