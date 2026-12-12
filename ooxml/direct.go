@@ -117,7 +117,8 @@ var pPrOrder = func() map[string]int {
 
 // directPPr are the w:pPr children direct formatting gives (keyed by
 // their local names).
-var directPPr = map[string]bool{"shd": true, "tabs": true, "spacing": true, "ind": true, "jc": true}
+var directPPr = map[string]bool{"shd": true, "tabs": true, "spacing": true, "ind": true, "jc": true,
+	"keepLines": true, "widowControl": true}
 
 // directElements are the w:pPr children a block's direct formatting
 // gives, by local name.

@@ -438,6 +438,7 @@ type unit struct {
 	quote bool
 	id    string
 	code  *string // a code block's line: ODT has a paragraph a line
+	keep  string  // the keep of the div it is in (office.DivKeep)
 	// qstyle is the style of the quote the unit is in, when it has one
 	qstyle string
 }
@@ -458,8 +459,15 @@ func unitsOf(top *model.Block) []unit {
 			if b.Kind == model.Quote && b.Attr.Style() != "" {
 				qstyle = b.Attr.Style()
 			}
+			start := len(out)
 			for _, c := range b.Children {
 				walk(c, quote || b.Kind == model.Quote)
+			}
+			if k := office.DivKeep(b); k != "" && len(out) > start {
+				for i := start; i < len(out)-1; i++ {
+					out[i].keep = office.KeepInDiv
+				}
+				out[len(out)-1].keep = k
 			}
 			qstyle = saved
 		case model.Footnote, model.Pause:

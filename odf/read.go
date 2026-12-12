@@ -273,13 +273,15 @@ func sameStyle(fam, name string, def, read *style.Props) bool {
 }
 
 // officeBase is what an office document's paragraphs have unless its
-// styles say otherwise: no gaps or indents, a single line.
+// styles say otherwise: no gaps or indents, a single line, no widow or
+// orphan control (LibreOffice's own styles say 2 and 2).
 func officeBase() style.Props {
 	zero := units.Length(0)
 	single := "100%"
 	black := "#000000"
+	none := 1
 	return style.Props{SpaceBefore: &zero, SpaceAfter: &zero, IndentLeft: &zero, IndentRight: &zero, IndentFirst: &zero,
-		LineHeight: &single, Color: &black}
+		LineHeight: &single, Color: &black, Widows: &none, Orphans: &none}
 }
 
 // styleName is a style's name as styles.toml has it: the default

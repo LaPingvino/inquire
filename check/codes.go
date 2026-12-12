@@ -22,6 +22,7 @@ const (
 	CodeOutsideSafe       = "outside_safe_margin"
 	CodePastTrim          = "past_trim"
 	CodeGutter            = "gutter_too_small"
+	CodeKeepTooTall       = "keep_too_tall"
 )
 
 // CodeInfo is a problem code: its usual severity and what it means.
@@ -71,6 +72,7 @@ var Codes = func() map[string]CodeInfo {
 		{CodeFontSubstituted, Warning, "", "a font family the computer lacks: another family prints"},
 		{CodeFontStandIn, Info, "", "a family printed in its metric-compatible stand-in (Arial in Liberation Sans)"},
 		{CodeFontFace, Warning, "", "a weight or style of a family the computer lacks: another face of it prints"},
+		{CodeKeepTooTall, Warning, "", "a block kept together (keep-together) that is taller than a page: it is split"},
 		{CodeUnknownCheckCode, Warning, "", "a code in --error, --ignore or [check] that check does not have"},
 		{CodeUnknownProfile, Warning, "", "a check profile that does not exist"},
 		{CodeCheckSetting, Warning, "", "a [check] setting that cannot be read"},

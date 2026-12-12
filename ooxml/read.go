@@ -237,6 +237,9 @@ func (r *reader) readStyles(data []byte) {
 		if mark := r.props[style.LeadingMarkProp(si.id)]; fam == style.Paragraph && mark != "" {
 			style.ReadLeadingMark(&p, mark) // InQuire's leading, written as an exact line
 		}
+		if mark := r.props[style.WidowsMarkProp(si.id)]; fam == style.Paragraph && mark != "" {
+			style.ReadWidowsMark(&p, mark) // widows and orphans Word's switch cannot say
+		}
 		r.idx.Styles[fam+"/"+si.id] = propsHash(style.Rounded(&p))
 		if d := r.sheet.Get(fam, si.id); d != nil && propsHash(d) == propsHash(&p) {
 			continue // as the defaults have it

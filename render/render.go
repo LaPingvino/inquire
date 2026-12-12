@@ -642,6 +642,15 @@ func LookOf(p style.Props) *typeset.Look {
 	if p.KeepWithNext != nil {
 		l.KeepWithNext = *p.KeepWithNext
 	}
+	if p.KeepTogether != nil {
+		l.KeepTogether = *p.KeepTogether
+	}
+	if p.Widows != nil {
+		l.Widows = max(*p.Widows, 1)
+	}
+	if p.Orphans != nil {
+		l.Orphans = max(*p.Orphans, 1)
+	}
 	if p.PageBreakBefore != nil && *p.PageBreakBefore {
 		l.Break = typeset.BreakPage
 	}
@@ -793,7 +802,20 @@ func (r *renderer) lowered(b *model.Block, def string) []*typeset.Block {
 		if b.Attr.Get("table") == "grid" {
 			return []*typeset.Block{r.grid(b, def)}
 		}
-		return r.blocks(b.Children, r.styleOf(b, def))
+		inner := r.blocks(b.Children, r.styleOf(b, def))
+		if l := r.divKeep(b); l != nil && len(inner) > 0 {
+			if l.KeepTogether { // its blocks on one page: one group
+				return []*typeset.Block{{Kind: typeset.Group, Children: inner, Look: l}}
+			}
+			last := inner[len(inner)-1] // kept with what follows: its last block is
+			lk := typeset.Look{}
+			if last.Look != nil {
+				lk = *last.Look
+			}
+			lk.KeepWithNext = true
+			last.Look = &lk
+		}
+		return inner
 	case model.Code:
 		if strings.HasPrefix(b.Lang, "=") {
 			return nil // raw content for another format
@@ -819,6 +841,24 @@ func (r *renderer) lowered(b *model.Block, def string) []*typeset.Block {
 		}
 	}
 	return nil // footnotes print where they are referred to; raw blocks and pauses not at all
+}
+
+// divKeep is the look of a div kept together or with the next block
+// (its own keep-together or keep-with-next, or its style's), nil if it
+// is neither.
+func (r *renderer) divKeep(b *model.Block) *typeset.Look {
+	var p style.Props
+	if s := b.Attr.Style(); s != "" && r.b.Styles.Has(style.Paragraph, s) {
+		p = r.b.Styles.Resolve(style.Paragraph, s)
+	}
+	if d, ok := style.Direct(b.Attr, false); ok {
+		p = style.Over(p, d)
+	}
+	together, next := p.KeepTogether != nil && *p.KeepTogether, p.KeepWithNext != nil && *p.KeepWithNext
+	if !together && !next {
+		return nil
+	}
+	return &typeset.Look{KeepTogether: together, KeepWithNext: next}
 }
 
 // blockLook is the look of a container: its breaks and gaps only.

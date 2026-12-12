@@ -134,3 +134,42 @@ func SolidPNG(w, h int, c color.Color) []byte {
 	_ = png.Encode(&buf, img)
 	return buf.Bytes()
 }
+
+// LibreOfficeText has LibreOffice print an office file (of extension
+// ext) and gives the text of each page of the PDF (pdftotext); the test
+// is skipped when LibreOffice or pdftotext cannot.
+func LibreOfficeText(t *testing.T, data []byte, ext string) []string {
+	t.Helper()
+	soffice, err := exec.LookPath("soffice")
+	if err != nil {
+		t.Skip("no LibreOffice")
+	}
+	ptt, err := exec.LookPath("pdftotext")
+	if err != nil {
+		t.Skip("no pdftotext")
+	}
+	dir := t.TempDir()
+	doc := filepath.Join(dir, "doc"+ext)
+	if err = os.WriteFile(doc, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, soffice, "-env:UserInstallation=file://"+filepath.Join(dir, "profile"),
+		"--headless", "--convert-to", "pdf", "--outdir", dir, doc)
+	cmd.Env = append(os.Environ(), "TMPDIR="+dir)
+	_ = cmd.Run()
+	pdf := filepath.Join(dir, "doc.pdf")
+	if _, err = os.Stat(pdf); err != nil {
+		t.Skip("LibreOffice made no PDF here")
+	}
+	out, err := exec.CommandContext(ctx, ptt, "-layout", pdf, "-").Output()
+	if err != nil {
+		t.Skipf("pdftotext: %v", err)
+	}
+	pages := strings.Split(string(out), "\f")
+	if len(pages) > 0 && strings.TrimSpace(pages[len(pages)-1]) == "" {
+		pages = pages[:len(pages)-1]
+	}
+	return pages
+}

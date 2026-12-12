@@ -29,8 +29,15 @@ type Look struct {
 	IndentLeft, IndentRight, IndentFirst float64
 	// Break is where the block starts: on the next page or frame
 	Break Break
-	// KeepWithNext keeps the block on the page of what follows it
+	// KeepWithNext keeps the block on the page of what follows it (a
+	// heading with a nil Look is kept with it)
 	KeepWithNext bool
+	// KeepTogether keeps the block (a paragraph, a group) on one page,
+	// when it fits on one
+	KeepTogether bool
+	// Widows and Orphans are the fewest lines of a paragraph left alone at
+	// a page's top and foot (0: 2; 1: no control)
+	Widows, Orphans int
 	// Font is the text's family ("": the PDF's own face), printed in the
 	// face PDFFonts.Family finds for it
 	Font string
@@ -321,6 +328,7 @@ func (p *pdfWriter) looked(base style, l *Look) style {
 }
 
 func lookedOver(base style, l *Look) style {
+	base.widows, base.orphans = widowsOf(l), orphansOf(l)
 	if l == nil {
 		return base
 	}

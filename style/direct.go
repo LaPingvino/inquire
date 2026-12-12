@@ -1,6 +1,7 @@
 package style
 
 import (
+	"fmt"
 	"math"
 	"strconv"
 	"strings"
@@ -19,7 +20,7 @@ import (
 var (
 	paraKeys = []string{"font", "size", "weight", "bold", "italic", "underline", "strike", "color", "background", "align",
 		"space-before", "space-after", "indent-left", "indent-right", "indent-first", "line-height", "tabs", "tab-distance",
-		"letter-spacing", "keep-with-next", "page-break-before"}
+		"letter-spacing", "keep-with-next", "keep-together", "widows", "orphans", "page-break-before"}
 	spanKeys = []string{"font", "size", "weight", "underline", "color", "background", "letter-spacing"}
 )
 
@@ -66,7 +67,7 @@ func setDirect(p *Props, k, v string) bool {
 	}
 	str := func(dst **string) bool { s := v; *dst = &s; return true }
 	flags := map[string]**bool{"bold": &p.Bold, "italic": &p.Italic, "underline": &p.Underline, "strike": &p.Strike,
-		"keep-with-next": &p.KeepWithNext, "page-break-before": &p.PageBreakBefore}
+		"keep-with-next": &p.KeepWithNext, "keep-together": &p.KeepTogether, "page-break-before": &p.PageBreakBefore}
 	if dst, ok := flags[k]; ok {
 		return flag(dst)
 	}
@@ -99,6 +100,17 @@ func setDirect(p *Props, k, v string) bool {
 		return length(&p.TabDistance)
 	case "letter-spacing":
 		return length(&p.LetterSpacing)
+	case "widows", "orphans":
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			return false
+		}
+		if k == "widows" {
+			p.Widows = &n
+		} else {
+			p.Orphans = &n
+		}
+		return true
 	case "weight":
 		w, err := ParseWeight(v)
 		if err != nil {
@@ -137,7 +149,7 @@ func directValue(p Props, k string) string {
 		"indent-left": p.IndentLeft, "indent-right": p.IndentRight, "indent-first": p.IndentFirst, "tab-distance": p.TabDistance,
 		"letter-spacing": p.LetterSpacing}
 	bools := map[string]*bool{"bold": p.Bold, "italic": p.Italic, "underline": p.Underline, "strike": p.Strike,
-		"keep-with-next": p.KeepWithNext, "page-break-before": p.PageBreakBefore}
+		"keep-with-next": p.KeepWithNext, "keep-together": p.KeepTogether, "page-break-before": p.PageBreakBefore}
 	strs := map[string]*string{"font": p.Font, "color": p.Color, "background": p.Background, "align": p.Align,
 		"line-height": p.LineHeight, "tabs": p.Tabs}
 	if v, ok := lengths[k]; ok && v != nil {
@@ -148,6 +160,12 @@ func directValue(p Props, k string) string {
 	}
 	if v, ok := strs[k]; ok && v != nil {
 		return *v
+	}
+	if k == "widows" && p.Widows != nil {
+		return strconv.Itoa(*p.Widows)
+	}
+	if k == "orphans" && p.Orphans != nil {
+		return strconv.Itoa(*p.Orphans)
 	}
 	if k == "weight" && p.Weight != nil {
 		return strconv.Itoa(int(*p.Weight))
@@ -250,4 +268,58 @@ func FormatTabs(ts []Tab) string {
 		parts = append(parts, p)
 	}
 	return strings.Join(parts, "; ")
+}
+
+// WidowControl reports whether a style's widows and orphans are on as a
+// word processor's single switch has it (either more than one line).
+func WidowControl(p *Props) bool {
+	return p.Widows != nil && *p.Widows > 1 || p.Orphans != nil && *p.Orphans > 1
+}
+
+// WidowsMark is the custom property value keeping a style's widows and
+// orphans where a word processor's switch cannot say them ("3 2"; ""
+// when it can: none, or 2 and 2).
+func WidowsMark(p *Props) string {
+	if p.Widows == nil && p.Orphans == nil {
+		return ""
+	}
+	w, o := 0, 0
+	if p.Widows != nil {
+		w = *p.Widows
+	}
+	if p.Orphans != nil {
+		o = *p.Orphans
+	}
+	if w == o && (w == 2 || w <= 1) || w == 0 && o <= 1 || o == 0 && w <= 1 {
+		return ""
+	}
+	return strconv.Itoa(w) + " " + strconv.Itoa(o)
+}
+
+// WidowsMarkProp is the custom property keeping a paragraph style's
+// widows and orphans (WidowsMark).
+func WidowsMarkProp(name string) string { return "inquire:widows:" + name }
+
+// ReadWidowsMark sets the widows and orphans a mark keeps, while the
+// style's switch is still as the mark was written (an office edit to it
+// wins).
+func ReadWidowsMark(p *Props, mark string) {
+	var w, o int
+	if _, err := fmt.Sscanf(mark, "%d %d", &w, &o); err != nil {
+		return
+	}
+	q := Props{Widows: &w, Orphans: &o}
+	if p.Widows == nil || WidowControl(p) != WidowControl(&q) {
+		return
+	}
+	if w > 0 {
+		p.Widows = &w
+	} else {
+		p.Widows = nil
+	}
+	if o > 0 {
+		p.Orphans = &o
+	} else {
+		p.Orphans = nil
+	}
 }

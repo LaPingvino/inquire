@@ -1,6 +1,7 @@
 package office
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -113,6 +114,57 @@ func LeadingMarks(s *style.Sheet) []Prop {
 		}
 	}
 	return out
+}
+
+// WidowsMarks are the custom properties keeping the paragraph styles'
+// widows and orphans a word processor's single switch cannot say
+// (style.WidowsMark: DOCX's w:widowControl is 2 lines or none).
+func WidowsMarks(s *style.Sheet) []Prop {
+	var out []Prop
+	for _, n := range s.Names(style.Paragraph) {
+		if p := s.Get(style.Paragraph, n); p != nil {
+			if mark := style.WidowsMark(p); mark != "" {
+				out = append(out, Prop{Name: style.WidowsMarkProp(n), Value: mark})
+			}
+		}
+	}
+	return out
+}
+
+// A div kept together has no element of its own in a word processor's
+// body (its paragraphs stand there one after another): its keep is
+// expanded on them, each kept together and with the next but the last
+// (DivKeeps), which reads back as the same keeps on its paragraphs.
+const (
+	KeepInDiv     = "in"        // a paragraph before the div's last
+	KeepLastInDiv = "last"      // its last paragraph
+	KeepLastNext  = "last-next" // its last, the div kept with the next block too
+)
+
+// DivKeep is how the last of a div's paragraphs is kept ("" if the div
+// is not kept together).
+func DivKeep(div *model.Block) string {
+	if div.Kind != model.Div || div.Attr.Get("keep-together") != "true" {
+		return ""
+	}
+	if div.Attr.Get("keep-with-next") == "true" {
+		return KeepLastNext
+	}
+	return KeepLastInDiv
+}
+
+// KeepAttr is a paragraph's attributes with its div's keep (DivKeep)
+// expanded on it.
+func KeepAttr(a model.Attr, keep string) model.Attr {
+	if keep == "" {
+		return a
+	}
+	a.KV = slices.Clone(a.KV) // (not the block's own)
+	a.Set("keep-together", "true")
+	if keep != KeepLastInDiv {
+		a.Set("keep-with-next", "true")
+	}
+	return a
 }
 
 // FrameIDProp is the custom property that keeps the id of the block of

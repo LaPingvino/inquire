@@ -734,7 +734,9 @@ header-bold = true
 | `tabs` (`"8.5cm center; 17cm right ."`) | `w:tabs` (`w:leader`) | `style:tab-stops` (`style:leader-text`) | stops from the text's left: left, center, right, decimal(`,`), an optional leader drawn up to them |
 | `tab-distance` | — | `style:tab-stop-distance` | the default stops past the last (1.25cm) |
 | `indent-left`, `indent-right`, `indent-first` | `w:ind left/right/firstLine` | `fo:margin-left/right`, `fo:text-indent` | indents |
-| `keep-with-next` | `w:keepNext` | `fo:keep-with-next` | kept with next |
+| `keep-with-next` (headings: on by default) | `w:keepNext` | `fo:keep-with-next` | on the page of the next block's first lines (its orphans; all of a block that does not break): the whole block when it does not break itself (a heading), else its last lines (its widows), as word processors keep with next |
+| `keep-together` (on a paragraph, or a div: its blocks) | `w:keepLines`; a div's paragraphs each with `w:keepLines` and all but the last `w:keepNext` (Word has no group) | `fo:keep-together`; a div as in DOCX | whole on one page when it fits on one; taller than a page it is split and said (`keep_too_tall`) |
+| `widows`, `orphans` (2 by default; 1: none) | `w:widowControl` (on is 2 lines each; other numbers of a style kept as the custom property `inquire:widows:Style`, a paragraph's own said lost) | `fo:widows`, `fo:orphans` (absent: none, so an ODT's style without them reads back as 1) | the fewest lines of a paragraph alone at a page's top and at its foot: a break falls only where both are left, a paragraph too short for both goes whole |
 | `page-break-before` | `w:pageBreakBefore` | `fo:break-before="page"` | new page/frame |
 | `outline-level` | `w:outlineLvl` | `style:default-outline-level` | headings only make the PDF outline **[designed: by level]** |
 

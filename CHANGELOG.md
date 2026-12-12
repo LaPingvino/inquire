@@ -42,6 +42,20 @@ releases before it are described by their tags' messages.)
   (`w:mirrorMargins`, `w:gutter`) written and read back.
 - docs/CHECKS.md: every problem code `check` gives, in one list
   (`check.Codes`).
+- Keeping text together (findings 092, the Iqán book): `widows` and
+  `orphans` (the fewest lines of a paragraph alone at a page's top and
+  foot; 2 by default on Normal, 1 switches it off), `keep-together` (a
+  paragraph, or a div: its blocks, on one page) as style properties and
+  direct formatting. `keep-with-next` now keeps a block with the next
+  block's first lines as measured (a heading over an entry kept together
+  goes with the whole entry; a row of headings together), the whole
+  block when it does not break itself, else its last lines; headings
+  keep with next by default and `keep-with-next = false` frees one. A
+  block kept together that is taller than a page is split and warned
+  `keep_too_tall`. ODT `fo:widows`/`fo:orphans`/`fo:keep-together`, DOCX
+  `w:widowControl`/`w:keepLines` written and read back (a div kept
+  together as its paragraphs' keeps; Word's widow control is 2 lines or
+  none, so other numbers of a style travel as `inquire:widows:Style`).
 
 ### Fixed
 

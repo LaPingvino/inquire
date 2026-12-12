@@ -8,6 +8,8 @@ size = 11
 leading = 1.3
 space-after = "6pt"
 color = "#000000"
+widows = 2
+orphans = 2
 
 [paragraph.Body]
 based-on = "Normal"

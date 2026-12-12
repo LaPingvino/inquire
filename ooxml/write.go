@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strings"
 
@@ -128,6 +129,7 @@ func WriteLosses(b *bundle.Bundle) []string {
 			}
 		}
 	}
+	out = append(out, widowsLosses(b)...)
 	seen := map[style.Weight]bool{}
 	model.WalkInlines(b.Doc.Blocks, func(in *model.Inline) { // a span's weight with no font of its own
 		w, err := style.ParseWeight(in.Attr.Get("weight"))
@@ -137,6 +139,37 @@ func WriteLosses(b *bundle.Bundle) []string {
 		seen[w] = true
 		out = append(out, fmt.Sprintf("a span's weight %d: Word has bold only, and the span names no font whose face "+
 			"at that weight could stand for it; written as %s", w, boldOrNot(w)))
+	})
+	return out
+}
+
+// widowsLosses are the widows and orphans Word's single switch cannot
+// say (2 lines each, or none): a paragraph's own, and a style's in a
+// patched file (a fresh one keeps them as inquire:widows properties).
+func widowsLosses(b *bundle.Bundle) []string {
+	var out []string
+	onOff := func(p *style.Props) string {
+		if style.WidowControl(p) {
+			return "on (2 lines)"
+		}
+		return "off"
+	}
+	if patchable(b) {
+		for _, n := range b.Styles.Names(style.Paragraph) {
+			if p := b.Styles.Get(style.Paragraph, n); p != nil && style.WidowsMark(p) != "" {
+				out = append(out, fmt.Sprintf("style %s's widows and orphans (%s): Word's widow control is 2 lines or "+
+					"none; written as %s", n, style.WidowsMark(p), onOff(p)))
+			}
+		}
+	}
+	said := false
+	model.Walk(b.Doc.Blocks, func(x, _ *model.Block) bool {
+		if d, ok := style.Direct(x.Attr, false); ok && !said && style.WidowsMark(&d) != "" {
+			said = true
+			out = append(out, fmt.Sprintf("a paragraph's own widows and orphans (%s): Word's widow control is 2 lines or "+
+				"none; written as %s", style.WidowsMark(&d), onOff(&d)))
+		}
+		return true
 	})
 	return out
 }
@@ -248,7 +281,7 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 	pkgRels.id(relDoc, "word/document.xml", false)
 	pkgRels.id(relCore, "docProps/core.xml", false)
 	pkgRels.id(relApp, "docProps/app.xml", false)
-	props := append(office.Props(b), office.LeadingMarks(w.sheet)...)
+	props := slices.Concat(office.Props(b), office.LeadingMarks(w.sheet), office.WidowsMarks(w.sheet))
 	if ink {
 		props = append(props, office.Prop{Name: inkProp, Value: inkColor})
 	}
