@@ -26,7 +26,9 @@ releases before it are described by their tags' messages.)
   back to Heading 1 or Body, its space-before lost. `PageBreak` is now
   passed over for the style, so the 0.15.0 promise holds: the style's
   space-before stands at the new page's top. ODT and DOCX write the
-  block's style with the break, read back as both classes.
+  block's style with the break, read back as both classes; LibreOffice
+  keeps the space at the page's top in the ODT, but drops it in the DOCX
+  (after `page-break-before` too, as in 0.15.0; Word not checked).
 - `part=` on a div (`::: {part=front}`) starts the part at the div's
   first block (finding 095: the numbering worked, but its headings'
   table of contents entries said page 0, the div's telling of its part
