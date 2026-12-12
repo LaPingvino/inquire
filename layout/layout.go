@@ -122,7 +122,21 @@ type Page struct {
 	Notes string `toml:"notes,omitempty"`
 	// NotesPerChapter: the notes' numbers start again in each chapter
 	NotesPerChapter bool `toml:"notes-per-chapter,omitempty"`
+	// MarginNotes is the side blocks' margin notes ({margin-note="12"})
+	// print on: MarginOutside (the default: a recto's right, a verso's
+	// left), MarginInside, "left" or "right"; MarginNoteGap the room
+	// between the note and the text (9pt), MarginNoteWidth its width (the
+	// margin less twice the gap)
+	MarginNotes     string       `toml:"margin-notes,omitempty"`
+	MarginNoteGap   units.Length `toml:"margin-note-gap,omitempty"`
+	MarginNoteWidth units.Length `toml:"margin-note-width,omitempty"`
 }
+
+// The sides of the page a margin note goes on (Page.MarginNotes).
+const (
+	MarginOutside = "outside"
+	MarginInside  = "inside"
+)
 
 // Where the notes print (Page.Notes).
 const (
@@ -162,6 +176,8 @@ var Aliases = map[string]string{
 	"mirror": "mirror-margins", "mirrored": "mirror-margins", "mirrored-margins": "mirror-margins",
 	"facing-pages": "mirror-margins", "binding": "gutter", "binding-offset": "gutter",
 	"wrapping": "wrap", "text-wrap": "wrap", "auto-height": "grow",
+	"margin-note": "margin-notes", "sidenotes": "margin-notes", "side-notes": "margin-notes", "marginalia": "margin-notes",
+	"margin-note-side": "margin-notes",
 }
 
 

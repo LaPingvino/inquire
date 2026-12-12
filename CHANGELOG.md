@@ -56,6 +56,13 @@ releases before it are described by their tags' messages.)
   `w:widowControl`/`w:keepLines` written and read back (a div kept
   together as its paragraphs' keeps; Word's widow control is 2 lines or
   none, so other numbers of a style travel as `inquire:widows:Style`).
+- Margin notes: `{margin-note="12"}` on a paragraph or heading prints
+  in the margin beside its first line, baselines aligned, on the side
+  `[page] margin-notes` says (`outside` by default, following mirrored
+  margins; `inside`, `left`, `right`; `margin-side` per block), in the
+  `MarginNote` style, a note overlapping the one before pushed down.
+  ODT and DOCX get a text frame anchored to the paragraph in the
+  outside margin (checked in LibreOffice), read back as the note.
 
 ### Fixed
 

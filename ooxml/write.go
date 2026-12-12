@@ -110,13 +110,13 @@ func ExportWarn(b *bundle.Bundle, out io.Writer, warn func(loss string)) error {
 			}
 		}
 	}
-	return fresh(metaview.View(b, isSVM), out) // Word shows WMF and EMF, not SVM: its PNG drawing
+	return fresh(metaview.View(office.MarginNotesOut(b), isSVM), out) // Word shows WMF and EMF, not SVM: its PNG drawing
 }
 
 // WriteLosses are what Export loses of b, to be said (convert's
 // warnings): its frame chain's limits.
 func WriteLosses(b *bundle.Bundle) []string {
-	out := office.ChainLosses(b, patchable(b), true)
+	out := append(office.ChainLosses(b, patchable(b), true), office.MarginLosses(b, patchable(b))...)
 	for _, fam := range []string{style.Paragraph, style.Character} {
 		for _, n := range b.Styles.Names(fam) {
 			p := b.Styles.Get(fam, n)

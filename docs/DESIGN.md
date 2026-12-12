@@ -948,6 +948,28 @@ master = "TwoColumn"       # the rest
   inside it, as word processors do (ODT imports set it unless the
   document's `AddParaTableSpacingAtStart` is off).
 
+* **Margin notes** **[done]**: `{margin-note="12"}` on a paragraph or
+  heading prints its text (Djot inline) in the page's margin beside the
+  block's first line, its first baseline on the block's (verse numbers,
+  sidenotes). `[page] margin-notes` is the side: `"outside"` (the
+  default: a recto's right, a verso's left, following
+  `mirror-margins`), `"inside"`, `"left"`, `"right"`; `margin-side` on
+  the block overrides it. `margin-note-gap` (9pt) is the room between
+  note and text, `margin-note-width` its width (the margin less twice
+  the gap); the note's look is the `MarginNote` paragraph style, set
+  toward the text unless the style aligns it. A note that would overlap
+  the one before it on that side of the page goes down under it. A
+  fresh ODT or DOCX has each as a text frame anchored to its paragraph,
+  named `MarginNote-N`, as wide as the margin less the gap, against the
+  page's edge on the notes' side (ODT `style:horizontal-pos="outside"`
+  `style:horizontal-rel="page"` `style:mirror="horizontal-on-even"`;
+  DOCX `wp:positionH relativeFrom="page"` aligned `outside`), dropped
+  by its first baseline's difference; read back, the frames are the
+  notes again. An office paragraph's alignment cannot swap with the
+  page's side, so there an outside or inside note is centred in its
+  frame. A patched file writes no new frames: a note added to an
+  imported file's paragraph is said lost (`convert`).
+
 ### 5.0 Anchored frames **[done]**
 
 Frames a word processor anchors (ODT `draw:frame`, DOCX `wp:anchor` and

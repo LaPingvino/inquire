@@ -127,7 +127,7 @@ func ExportWarn(b *bundle.Bundle, out io.Writer, warn func(loss string)) error {
 			}
 		}
 	}
-	return fresh(b, out)
+	return fresh(office.MarginNotesOut(b), out)
 }
 
 // WriteLosses are what Export loses of b, to be said (convert's
@@ -140,7 +140,7 @@ func WriteLosses(b *bundle.Bundle) []string {
 			patched = err == nil && idx.Format == "odt"
 		}
 	}
-	return office.ChainLosses(b, patched, false)
+	return append(office.ChainLosses(b, patched, false), office.MarginLosses(b, patched)...)
 }
 
 func (w *writer) useStyle(fam, name string) {

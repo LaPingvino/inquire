@@ -447,6 +447,11 @@ type pdfWriter struct {
 	// measured, not laid out
 	afterStack [][]*Block
 	measuring  bool
+	// margin is the block whose margin note goes with the next first
+	// line laid out (margin.go); noteFoot where the last notes on a
+	// page's left and right end
+	margin   *Block
+	noteFoot [2]notesFoot
 }
 
 // familyFace is the PDF's face for a family ("" if PDFFonts.Family has
@@ -2099,6 +2104,8 @@ func (p *pdfWriter) flowHanging(spans []Span, base style, left, right, hang floa
 	})
 	tail := p.tailKeep
 	p.tailKeep = 0
+	withNote := p.margin
+	p.margin = nil
 	hs, lineRefs := make([]float64, len(lines)), make([][]*note, len(lines))
 	for i, line := range lines {
 		hs[i] = lineHeight(line, lh)
@@ -2125,6 +2132,13 @@ func (p *pdfWriter) flowHanging(spans []Span, base style, left, right, hang floa
 		p.emit(tall, refs(line), func(y float64) {
 			if i == 0 && first != nil {
 				first(y)
+			}
+			if i == 0 && withNote != nil { // its margin note, on its first baseline
+				b := y + tall - lh/2 + 0.3*base.size
+				if baseAt > 0 {
+					b = y + baseAt
+				}
+				p.marginNote(withNote, b)
 			}
 			if i == 0 {
 				p.drawAnchored(anchored, left+hang, y)
@@ -2594,6 +2608,7 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 		st := p.looked(body, look)
 		p.keepAhead(b, indent, quoted)
 		defer func() { p.tailKeep = 0 }()
+		p.noteWith(b)
 		p.flowHanging(b.Spans, st, l+firstLine, r, -firstLine, alignOf(look), nil)
 	case Heading:
 		lv := min(max(b.Level, 1), 6)
@@ -2605,6 +2620,7 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 		p.keepAhead(b, indent, quoted) // (by default with what follows on its page)
 		defer func() { p.tailKeep = 0 }()
 		l, r, firstLine := indents(look, left, p.right)
+		p.noteWith(b)
 		p.flowHanging(b.Spans, st, l+firstLine, r, -firstLine, alignOf(look),
 			p.headingPlace(b, indent == 0 && !quoted && p.collect == nil && !p.fixed))
 		if look == nil || look.SpaceAfter == nil {

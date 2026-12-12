@@ -48,6 +48,10 @@ var hints = map[string]string{
 	"margin":         "a paragraph's room is space-before/after and indent-left/right; a frame's margin is layout.toml's",
 	"opacity":        "no style property sets opacity",
 	"mirror-margins": "mirrored margins are layout.toml's [page]",
+	"margin-note": "a margin note is a paragraph's attribute ({margin-note=\"12\"}); its look is the MarginNote style, " +
+		"its side layout.toml's [page] margin-notes",
+	"side-number": "a number in the margin is a paragraph's margin note ({margin-note=\"12\"}); " +
+		"its side is layout.toml's [page] margin-notes",
 	"widow-control":  "widow control is on by default: widows = 2 is the fewest lines alone at a page's top (1: none)",
 	"orphan-control": "orphan control is on by default: orphans = 2 is the fewest lines alone at a page's foot (1: none)",
 }

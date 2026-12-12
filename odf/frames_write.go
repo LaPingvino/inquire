@@ -1,6 +1,7 @@
 package odf
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 
@@ -105,7 +106,16 @@ func placeAttrs(f layout.Frame) string {
 		if vp == "" {
 			vp = "from-top"
 		}
-		fmt.Fprintf(&a, ` style:horizontal-pos="%s" style:horizontal-rel="%s" style:vertical-pos="%s" style:vertical-rel="%s"`, hp, rel, vp, rel)
+		hrel, vrel := rel, rel
+		if rel == "paragraph" { // measured from the page or its margins instead
+			hrel = cmp.Or(map[string]string{"page": "page", "margin": "page-content"}[f.HRel], rel)
+			vrel = cmp.Or(map[string]string{"page": "page", "margin": "page-content"}[f.VRel], rel)
+		}
+		fmt.Fprintf(&a, ` style:horizontal-pos="%s" style:horizontal-rel="%s" style:vertical-pos="%s" style:vertical-rel="%s"`,
+			hp, hrel, vp, vrel)
+		if hp == "inside" || hp == "outside" { // the page's side counts: mirrored on even pages
+			a.WriteString(` style:mirror="horizontal-on-even"`)
+		}
 	} else if f.Y != 0 {
 		a.WriteString(` style:vertical-pos="from-top" style:vertical-rel="baseline"`) // raised (lowered) by its y
 	}

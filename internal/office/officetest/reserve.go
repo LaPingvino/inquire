@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -135,18 +136,14 @@ func SolidPNG(w, h int, c color.Color) []byte {
 	return buf.Bytes()
 }
 
-// LibreOfficeText has LibreOffice print an office file (of extension
-// ext) and gives the text of each page of the PDF (pdftotext); the test
-// is skipped when LibreOffice or pdftotext cannot.
-func LibreOfficeText(t *testing.T, data []byte, ext string) []string {
+// LibreOfficePDF has LibreOffice print an office file (of extension
+// ext) and gives the PDF's path; the test is skipped when LibreOffice
+// cannot (not installed, or no room to run: a sandbox).
+func LibreOfficePDF(t *testing.T, data []byte, ext string) string {
 	t.Helper()
 	soffice, err := exec.LookPath("soffice")
 	if err != nil {
 		t.Skip("no LibreOffice")
-	}
-	ptt, err := exec.LookPath("pdftotext")
-	if err != nil {
-		t.Skip("no pdftotext")
 	}
 	dir := t.TempDir()
 	doc := filepath.Join(dir, "doc"+ext)
@@ -163,13 +160,38 @@ func LibreOfficeText(t *testing.T, data []byte, ext string) []string {
 	if _, err = os.Stat(pdf); err != nil {
 		t.Skip("LibreOffice made no PDF here")
 	}
-	out, err := exec.CommandContext(ctx, ptt, "-layout", pdf, "-").Output()
+	return pdf
+}
+
+// PDFText is the text of each page of a PDF (pdftotext; args: -layout,
+// -bbox …); the test is skipped without pdftotext.
+func PDFText(t *testing.T, pdf string, args ...string) []string {
+	t.Helper()
+	ptt, err := exec.LookPath("pdftotext")
+	if err != nil {
+		t.Skip("no pdftotext")
+	}
+	out, err := exec.Command(ptt, append(args, pdf, "-")...).Output()
 	if err != nil {
 		t.Skipf("pdftotext: %v", err)
 	}
-	pages := strings.Split(string(out), "\f")
+	sep := "\f"
+	if slices.Contains(args, "-bbox") {
+		sep = "<page "
+	}
+	pages := strings.Split(string(out), sep)
+	if sep != "\f" {
+		pages = pages[1:]
+	}
 	if len(pages) > 0 && strings.TrimSpace(pages[len(pages)-1]) == "" {
 		pages = pages[:len(pages)-1]
 	}
 	return pages
+}
+
+// LibreOfficeText has LibreOffice print an office file (of extension
+// ext) and gives the text of each page of the PDF (pdftotext -layout).
+func LibreOfficeText(t *testing.T, data []byte, ext string) []string {
+	t.Helper()
+	return PDFText(t, LibreOfficePDF(t, data, ext), "-layout")
 }

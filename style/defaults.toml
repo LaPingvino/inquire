@@ -109,6 +109,14 @@ italic = true
 based-on = "Normal"
 size = 9
 
+# a block's margin note ({margin-note="12"}), beside its first line
+[paragraph.MarginNote]
+based-on = "Normal"
+size = 8.5
+leading = 1.2
+space-after = "0pt"
+color = "#444444"
+
 [paragraph.Footer]
 based-on = "Normal"
 size = 9

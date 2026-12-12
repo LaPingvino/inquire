@@ -450,6 +450,8 @@ func (r *renderer) document() *typeset.Doc {
 	doc.NotesAt = map[string]typeset.NotesPlace{layout.NotesChapter: typeset.NotesAtChapterEnd,
 		layout.NotesEnd: typeset.NotesAtEnd}[b.Layout.Page.Notes]
 	doc.NotesPerChapter = b.Layout.Page.NotesPerChapter
+	doc.MarginNotes = typeset.MarginNotes{Side: b.Layout.Page.MarginNotes, Gap: b.Layout.Page.MarginNoteGap.Pt(),
+		Width: b.Layout.Page.MarginNoteWidth.Pt()}
 	return doc
 }
 
@@ -732,6 +734,13 @@ func (r *renderer) labelled(b *model.Block) []model.Inline {
 // (a tagged PDF's /Lang).
 func (r *renderer) block(b *model.Block, def string) []*typeset.Block {
 	pbs := r.lowered(b, def)
+	if n := b.Attr.Get("margin-note"); n != "" && len(pbs) > 0 && (b.Kind == model.Para || b.Kind == model.Heading) {
+		note := &typeset.Block{Kind: typeset.Para, Spans: r.spans(djot.ParseInlines(n)), Look: r.look(&model.Block{}, "MarginNote")}
+		if id := b.ID(); id != "" {
+			note.Boxes = []string{id + "/margin"}
+		}
+		pbs[0].MarginNote, pbs[0].MarginSide = note, b.Attr.Get("margin-side")
+	}
 	if id := b.ID(); id != "" { // its boxes are told under its id (Result.Boxes)
 		for _, pb := range pbs {
 			pb.Boxes = append([]string{id}, pb.Boxes...)
