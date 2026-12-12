@@ -2,8 +2,8 @@ package render
 
 import (
 	"strconv"
-	"strings"
 
+	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/inquire/layout"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/typeset"
@@ -32,7 +32,7 @@ func (r *renderer) float(b *model.Block) (*typeset.Float, layout.Frame, bool) {
 	}
 	f := &typeset.Float{Frame: typeset.Frame{X: lf.X.Pt(), Y: lf.Y.Pt(), W: lf.W.Pt(), H: lf.H.Pt()},
 		HPos: lf.HPos, VPos: lf.VPos, HRel: lf.HRel, VRel: lf.VRel, Grow: lf.Grow, FitWidth: lf.FitWidth,
-		Wrap: wraps[lf.Wrap], Z: lf.Z, Fill: rgb(lf.Background),
+		Wrap: wraps[lf.Wrap], Z: lf.Z, Fill: rgb(lf.Background), Gradient: gradient(lf.Background),
 		Padding: lf.Padding, Radius: lf.Radius.Pt(), Box: name, Rotate: float64(lf.Rotate), NoClip: lf.Clip != nil && !*lf.Clip}
 	if lf.Anchor == layout.AnchorChar {
 		f.Wrap, f.Inline = typeset.WrapNone, true
@@ -177,9 +177,9 @@ type pageFloat struct {
 }
 
 // border reads "0.5pt #469fbe" (a width, a colour; black by default).
-func border(s string) (float64, [3]int) {
-	w, c := 0.5, [3]int{}
-	for _, f := range strings.Fields(s) {
+func border(s string) (float64, canvas.Ink) {
+	w, c := 0.5, canvas.Ink{}
+	for _, f := range units.Fields(s) {
 		if rgb := rgb(f); rgb != nil {
 			c = *rgb
 		} else if l, err := units.ParseLength(f); err == nil {

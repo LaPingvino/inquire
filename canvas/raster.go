@@ -146,6 +146,10 @@ func matching(marks []Mark, i int, step func(Mark) int) (end, next int) {
 }
 
 func (r *Rasterizer) box(img *image.RGBA, b Box, scale float64) {
+	if b.Gradient != nil && len(b.Gradient.Stops) >= 2 {
+		gradientBox(img, b, scale)
+		return
+	}
 	if b.Radius > 0 {
 		roundBox(img, b, scale)
 		return

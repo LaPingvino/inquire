@@ -3,6 +3,7 @@
 package typeset
 
 import (
+	"github.com/LaPingvino/inquire/canvas"
 	"fmt"
 	"slices"
 	"strings"
@@ -19,7 +20,11 @@ import (
 // the top of each page the table goes on to.
 
 // tableDefaults are a table's look where its TableLook does not say.
-var tableDefaults = TableLook{Border: 0.5, Rule: &[3]int{160, 160, 160}, Fill: &[3]int{235, 235, 235}}
+var tableDefaults = TableLook{Border: 0.5, Rule: &tableRule, Fill: &tableFill}
+
+// tableRule and tableFill are a table's rules and header row's colours
+// when its style gives none.
+var tableRule, tableFill = canvas.RGBInk(160, 160, 160), canvas.RGBInk(235, 235, 235)
 
 // tableLook is a table's look, its defaults filled in.
 func tableLook(b *Block) TableLook {
@@ -273,7 +278,7 @@ func (p *pdfWriter) table(b *Block, left float64) {
 				x = p.left + p.right - left
 			}
 			if tl.Border > 0 {
-				p.d.SetDrawColor(tl.Rule[0], tl.Rule[1], tl.Rule[2])
+				p.d.SetDrawInk(*tl.Rule)
 				p.d.SetLineWidth(tl.Border)
 			}
 			for c := range cols {
@@ -282,10 +287,10 @@ func (p *pdfWriter) table(b *Block, left float64) {
 				}
 				switch {
 				case row.head && tl.Border > 0:
-					p.d.SetFillColor(tl.Fill[0], tl.Fill[1], tl.Fill[2])
+					p.d.SetFillInk(*tl.Fill)
 					p.d.Rect(x, top, widths[c], h, "FD")
 				case row.head:
-					p.d.SetFillColor(tl.Fill[0], tl.Fill[1], tl.Fill[2])
+					p.d.SetFillInk(*tl.Fill)
 					p.d.Rect(x, top, widths[c], h, "F")
 				case tl.Border > 0:
 					p.d.Rect(x, top, widths[c], h, "D")

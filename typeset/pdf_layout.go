@@ -20,8 +20,8 @@ type Look struct {
 	Italic  *bool
 	Mono    bool
 	// Color and Background are RGB; nil: black, none
-	Color      *[3]int
-	Background *[3]int
+	Color      *canvas.Ink
+	Background *canvas.Ink
 	Align      Align
 	// SpaceBefore and SpaceAfter are the gaps over and under the block,
 	// in points (nil: the default gap over it, none under it)
@@ -89,7 +89,7 @@ type TabStop struct {
 type SpanLook struct {
 	Font      string  // a family; "": the paragraph's
 	Size      float64 // points; 0: the paragraph's
-	Color     *[3]int
+	Color     *canvas.Ink
 	Underline bool
 	Bold      bool
 	Italic    bool
@@ -105,7 +105,7 @@ type SpanLook struct {
 	// tall as its letters and Padding further out on each side (top,
 	// right, bottom, left: the left and right taken into the line's
 	// width), its corners rounded by Radius (a pill)
-	Background *[3]int
+	Background *canvas.Ink
 	Padding    [4]float64
 	Radius     float64
 }
@@ -144,8 +144,10 @@ type Frame struct {
 // (never past it: what does not fit is cut).
 type Placed struct {
 	Frame
-	Fill   *[3]int
-	Image  *Image
+	Fill   *canvas.Ink
+	// Gradient, when set, fills it instead of Fill
+	Gradient *canvas.Gradient
+	Image    *Image
 	Blocks []*Block
 	// Rotate turns it about its centre, as a Float's
 	Rotate float64
@@ -202,6 +204,9 @@ type Layout struct {
 	// and the last block's space after it at the foot of a box (a float,
 	// a cell), as office documents do
 	SpaceAtTop bool
+	// DeviceCMYK paints every colour in device CMYK (canvas.Ink.Device):
+	// a PDF for a press
+	DeviceCMYK bool
 	// Held reports whether page n has frames of its own on it (anchored
 	// to it by number): a first page holding them is not empty, so a
 	// page break before the text's first block is kept there (a cover
@@ -387,8 +392,11 @@ func (p *pdfWriter) place(ps []Placed) {
 			t.EndTurn()
 			continue
 		}
-		if pl.Fill != nil {
-			p.d.SetFillColor(pl.Fill[0], pl.Fill[1], pl.Fill[2])
+		switch {
+		case pl.Gradient != nil:
+			p.d.FillGradient(pl.X, pl.Y, pl.W, pl.H, 0, *pl.Gradient)
+		case pl.Fill != nil:
+			p.d.SetFillInk(*pl.Fill)
 			p.d.Rect(pl.X, pl.Y, pl.W, pl.H, "F")
 		}
 		if pl.Image != nil {
@@ -585,6 +593,9 @@ func (s shifted) SetX(x float64)     { s.Drawer.SetX(x + s.dx) }
 func (s shifted) GetX() float64      { return s.Drawer.GetX() - s.dx }
 func (s shifted) Rect(x, y, w, h float64, st string) {
 	s.Drawer.Rect(x+s.dx, y, w, h, st)
+}
+func (s shifted) FillGradient(x, y, w, h, r float64, g canvas.Gradient) {
+	s.Drawer.FillGradient(x+s.dx, y, w, h, r, g)
 }
 func (s shifted) RoundRect(x, y, w, h, r float64, st string) {
 	s.Drawer.RoundRect(x+s.dx, y, w, h, r, st)

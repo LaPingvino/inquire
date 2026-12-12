@@ -34,6 +34,13 @@ type Drawer interface {
 	SetTextColor(r, g, b int)
 	SetFillColor(r, g, b int)
 	SetDrawColor(r, g, b int)
+	// SetTextInk, SetFillInk, SetDrawInk set them as inks (RGB or CMYK)
+	SetTextInk(c Ink)
+	SetFillInk(c Ink)
+	SetDrawInk(c Ink)
+	// FillGradient fills a rectangle, its corners rounded to r, with a
+	// linear gradient
+	FillGradient(x, y, w, h, r float64, g Gradient)
 	SetLineWidth(w float64)
 	SetAlpha(alpha float64, blend string)
 	// SetTextRenderingMode 3 prints text invisible (to be read, not seen)
@@ -195,6 +202,8 @@ type Box struct {
 	Stroke      bool
 	StrokeColor color.RGBA
 	LineWidth   float64
+	// Gradient, when set, fills it instead of FillColor (its first stop's)
+	Gradient *Gradient
 	Paint
 }
 

@@ -44,7 +44,9 @@ func patch(b *bundle.Bundle, src []byte, idx *office.Index, out io.Writer, warn 
 	if len(els) != idx.Elements {
 		return fresh(b, out) // not the package the index was made for
 	}
-	p := &patcher{warn: office.Warner(warn), writer: newWriter(b), pkg: pkg, r: r, idx: idx, els: els, changed: map[string][]byte{},
+	b, colorProps := office.ColorsOut(b)
+	p := &patcher{marks: colorProps, warn: office.Warner(warn), writer: newWriter(b), pkg: pkg,
+		r: r, idx: idx, els: els, changed: map[string][]byte{},
 		hostXML: map[int]string{}, hostDone: map[int]bool{}}
 	p.picOf = r.pictureOf
 	p.keepRegions = true
@@ -267,6 +269,11 @@ func (p *patcher) patchStyles() []byte {
 	}
 	if p.used["paragraph/HorizontalLine"] && !defined["paragraph/HorizontalLine"] {
 		add.WriteString(extraStyles)
+	}
+	for _, g := range *p.gradients { // (a frame's gradient background, named for what it is: once)
+		if name := gradientNameRE.FindString(g); !strings.Contains(s, name) {
+			add.WriteString(g)
+		}
 	}
 	s = insertString(s, "</office:styles>", add.String())
 	if s == string(orig) {

@@ -454,6 +454,7 @@ func (r *renderer) document() *typeset.Doc {
 		return columns(b.Layout.Page.Columns, b.Layout.Page.ColumnGap.Pt(), area)
 	}
 	lay.SpaceAtTop = b.Layout.Page.SpaceAtTop
+	lay.DeviceCMYK = strings.EqualFold(b.Layout.Page.ColorSpace, "cmyk")
 	ownFoot := !b.Layout.HasRegion(layout.RegionFooter) // a footer of its own has the numbers it shows
 	if b.Layout.Page.PageNumbers != nil {
 		ownFoot = *b.Layout.Page.PageNumbers
@@ -464,6 +465,11 @@ func (r *renderer) document() *typeset.Doc {
 	}
 	if len(b.Layout.Masters) == 0 {
 		lay.Frames = plainOf
+		if c, g := rgb(b.Layout.Page.Background), gradient(b.Layout.Page.Background); c != nil || g != nil {
+			lay.Under = func(int) []typeset.Placed {
+				return []typeset.Placed{{Frame: typeset.Frame{W: w, H: h}, Fill: c, Gradient: g}}
+			}
+		}
 		lay.Over = func(n, pages int) []typeset.Placed {
 			if pages < 2 || !ownFoot ||
 				n == 1 && b.Layout.Page.NumberFirstPage != nil && !*b.Layout.Page.NumberFirstPage {
@@ -543,15 +549,15 @@ func (r *renderer) under(master string, w, h float64) []typeset.Placed {
 		return nil
 	}
 	var out []typeset.Placed
-	if c := rgb(m.Background); c != nil {
-		out = append(out, typeset.Placed{Frame: typeset.Frame{W: w, H: h}, Fill: c})
+	if c, g := rgb(m.Background), gradient(m.Background); c != nil || g != nil {
+		out = append(out, typeset.Placed{Frame: typeset.Frame{W: w, H: h}, Fill: c, Gradient: g})
 	}
 	if m.Image != "" {
 		out = append(out, typeset.Placed{Frame: typeset.Frame{W: w, H: h}, Image: r.image(m.Image)})
 	}
 	for _, f := range r.b.Layout.Frames(master) {
-		if c := rgb(f.Background); c != nil {
-			out = append(out, typeset.Placed{Frame: frameOf(f), Fill: c, Rotate: float64(f.Rotate)})
+		if c, g := rgb(f.Background), gradient(f.Background); c != nil || g != nil {
+			out = append(out, typeset.Placed{Frame: frameOf(f), Fill: c, Gradient: g, Rotate: float64(f.Rotate)})
 		}
 		if f.Image != "" {
 			out = append(out, typeset.Placed{Frame: frameOf(f), Image: r.image(f.Image), Rotate: float64(f.Rotate)})
@@ -588,15 +594,27 @@ func (r *renderer) image(src string) *typeset.Image {
 	return &typeset.Image{Src: src, Data: r.b.Files[src]}
 }
 
-func rgb(s string) *[3]int {
-	if s == "" {
-		return nil
-	}
-	cr, cg, cb, ok := units.Color(s)
+// gradient is a linear gradient (canvas.GradientOf); nil for anything
+// else.
+func gradient(s string) *canvas.Gradient {
+	g, ok := canvas.GradientOf(s)
 	if !ok {
 		return nil
 	}
-	return &[3]int{int(cr), int(cg), int(cb)}
+	return &g
+}
+
+// rgb is a colour as the PDF paints it (RGB, or device CMYK); nil for
+// none or no colour.
+func rgb(s string) *canvas.Ink {
+	if s == "" {
+		return nil
+	}
+	c, ok := canvas.InkOf(s)
+	if !ok {
+		return nil
+	}
+	return &c
 }
 
 // collectNotes finds the footnotes' texts by label.

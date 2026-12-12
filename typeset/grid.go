@@ -2,7 +2,10 @@
 
 package typeset
 
-import "github.com/LaPingvino/inquire/pdfw"
+import (
+	"github.com/LaPingvino/inquire/canvas"
+	"github.com/LaPingvino/inquire/pdfw"
+)
 
 // Grid is a table as a word processor has it: columns of set widths,
 // cells that hold blocks (paragraphs, pictures) and have a look of their
@@ -33,7 +36,7 @@ type GridCell struct {
 	// leave its columns to it (it is drawn in its first)
 	Rows   int
 	Blocks []*Block
-	Fill   *[3]int
+	Fill   *canvas.Ink
 	// Lines are its borders: top, right, bottom, left (W 0: none)
 	Lines [4]GridLine
 	// Padding is between its borders and its blocks: top, right, bottom,
@@ -49,7 +52,7 @@ type GridCell struct {
 // GridLine is a cell's border on one side.
 type GridLine struct {
 	W     float64
-	Color [3]int
+	Color canvas.Ink
 }
 
 // gridWidths are a grid's columns' widths in a text area avail wide.
@@ -211,7 +214,7 @@ func (p *pdfWriter) drawGridCell(gc gridCell, top, h float64) {
 		p.placed([]string{c.Box}, gc.x, top, gc.w, h)
 	}
 	if c.Fill != nil {
-		p.d.SetFillColor(c.Fill[0], c.Fill[1], c.Fill[2])
+		p.d.SetFillInk(*c.Fill)
 		p.d.Rect(gc.x, top, gc.w, h, "F")
 	}
 	room := h - c.Padding[0] - c.Padding[2] - c.Lines[0].W - c.Lines[2].W
@@ -245,7 +248,7 @@ func (p *pdfWriter) drawGridCell(gc gridCell, top, h float64) {
 		if l.W <= 0 {
 			continue
 		}
-		p.d.SetFillColor(l.Color[0], l.Color[1], l.Color[2])
+		p.d.SetFillInk(l.Color)
 		p.d.Rect(sides[i][0], sides[i][1], sides[i][2], sides[i][3], "F")
 	}
 }

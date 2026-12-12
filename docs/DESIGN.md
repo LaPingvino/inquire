@@ -812,7 +812,7 @@ header-bold = true
 | `size` | `w:sz` (half-points) | `fo:font-size` | size |
 | `bold`, `italic` | `w:b`, `w:i` | `fo:font-weight`, `fo:font-style` | bold, italic |
 | `underline`, `strike` | `w:u`, `w:strike` | `style:text-underline-style`, `…line-through…` | on character styles; on paragraphs **[designed]** |
-| `color` | `w:color` | `fo:color` | text colour |
+| `color` | `w:color` | `fo:color` | text colour (`cmyk(…)`: below the table) |
 | `letter-spacing` (`"3pt"`, negative tightens) | `w:spacing w:val` in `w:rPr` (twips) | `fo:letter-spacing` | room after each character (PDF `Tc`), measured into line breaking; not in joined Arabic |
 | `background` | `w:shd` (a character style's and a span's in `w:rPr`) | `fo:background-color` (a character style's and a span's in `style:text-properties`) | box behind the block; on a character style or a span, a box behind its text (as tall as its letters, one a line it runs over) |
 | `padding` (one to four lengths, CSS order; a number is points) | a character style's: none, kept as the custom property `inquire:box:Style` ("1pt 4pt; 6pt", with the radius), read back; a table style's: `w:tblCellMar` | a character style's: as DOCX; a table style's: each cell's `fo:padding` | a character style's: room around its text inside its background, the left and right taken into the line (a pill); a box broken over lines closes on each with its padding and rounded ends (CSS's `box-decoration-break: clone`), as LibreOffice and Word draw a character background line by line (they have no padding or radius: kept as the custom property); a table style's: its cells' room inside their borders |
@@ -833,7 +833,22 @@ header-bold = true
 | `outline-level` | `w:outlineLvl` | `style:default-outline-level` | headings only make the PDF outline **[designed: by level]** |
 
 Lengths take `pt`, `cm`, `mm`, `in`, `px` (1/96 in); a bare number is
-points. Colours are `#rrggbb`.
+points. Colours are `#rrggbb` (or `#rgb`), or a press's inks as
+`cmyk(c, m, y, k)` (CSS's `device-cmyk(c m y k)` too): each a percentage
+(`cmyk(0%, 60%, 100%, 0%)`), a share from 0 to 1, or, when any bare
+number is over 1, a percentage (`cmyk(0, 60, 100, 0)`). The PDF paints a
+CMYK colour in device CMYK (`k`/`K`) as given; the PNG and every format
+that has RGB only show the naive conversion (no profile). ODT and DOCX
+write that RGB and keep the CMYK colour of a style, a frame, a master or
+the page in a custom property (`inquire:color:style:paragraph/Normal/
+color`…) that reading back sets again where the colour is still the one
+written; a CMYK colour on a block or a span itself is RGB from then on,
+and `convert` says so. `[layout.page] color-space = "cmyk"` paints the
+whole PDF in device CMYK for a press: CMYK colours as given, greys and
+black on the black ink alone, other RGB colours converted without a
+profile (a picture keeps its own colours, and an EMF/WMF picture's
+vectors stay RGB); `check --profile print` says what is still RGB
+(`rgb_color`, docs/CHECKS.md).
 
 A face that is not the one asked is said, never silent: a family the
 computer lacks warns `font_substituted` (it prints in Noto Sans), one
@@ -998,7 +1013,25 @@ master = "TwoColumn"       # the rest
   plain body, the chain left out, and `convert` says so. **[done]**
 * `background = "#…"` or `image = "assets/…"` on a master or frame draws
   behind its text (an anchored frame's `image`: stretched over it in the
-  PDF, the ODT frame's `style:background-image`).
+  PDF, the ODT frame's `style:background-image`). `[page] background`
+  is every page's on a document without masters (a master has its own).
+  A background may be a linear gradient, CSS's form:
+  `linear-gradient(180deg, #001d3d, cmyk(100%, 60%, 0, 40%) 60%,
+  #000814)`: an angle (`deg`, `turn`, `rad`, `grad`, or `to bottom`, `to
+  top right`…; to bottom by default), two or more colours, each at an
+  offset or spread evenly. The PDF draws an axial shading through the
+  box's centre long enough for its corners to take the end colours, in
+  DeviceCMYK when every stop is CMYK (or color-space is), else DeviceRGB.
+  ODT: `draw:fill="gradient"` with a linear `draw:gradient` (its first
+  and last colours as ODF 1.3 has them, every stop as LibreOffice's
+  `loext:gradient-stop`, checked in LibreOffice) for a frame, a rounded
+  frame's shape, a header or footer and the page, its first colour as
+  `fo:background-color` for a reader of one colour. DOCX: an anchored
+  frame's `a:gradFill`; the page's (Word's `w:background`) is VML's
+  gradient fill, two colours only, its first and last (said; checked in
+  LibreOffice). Both keep the gradient as written in a custom property,
+  read back; the page's background, which the office suites hold as
+  every page's, comes back as `[page] background` again.
 * A block with `frame=name` goes into that named frame instead of the
   main flow (a sidebar, a pull quote). **[done for anchored frames, below;
   for a master's named frames designed]**

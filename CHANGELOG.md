@@ -17,6 +17,22 @@ releases before it are described by their tags' messages.)
   property (ODF has no such frame), both read back, the loss said
   (LibreOffice cuts the text either way). A master's fixed frames are not
   cut.
+- CMYK colours (finding 091's requests): `cmyk(c, m, y, k)` (and CSS's
+  `device-cmyk()`) wherever a colour goes, painted in device CMYK in the
+  PDF, its RGB stand-in on screen formats. `[layout.page] color-space =
+  "cmyk"` paints the whole PDF in device CMYK (greys and black on the
+  black ink alone). `check --profile print` says a PDF that still paints
+  RGB, naming the document's RGB colours and RGB pictures (`rgb_color`;
+  not under `kdp`, which takes RGB). ODT and DOCX write the RGB stand-in
+  and keep a style's, frame's, master's or the page's CMYK colour in a
+  custom property, read back; one on a block or span is said lost.
+- Linear gradient backgrounds (`linear-gradient(…)`, CSS's form) on
+  frames, masters and the new `[layout.page] background` (every page's
+  without a master): an axial shading in the PDF (DeviceCMYK when its
+  stops are), drawn in the PNG; ODT's `draw:gradient` with every stop
+  (LibreOffice's `loext:gradient-stop`), DOCX's `a:gradFill` on a frame
+  and Word's VML page gradient (two colours: said), each checked in
+  LibreOffice and kept as written in a custom property, read back.
 
 ### Changed
 

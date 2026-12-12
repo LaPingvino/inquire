@@ -22,6 +22,7 @@ const Source = office.SourcePrefix + "odt"
 
 // writer is the state of one export.
 type writer struct {
+	gradients *[]string // draw:gradient of styles.xml's, made by fill (shared with the headers' writer)
 	// tocs counts the tables of contents written; tocPages are the
 	// headings' pages they show (render.TOCPages), laid out once
 	tocs     int
@@ -114,8 +115,9 @@ func newWriter(b *bundle.Bundle) *writer {
 	if sheet == nil {
 		sheet = style.Default()
 	}
-	w := &writer{b: b, sheet: sheet, notes: map[string]*model.Block{}, auto: map[string]string{}, nextID: 1,
-		media: map[string]string{}, used: map[string]bool{}, quietIDs: map[string]bool{}, existing: map[string]bool{}}
+	w := &writer{gradients: new([]string), b: b, sheet: sheet, notes: map[string]*model.Block{}, auto: map[string]string{},
+		nextID: 1,
+		media:  map[string]string{}, used: map[string]bool{}, quietIDs: map[string]bool{}, existing: map[string]bool{}}
 	for _, bl := range b.Doc.Blocks {
 		if bl.Kind == model.Footnote {
 			w.notes[bl.Label] = bl
@@ -159,7 +161,8 @@ func WriteLosses(b *bundle.Bundle) []string {
 	}
 	return slices.Concat(office.ChainLosses(b, patched, false), office.MarginLosses(b, patched), office.RunningLosses(b, regions, patched),
 		office.TurnLosses(b), render.WritingLineLosses(b),
-		office.ClipLosses(b.Layout, "an ODF frame cuts its text at its edges (kept as a custom property, read back)"))
+		office.ClipLosses(b.Layout, "an ODF frame cuts its text at its edges (kept as a custom property, read back)"),
+		office.ColorLosses(b, "ODT"))
 }
 
 func (w *writer) useStyle(fam, name string) {
@@ -342,6 +345,7 @@ func (w *writer) pageNumbered(name string, n *int, master string) string {
 }
 
 func fresh(b *bundle.Bundle, out io.Writer) error {
+	b, colorProps := office.ColorsOut(b)
 	w := newWriter(b)
 	w.holdFrames = true
 	w.inLine = markedFrames(b.Doc.Blocks)
@@ -360,10 +364,11 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 	c.WriteString(body + `</office:text></office:body></office:document-content>`)
 	parts := []office.Part{
 		{Name: "content.xml", Data: []byte(c.String())},
-		{Name: "styles.xml", Data: stylesXML(w.sheet, layouts+regionAutos, w.b.Meta.Lang, masters, w.outlineXML())},
+		{Name: "styles.xml", Data: stylesXML(w.sheet, layouts+regionAutos, w.b.Meta.Lang, masters,
+			w.outlineXML()+strings.Join(*w.gradients, ""))},
 		{Name: "meta.xml", Data: metaXML(b.Meta,
 			slices.Concat(office.Props(b), regionProps, office.LeadingMarks(w.sheet), office.BoxMarks(w.sheet, true),
-				office.LiftedProps(w.lifted), stacked, office.RunningOut(b, w.sheet), clipProps(b.Layout)))},
+				office.LiftedProps(w.lifted), stacked, office.RunningOut(b, w.sheet), clipProps(b.Layout), colorProps))},
 	}
 	parts = append(parts, w.newMedia...)
 	parts = append(parts, regionMedia...)
@@ -479,7 +484,7 @@ func (w *writer) regionStyle(region string, f layout.Frame, m *units.Box, pw, ph
 	a.WriteString(` fo:min-height="` + l(h+room) + `"`)
 	if f.Radius <= 0 { // (a rounded one's look is its shape's)
 		if f.Background != "" {
-			a.WriteString(` fo:background-color="` + office.Attr(f.Background) + `"`)
+			a.WriteString(w.fill(f.Background))
 		}
 		if f.Border != "" {
 			a.WriteString(` fo:border="` + office.Attr(borderSpec(f.Border)) + `"`)

@@ -73,6 +73,8 @@ func Run(b *bundle.Bundle, res *render.Result, s check.Settings) []check.Problem
 	ps = append(ps, pastTrim(res, g)...)
 	if s.Profile == "kdp" {
 		ps = append(ps, gutter(b, len(res.Drawing.Pages))...)
+	} else { // (KDP takes RGB and converts it itself)
+		ps = append(ps, rgbColors(b, res.Drawing)...)
 	}
 	return ps
 }

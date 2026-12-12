@@ -13,6 +13,7 @@
 package typeset
 
 import (
+	"github.com/LaPingvino/inquire/canvas"
 	"io/fs"
 	"strings"
 
@@ -100,8 +101,8 @@ type TableLook struct {
 	HeaderPlain bool
 	Padding     *[4]float64
 	Border      float64
-	Rule        *[3]int
-	Fill        *[3]int
+	Rule        *canvas.Ink
+	Fill        *canvas.Ink
 	Cols        []ColWidth
 	// Align are the columns' alignments (AlignDefault: left, or right
 	// in a table read right to left)

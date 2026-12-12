@@ -158,6 +158,16 @@ type Page struct {
 	// SpaceAtTop: a paragraph's space before it is kept at the top of a
 	// page or column too, as office suites keep it
 	SpaceAtTop bool `toml:"space-at-top,omitempty"`
+	// Background is every page's background on a page without a master
+	// (a master has its own): a colour ("#f4efe4", "cmyk(…)") or a linear
+	// gradient ("linear-gradient(180deg, #001d3d, #003566 60%, #000814)",
+	// CSS's form), to the page's edges
+	Background string `toml:"background,omitempty"`
+	// ColorSpace "cmyk" paints the PDF in device CMYK, for a press: CMYK
+	// colours as given, greys and black (InQuire's own black text, its
+	// rules) on the black ink alone, any other RGB colour converted
+	// without a profile; "" or "rgb" as asked (RGB, CMYK where given)
+	ColorSpace string `toml:"color-space,omitempty"`
 	// TitlePage: a page of its own before the text, the title and the
 	// author (meta's) centred on it, not numbered
 	TitlePage bool `toml:"title-page,omitempty"`

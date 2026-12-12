@@ -50,7 +50,11 @@ func (w *writer) shapeStyle(f layout.Frame) string {
 	var a strings.Builder
 	a.WriteString(placeAttrs(f))
 	if f.Background != "" {
-		a.WriteString(` draw:fill="solid" draw:fill-color="` + office.Attr(f.Background) + `"`)
+		if fl := w.fill(f.Background); strings.Contains(fl, `draw:fill="gradient"`) {
+			a.WriteString(strings.Replace(fl, ` fo:background-color=`, ` draw:fill-color=`, 1))
+		} else {
+			a.WriteString(` draw:fill="solid" draw:fill-color="` + office.Solid(f.Background) + `"`)
+		}
 	} else {
 		a.WriteString(` draw:fill="none"`)
 	}

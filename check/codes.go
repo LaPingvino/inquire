@@ -22,6 +22,7 @@ const (
 	CodeOutsideSafe       = "outside_safe_margin"
 	CodePastTrim          = "past_trim"
 	CodeGutter            = "gutter_too_small"
+	CodeRGBColor          = "rgb_color"
 	CodeKeepTooTall       = "keep_too_tall"
 	CodeFrameOnBlankPage  = "frame_on_blank_page"
 	CodeFieldBraces       = "field_braces"
@@ -109,6 +110,7 @@ var Codes = func() map[string]CodeInfo {
 		{CodeOutsideSafe, Warning, "print", "ink between the trim and the safe margin, which a cut may take"},
 		{CodePastTrim, Warning, "print", "a frame running past the trim (and its bleed)"},
 		{CodeGutter, Warning, "kdp", "an inside margin under KDP's least gutter for the page count"},
+		{CodeRGBColor, Warning, "print", "colours a press PDF paints in RGB: the document's (no color-space = \"cmyk\"), its RGB pictures"},
 	} {
 		m[c.Code] = c
 	}

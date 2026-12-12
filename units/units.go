@@ -158,8 +158,13 @@ func Paper(s string) (w, h float64, err error) {
 	return w, h, nil
 }
 
-// Color reads "#rrggbb" or "#rgb"; ok false for anything else.
+// Color reads "#rrggbb" or "#rgb", or a CMYK colour (CMYK) as the RGB
+// that stands for it on a screen; ok false for anything else.
 func Color(s string) (r, g, b uint8, ok bool) {
+	if c, m, y, k, isCMYK := CMYK(s); isCMYK {
+		r, g, b = CMYKToRGB(c, m, y, k)
+		return r, g, b, true
+	}
 	s = strings.TrimPrefix(strings.TrimSpace(s), "#")
 	if len(s) == 3 {
 		s = string([]byte{s[0], s[0], s[1], s[1], s[2], s[2]})
@@ -172,6 +177,95 @@ func Color(s string) (r, g, b uint8, ok bool) {
 		return 0, 0, 0, false
 	}
 	return uint8(v >> 16), uint8(v >> 8), uint8(v), true
+}
+
+// CMYK reads a device CMYK colour: "cmyk(c, m, y, k)" or CSS's
+// "device-cmyk(c m y k)", each ink a percentage ("40%") or a number: a
+// share from 0 to 1, or, when any bare number is over 1, a percentage
+// too (cmyk(0, 60, 100, 0) is cmyk(0%, 60%, 100%, 0%)); c, m, y, k from
+// 0 to 1. ok false for anything else.
+func CMYK(s string) (c, m, y, k float64, ok bool) {
+	s = strings.ToLower(strings.TrimSpace(s))
+	var args string
+	switch {
+	case strings.HasPrefix(s, "cmyk(") && strings.HasSuffix(s, ")"):
+		args = s[len("cmyk(") : len(s)-1]
+	case strings.HasPrefix(s, "device-cmyk(") && strings.HasSuffix(s, ")"):
+		args = s[len("device-cmyk(") : len(s)-1]
+	default:
+		return 0, 0, 0, 0, false
+	}
+	f := strings.FieldsFunc(args, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' })
+	if len(f) != 4 {
+		return 0, 0, 0, 0, false
+	}
+	var v [4]float64
+	pct, bareOver1 := [4]bool{}, false
+	for i, x := range f {
+		if strings.HasSuffix(x, "%") {
+			pct[i], x = true, strings.TrimSuffix(x, "%")
+		}
+		n, err := strconv.ParseFloat(x, 64)
+		if err != nil || n < 0 {
+			return 0, 0, 0, 0, false
+		}
+		v[i] = n
+		bareOver1 = bareOver1 || !pct[i] && n > 1
+	}
+	for i := range v {
+		if pct[i] || bareOver1 {
+			v[i] /= 100
+		}
+		if v[i] > 1 {
+			return 0, 0, 0, 0, false
+		}
+	}
+	return v[0], v[1], v[2], v[3], true
+}
+
+// CMYKToRGB is the RGB that stands for a CMYK colour on a screen (the
+// naive conversion, no profile: a press's colour is the CMYK itself).
+func CMYKToRGB(c, m, y, k float64) (r, g, b uint8) {
+	ch := func(x float64) uint8 { return uint8(math.Round(255 * (1 - x) * (1 - k))) }
+	return ch(c), ch(m), ch(y)
+}
+
+// Fields are s's words split at spaces, a parenthesised group one word
+// however many spaces it holds ("1pt solid cmyk(0, 0, 0, 1)": three).
+func Fields(s string) []string {
+	var out []string
+	depth, start := 0, -1
+	for i, r := range s {
+		switch {
+		case r == '(':
+			depth++
+		case r == ')' && depth > 0:
+			depth--
+		case (r == ' ' || r == '\t' || r == '\n') && depth == 0:
+			if start >= 0 {
+				out = append(out, s[start:i])
+				start = -1
+			}
+			continue
+		}
+		if start < 0 {
+			start = i
+		}
+	}
+	if start >= 0 {
+		out = append(out, s[start:])
+	}
+	return out
+}
+
+// Hex is a colour as "#rrggbb" (a CMYK colour's RGB stand-in), s itself
+// when it is no colour Color reads.
+func Hex(s string) string {
+	r, g, b, ok := Color(s)
+	if !ok {
+		return s
+	}
+	return fmt.Sprintf("#%02x%02x%02x", r, g, b)
 }
 
 // Readable writes a length in points the way a person would: in the

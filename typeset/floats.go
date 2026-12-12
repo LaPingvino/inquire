@@ -49,9 +49,11 @@ type Float struct {
 	// right, bottom, left
 	Gap [4]float64
 	// Fill, Border (its width; 0: none) in BorderColor, Padding inside it
-	Fill        *[3]int
+	Fill        *canvas.Ink
+	// Gradient, when set, fills it instead of Fill
+	Gradient *canvas.Gradient
 	Border      float64
-	BorderColor [3]int
+	BorderColor canvas.Ink
 	Padding     [4]float64 // top, right, bottom, left
 	// Radius rounds its fill's and border's corners
 	Radius float64
@@ -525,8 +527,11 @@ func (p *pdfWriter) drawFloat(f *Float, x, y, w, h float64) {
 	}
 	defer func(was float64) { p.baseline = was }(p.baseline)
 	p.baseline = 0 // (its lines set their own)
-	if f.Fill != nil {
-		p.d.SetFillColor(f.Fill[0], f.Fill[1], f.Fill[2])
+	switch {
+	case f.Gradient != nil:
+		p.d.FillGradient(x, y, w, h, f.Radius, *f.Gradient)
+	case f.Fill != nil:
+		p.d.SetFillInk(*f.Fill)
 		canvas.RoundedRect(p.d, x, y, w, h, f.Radius, "F")
 	}
 	if c, dx, ok := clipper(p.d); ok && !f.NoClip && (f.Image != nil || len(f.Blocks) > 0) {
@@ -573,7 +578,7 @@ func (p *pdfWriter) drawFloat(f *Float, x, y, w, h float64) {
 // drawBorder draws a float's border, if it has one, on d.
 func (p *pdfWriter) drawBorder(f *Float, x, y, w, h float64, d canvas.Drawer) {
 	if f.Border > 0 {
-		d.SetDrawColor(f.BorderColor[0], f.BorderColor[1], f.BorderColor[2])
+		d.SetDrawInk(f.BorderColor)
 		d.SetLineWidth(f.Border)
 		canvas.RoundedRect(d, x+f.Border/2, y+f.Border/2, w-f.Border, h-f.Border, max(f.Radius-f.Border/2, 0), "D")
 	}

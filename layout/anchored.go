@@ -143,6 +143,8 @@ func (l *Layout) Encode() string {
 		if l.Page.SpaceAtTop {
 			b.WriteString("space-at-top = true\n")
 		}
+		kv(&b, "background", l.Page.Background)
+		kv(&b, "color-space", l.Page.ColorSpace)
 		kv(&b, "margin-notes", l.Page.MarginNotes)
 		if l.Page.MarginNoteGap > 0 {
 			kv(&b, "margin-note-gap", Cm(l.Page.MarginNoteGap))
@@ -208,7 +210,8 @@ func (l *Layout) Encode() string {
 func (p Page) empty() bool {
 	return p.Paper == "" && p.Margins == nil && p.Columns == 0 && p.ColumnGap == 0 && p.PageNumbers == nil && !p.SpaceAtTop &&
 		p.FirstNumber == nil && p.NumberFirstPage == nil && !p.MirrorMargins && p.Gutter == 0 && p.MarginNotes == "" &&
-		p.MarginNoteGap == 0 && p.MarginNoteWidth == 0 && !p.Running() && p.Openings == "" && p.NumberFormat == "" && p.PadPages < 2
+		p.MarginNoteGap == 0 && p.MarginNoteWidth == 0 && !p.Running() && p.Openings == "" && p.NumberFormat == "" && p.PadPages < 2 &&
+		p.Background == "" && p.ColorSpace == ""
 }
 
 func sortedMasters(m map[string]*Master) []string {

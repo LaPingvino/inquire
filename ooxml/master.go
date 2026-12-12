@@ -3,10 +3,12 @@ package ooxml
 import (
 	"cmp"
 	"fmt"
+	"math"
 	"path"
 	"regexp"
 	"strings"
 
+	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/internal/office"
 	"github.com/LaPingvino/inquire/layout"
 	"github.com/LaPingvino/inquire/model"
@@ -69,11 +71,49 @@ func (w *writer) masterPara(pw, ph float64) string {
 // masterBackground is the document's w:background for the master's
 // colour ("" when it has none).
 func (w *writer) masterBackground() string {
-	_, m := firstMaster(w.b.Layout)
-	if m == nil || !strings.HasPrefix(m.Background, "#") || len(m.Background) != 7 {
+	bg := ""
+	if _, m := firstMaster(w.b.Layout); m != nil {
+		bg = m.Background
+	} else if lay := w.b.Layout; lay != nil && len(lay.Masters) == 0 {
+		bg = lay.Page.Background // (the page's own)
+	}
+	c := office.Solid(bg)
+	if c == "" {
 		return ""
 	}
-	return `<w:background w:color="` + office.Attr(m.Background[1:]) + `"/>`
+	if strings.HasPrefix(bg, "#") && len(bg) == 7 {
+		c = bg // (as written)
+	}
+	angle, stops, ok := office.Gradient(bg)
+	if !ok {
+		return `<w:background w:color="` + c[1:] + `"/>`
+	}
+	// Word's page gradient: VML's, two colours (its first and last stops)
+	return `<w:background w:color="` + c[1:] + `"><v:background xmlns:v="` + VML + `" id="InQuireBackground" fillcolor="` + c + `">` +
+		fmt.Sprintf(`<v:fill type="gradient" color2="%s" angle="%d" focus="100%%"/>`, stops[len(stops)-1].Color, vmlAngle(angle)) +
+		`</v:background></w:background>`
+}
+
+// pageGradientLosses: a page's gradient of more than two colours, which
+// Word's page background (VML's) cannot hold.
+func pageGradientLosses(b *bundle.Bundle) []string {
+	bg := ""
+	if _, m := firstMaster(b.Layout); m != nil {
+		bg = m.Background
+	} else if b.Layout != nil && len(b.Layout.Masters) == 0 {
+		bg = b.Layout.Page.Background
+	}
+	if _, stops, ok := office.Gradient(bg); ok && len(stops) > 2 {
+		return []string{fmt.Sprintf("the page's gradient has %d colours; a DOCX page background has two (its first and last): "+
+			"kept as a custom property, read back", len(stops))}
+	}
+	return nil
+}
+
+// vmlAngle is a CSS gradient angle as VML v:fill's angle (0: fillcolor
+// at the top, color2 at the foot, as LibreOffice reads it).
+func vmlAngle(css float64) int {
+	return (540 - int(math.Round(css))) % 360
 }
 
 // readMaster reads back what masterHeader and masterBackground wrote:

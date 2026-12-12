@@ -1,6 +1,7 @@
 package render
 
 import (
+	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/inquire/typeset"
 
 	"github.com/LaPingvino/inquire/model"
@@ -22,9 +23,9 @@ func (r *renderer) spans(ins []model.Inline) []typeset.Span {
 }
 
 var (
-	insertColor  = [3]int{0, 110, 40}
-	deleteColor  = [3]int{180, 30, 30}
-	commentColor = [3]int{110, 90, 20}
+	insertColor  = canvas.RGBInk(0, 110, 40)
+	deleteColor  = canvas.RGBInk(180, 30, 30)
+	commentColor = canvas.RGBInk(110, 90, 20)
 )
 
 func withLook(f fmtState, change func(l *typeset.SpanLook)) fmtState {

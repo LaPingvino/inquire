@@ -305,6 +305,7 @@ func (d *Doc) WritePDF(w io.Writer, f PDFFonts) (canvas.Drawing, error) {
 		return canvas.SystemSansFont(r, strings.Contains(style, "B"), d.Lang)
 	})
 	rec.Tag(d.Lang)
+	rec.SetDeviceCMYK(d.Layout.DeviceCMYK)
 	p := &pdfWriter{d: rec, tag: rec.Doc, f: f, doc: d}
 	p.setup()
 	p.prepare()
@@ -1300,11 +1301,11 @@ type style struct {
 	size                       float64
 	bold, italic, mono, strike bool
 	href                       string // where it links to ("": nowhere)
-	color                      [3]int
+	color canvas.Ink
 	rise                       float64 // raised by, in points (a note's number)
 	lead                       float64 // a line's height in sizes (0: leading)
 	underline                  bool
-	bg                         [3]int // the colour behind a paragraph's lines, if hasBg
+	bg canvas.Ink // the colour behind a paragraph's lines, if hasBg
 	hasBg                      bool
 	// fontName is the family asked for ("": the text's face), family its
 	// face in the PDF once found ("": the text's)
@@ -1333,7 +1334,7 @@ type style struct {
 // right, bottom, left) and its corners' radius.
 type highlight struct {
 	on     bool
-	color  [3]int
+	color canvas.Ink
 	pad    [4]float64
 	radius float64
 }
@@ -1494,7 +1495,7 @@ func (p *pdfWriter) pieces(spans []Span, base style) []piece {
 		st.strike = s.Strike
 		st.mono = s.Code
 		if s.Link != "" {
-			st.href, st.color = s.Link, [3]int{26, 13, 171}
+			st.href, st.color = s.Link, canvas.RGBInk(26, 13, 171)
 		}
 		st = spanLooked(st, s.Look)
 		if s.Look != nil && (s.Look.Font != "" || s.Look.Weight > 0) || st.mono != base.mono {
@@ -1535,9 +1536,9 @@ func (p *pdfWriter) pieces(spans []Span, base style) []piece {
 			}
 			// its alt text in grey, [in brackets]
 			alt := st
-			alt.color = [3]int{110, 110, 110}
+			alt.color = canvas.RGBInk(110, 110, 110)
 			if st.href != "" {
-				alt.color = [3]int{26, 13, 171}
+				alt.color = canvas.RGBInk(26, 13, 171)
 			}
 			desc := cmp.Or(strings.TrimSpace(s.Image.Alt), "picture")
 			text := "[" + desc + "]"
@@ -2338,7 +2339,7 @@ func (p *pdfWriter) flowHanging(spans []Span, base style, left, right, hang floa
 				p.drawAnchored(anchored, left+hang, y)
 			}
 			if base.hasBg {
-				p.d.SetFillColor(base.bg[0], base.bg[1], base.bg[2])
+				p.d.SetFillInk(base.bg)
 				p.d.Rect(min(left, left+hang), y, wide-min(left, left+hang), tall, "F")
 			}
 			if baseAt > 0 {
@@ -2592,7 +2593,7 @@ func (p *pdfWriter) highlights(line []piece, x, y, lh float64) {
 			base = p.baseline
 		}
 		top, foot := base-0.78*size-hl.pad[0], base+0.24*size+hl.pad[2]
-		p.d.SetFillColor(hl.color[0], hl.color[1], hl.color[2])
+		p.d.SetFillInk(hl.color)
 		if r := min(hl.radius, (foot-top)/2, w/2); r > 0 {
 			p.d.RoundRect(at, top, w, foot-top, r, "F")
 		} else {
@@ -2769,7 +2770,7 @@ func (p *pdfWriter) draw(pc piece, x, y, lh float64) {
 	defer p.tracked(pc)()
 	p.setFont(pc.face, pc.st)
 	p.faceUsed(pc.face, pc.st.fontStyle())
-	d.SetTextColor(pc.st.color[0], pc.st.color[1], pc.st.color[2])
+	d.SetTextInk(pc.st.color)
 	d.SetXY(x, y-pc.st.rise)
 	// shaped, its text read back as written; right to left turned around
 	switch sh := p.shaper(pc.face, pc.st); {
@@ -2782,7 +2783,7 @@ func (p *pdfWriter) draw(pc piece, x, y, lh float64) {
 	}
 	base := y + lh/2 + 0.3*pc.st.size // gofpdf's baseline in a cell
 	if pc.st.href != "" || pc.st.strike || pc.st.underline {
-		d.SetFillColor(pc.st.color[0], pc.st.color[1], pc.st.color[2])
+		d.SetFillInk(pc.st.color)
 		if pc.st.href != "" || pc.st.underline {
 			d.Rect(x, base+pc.st.size*0.12, pc.w, pc.st.size*0.06, "F")
 		}
@@ -2935,7 +2936,7 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 			mst := body
 			if len(it.Children) > 0 && it.Children[0].Kind == Para {
 				mst = p.looked(body, it.Children[0].Look)
-				mst.bg, mst.hasBg = [3]int{}, false
+				mst.bg, mst.hasBg = canvas.Ink{}, false
 			}
 			p.decor = append(p.decor, func(y float64, rtl bool) {
 				mark := "•"
@@ -3032,7 +3033,7 @@ func (p *pdfWriter) open(typ string) func() {
 func (p *pdfWriter) picture(img *Image, spans []Span, left float64) {
 	width := p.right - left
 	caption := img.Title
-	capSt := style{size: noteSize, italic: true, color: [3]int{90, 90, 90}}
+	capSt := style{size: noteSize, italic: true, color: canvas.RGBInk(90, 90, 90)}
 	href := ""
 	for _, s := range spans {
 		if s.Image == img {
@@ -3059,11 +3060,11 @@ func (p *pdfWriter) picture(img *Image, spans []Span, left float64) {
 		if len(where) > 120 {
 			where = where[:117] + "…"
 		}
-		st := style{size: noteSize, color: [3]int{110, 110, 110}}
+		st := style{size: noteSize, color: canvas.RGBInk(110, 110, 110)}
 		lines := p.lines(p.pieces([]Span{{Text: label, Italic: true}}, st), width-16)
 		srcSt := st
 		if images.IsRemote(img.Src) && safeAddress(img.Src) {
-			srcSt.href, srcSt.color = img.Src, [3]int{26, 13, 171}
+			srcSt.href, srcSt.color = img.Src, canvas.RGBInk(26, 13, 171)
 		}
 		lines = append(lines, p.lines(p.pieces([]Span{{Text: where + " (" + images.Why(pc.err) + ")"}}, srcSt), width-16)...)
 		h := float64(len(lines))*lh + 12

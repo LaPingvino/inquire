@@ -48,7 +48,7 @@ func (w *writer) graphicStyle(f layout.Frame, picture bool) string {
 	}
 	switch {
 	case f.Background != "":
-		a.WriteString(` fo:background-color="` + office.Attr(f.Background) + `"`)
+		a.WriteString(w.fill(f.Background))
 	case !picture && f.Image == "":
 		// without it LibreOffice paints a text frame white over what is
 		// under it (a picture frame, a frame's text)

@@ -57,7 +57,8 @@ type Doc struct {
 	sizePt, size    float64
 	underline       bool
 	render          int
-	draw, fill, txt [3]uint8
+	draw, fill, txt Ink
+	deviceCMYK      bool // every colour painted in device CMYK (SetDeviceCMYK)
 	alpha           float64
 	blend           string
 
@@ -94,7 +95,7 @@ type Doc struct {
 
 // contentState is what a page's content has set: its colours and line width.
 type contentState struct {
-	fill, stroke [3]uint8
+	fill, stroke Ink
 	lw           float64
 	set          bool
 }
@@ -231,12 +232,12 @@ func (d *Doc) ensure(fill, stroke bool) {
 		s.lw = -1
 	}
 	if fill && s.fill != d.fill {
-		p.SetFillRGB(d.fill[0], d.fill[1], d.fill[2])
+		d.setFill(p, d.fill)
 		s.fill = d.fill
 	}
 	if stroke {
 		if s.stroke != d.draw {
-			p.SetStrokeRGB(d.draw[0], d.draw[1], d.draw[2])
+			d.setStroke(p, d.draw)
 			s.stroke = d.draw
 		}
 		if s.lw != d.lineWidth {
@@ -697,7 +698,7 @@ func (d *Doc) cellText(w, h float64, text, align string, link int, linkURL strin
 	colored := d.txt != d.fill
 	if colored {
 		p.Save()
-		p.SetFillRGB(d.txt[0], d.txt[1], d.txt[2])
+		d.setFill(p, d.txt)
 	}
 	base := d.y + dy + .5*h + .3*d.size
 	x := d.x + dx
@@ -715,7 +716,7 @@ func (d *Doc) cellText(w, h float64, text, align string, link int, linkURL strin
 		d.content(false, func() { p.Rect(x*d.k, uy*d.k, uw*d.k, uh*d.k, pdfw.Fill) })
 		if d.record {
 			d.add(Box{X: x * d.k, Y: uy * d.k, W: sw * d.k, H: uh * d.k, Fill: true,
-				FillColor: rgbaOf(d.txt), Paint: d.paint()})
+				FillColor: d.txt.rgba(), Paint: d.paint()})
 		}
 	}
 	if colored {
@@ -749,7 +750,7 @@ func (d *Doc) show(x, y float64, text string, width float64) {
 		if d.record && d.render != 3 && d.render != 7 {
 			d.add(Text{X: x * d.k, Y: y * d.k, Font: f.key, Size: d.sizePt,
 				Width: (width + d.ws*float64(strings.Count(text, " ")) + d.cs*float64(utf8.RuneCountInString(text))) * d.k,
-				Color: rgbaOf(d.txt), Paint: d.paint(), Text: fromCP1252(text)})
+				Color: d.txt.rgba(), Paint: d.paint(), Text: fromCP1252(text)})
 		}
 		return
 	}
@@ -764,7 +765,7 @@ func (d *Doc) show(x, y float64, text string, width float64) {
 			}
 			d.add(Text{X: at * d.k, Y: y * d.k, Font: key, Size: d.sizePt,
 				Width: (run.width*d.size/1000 + d.cs*float64(len(run.glyphs))) * d.k,
-				Color: rgbaOf(d.txt), Paint: d.paint(), Text: run.text})
+				Color: d.txt.rgba(), Paint: d.paint(), Text: run.text})
 		}
 		at += run.width*d.size/1000 + d.cs*float64(len(run.glyphs))
 	}
@@ -871,7 +872,7 @@ func (d *Doc) line(x1, y1, x2, y2 float64) {
 			x, y, w, h = x1, y1-lw/2, x2-x1, lw
 		}
 		k := d.k
-		d.add(Box{X: x * k, Y: y * k, W: w * k, H: h * k, Fill: true, FillColor: rgbaOf(d.draw), Paint: d.paint()})
+		d.add(Box{X: x * k, Y: y * k, W: w * k, H: h * k, Fill: true, FillColor: d.draw.rgba(), Paint: d.paint()})
 	}
 }
 
@@ -895,8 +896,8 @@ func (d *Doc) Rect(x, y, w, h float64, style string) {
 	d.content(false, func() { d.cur().Rect(x*d.k, y*d.k, w*d.k, h*d.k, paint) })
 	if d.record {
 		k := d.k
-		d.add(Box{X: x * k, Y: y * k, W: w * k, H: h * k, Fill: paint&pdfw.Fill != 0, FillColor: rgbaOf(d.fill),
-			Stroke: paint&pdfw.Stroke != 0, StrokeColor: rgbaOf(d.draw), LineWidth: d.lineWidth * k, Paint: d.paint()})
+		d.add(Box{X: x * k, Y: y * k, W: w * k, H: h * k, Fill: paint&pdfw.Fill != 0, FillColor: d.fill.rgba(),
+			Stroke: paint&pdfw.Stroke != 0, StrokeColor: d.draw.rgba(), LineWidth: d.lineWidth * k, Paint: d.paint()})
 	}
 }
 
@@ -939,8 +940,8 @@ func (d *Doc) RoundRect(x, y, w, h, r float64, style string) {
 		p.PaintPath(paint)
 	})
 	if d.record {
-		d.add(Box{X: X, Y: Y, W: W, H: H, Radius: R, Fill: paint&pdfw.Fill != 0, FillColor: rgbaOf(d.fill),
-			Stroke: paint&pdfw.Stroke != 0, StrokeColor: rgbaOf(d.draw), LineWidth: d.lineWidth * k, Paint: d.paint()})
+		d.add(Box{X: X, Y: Y, W: W, H: H, Radius: R, Fill: paint&pdfw.Fill != 0, FillColor: d.fill.rgba(),
+			Stroke: paint&pdfw.Stroke != 0, StrokeColor: d.draw.rgba(), LineWidth: d.lineWidth * k, Paint: d.paint()})
 	}
 }
 
@@ -1203,7 +1204,7 @@ func (d *Doc) Text(x, y float64, text string) {
 	colored := d.txt != d.fill
 	if colored {
 		p.Save()
-		p.SetFillRGB(d.txt[0], d.txt[1], d.txt[2])
+		d.setFill(p, d.txt)
 	}
 	d.show(x, y, text, d.GetStringWidth(text))
 	if colored {
@@ -1226,31 +1227,33 @@ func (d *Doc) Ln(h float64) {
 // fills and strokes.
 // The fill and stroke colours and the line width are set in the page's
 // content at once, as gofpdf set them.
-func (d *Doc) SetTextColor(r, g, b int) { d.txt = rgb8(r, g, b) }
-func (d *Doc) SetFillColor(r, g, b int) {
-	d.fill = rgb8(r, g, b)
+func (d *Doc) SetTextColor(r, g, b int) { d.txt = RGBInk(r, g, b) }
+func (d *Doc) SetFillColor(r, g, b int) { d.SetFillInk(RGBInk(r, g, b)) }
+func (d *Doc) SetDrawColor(r, g, b int) { d.SetDrawInk(RGBInk(r, g, b)) }
+
+// SetTextInk, SetFillInk and SetDrawInk set the colours of text, fills
+// and strokes as inks: RGB, or device CMYK.
+func (d *Doc) SetTextInk(c Ink) { d.txt = c }
+func (d *Doc) SetFillInk(c Ink) {
+	d.fill = c
 	if p := d.cur(); p != nil && d.err == nil {
-		p.SetFillRGB(d.fill[0], d.fill[1], d.fill[2])
-		d.state().fill = d.fill
+		d.setFill(p, c)
+		d.state().fill = c
 	}
 }
-func (d *Doc) SetDrawColor(r, g, b int) {
-	d.draw = rgb8(r, g, b)
+func (d *Doc) SetDrawInk(c Ink) {
+	d.draw = c
 	if p := d.cur(); p != nil && d.err == nil {
-		p.SetStrokeRGB(d.draw[0], d.draw[1], d.draw[2])
-		d.state().stroke = d.draw
+		d.setStroke(p, c)
+		d.state().stroke = c
 	}
 }
 
-// GetTextColor, GetFillColor and GetDrawColor are the colours.
-func (d *Doc) GetTextColor() (int, int, int) { return int(d.txt[0]), int(d.txt[1]), int(d.txt[2]) }
-func (d *Doc) GetFillColor() (int, int, int) { return int(d.fill[0]), int(d.fill[1]), int(d.fill[2]) }
-func (d *Doc) GetDrawColor() (int, int, int) { return int(d.draw[0]), int(d.draw[1]), int(d.draw[2]) }
-
-func rgb8(r, g, b int) [3]uint8 {
-	c := func(v int) uint8 { return uint8(min(max(v, 0), 255)) }
-	return [3]uint8{c(r), c(g), c(b)}
-}
+// GetTextColor, GetFillColor and GetDrawColor are the colours (a CMYK
+// one's RGB stand-in).
+func (d *Doc) GetTextColor() (int, int, int) { return int(d.txt.R), int(d.txt.G), int(d.txt.B) }
+func (d *Doc) GetFillColor() (int, int, int) { return int(d.fill.R), int(d.fill.G), int(d.fill.B) }
+func (d *Doc) GetDrawColor() (int, int, int) { return int(d.draw.R), int(d.draw.G), int(d.draw.B) }
 
 // SetLineWidth sets the strokes' width; GetLineWidth is it.
 func (d *Doc) SetLineWidth(w float64) {
