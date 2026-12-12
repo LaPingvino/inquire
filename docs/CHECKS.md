@@ -204,3 +204,62 @@ Designed, not built:
   cover's lower right, 0.25in from the trim and the spine; ink there is
   warned unless `[check] barcode = false` (the cover has its own).
 * **Least page count** (24) and **trim sizes** KDP takes.
+
+## `inquire test`: golden assertions on the laid-out document
+
+`check` says what may be wrong; `inquire test` says whether the
+document is still what it was meant to be: it lays the document out and
+holds it to a small TOML file of assertions, one line each, exit 1 when
+one fails. Laying out is deterministic (the same files give the same
+pages), so it belongs in CI beside the build:
+
+```
+inquire test guide.dj                       # guide.test.toml beside it, if any
+inquire test guide.dj --spec ci/guide.toml
+inquire test guide.dj --json                # every assertion: name, ok, detail, page
+```
+
+```
+ok   pages 40-52: 48 pages
+ok   no empty pages
+FAIL "Single tickets" on page 12: it is on page 13
+ok   text inside the margins
+FAIL no check warnings or errors, none of cell_overflow: warning cell_overflow #fares: page 12: column 3 …
+3 passed, 2 failed
+```
+
+The file (`guide.test.toml` beside `guide.dj`, `test.toml` in a
+document folder, or `--spec`):
+
+```toml
+pages = "40-52"          # the page count: "48", "40-52", "40-" (at least), "-52" (at most)
+empty-pages = false      # (the default) a page with nothing in its text fails;
+                         # one left blank on purpose (a recto start, padding) passes
+margins = true           # (the default) every line, row, picture and caption of the text
+slack = "0.5pt"          # inside the page's margins, give or take this
+
+[[text]]
+page = 1                 # a page (from 1, as check and render --report count: a title
+contains = ["Lisbon"]    # page not counted), "last", -1 (from the end), "3-5" (on one of
+lacks = ["TODO"]         # them); left out: anywhere
+
+[[text]]
+page = "12-13"
+contains = ["Single tickets", "Cacilhas €1.40"]
+
+[check]
+profile = "layout"       # check under a profile (else the document's [check] profile)
+fail-on = "warning"      # the least severity that fails: error (the default), warning,
+                         # info, none
+deny = ["cell_overflow", "svg_labels"]   # these fail whatever their severity
+allow = ["sparse_page"]                  # these never do
+```
+
+Without a file, the defaults run: no empty pages, the text inside the
+margins, no check errors. Strings are matched on the text drawn on the
+page with spaces and line breaks taken as one (a phrase may wrap), and
+also with none (a word drawn in pieces). The margins are the document's
+page margins (`mirror-margins` and `gutter` taken in); notes, frames and
+running heads, which stand in the margins by design, are not held to
+them. A document's `[check]` (`ignore`, `error`, `min-fill`,
+`sparse-pages`) applies as in `check`.

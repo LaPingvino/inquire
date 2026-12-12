@@ -47,6 +47,12 @@ releases before it are described by their tags' messages.)
   `header_at_foot`, `widow_line`, `orphan_line` (keeps that could not be
   held) and `sparse_page` (`[check] min-fill`, `sparse-pages`).
   `render.Result.Lines` is the trace they are read from.
+- `inquire test DOC [--spec spec.toml]`: golden assertions on the
+  laid-out document from a small TOML file (`DOC.test.toml` by default):
+  page count range, strings present or absent on given pages, no empty
+  pages, the text inside the margins, no check problems of a severity
+  (with codes denied or allowed). Deterministic, exit 1 on a failure,
+  `--json` (docs/CHECKS.md).
 - Pictures in `check`: `svg_labels` (an SVG's text overlapping other
   text in it, or cut off by its viewBox: a map's labels, measured in the
   font they print in, once a picture with its pages), `picture_shrunk` (a
