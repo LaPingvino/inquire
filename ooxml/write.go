@@ -130,7 +130,7 @@ func WriteLosses(b *bundle.Bundle) []string {
 	out := slices.Concat(office.ChainLosses(b, patchable(b), true), office.MarginLosses(b, patchable(b)),
 		office.RunningLosses(b, hasRegions(b), patchable(b)), office.TurnLosses(b), render.WritingLineLosses(b),
 		office.ClipLosses(b.Layout, `written as DrawingML's vertOverflow="overflow"; LibreOffice cuts it at the frame's edges all the same`),
-		office.ColorLosses(b, "DOCX"), pageGradientLosses(b))
+		office.ColorLosses(b, "DOCX"), pageGradientLosses(b), office.BoxLosses(b.Styles, "DOCX"))
 	if office.HasMainFlow(b.Layout) && len(office.Sections(b, b.Styles)) > 1 {
 		out = append(out, "the text runs in a frame chain: its sections (parts, recto and verso starts, openings) are not written")
 	}

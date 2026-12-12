@@ -162,7 +162,7 @@ func WriteLosses(b *bundle.Bundle) []string {
 	return slices.Concat(office.ChainLosses(b, patched, false), office.MarginLosses(b, patched), office.RunningLosses(b, regions, patched),
 		office.TurnLosses(b), render.WritingLineLosses(b),
 		office.ClipLosses(b.Layout, "an ODF frame cuts its text at its edges (kept as a custom property, read back)"),
-		office.ColorLosses(b, "ODT"))
+		office.ColorLosses(b, "ODT"), office.BoxLosses(b.Styles, "ODT"))
 }
 
 func (w *writer) useStyle(fam, name string) {

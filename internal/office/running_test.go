@@ -75,3 +75,18 @@ func TestRunningPartOnDiv(t *testing.T) {
 		t.Errorf("read back: %v, notes %q", out[0].Attr, notes)
 	}
 }
+
+// A character style's padding and radius are said lost to the office
+// format's shading (kept in a custom property); a background alone is not.
+func TestBoxLosses(t *testing.T) {
+	b, err := bundle.Parse("+++\n[styles.character.Pill]\nbackground = \"#D22630\"\npadding = \"1pt 6pt\"\nradius = \"6pt\"\n" +
+		"[styles.character.Mark]\nbackground = \"#ffff00\"\n+++\n[a]{.Pill} [b]{.Mark}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := BoxLosses(b.Styles, "DOCX")
+	if len(got) != 1 || !strings.Contains(got[0], "character style Pill") || !strings.Contains(got[0], "radius 6pt") ||
+		!strings.Contains(got[0], "inquire:box:Pill") {
+		t.Errorf("losses: %q", got)
+	}
+}

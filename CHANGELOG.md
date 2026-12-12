@@ -35,6 +35,14 @@ releases before it are described by their tags' messages.)
   overwriting the heading's). ODT and DOCX keep it on that first block,
   read back there (it was dropped, said, as its block's text no longer
   matched).
+- `convert` to ODT and DOCX says a pill's loss (finding 096's "square
+  native pills"): a character style's padding and radius are drawn
+  square and tight, as a run's shading, kept in `inquire:box:Style` and
+  read back as before, but no longer silently. A rounded inline shape
+  (ODF `draw:rect` with `draw:corner-radius`, checked rounded in
+  LibreOffice; Word's inline `roundRect` text box) was not taken: it takes
+  the text out of its line (no wrap, no character style, dropped by
+  readers that skip text boxes) (docs/DESIGN.md §4.1).
 
 ## [0.15.0] - 2026-12-12
 

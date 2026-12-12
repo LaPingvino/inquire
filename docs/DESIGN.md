@@ -823,7 +823,7 @@ header-bold = true
 | `letter-spacing` (`"3pt"`, negative tightens) | `w:spacing w:val` in `w:rPr` (twips) | `fo:letter-spacing` | room after each character (PDF `Tc`), measured into line breaking; not in joined Arabic |
 | `background` | `w:shd` (a character style's and a span's in `w:rPr`) | `fo:background-color` (a character style's and a span's in `style:text-properties`) | box behind the block; on a character style or a span, a box behind its text (as tall as its letters, one a line it runs over) |
 | `padding` (one to four lengths, CSS order; a number is points) | a character style's: none, kept as the custom property `inquire:box:Style` ("1pt 4pt; 6pt", with the radius), read back; a table style's: `w:tblCellMar` | a character style's: as DOCX; a table style's: each cell's `fo:padding` | a character style's: room around its text inside its background, the left and right taken into the line (a pill); a box broken over lines closes on each with its padding and rounded ends (CSS's `box-decoration-break: clone`), as LibreOffice and Word draw a character background line by line (they have no padding or radius: kept as the custom property); a table style's: its cells' room inside their borders |
-| `radius` | none: kept with the padding (`inquire:box:Style`) | as DOCX | a character style's background box's corners rounded |
+| `radius` | none: kept with the padding (`inquire:box:Style`), the run's shading square; `convert` says it | as DOCX | a character style's background box's corners rounded |
 | `align` (left, center, right, justify) | `w:jc` | `fo:text-align` | alignment (justify sets as left) |
 | `space-before`, `space-after` | `w:spacing before/after` | `fo:margin-top/bottom` | gaps (at a page's top: §5, `space-at-top`) |
 | `leading` | `w:spacing line` exact (size × leading; at least that in a paragraph holding a picture) | `fo:line-height` exact (the same; `style:line-height-at-least` with a picture) | line height: size × leading |
@@ -838,6 +838,18 @@ header-bold = true
 | `lang` (a style's language, BCP 47; a block's `lang=` over it, the document's under) | `w:lang` in `w:rPr` | `fo:language`, `fo:country`, `fo:script` (one equal to the document's dropped on reading) | the language hyphenation goes by |
 | `page-break-before` | `w:pageBreakBefore` | `fo:break-before="page"` | new page/frame |
 | `outline-level` | `w:outlineLvl` | `style:default-outline-level` | headings only make the PDF outline **[designed: by level]** |
+
+A pill in ODT and DOCX stays a run's shading, square and tight. Neither
+format can round or pad a run's background. ODF's `draw:rect` with
+`draw:corner-radius`, anchored as a character, and Word's inline
+`roundRect` text box would draw a rounded pill (the ODF one checked in
+LibreOffice).
+But they take the text out of its line: it cannot wrap (a pill over two
+lines), it loses its character style (the style's colour no longer
+reaches the box), and readers that skip text boxes drop the text itself.
+Losing the corners is the smaller loss (principle 7). The padding and
+radius are kept in `inquire:box:Style` and read back, and `convert` says
+the loss.
 
 Lengths take `pt`, `cm`, `mm`, `in`, `px` (1/96 in); a bare number is
 points. Colours are `#rrggbb` (or `#rgb`), or a press's inks as

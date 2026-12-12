@@ -1,6 +1,7 @@
 package office
 
 import (
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -154,6 +155,38 @@ func BoxMarks(s *style.Sheet, tables bool) []Prop {
 				}
 			}
 		}
+	}
+	return out
+}
+
+// BoxLoss is the Lossy line for a character style's box (BoxLosses).
+const BoxLoss = "a character style's background box (a pill's padding and rounded corners) is drawn square and tight " +
+	"around its text, as a run's shading: kept as a custom property, read back"
+
+// BoxLosses say the character styles whose background box (a pill: its
+// padding, its rounded corners) an office document draws square and
+// tight around the text, as a run's shading is: Word and LibreOffice have
+// no padding or radius for it. A rounded inline shape holding the text
+// would look the part, but it takes the text out of the line (no wrap,
+// no style of its own, lost by readers that skip text boxes), so the
+// shading stays and the box is kept in a custom property (BoxMarks).
+func BoxLosses(s *style.Sheet, format string) []string {
+	var out []string
+	for _, n := range s.Names(style.Character) {
+		p := s.Get(style.Character, n)
+		if p == nil || !s.Own[style.Character][n] || p.Padding == nil && p.Radius == nil {
+			continue
+		}
+		var what []string
+		if p.Padding != nil {
+			what = append(what, "padding "+string(*p.Padding))
+		}
+		if p.Radius != nil {
+			what = append(what, "radius "+style.Pt(*p.Radius))
+		}
+		out = append(out, fmt.Sprintf("character style %s: its background is drawn square and tight around the text in %s "+
+			"(Word and LibreOffice give a run's shading no padding or rounded corners); %s kept as the custom property %s, read back",
+			n, format, strings.Join(what, ", "), style.BoxMarkProp(style.Character, n)))
 	}
 	return out
 }
