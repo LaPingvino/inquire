@@ -1,0 +1,162 @@
+package layoutcheck
+
+import (
+	"bytes"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/check"
+	"github.com/LaPingvino/inquire/render"
+)
+
+// run lays src out and reports on it under the settings.
+func run(t *testing.T, src string, files map[string][]byte, s check.Settings) []check.Problem {
+	t.Helper()
+	b, err := bundle.Parse(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range files {
+		b.Files[k] = v
+	}
+	res, err := render.PDF(b, &bytes.Buffer{}, render.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Run(res, s)
+}
+
+// has is the first problem of a code (nil: none).
+func has(ps []check.Problem, code string) *check.Problem {
+	for i := range ps {
+		if ps[i].Code == code {
+			return &ps[i]
+		}
+	}
+	return nil
+}
+
+var layoutProfile = check.Settings{Profile: "layout"}
+
+const lorem = "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore " +
+	"magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat."
+
+// A heading whose keep with the next block is switched off, pushed to a
+// page's foot, is said with its page and box; before a table it is
+// table_apart; with the keep on (the default) nothing is said.
+func TestHeadingAtFoot(t *testing.T) {
+	doc := func(keep, after string) string {
+		return fmt.Sprintf(`+++
+[layout.page]
+paper = "288pt×288pt"
+margins = "36pt"
+page-numbers = false
+[styles.paragraph.Gap]
+based-on = "Body"
+space-after = "170pt"
+[styles.paragraph.Heading3]
+based-on = "Normal"
+bold = true
+keep-with-next = %s
++++
+{.Gap}
+Spacer.
+
+### Single tickets
+
+%s
+`, keep, after)
+	}
+	table := "| Route | Price |\n|---|---|\n| Trafaria | €1.50 |\n| Cacilhas | €1.40 |\n"
+	ps := run(t, doc("false", table), nil, layoutProfile)
+	p := has(ps, CodeTableApart)
+	if p == nil || p.Page != 1 || p.Box == nil || p.Box.Y < 150 || !strings.Contains(p.Message, "Single tickets") {
+		t.Errorf("no table_apart on page 1: %+v", ps)
+	}
+	ps = run(t, doc("false", lorem+"\n\n"+lorem), nil, layoutProfile)
+	if p := has(ps, CodeHeadingAtFoot); p == nil || p.Page != 1 {
+		t.Errorf("no heading_at_foot on page 1: %+v", ps)
+	}
+	if ps := run(t, doc("true", table), nil, layoutProfile); has(ps, CodeTableApart) != nil || has(ps, CodeHeadingAtFoot) != nil {
+		t.Errorf("kept, yet said: %+v", ps)
+	}
+	if ps := run(t, doc("false", table), nil, check.Settings{}); has(ps, CodeTableApart) != nil {
+		t.Errorf("said without the layout profile: %+v", ps)
+	}
+	if ps := run(t, doc("false", table), nil, check.Settings{Profile: "print"}); has(ps, CodeTableApart) == nil {
+		t.Errorf("the print profile does not take in layout's: %+v", ps)
+	}
+}
+
+// A table's header row alone at a page's foot (its first row too tall
+// to go with it) is said, and the row taller than a page too.
+func TestHeaderAtFoot(t *testing.T) {
+	ps := run(t, `+++
+[layout.page]
+paper = "288pt×200pt"
+margins = "18pt 36pt"
+page-numbers = false
++++
+| Route | Notes |
+|---|---|
+| Trafaria | `+lorem+" "+lorem+` |
+| Cacilhas | €1.40 |
+`, nil, layoutProfile)
+	if p := has(ps, CodeHeaderAtFoot); p == nil || p.Page != 1 {
+		t.Errorf("no header_at_foot on page 1: %+v", ps)
+	}
+	if p := has(ps, CodeCellOverflow); p == nil || !strings.Contains(p.Message, "tall, a page holds") {
+		t.Errorf("the row taller than a page is not said: %+v", ps)
+	}
+}
+
+// Widows and orphans a page too short for them cannot keep are said.
+func TestWidowOrphan(t *testing.T) {
+	ps := run(t, `+++
+[layout.page]
+paper = "288pt×66pt"
+margins = "18pt 36pt"
+page-numbers = false
+[styles.paragraph.Body]
+based-on = "Normal"
+widows = 3
+orphans = 3
++++
+`+lorem+"\n", nil, layoutProfile)
+	if has(ps, CodeOrphan) == nil || has(ps, CodeWidow) == nil {
+		t.Errorf("no orphan_line and widow_line: %+v", ps)
+	}
+}
+
+// A page filled under min-fill (not the last, nor one allowed) is
+// sparse.
+func TestSparsePage(t *testing.T) {
+	src := "+++\n[layout.page]\npaper = \"288pt×288pt\"\n+++\nShort.\n\n{.PageBreak}\n" + lorem + "\n\n{.PageBreak}\nEnd.\n"
+	ps := run(t, src, nil, layoutProfile)
+	if p := has(ps, CodeSparsePage); p == nil || p.Page != 1 {
+		t.Fatalf("no sparse_page on page 1: %+v", ps)
+	}
+	for _, p := range ps {
+		if p.Code == CodeSparsePage && p.Page == 3 {
+			t.Error("the last page is said sparse")
+		}
+	}
+	if ps := run(t, src, nil, check.Settings{Profile: "layout", SparsePages: []int{1}}); has(ps, CodeSparsePage) != nil {
+		t.Errorf("sparse-pages = [1] does not allow it: %+v", ps)
+	}
+	if ps := run(t, src, nil, check.Settings{Profile: "layout", MinFill: 0.05}); has(ps, CodeSparsePage) != nil {
+		t.Errorf("min-fill = 0.05 does not allow it: %+v", ps)
+	}
+}
+
+// A cell's word wider than its column (a declared width) is said once a
+// column, with its pages; every check says it, no profile needed.
+func TestCellOverflow(t *testing.T) {
+	ps := run(t, "{columns=\"1cm 5cm\"}\n| Supercalifragilistic | b |\n|---|---|\n| Expialidocious | y |\n", nil, check.Settings{})
+	p := has(ps, CodeCellOverflow)
+	if p == nil || p.Page != 1 || !strings.Contains(p.Message, "Supercalifragilistic") || !strings.Contains(p.Message, "2 cells") {
+		t.Errorf("no cell_overflow: %+v", ps)
+	}
+}

@@ -208,6 +208,10 @@ type Layout struct {
 	// PadTo, over 1, pads the document with blank pages to a multiple of
 	// it (a book's signatures: 4, 8, 16), the title page counted
 	PadTo int
+	// Trace, if set, is told each line of the flowing text (its notes',
+	// its cells' and floats' too) where it is drawn, what it is and
+	// where in its block (trace.go)
+	Trace func(Trace)
 	// Begun is told the page (from 1) a block with Tell set starts on,
 	// and whether it starts at the top of the page's first frame
 	Begun func(b *Block, n int, top bool)

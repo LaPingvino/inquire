@@ -105,7 +105,10 @@ type gridCell struct {
 }
 
 // grid lays out a grid's rows, each a line of the text (a row goes on to
-// the next page or column whole).
+// the next page or column whole); its header rows are kept with the row
+// under them and drawn again at the top of each page it goes on to.
+//
+//nolint:gocyclo,funlen // the rows laid out, then emitted
 func (p *pdfWriter) grid(b *Block, left float64) {
 	g := b.Grid
 	if g == nil || len(g.Rows) == 0 {
@@ -113,6 +116,11 @@ func (p *pdfWriter) grid(b *Block, left float64) {
 	}
 	widths := gridWidths(g, p.right-left)
 	under := map[int][2]int{} // columns a merged cell over has: rows left, span
+	type laidRow struct {
+		cells []gridCell
+		h     float64
+	}
+	var rows []laidRow
 	for ri, row := range g.Rows {
 		closeRow := p.open("TR")
 		var cells []gridCell
@@ -157,11 +165,42 @@ func (p *pdfWriter) grid(b *Block, left float64) {
 				h = max(h, g.Heights[ri].H)
 			}
 		}
-		p.emit(h, nil, func(top float64) {
-			for _, gc := range cells {
-				p.drawGridCell(gc, top, h)
+		rows = append(rows, laidRow{cells, h})
+	}
+	heads := min(g.Header, len(rows))
+	flowing := p.collect == nil && !p.fixed
+	emitRow := func(ri int, repeat bool) {
+		r := rows[ri]
+		p.traceHere(Trace{Kind: TraceRow, Row: ri, Rows: len(rows), Header: ri < heads, Repeat: repeat})
+		p.emit(r.h, nil, func(top float64) {
+			if repeat { // drawn again: an artifact, read once
+				art := p.tag.Artifacts(true)
+				was := p.tag.SetStruct(nil)
+				defer func() { p.tag.SetStruct(was); p.tag.Artifacts(art) }()
+			}
+			for _, gc := range r.cells {
+				if repeat {
+					gc.el, gc.c.Box = nil, ""
+				}
+				p.drawGridCell(gc, top, r.h)
 			}
 		})
+	}
+	headH := 0.0
+	for _, r := range rows[:heads] {
+		headH += r.h
+	}
+	for ri := range rows {
+		if flowing && heads > 0 && ri == 0 && len(rows) > heads { // the header with the first row under it
+			p.keep(headH + rows[heads].h)
+		}
+		if flowing && heads > 0 && ri >= heads && !p.atTop && p.y+rows[ri].h > p.limit()+0.01 {
+			p.advance(false) // on the next page, its header again first
+			for hi := range heads {
+				emitRow(hi, true)
+			}
+		}
+		emitRow(ri, false)
 	}
 }
 

@@ -16,6 +16,40 @@ releases before it are described by their tags' messages.)
   its run or automatic style, which neither wrote before); padding and
   radius, which neither format says, ride along as the custom property
   `inquire:box:Style` and read back. Checked in LibreOffice.
+- Simple tables in the PDF print in the body's paragraph style with
+  their table style over it (`[styles.table.X]` font, size, colour,
+  weight; before, a fixed 11pt whatever the styles said), its `padding`
+  (new on table styles; DOCX `w:tblCellMar`, ODT each cell's padding),
+  `border` (`none` for none) and `header-bold`. `columns="3cm 30% 1*
+  auto"` on a simple table sets its columns' widths (a length, a share of
+  the text's width, a weight of what is left), kept as given (asked wider
+  than the text: narrower in proportion, said); DOCX writes them with a
+  fixed layout, ODT as column styles, both read back. Columns as wide as
+  their text keep their widest word whole while they can.
+- A table's header row (simple and grid tables) is kept with the row
+  under it and drawn again at the top of every page the table goes on to
+  (an artifact in the tagged PDF).
+- `keep-together` and `keep-with-next` work on tables (their own, or
+  their table style's): kept together, a table goes whole to the next
+  page when it fits on one, else it is split with its header repeated
+  and `keep_too_tall` said; a heading before a table goes with its header
+  and first row. DOCX: every row `w:cantSplit` and the paragraphs of the
+  rows `w:keepNext` (a style's keeps as `inquire:keep:Style`); ODT:
+  `style:may-break-between-rows="false"` and `fo:keep-with-next` on the
+  table's style; both read back (Word's `w:cantSplit` alone is not taken
+  for a keep).
+- Layout report: `check` says what laying out did, each finding with its
+  page and (`--json`) its box: `cell_overflow` (a cell's word broken to
+  fit its column, a row taller than a page), `text_outside` (a line past
+  its column), `picture_shrunk` always; under the new `layout` profile
+  (which `print` and `kdp` take in) `heading_at_foot`, `table_apart`
+  (a heading or caption on another page than its table),
+  `header_at_foot`, `widow_line`, `orphan_line` (keeps that could not be
+  held) and `sparse_page` (`[check] min-fill`, `sparse-pages`).
+  `render.Result.Lines` is the trace they are read from.
+- ODT reads table styles (their keeps, and the padding and border it
+  writes as `inquire:box:table:Style`); before, an ODT's table styles
+  were not read at all.
 - `low_contrast` (warning): text whose colour is under WCAG's 4.5:1
   against its background: a style's colour on its own background, a span's
   own colours, a colour on the white page with no background behind it.

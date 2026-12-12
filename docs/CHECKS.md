@@ -54,9 +54,55 @@ an error, `--ignore` drops it.
 | `field_braces` | warning | a running head or foot (`[page] header`, `footer`…) with `{page}`, `{section}`… in single braces: printed as written; `{{page}}` is the field |
 | `keep_too_tall` | warning | a block kept together (`keep-together`) taller than a page: it is split where it must, its widows and orphans kept |
 | `low_contrast` | warning | text whose colour is too close to what it is drawn on, under WCAG 2's 4.5:1: a paragraph or character style's colour on its own background (white text on a pale pill), a span's own `color`/`background`, a style's or span's colour on the white page when it has no background (white text with nothing behind it); with a page master that has a background of its own the white-page case is not said |
+| `cell_overflow` | warning | a table cell's content wider than its column: a word broken to fit, a picture wider than it; once a column of a table, with how many cells, their rows and pages; a row taller than a page (it runs past the page's foot: a row does not break); a table's columns asked wider than the text all together (set narrower in proportion) |
+| `text_outside` | warning | a line running past its column (a picture in it wider than the column, a word that cannot break): how far, on which page |
+| `picture_shrunk` | warning | a picture asked wider (`width=`) than its column, or taller than a page: set smaller, by how much, on which page |
 | `unknown_check_code` | warning | a code in `--error`, `--ignore` or `[check]` that check does not have |
 | `unknown_profile` | warning | a check profile that does not exist |
 | `check_setting` | warning | a `[check]` setting that cannot be read |
+
+## Layout: what laying out did
+
+`check` lays the document out (as it does for `overflow`) and reads the
+lines as laid out: what was drawn where, what each line is (a
+paragraph's line *n* of *m*, a heading's, a table's row, its header row
+drawn again on a page it goes on to, a picture, a caption) and the
+block it is of. From those it says what layout did, each finding with
+its page (the text's, from 1: a title page not counted, as `render
+--report` counts) and, with `--json`, its box (`"page"`, `"box": {"x",
+"y", "w", "h"}` in points from the page's top left). `cell_overflow`,
+`text_outside` and `picture_shrunk` (above) are said by every check:
+something does not fit, and is printed otherwise than written. How the
+pages broke is the `layout` profile's (below), which `print` and `kdp`
+take in:
+
+| Code | Profile | Severity | Means |
+|---|---|---|---|
+| `heading_at_foot` | layout | warning | a heading alone at the foot of a page (or a column), what follows it on the next: its `keep-with-next` was off, or could not be held |
+| `table_apart` | layout | warning | a heading or caption (style `Caption`, or `{numbering=table}`/`figure`) right before a table on another page than its first rows, or a caption right after one on another than its last |
+| `header_at_foot` | layout | warning | a table's header row alone at a page's foot, its first row on the next (a first row too tall to go with it) |
+| `orphan_line` | layout | warning | a paragraph split with fewer lines at a page's foot than its `orphans`: layout could not keep them (a page too short) |
+| `widow_line` | layout | warning | a paragraph split with fewer lines at a page's top than its `widows` |
+| `sparse_page` | layout | warning | a page whose text fills less than `[check] min-fill` (0.3) of its text area: not the last page, a page left blank, nor one `[check] sparse-pages` allows |
+
+```
+inquire check --profile layout guide.dj            # how the pages broke too
+inquire check --profile layout --strict guide.dj   # and fail on any of it (exit 1)
+inquire check --profile layout --json guide.dj     # with pages and boxes
+```
+
+```toml
+[check]
+profile = "layout"
+min-fill = 0.25           # a page under a quarter full is sparse
+sparse-pages = [12, 31]   # these may be (a chapter ending short, a map's page)
+```
+
+The layout profile is a profile, not a flag of its own: it switches on
+heavier checks by name as `print` does, `[check] profile` carries it
+with the document, and `--strict` makes its warnings fail.
+`render` does not print these (it prints what it drew otherwise than
+asked); `check` does.
 
 ## Settings: the flags and `[check]`
 
@@ -72,13 +118,15 @@ The same settings travel with the document, in layout.toml's `[check]`
 
 ```toml
 [check]
-profile = "kdp"          # print | kdp
+profile = "kdp"          # layout | print | kdp
 strict = true
 ignore = ["font_stand_in"]
 error = ["missing_asset"]
 bleed = "0.125in"        # the page is the trim and this much past it on each side
 safe = "0.25in"          # how far inside the trim ink stays (default: the profile's)
 dpi = 300                # the least resolution of a picture as placed
+min-fill = 0.3           # layout: how full a page must be not to be sparse
+sparse-pages = [3]       # layout: pages that may be sparse
 ```
 
 A flag given is over the setting it names (`--strict=false` too; a list
@@ -96,6 +144,7 @@ anyway, for overflow) and looks at what is drawn.
 
 | Code | Profile | Severity | Means |
 |---|---|---|---|
+| (layout's) | print | warning | `print` and `kdp` take in the `layout` profile's checks (Layout, above) |
 | `low_resolution` | print | warning | a picture under the profile's resolution (`dpi`, 300) at the size it is placed; a vector picture (SVG, EMF/WMF) has none |
 | `in_bleed` | print | warning | art (a filled frame, a picture) reaching the trim that stops short of the page's edge in the bleed, or runs to the edge of a page with no bleed (a cut may leave a white hairline) |
 | `outside_safe_margin` | print | warning | ink between the trim and the safe margin, which a cut may take: per side, with the pages and how far |

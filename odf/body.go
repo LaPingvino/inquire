@@ -593,8 +593,23 @@ func (r *reader) table(e *office.Node) (item, bool) {
 		return item{}, false
 	}
 	tb := &model.Block{Kind: model.Table, Header: true}
-	if s := e.Get(Table, "style-name"); s != "" && s != "Table" && r.named["table/"+s] != nil {
+	s := e.Get(Table, "style-name")
+	if a := r.auto("table/" + s); a != nil { // its own keeps, under its named style
+		var own style.Props
+		readTableKeeps(a.Child(Style, "table-properties"), &own)
+		if own.KeepTogether != nil {
+			tb.Attr.Set("keep-together", strconv.FormatBool(*own.KeepTogether))
+		}
+		if own.KeepWithNext != nil {
+			tb.Attr.Set("keep-with-next", strconv.FormatBool(*own.KeepWithNext))
+		}
+		s = a.Get(Style, "parent-style-name")
+	}
+	if s != "" && s != "Table" && r.named["table/"+s] != nil {
 		tb.Attr.Classes = []string{office.StyleName(s)}
+	}
+	if cols := r.columnWidths(e); cols != "" && !evenColumns(cols) {
+		tb.Attr.Set("columns", cols) // (even columns: a table as wide as its text, as any)
 	}
 	it := item{kind: "table", block: tb}
 	for _, tr := range rows {
@@ -614,6 +629,17 @@ func (r *reader) table(e *office.Node) (item, bool) {
 		tb.Rows = append(tb.Rows, row)
 	}
 	return it, true
+}
+
+// evenColumns reports whether a table's columns' widths are all one.
+func evenColumns(cols string) bool {
+	ws := strings.Fields(cols)
+	for _, w := range ws {
+		if w != ws[0] {
+			return false
+		}
+	}
+	return true
 }
 
 func (r *reader) cell(tc *office.Node) (*pstate, bool) {

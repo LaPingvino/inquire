@@ -80,6 +80,9 @@ type Result struct {
 	// Blank are the pages (from 1) left blank: to start a block on a
 	// recto or verso, or to pad the count ([page] pad-pages)
 	Blank []int
+	// Lines are the document's lines as laid out, in the order drawn
+	// (lines.go): what layout did, for check's layout report
+	Lines []Line
 	run   *running
 }
 
@@ -228,6 +231,8 @@ func PDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
 	doc.Layout.Cut = func(n int) { res.Cut = append(res.Cut, n) }
 	var placed boxes
 	doc.Layout.Placed = placed.placed
+	traced := &lines{r: r}
+	doc.Layout.Trace = traced.trace
 	fonts := notosans.Fonts()
 	if o.Fonts != nil {
 		fonts = *o.Fonts
@@ -244,6 +249,7 @@ func PDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
 	}
 	res.Drawing = d
 	res.Boxes = placed.rounded()
+	res.Lines = traced.list
 	r.blankFrames(warned.warn)
 	r.braces(warned.warn)
 	res.Warnings = warned.list
@@ -359,6 +365,8 @@ type renderer struct {
 	// set as characters that a paragraph has a place for
 	frameBlocks  map[string]*model.Block
 	inlineFrames map[string]bool
+	// from is the block each typeset block was lowered from
+	from map[*typeset.Block]*model.Block
 }
 
 // PageSize is the document's paper, in points: layout.toml's, styles'
@@ -772,6 +780,14 @@ func (r *renderer) labelled(b *model.Block) []model.Inline {
 // (a tagged PDF's /Lang).
 func (r *renderer) block(b *model.Block, def string) []*typeset.Block {
 	pbs := r.lowered(b, def)
+	if r.from == nil {
+		r.from = map[*typeset.Block]*model.Block{}
+	}
+	for _, pb := range pbs {
+		if r.from[pb] == nil {
+			r.from[pb] = b
+		}
+	}
 	r.tell(b, pbs)
 	if n := b.Attr.Get("margin-note"); n != "" && len(pbs) > 0 && (b.Kind == model.Para || b.Kind == model.Heading) {
 		note := &typeset.Block{Kind: typeset.Para, Spans: r.spans(djot.ParseInlines(n)), Look: r.look(&model.Block{}, "MarginNote")}
@@ -870,7 +886,7 @@ func (r *renderer) lowered(b *model.Block, def string) []*typeset.Block {
 		}
 		return []*typeset.Block{{Kind: typeset.Code, Text: b.Text, Look: r.look(b, "Code")}}
 	case model.Table:
-		t := &typeset.Block{Kind: typeset.Table, Look: r.blockLook(b)}
+		t := &typeset.Block{Kind: typeset.Table, Look: r.tableKeeps(b, r.blockLook(b)), TableLook: r.tableLook(b, def)}
 		for _, row := range b.Rows {
 			var cells [][]typeset.Span
 			for _, c := range row {

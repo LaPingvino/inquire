@@ -218,7 +218,7 @@ func (r *reader) styles(root *office.Node) {
 	}
 	for _, k := range sortedKeys(r.named) {
 		s := r.named[k]
-		fam := map[string]string{"paragraph": style.Paragraph, "text": style.Character}[s.Get(Style, "family")]
+		fam := map[string]string{"paragraph": style.Paragraph, "text": style.Character, "table": style.Table}[s.Get(Style, "family")]
 		name := r.styleName(fam, s.Get(Style, "name"))
 		if fam == "" {
 			continue
@@ -244,7 +244,7 @@ func (r *reader) styles(root *office.Node) {
 		if p.Next == name {
 			p.Next = ""
 		}
-		if mark := r.props[style.BoxMarkProp(name)]; fam == style.Character && mark != "" {
+		if mark := r.props[style.BoxMarkProp(fam, name)]; (fam == style.Character || fam == style.Table) && mark != "" {
 			style.ReadBoxMark(&p, mark) // a pill's padding and radius, which run shading cannot say
 		}
 		if mark := r.props[style.LeadingMarkProp(name)]; fam == style.Paragraph && mark != "" {

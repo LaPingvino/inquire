@@ -9,6 +9,8 @@ import (
 	"github.com/BurntSushi/toml"
 
 	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/model"
+	"github.com/LaPingvino/inquire/style"
 	"github.com/LaPingvino/inquire/units"
 )
 
@@ -90,4 +92,16 @@ func Margins(top, right, bottom, left float64) string {
 		return box[0]
 	}
 	return strings.Join(box, " ")
+}
+
+// ColumnWidths are a simple table's columns' widths in points as its
+// columns= asks them, in the text's width on the document's page (nil:
+// it asks none).
+func ColumnWidths(b *bundle.Bundle, s *style.Sheet, tb *model.Block, cols int) []float64 {
+	spec := tb.Attr.Get("columns")
+	if spec == "" || cols == 0 {
+		return nil
+	}
+	pw, _, m := Page(b, s)
+	return units.ColumnsIn(units.Columns(spec), cols, pw-m[1]-m[3])
 }

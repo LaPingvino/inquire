@@ -379,6 +379,18 @@ func textBackground(p *style.Props) string {
 	return ` fo:background-color="` + office.Attr(*p.Background) + `"`
 }
 
+// readTableKeeps reads a table's keeps from its style:table-properties.
+func readTableKeeps(t *office.Node, p *style.Props) {
+	if v := t.Get(Style, "may-break-between-rows"); v != "" {
+		b := v == "false"
+		p.KeepTogether = &b
+	}
+	if v := t.Get(FO, "keep-with-next"); v != "" {
+		b := v == "always"
+		p.KeepWithNext = &b
+	}
+}
+
 // readProps reads a style's paragraph and text properties.
 func readProps(n *office.Node, p *style.Props) {
 	pp, tp := n.Child(Style, "paragraph-properties"), n.Child(Style, "text-properties")
@@ -396,6 +408,9 @@ func readProps(n *office.Node, p *style.Props) {
 	}
 	if bg := tp.Get(FO, "background-color"); pp == nil && tp != nil && bg != "" && bg != "transparent" {
 		p.Background = &bg // a text style's (a span's) background
+	}
+	if t := n.Child(Style, "table-properties"); t != nil {
+		readTableKeeps(t, p)
 	}
 	if v := n.Get(Style, "default-outline-level"); v != "" {
 		if l, err := strconv.Atoi(v); err == nil {
@@ -427,6 +442,9 @@ func styleXML(fam, name string, p *style.Props, display string, xname func(fam, 
 	b.WriteString(">")
 	if fam == style.Paragraph {
 		b.WriteString(paraPropsXML(p))
+	}
+	if a := tableKeepAttrs(p); fam == style.Table && a != "" {
+		b.WriteString("<style:table-properties" + a + "/>")
 	}
 	if fam != style.Table {
 		a := propsAttrs(p, true)

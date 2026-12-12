@@ -6,7 +6,8 @@ import "github.com/LaPingvino/inquire/units"
 // document, kept with it (docs/CHECKS.md). The command's flags override
 // each setting they give.
 type Check struct {
-	// Profile names heavier checks to run: "print", "kdp" ("" none)
+	// Profile names heavier checks to run: "layout", "print", "kdp"
+	// ("" none)
 	Profile string `toml:"profile,omitempty"`
 	// Strict: a warning fails check too (exit 1)
 	Strict bool `toml:"strict,omitempty"`
@@ -21,4 +22,10 @@ type Check struct {
 	Bleed units.Length `toml:"bleed,omitempty"`
 	Safe  units.Length `toml:"safe,omitempty"`
 	DPI   int          `toml:"dpi,omitempty"`
+	// MinFill is how full a page's text area must be not to be a sparse
+	// page (0–1; 0: 0.3), SparsePages the pages that may be (a page
+	// before a chapter that ends short, a picture's page): the layout
+	// profile's sparse_page
+	MinFill     float64 `toml:"min-fill,omitempty"`
+	SparsePages []int   `toml:"sparse-pages,omitempty"`
 }

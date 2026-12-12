@@ -261,6 +261,35 @@ The [grant]{.Term #grant-word} runs until 2027.
   them; an unedited one keeps its source bytes.
 * `[]{frame=Name}`, an empty span, is where a paragraph sets a frame
   anchored as a character (§5.0): in its line, pushed by its tabs.
+* **Simple tables** (pipe tables) take `{.Style columns="3cm 30% 1* auto"
+  keep-together=true keep-with-next=true}` on the line above: a table
+  style (else `Table`), the columns' widths (a length, a share of the
+  text's width, a weight of what is left, or `auto`: as wide as its text
+  needs), and keeps. The PDF sets its cells in the body's paragraph style
+  with the table style's text over it (font, size, colour, weight…), its
+  padding (`padding`, 4pt by default), `border` (`none`: no rules) and
+  `header-bold`; widths given are kept (asked wider than the text all
+  together, set narrower in proportion), a cell's text wraps in its
+  column, a word wider than its column is broken and said
+  (`cell_overflow`); a row goes whole to the next page, the header row
+  is kept with the first row under it and drawn again at the top of each
+  page the table goes on to (DOCX `w:tblHeader`, ODT
+  `table:table-header-rows`). `keep-together` (its own, or its table
+  style's) keeps the rows on one page when they fit on one (taller than
+  a page: split, its header repeated, said `keep_too_tall`); a heading
+  before a table goes with its header and first row. DOCX: widths as
+  `w:gridCol`/`w:tcW` with `w:tblLayout` fixed, keep-together as every
+  row `w:cantSplit` and the paragraphs of all rows but the last
+  `w:keepNext` (keep-with-next: the last row's too), read back from that
+  pattern only (`w:cantSplit` alone is not a keep); a table style's keeps,
+  which Word's cannot hold, as the custom property `inquire:keep:Style`,
+  its padding as `w:tblCellMar`. ODT: widths as column styles, keeps as
+  `style:may-break-between-rows="false"` and `fo:keep-with-next` on the
+  table's (or its style's) `style:table-properties`, padding on each
+  cell, the table style's padding and border also as
+  `inquire:box:table:Style`. Even columns read back as none (any word
+  processor's table is even by default); a share or a weight is written
+  as the length it comes to on the page and reads back so.
 * **Grid tables.** A table whose cells hold blocks (several paragraphs,
   pictures, merged cells, a look of their own), and an office table
   without a header row, is nested divs: `::: {table=grid columns="1.6cm
@@ -273,7 +302,9 @@ The [grant]{.Term #grant-word} runs until 2027.
   borders, shading, padding, the table style: `::: TableGrid {table=grid}`,
   whose border rules the cells that have none of their own); a table
   nested in a cell is a grid in the cell's div; a table with a shaded
-  cell is a grid, not a pipe table. The PDF lays its rows out as tall as
+  cell is a grid, not a pipe table. Its header rows are kept with the
+  row under them and drawn again on each page it goes on to, and its
+  keeps are a simple table's. The PDF lays its rows out as tall as
   their tallest cell (or their height), a merged cell keeping its
   columns in the rows under it.
   For the passthrough a grid is one unit: unedited it keeps its bytes,
@@ -707,7 +738,7 @@ keep-with-next = true
 italic = true
 color = "#225588"
 
-[table.Grid]                # DOCX/ODT; the PDF's tables keep their own look [designed]
+[table.Grid]                # its cells' text, padding, border, keeps (§3.3, simple tables)
 border = "0.5pt #888888"
 header-bold = true
 ```

@@ -52,6 +52,8 @@ type Block struct {
 	Rows  [][][]Span
 	// Headless: a table whose first row is no header
 	Headless bool
+	// TableLook is a Table's look (its table style's): nil, the PDF's own
+	TableLook *TableLook
 	// ID is a heading's anchor (a link to #id goes to it; "" if none)
 	ID string
 	// Lang is the block's language where it is not the document's (a
@@ -84,6 +86,33 @@ type Block struct {
 	Float *Float
 	// Grid is a CellTable block's table (grid.go)
 	Grid *Grid
+}
+
+// TableLook is how a simple table (Table) prints: its cells' text in
+// Cell's look over the body text's, its header row bold (unless
+// HeaderPlain), Padding inside each cell's border (top, right, bottom,
+// left), its rules Border wide in Rule's colour (Border < 0: none), its
+// header row on Fill, and its columns Cols wide: a width in points, a
+// share of the text's width (Pct, 0–1), a share of what is left after
+// those (Share, a weight), or (all 0) as wide as their text needs.
+type TableLook struct {
+	Cell        *Look
+	HeaderPlain bool
+	Padding     *[4]float64
+	Border      float64
+	Rule        *[3]int
+	Fill        *[3]int
+	Cols        []ColWidth
+	// Align are the columns' alignments (AlignDefault: left, or right
+	// in a table read right to left)
+	Align []Align
+}
+
+// ColWidth is a table column's width as the document asks it: Pt
+// points, Pct of the text's width, or Share of what is left (none:
+// as its text needs).
+type ColWidth struct {
+	Pt, Pct, Share float64
 }
 
 // Span is text in one format, a line break, a footnote, a picture or a

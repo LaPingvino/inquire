@@ -43,8 +43,11 @@ func (p *Padding) Box() units.Box {
 // BoxMark is a character style's padding and radius as a custom
 // property keeps them in an office file ("1pt 4pt; 6pt"), "" when it has
 // neither.
+//
+// A table style's border goes third ("2pt 5pt; ; 0.5pt #888888"): ODF's
+// table styles have no borders of their cells (each cell carries them).
 func BoxMark(p *Props) string {
-	if p.Padding == nil && p.Radius == nil {
+	if p.Padding == nil && p.Radius == nil && p.Border == nil {
 		return ""
 	}
 	pad, r := "", ""
@@ -54,18 +57,30 @@ func BoxMark(p *Props) string {
 	if p.Radius != nil {
 		r = Pt(*p.Radius)
 	}
+	if p.Border != nil {
+		return pad + "; " + r + "; " + *p.Border
+	}
 	return pad + "; " + r
 }
 
 // BoxMarkProp is the custom property keeping a character style's box
-// (BoxMark).
-func BoxMarkProp(name string) string { return "inquire:box:" + name }
+// (BoxMark); a table style's is "inquire:box:table:Name".
+func BoxMarkProp(fam, name string) string {
+	if fam == Table {
+		return "inquire:box:table:" + name
+	}
+	return "inquire:box:" + name
+}
 
 // ReadBoxMark sets the padding and radius a mark keeps.
 func ReadBoxMark(p *Props, mark string) {
 	pad, r, ok := strings.Cut(mark, ";")
 	if !ok {
 		return
+	}
+	r, border, _ := strings.Cut(r, ";")
+	if border = strings.TrimSpace(border); border != "" {
+		p.Border = &border
 	}
 	if pad = strings.TrimSpace(pad); pad != "" {
 		if _, err := units.ParseBox(pad); err == nil {
@@ -77,4 +92,41 @@ func ReadBoxMark(p *Props, mark string) {
 		v := units.Length(l)
 		p.Radius = &v
 	}
+}
+
+// TableKeepMark is a table style's keeps as a custom property keeps
+// them in a Word file ("together", "next", "together next"; "" none).
+func TableKeepMark(p *Props) string {
+	var ks []string
+	if p.KeepTogether != nil && *p.KeepTogether {
+		ks = append(ks, "together")
+	}
+	if p.KeepWithNext != nil && *p.KeepWithNext {
+		ks = append(ks, "next")
+	}
+	return strings.Join(ks, " ")
+}
+
+// TableKeepMarkProp is the custom property keeping a table style's keeps.
+func TableKeepMarkProp(name string) string { return "inquire:keep:" + name }
+
+// ReadTableKeepMark sets the keeps a mark keeps.
+func ReadTableKeepMark(p *Props, mark string) {
+	t := true
+	for _, k := range strings.Fields(mark) {
+		switch k {
+		case "together":
+			p.KeepTogether = &t
+		case "next":
+			p.KeepWithNext = &t
+		}
+	}
+}
+
+// TableText are a table style's properties that are its cells' text's:
+// font, size, line, weight, slant, colour…
+func TableText(p Props) Props {
+	return Props{Font: p.Font, Size: p.Size, Leading: p.Leading, LineHeight: p.LineHeight, Weight: p.Weight,
+		Bold: p.Bold, Italic: p.Italic, Underline: p.Underline, Strike: p.Strike, LetterSpacing: p.LetterSpacing,
+		Mono: p.Mono, Color: p.Color}
 }

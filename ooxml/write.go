@@ -310,7 +310,8 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 	pkgRels.id(relDoc, "word/document.xml", false)
 	pkgRels.id(relCore, "docProps/core.xml", false)
 	pkgRels.id(relApp, "docProps/app.xml", false)
-	props := slices.Concat(office.Props(b), office.LeadingMarks(w.sheet), office.WidowsMarks(w.sheet), office.BoxMarks(w.sheet),
+	props := slices.Concat(office.Props(b), office.LeadingMarks(w.sheet), office.WidowsMarks(w.sheet),
+		office.BoxMarks(w.sheet, false), office.TableKeepMarks(w.sheet),
 		office.RunningOut(b, w.sheet))
 	if ink {
 		props = append(props, office.Prop{Name: inkProp, Value: inkColor})

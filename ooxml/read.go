@@ -236,7 +236,10 @@ func (r *reader) readStyles(data []byte) {
 			p = style.Over(defaults, p)
 			p.BasedOn, p.Next = r.styleRef(si.basedOn), r.styleRef(si.n.Child(W, "next").Get(W, "val"))
 		}
-		if mark := r.props[style.BoxMarkProp(si.id)]; fam == style.Character && mark != "" {
+		if mark := r.props[style.TableKeepMarkProp(si.id)]; fam == style.Table && mark != "" {
+			style.ReadTableKeepMark(&p, mark) // a table style's keeps, which Word's cannot say
+		}
+		if mark := r.props[style.BoxMarkProp(fam, si.id)]; fam == style.Character && mark != "" {
 			style.ReadBoxMark(&p, mark) // a pill's padding and radius, which run shading cannot say
 		}
 		if mark := r.props[style.LeadingMarkProp(si.id)]; fam == style.Paragraph && mark != "" {
@@ -278,6 +281,7 @@ func (r *reader) styleProps(si *styleInfo, fam string) style.Props {
 	if fam == style.Table {
 		if tp := si.n.Child(W, "tblPr"); tp != nil {
 			p.Border = readBorder(tp)
+			p.Padding = readCellMar(tp)
 		}
 		for _, c := range si.n.Children(W, "tblStylePr") {
 			if c.Get(W, "type") == "firstRow" {
