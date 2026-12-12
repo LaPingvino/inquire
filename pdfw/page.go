@@ -22,6 +22,7 @@ type Page struct {
 	fonts   map[string]int // resource names used: font
 	xobjs   map[string]bool
 	gs      map[string]bool
+	shades  []string // the shadings' dictionaries, named Sh1, Sh2, … on the page
 	annots  []*Annot
 	// tagged content: the structure elements of the page's marked
 	// content, by MCID
@@ -81,6 +82,60 @@ func (p *Page) SetFillRGB(r, g, b uint8) { p.op("%s rg", rgb(r, g, b)) }
 
 // SetStrokeRGB sets the stroke colour.
 func (p *Page) SetStrokeRGB(r, g, b uint8) { p.op("%s RG", rgb(r, g, b)) }
+
+// SetFillCMYK and SetStrokeCMYK set a device CMYK colour, 0–1 an ink.
+func (p *Page) SetFillCMYK(c, m, y, k float64) { p.op("%s k", cmyk(c, m, y, k)) }
+func (p *Page) SetStrokeCMYK(c, m, y, k float64) {
+	p.op("%s K", cmyk(c, m, y, k))
+}
+
+func cmyk(c, m, y, k float64) string {
+	return fmt.Sprintf("%.4g %.4g %.4g %.4g", c, m, y, k)
+}
+
+// AxialShading paints the clip (a path made the clip, within Save and
+// Restore) with a linear gradient from (x0, y0) to (x1, y1) (top left
+// origin, y down): stops at offsets (0–1, rising) of colours in space
+// ("DeviceRGB": 3 channels each, 0–1; "DeviceCMYK": 4), extended past
+// both ends.
+func (p *Page) AxialShading(space string, x0, y0, x1, y1 float64, offsets []float64, colors [][]float64) {
+	if len(offsets) < 2 || len(offsets) != len(colors) {
+		return
+	}
+	arr := func(c []float64) string {
+		s := make([]string, len(c))
+		for i, v := range c {
+			s[i] = num(v)
+		}
+		return "[" + strings.Join(s, " ") + "]"
+	}
+	fn := func(a, b []float64) string {
+		return "<< /FunctionType 2 /Domain [0 1] /C0 " + arr(a) + " /C1 " + arr(b) + " /N 1 >>"
+	}
+	// the line runs from the first stop to the last (the function's 0 to 1)
+	a, b := offsets[0], offsets[len(offsets)-1]
+	if b <= a {
+		b = a + 1e-6
+	}
+	f := fn(colors[0], colors[1])
+	if len(colors) > 2 { // a stitching function: one piece between each two stops
+		var fs, bounds, encode []string
+		for i := 0; i+1 < len(colors); i++ {
+			fs = append(fs, fn(colors[i], colors[i+1]))
+			encode = append(encode, "0 1")
+			if i > 0 {
+				bounds = append(bounds, num((offsets[i]-a)/(b-a)))
+			}
+		}
+		f = "<< /FunctionType 3 /Domain [0 1] /Functions [" + strings.Join(fs, " ") + "] /Bounds [" +
+			strings.Join(bounds, " ") + "] /Encode [" + strings.Join(encode, " ") + "] >>"
+	}
+	sx, sy := x0+(x1-x0)*a, y0+(y1-y0)*a
+	ex, ey := x0+(x1-x0)*b, y0+(y1-y0)*b
+	p.shades = append(p.shades, fmt.Sprintf("<< /ShadingType 2 /ColorSpace /%s /Coords [%s %s %s %s] /Function %s /Extend [true true] >>",
+		space, num(sx), num(p.y(sy)), num(ex), num(p.y(ey)), f))
+	p.op("/Sh%d sh", len(p.shades))
+}
 
 // SetFillGray and SetStrokeGray set a grey, 0 black to 1 white.
 func (p *Page) SetFillGray(g float64)   { p.op("%.3f g", g) }
@@ -466,6 +521,15 @@ func (w *writer) page(p *Page, parent int, gs map[string]int) {
 		res.WriteString(" /ExtGState <<")
 		for _, n := range sortedKeys(p.gs) {
 			fmt.Fprintf(&res, " /%s %s", n, ref(gs[n]))
+		}
+		res.WriteString(" >>")
+	}
+	if len(p.shades) > 0 {
+		res.WriteString(" /Shading <<")
+		for i, sh := range p.shades {
+			o := w.alloc()
+			w.obj(o, sh)
+			fmt.Fprintf(&res, " /Sh%d %s", i+1, ref(o))
 		}
 		res.WriteString(" >>")
 	}

@@ -151,9 +151,14 @@ func TestMasthead(t *testing.T) {
 		t.Errorf("the second line (%.2f) is not under the first (%.2f)", vol.Y, crest.Y)
 	}
 	// the body's first paragraph keeps its space before it at the top
+	// (space-at-top; without it too: set on the paragraph itself, at the
+	// document's start)
 	body := get("Body")
-	off := mastheadTexts(t, strings.Replace(masthead, "space-at-top = true\n", "", 1))
-	if d := body.Y - find(off, "Body").Y; math.Abs(d-6) > 0.1 {
-		t.Errorf("the space before at the top is %.2fpt, want 6pt", d)
+	for _, edit := range [][2]string{{"space-at-top = true\n", ""}, {"", ""}} {
+		kept := mastheadTexts(t, strings.Replace(masthead, edit[0], edit[1], 1))
+		none := mastheadTexts(t, strings.Replace(strings.Replace(masthead, edit[0], edit[1], 1), "{space-before=6pt}\n", "", 1))
+		if d := find(kept, "Body").Y - find(none, "Body").Y; math.Abs(d-6) > 0.1 || find(kept, "Body").Y != body.Y {
+			t.Errorf("%q: the space before at the top is %.2fpt, want 6pt", edit[0], d)
+		}
 	}
 }

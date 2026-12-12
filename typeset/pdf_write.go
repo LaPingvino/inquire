@@ -305,6 +305,7 @@ func (d *Doc) WritePDF(w io.Writer, f PDFFonts) (canvas.Drawing, error) {
 		return canvas.SystemSansFont(r, strings.Contains(style, "B"), d.Lang)
 	})
 	rec.Tag(d.Lang)
+	rec.SetDeviceCMYK(d.Layout.DeviceCMYK)
 	p := &pdfWriter{d: rec, tag: rec.Doc, f: f, doc: d}
 	p.setup()
 	p.prepare()
@@ -441,8 +442,14 @@ type pdfWriter struct {
 	baseline float64
 	tabStart func(i int) float64
 	// topGap is the space before the next line at the top of a frame,
-	// kept there (Layout.SpaceAtTop)
-	topGap float64
+	// kept there (Layout.SpaceAtTop, keptAtTop); keepGap: the gap being
+	// put is kept at a page's or column's top (keptAtTop); gapCarry is
+	// such a gap put at the foot of one, put again over the line if it
+	// goes on to the next; flowed: a line of the flowing text is laid out
+	topGap   float64
+	keepGap  bool
+	gapCarry float64
+	flowed   bool
 	// reach is how far under the next line's top what is anchored to it
 	// reaches (footLine.reach)
 	reach float64
@@ -956,9 +963,39 @@ func (p *pdfWriter) gap(h float64) {
 	switch {
 	case !p.atTop:
 		p.y += h
-	case p.doc.Layout.SpaceAtTop && !p.fixed:
+		if p.keepGap && !p.fixed {
+			p.gapCarry += h
+		}
+	case (p.doc.Layout.SpaceAtTop || p.keepGap) && !p.fixed:
 		p.topGap += h // put over the first line, wherever the frame's top turns out to be
 	}
+}
+
+// gapTop puts the gap before a block: none at a page's or column's top
+// (nor a container's first block's), unless the layout keeps space there
+// (Layout.SpaceAtTop) or the block asks for it (keptAtTop).
+func (p *pdfWriter) gapTop(look *Look, def float64, first bool) {
+	keep := p.keptAtTop(look)
+	if first && !keep && !p.spaceAtTop() {
+		return
+	}
+	p.keepGap = keep
+	p.gap(gapBefore(look, def))
+	p.keepGap = false
+}
+
+// keptAtTop reports whether the flowing text keeps a block's space before
+// it at the top of a page or column, as print layout and word processors
+// do: at the document's start and after a break the document asks for
+// (Look.Break: page-break-before, a {.PageBreak}, frame-break), and,
+// wherever the block lands, when the space is set on the block itself
+// (Look.KeepSpace). A block a page break of the flow's own pushes over
+// loses it: the collapse of ordinary flow (docs/DESIGN.md §4).
+func (p *pdfWriter) keptAtTop(look *Look) bool {
+	if p.fixed || p.collect != nil || p.measuring || look == nil || look.SpaceBefore == nil || *look.SpaceBefore <= 0 {
+		return false
+	}
+	return look.KeepSpace || look.Break != BreakNone || !p.flowed
 }
 
 // emit lays out a line h high where the text has got to, on the next
@@ -1033,7 +1070,7 @@ func (p *pdfWriter) emit(h float64, refs []*note, draw func(y float64)) {
 	p.y += h
 	p.atTop = false
 	if !p.fixed {
-		p.pageFresh = false
+		p.pageFresh, p.flowed = false, true
 	}
 	p.placeNotes(news)
 }
@@ -1052,9 +1089,9 @@ func (p *pdfWriter) makeRoom(h float64, news []*note) {
 		p.advance(false)
 	}
 	if p.atTop && !p.fixed {
-		p.y += p.topGap
+		p.y += p.topGap + p.gapCarry
 	}
-	p.topGap = 0
+	p.topGap, p.gapCarry = 0, 0
 }
 
 // markStart sets the mark told with the next line laid out; a mark not
@@ -1264,11 +1301,11 @@ type style struct {
 	size                       float64
 	bold, italic, mono, strike bool
 	href                       string // where it links to ("": nowhere)
-	color                      [3]int
+	color canvas.Ink
 	rise                       float64 // raised by, in points (a note's number)
 	lead                       float64 // a line's height in sizes (0: leading)
 	underline                  bool
-	bg                         [3]int // the colour behind a paragraph's lines, if hasBg
+	bg canvas.Ink // the colour behind a paragraph's lines, if hasBg
 	hasBg                      bool
 	// fontName is the family asked for ("": the text's face), family its
 	// face in the PDF once found ("": the text's)
@@ -1297,7 +1334,7 @@ type style struct {
 // right, bottom, left) and its corners' radius.
 type highlight struct {
 	on     bool
-	color  [3]int
+	color canvas.Ink
 	pad    [4]float64
 	radius float64
 }
@@ -1400,8 +1437,9 @@ type piece struct {
 	// read with a soft hyphen after it, the word going on
 	broken bool
 	// pad: room inside a span's background box (its padding), w wide,
-	// nothing drawn
-	pad bool
+	// nothing drawn; padEnd: the box's end's (its right in text read
+	// left to right), else its start's
+	pad, padEnd bool
 	// hyphen: the line ends inside its word, at a hyphenation point: its
 	// text ends with the hyphen drawn, read as a soft hyphen
 	hyphen bool
@@ -1457,7 +1495,7 @@ func (p *pdfWriter) pieces(spans []Span, base style) []piece {
 		st.strike = s.Strike
 		st.mono = s.Code
 		if s.Link != "" {
-			st.href, st.color = s.Link, [3]int{26, 13, 171}
+			st.href, st.color = s.Link, canvas.RGBInk(26, 13, 171)
 		}
 		st = spanLooked(st, s.Look)
 		if s.Look != nil && (s.Look.Font != "" || s.Look.Weight > 0) || st.mono != base.mono {
@@ -1498,9 +1536,9 @@ func (p *pdfWriter) pieces(spans []Span, base style) []piece {
 			}
 			// its alt text in grey, [in brackets]
 			alt := st
-			alt.color = [3]int{110, 110, 110}
+			alt.color = canvas.RGBInk(110, 110, 110)
 			if st.href != "" {
-				alt.color = [3]int{26, 13, 171}
+				alt.color = canvas.RGBInk(26, 13, 171)
 			}
 			desc := cmp.Or(strings.TrimSpace(s.Image.Alt), "picture")
 			text := "[" + desc + "]"
@@ -1555,7 +1593,7 @@ func (p *pdfWriter) pieces(spans []Span, base style) []piece {
 		}
 		flush()
 		if st.hl.on && st.hl.pad[1] > 0 && (i+1 == len(spans) || spanHighlight(spans[i+1], base) != st.hl) {
-			out = append(out, piece{pad: true, st: st, w: st.hl.pad[1]})
+			out = append(out, piece{pad: true, padEnd: true, st: st, w: st.hl.pad[1]})
 		}
 	}
 	// a space between words read right to left in their face (a cell of
@@ -1922,9 +1960,21 @@ func (p *pdfWriter) linesAt(ps []piece, widthAt func(i int) float64) [][]piece {
 	var line []piece
 	w := 0.0
 	width := widthAt(0)
+	// a span's background box broken over lines closes on each with its
+	// padding and rounded ends (CSS's box-decoration-break: clone, as a
+	// word processor draws a character background line by line): the
+	// line's end gets the box's end padding, the next line's start, if
+	// the box goes on there, its start padding (carry)
+	var carry *highlight
 	end := func() {
 		for len(line) > 0 && line[len(line)-1].space {
 			line = line[:len(line)-1]
+		}
+		carry = nil
+		if n := len(line); n > 0 && clonesEnd(line[n-1]) {
+			last := line[n-1]
+			line = append(line, piece{pad: true, padEnd: true, st: last.st, w: last.st.hl.pad[1], off: last.off + pieceSize(last)})
+			carry = &last.st.hl
 		}
 		if lv != nil {
 			line = p.visual(line, lv)
@@ -1934,6 +1984,13 @@ func (p *pdfWriter) linesAt(ps []piece, widthAt func(i int) float64) [][]piece {
 		width = widthAt(len(lines))
 	}
 	for i := 0; i < len(ps); {
+		if carry != nil && !ps[i].space { // the box going on from the line before: its start padding
+			if pc := ps[i]; !pc.brk && !pc.pad && pc.st.hl == *carry && carry.pad[3] > 0 {
+				line = append(line, piece{pad: true, st: pc.st, w: carry.pad[3], off: pc.off})
+				w += carry.pad[3]
+			}
+			carry = nil
+		}
 		if ps[i].brk {
 			end()
 			i++
@@ -1977,14 +2034,16 @@ func (p *pdfWriter) linesAt(ps []piece, widthAt func(i int) float64) [][]piece {
 		for ; j < len(ps) && !ps[j].space && !ps[j].brk && !ps[j].tab; j++ {
 			ww += ps[j].w
 		}
-		if w+ww <= width+fits || len(line) == 0 && ww <= width+fits {
+		// a line ending in a box's text closes the box: its end padding
+		// is kept room for
+		if w+ww+cloneRoom(ps[j-1]) <= width+fits || len(line) == 0 && ww <= width+fits {
 			line = append(line, ps[i:j]...)
 			w += ww
 			i = j
 			continue
 		}
 		if len(line) > 0 {
-			if head, tail, ok := p.hyphenated(ps[i:j], width+fits-w); ok { // as much of the word as fits, hyphenated
+			if head, tail, ok := p.hyphenated(ps[i:j], width+fits-w-cloneRoom(ps[i])); ok { // as much of the word as fits, hyphenated
 				line = append(line, head...)
 				end()
 				ps = slices.Concat(ps[:i], tail, ps[j:])
@@ -1993,7 +2052,7 @@ func (p *pdfWriter) linesAt(ps []piece, widthAt func(i int) float64) [][]piece {
 			end()
 			continue
 		}
-		if head, tail, ok := p.hyphenated(ps[i:j], width+fits); ok { // a word longer than the line, hyphenated
+		if head, tail, ok := p.hyphenated(ps[i:j], width+fits-cloneRoom(ps[i])); ok { // a word longer than the line, hyphenated
 			line = append(line, head...)
 			end()
 			ps = slices.Concat(ps[:i], tail, ps[j:])
@@ -2031,7 +2090,7 @@ func (p *pdfWriter) linesAt(ps []piece, widthAt func(i int) float64) [][]piece {
 						continue
 					}
 				}
-				if w+c.w > width+fits && len(line) > 0 {
+				if w+c.w+cloneRoom(c) > width+fits && len(line) > 0 {
 					line[len(line)-1].broken = true
 					end()
 				}
@@ -2045,6 +2104,30 @@ func (p *pdfWriter) linesAt(ps []piece, widthAt func(i int) float64) [][]piece {
 		end()
 	}
 	return lines
+}
+
+// clonesEnd reports whether a line ending in pc closes a background box
+// there that its text goes on from: a box's text, not its own end.
+func clonesEnd(pc piece) bool {
+	return pc.st.hl.on && !pc.pad && pc.st.hl.pad[1] > 0 && !pc.brk && pc.box == nil && pc.anchored == nil
+}
+
+// cloneRoom is the room a line ending in pc keeps for its box's end
+// padding (clonesEnd).
+func cloneRoom(pc piece) float64 {
+	if clonesEnd(pc) {
+		return pc.st.hl.pad[1]
+	}
+	return 0
+}
+
+// pieceSize is how many characters of its paragraph a piece holds (a
+// picture one, a padding none).
+func pieceSize(pc piece) int {
+	if pc.pic != nil {
+		return 1
+	}
+	return utf8.RuneCountInString(pc.text)
 }
 
 // paraText is the text of a paragraph's pieces, each piece's offset in
@@ -2092,12 +2175,7 @@ func (p *pdfWriter) visual(line []piece, lv []canvas.Level) []piece {
 	if len(line) == 0 {
 		return line
 	}
-	size := func(pc piece) int {
-		if pc.pic != nil {
-			return 1
-		}
-		return utf8.RuneCountInString(pc.text)
-	}
+	size := pieceSize
 	from, last := line[0].off, line[len(line)-1]
 	to := last.off + size(last)
 	var out []piece
@@ -2105,6 +2183,20 @@ func (p *pdfWriter) visual(line []piece, lv []canvas.Level) []piece {
 		var parts []piece
 		for _, pc := range line {
 			n := size(pc)
+			if pc.pad { // a box's padding goes with the character it is beside: its end's with the one before
+				at := pc.off
+				if pc.padEnd {
+					at--
+				}
+				before := at < r.Start && (at >= from || r.Start != from) // (one before the line: the first run's)
+				after := at >= r.End && (at < to || r.End != to)          // (one past it: the last run's)
+				if before || after {
+					continue
+				}
+				pc.rtl = r.RTL
+				parts = append(parts, pc)
+				continue
+			}
 			a, b := max(r.Start, pc.off), min(r.End, pc.off+n)
 			if a >= b {
 				continue
@@ -2193,6 +2285,7 @@ func (p *pdfWriter) flowHanging(spans []Span, base style, left, right, hang floa
 		}
 		return right - left - hang + plan(i)
 	}
+	p.fitWritingLine(ps, room(0))
 	lines := p.linesAt(ps, room)
 	tail := p.tailKeep
 	p.tailKeep = 0
@@ -2246,7 +2339,7 @@ func (p *pdfWriter) flowHanging(spans []Span, base style, left, right, hang floa
 				p.drawAnchored(anchored, left+hang, y)
 			}
 			if base.hasBg {
-				p.d.SetFillColor(base.bg[0], base.bg[1], base.bg[2])
+				p.d.SetFillInk(base.bg)
 				p.d.Rect(min(left, left+hang), y, wide-min(left, left+hang), tall, "F")
 			}
 			if baseAt > 0 {
@@ -2259,6 +2352,53 @@ func (p *pdfWriter) flowHanging(spans []Span, base style, left, right, hang floa
 			p.drawLine(line, x, y+tall-lh, lh)
 		})
 	}
+}
+
+// WritingLine reports whether a paragraph's text is a writing line: only
+// underscores, three or more (spaces around them aside), the line a form
+// leaves to write on. It is text, not a rule: as long as its underscores
+// (or the measure), aligned as its paragraph is (docs/DESIGN.md §3.2).
+func WritingLine(text string) bool {
+	t := strings.TrimSpace(text)
+	return len(t) >= 3 && strings.Trim(t, "_") == ""
+}
+
+// fitWritingLine sets a writing line (WritingLine) longer than the line's
+// width w in one line exactly w wide: its underscores drawn closer
+// together (a negative letter spacing), every one kept, instead of broken
+// over two lines.
+func (p *pdfWriter) fitWritingLine(ps []piece, w float64) {
+	n, natural, size := 0, 0.0, 0.0
+	for _, pc := range ps {
+		switch {
+		case pc.space:
+		case pc.brk || pc.tab || pc.pic != nil || pc.box != nil || pc.note != nil || pc.anchored != nil ||
+			pc.text == "" || strings.Trim(pc.text, "_") != "":
+			return
+		default:
+			n += utf8.RuneCountInString(pc.text)
+			natural += pc.w
+			size = max(size, pc.st.size)
+		}
+	}
+	if n < 3 || natural <= w {
+		return
+	}
+	if l := p.doc.Layout; l != nil && l.Fitted != nil && p.cur != nil && !p.measuring {
+		l.Fitted(p.cur, n, natural, w, size)
+	}
+	// the last underscore's spacing is past its ink: n-1 gaps take it all
+	squeeze := (w - natural) / float64(n-1) * (1 - 1e-9)
+	last := -1
+	for i := range ps {
+		if ps[i].space {
+			continue
+		}
+		ps[i].st.track += squeeze
+		ps[i].w = p.width(ps[i])
+		last = i
+	}
+	ps[last].w -= squeeze // (its width to its ink's end: aligned right, it ends at the margin)
 }
 
 // pullAnchored takes the pictures anchored to the paragraph out of its
@@ -2453,7 +2593,7 @@ func (p *pdfWriter) highlights(line []piece, x, y, lh float64) {
 			base = p.baseline
 		}
 		top, foot := base-0.78*size-hl.pad[0], base+0.24*size+hl.pad[2]
-		p.d.SetFillColor(hl.color[0], hl.color[1], hl.color[2])
+		p.d.SetFillInk(hl.color)
 		if r := min(hl.radius, (foot-top)/2, w/2); r > 0 {
 			p.d.RoundRect(at, top, w, foot-top, r, "F")
 		} else {
@@ -2630,7 +2770,7 @@ func (p *pdfWriter) draw(pc piece, x, y, lh float64) {
 	defer p.tracked(pc)()
 	p.setFont(pc.face, pc.st)
 	p.faceUsed(pc.face, pc.st.fontStyle())
-	d.SetTextColor(pc.st.color[0], pc.st.color[1], pc.st.color[2])
+	d.SetTextInk(pc.st.color)
 	d.SetXY(x, y-pc.st.rise)
 	// shaped, its text read back as written; right to left turned around
 	switch sh := p.shaper(pc.face, pc.st); {
@@ -2643,7 +2783,7 @@ func (p *pdfWriter) draw(pc piece, x, y, lh float64) {
 	}
 	base := y + lh/2 + 0.3*pc.st.size // gofpdf's baseline in a cell
 	if pc.st.href != "" || pc.st.strike || pc.st.underline {
-		d.SetFillColor(pc.st.color[0], pc.st.color[1], pc.st.color[2])
+		d.SetFillInk(pc.st.color)
 		if pc.st.href != "" || pc.st.underline {
 			d.Rect(x, base+pc.st.size*0.12, pc.w, pc.st.size*0.06, "F")
 		}
@@ -2739,9 +2879,7 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 	defer p.gapAfter(look)
 	switch b.Kind {
 	case Para:
-		if !first || p.spaceAtTop() {
-			p.gap(gapBefore(look, textSize*0.6))
-		}
+		p.gapTop(look, textSize*0.6, first)
 		if img := b.Picture(); img != nil {
 			p.picture(img, b.Spans, left)
 			return
@@ -2756,9 +2894,7 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 	case Heading:
 		lv := min(max(b.Level, 1), 6)
 		st := p.looked(style{size: headingSizes[lv], bold: true, italic: quoted || lv == 6}, look)
-		if !first || p.spaceAtTop() {
-			p.gap(gapBefore(look, st.size*0.9))
-		}
+		p.gapTop(look, st.size*0.9, first)
 		defer p.open("H" + strconv.Itoa(lv))()
 		p.keepAhead(b, indent, quoted) // (by default with what follows on its page)
 		defer func() { p.tailKeep = 0 }()
@@ -2775,15 +2911,11 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 		p.tailKeep = 0 // (a group's own lines are its children's)
 		p.eachBlock(b.Children, func(i int, c *Block) { p.block(c, indent, quoted, first && i == 0) })
 	case Quote:
-		if !first || p.spaceAtTop() {
-			p.gap(gapBefore(look, textSize*0.6))
-		}
+		p.gapTop(look, textSize*0.6, first)
 		defer p.open("BlockQuote")()
 		p.blocks(b.Children, indent+indentStp, true)
 	case List:
-		if !first || p.spaceAtTop() {
-			p.gap(gapBefore(look, textSize*0.6))
-		}
+		p.gapTop(look, textSize*0.6, first)
 		n := b.Start
 		if n == 0 {
 			n = 1
@@ -2804,7 +2936,7 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 			mst := body
 			if len(it.Children) > 0 && it.Children[0].Kind == Para {
 				mst = p.looked(body, it.Children[0].Look)
-				mst.bg, mst.hasBg = [3]int{}, false
+				mst.bg, mst.hasBg = canvas.Ink{}, false
 			}
 			p.decor = append(p.decor, func(y float64, rtl bool) {
 				mark := "•"
@@ -2836,9 +2968,7 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 			closeItem()
 		}
 	case Code:
-		if !first || p.spaceAtTop() {
-			p.gap(gapBefore(look, textSize*0.6))
-		}
+		p.gapTop(look, textSize*0.6, first)
 		st := style{size: codeSize, mono: true}
 		if look != nil && look.Size > 0 {
 			st.size = look.Size
@@ -2873,16 +3003,12 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 			p.d.Rect(left+(p.right-left-w)/2, y+textSize*leading/2, w, 0.75, "F")
 		})
 	case Table:
-		if !first || p.spaceAtTop() {
-			p.gap(gapBefore(look, textSize*0.6))
-		}
+		p.gapTop(look, textSize*0.6, first)
 		defer p.open("Table")()
 		p.keepAhead(b, indent, quoted)
 		p.table(b, left)
 	case CellTable:
-		if !first || p.spaceAtTop() {
-			p.gap(gapBefore(look, 0))
-		}
+		p.gapTop(look, 0, first)
 		defer p.open("Table")()
 		p.keepAhead(b, indent, quoted)
 		p.grid(b, left)
@@ -2907,7 +3033,7 @@ func (p *pdfWriter) open(typ string) func() {
 func (p *pdfWriter) picture(img *Image, spans []Span, left float64) {
 	width := p.right - left
 	caption := img.Title
-	capSt := style{size: noteSize, italic: true, color: [3]int{90, 90, 90}}
+	capSt := style{size: noteSize, italic: true, color: canvas.RGBInk(90, 90, 90)}
 	href := ""
 	for _, s := range spans {
 		if s.Image == img {
@@ -2934,11 +3060,11 @@ func (p *pdfWriter) picture(img *Image, spans []Span, left float64) {
 		if len(where) > 120 {
 			where = where[:117] + "…"
 		}
-		st := style{size: noteSize, color: [3]int{110, 110, 110}}
+		st := style{size: noteSize, color: canvas.RGBInk(110, 110, 110)}
 		lines := p.lines(p.pieces([]Span{{Text: label, Italic: true}}, st), width-16)
 		srcSt := st
 		if images.IsRemote(img.Src) && safeAddress(img.Src) {
-			srcSt.href, srcSt.color = img.Src, [3]int{26, 13, 171}
+			srcSt.href, srcSt.color = img.Src, canvas.RGBInk(26, 13, 171)
 		}
 		lines = append(lines, p.lines(p.pieces([]Span{{Text: where + " (" + images.Why(pc.err) + ")"}}, srcSt), width-16)...)
 		h := float64(len(lines))*lh + 12

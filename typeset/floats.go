@@ -49,9 +49,11 @@ type Float struct {
 	// right, bottom, left
 	Gap [4]float64
 	// Fill, Border (its width; 0: none) in BorderColor, Padding inside it
-	Fill        *[3]int
+	Fill        *canvas.Ink
+	// Gradient, when set, fills it instead of Fill
+	Gradient *canvas.Gradient
 	Border      float64
-	BorderColor [3]int
+	BorderColor canvas.Ink
 	Padding     [4]float64 // top, right, bottom, left
 	// Radius rounds its fill's and border's corners
 	Radius float64
@@ -63,6 +65,9 @@ type Float struct {
 	// Again: a copy of a float drawn on an earlier page (a running foot
 	// laid out again with the page's number): the page's furniture
 	Again bool
+	// NoClip prints what runs past its edges (its text's lines past its
+	// foot); by default they are clipped to it, as print layout does
+	NoClip bool
 	// Rotate turns it this many degrees counter-clockwise about its
 	// centre (90: its text reads bottom to top, a book's spine): Frame is
 	// the box it covers on the page, its text set in that box turned (W
@@ -522,9 +527,19 @@ func (p *pdfWriter) drawFloat(f *Float, x, y, w, h float64) {
 	}
 	defer func(was float64) { p.baseline = was }(p.baseline)
 	p.baseline = 0 // (its lines set their own)
-	if f.Fill != nil {
-		p.d.SetFillColor(f.Fill[0], f.Fill[1], f.Fill[2])
+	switch {
+	case f.Gradient != nil:
+		p.d.FillGradient(x, y, w, h, f.Radius, *f.Gradient)
+	case f.Fill != nil:
+		p.d.SetFillInk(*f.Fill)
 		canvas.RoundedRect(p.d, x, y, w, h, f.Radius, "F")
+	}
+	if c, dx, ok := clipper(p.d); ok && !f.NoClip && (f.Image != nil || len(f.Blocks) > 0) {
+		c.Clip(x+dx, y, w, h) // what runs past the frame's edges is not printed (its border is drawn over)
+		defer func(d canvas.Drawer) { p.drawBorder(f, x, y, w, h, d) }(p.d)
+		defer c.EndClip()
+	} else {
+		defer p.drawBorder(f, x, y, w, h, p.d)
 	}
 	if f.Image != nil {
 		if pc := p.pic(f.Image); pc.err == nil {
@@ -558,10 +573,29 @@ func (p *pdfWriter) drawFloat(f *Float, x, y, w, h float64) {
 			p.doc.Layout.Cut(p.cutTold - p.skip)
 		}
 	}
+}
+
+// drawBorder draws a float's border, if it has one, on d.
+func (p *pdfWriter) drawBorder(f *Float, x, y, w, h float64, d canvas.Drawer) {
 	if f.Border > 0 {
-		p.d.SetDrawColor(f.BorderColor[0], f.BorderColor[1], f.BorderColor[2])
-		p.d.SetLineWidth(f.Border)
-		canvas.RoundedRect(p.d, x+f.Border/2, y+f.Border/2, w-f.Border, h-f.Border, max(f.Radius-f.Border/2, 0), "D")
+		d.SetDrawInk(f.BorderColor)
+		d.SetLineWidth(f.Border)
+		canvas.RoundedRect(d, x+f.Border/2, y+f.Border/2, w-f.Border, h-f.Border, max(f.Radius-f.Border/2, 0), "D")
+	}
+}
+
+// clipper is the drawer's own Clipper, under a float's shift (dx: what
+// the shift adds to x).
+func clipper(d canvas.Drawer) (c canvas.Clipper, dx float64, ok bool) {
+	for {
+		switch x := d.(type) {
+		case shifted:
+			d, dx = x.Drawer, dx+x.dx
+		case canvas.Clipper:
+			return x, dx, true
+		default:
+			return nil, 0, false
+		}
 	}
 }
 

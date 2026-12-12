@@ -58,6 +58,9 @@ func writeBlock(b *strings.Builder, bl *model.Block, indent, lead string) {
 	switch bl.Kind {
 	case model.Para:
 		text := writeInlines(bl.Inlines, true)
+		if t := model.PlainText(bl.Inlines); len(bl.Inlines) == 1 && bl.Inlines[0].Kind == model.Text && writingLine(t) {
+			text = t // a writing line reads back as it is: no underscore escaped
+		}
 		for i, l := range strings.Split(text, "\n") {
 			if i == 0 {
 				line(lead + escapeStart(l))
@@ -314,6 +317,11 @@ func dest(url, title string) string {
 
 var textEscaper = strings.NewReplacer(`\`, `\\`, `*`, `\*`, `_`, `\_`, "`", "\\`", `[`, `\[`, `]`, `\]`,
 	`{`, `\{`, `~`, `\~`, `^`, `\^`)
+
+// writingLine reports whether a paragraph's text is underscores only,
+// three or more: a line to write on, text (Djot's thematic breaks are
+// asterisks and hyphens only), written without escapes.
+func writingLine(t string) bool { return len(t) >= 3 && strings.Trim(t, "_") == "" }
 
 // escapeText escapes what Djot would read as markup; a citation's
 // brackets ([@key, p. 12]) are left as they are, the citation's form.

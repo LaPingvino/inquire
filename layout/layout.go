@@ -75,6 +75,11 @@ type Frame struct {
 	// X, Y, W, H are the box it covers on the page, its text set in that
 	// box turned. 90 or "90deg"
 	Rotate Angle `toml:"rotate,omitempty"`
+	// Clip: false prints what runs past the frame's edges (its text's
+	// last lines past its foot); unset or true, what does not fit is cut
+	// at its edges, as print layout does (check's text_overflow still
+	// says it). A master's fixed frames are not clipped.
+	Clip *bool `toml:"clip,omitempty"`
 }
 
 // Angle is an angle in degrees: a number, or a string with deg (or
@@ -153,6 +158,16 @@ type Page struct {
 	// SpaceAtTop: a paragraph's space before it is kept at the top of a
 	// page or column too, as office suites keep it
 	SpaceAtTop bool `toml:"space-at-top,omitempty"`
+	// Background is every page's background on a page without a master
+	// (a master has its own): a colour ("#f4efe4", "cmyk(…)") or a linear
+	// gradient ("linear-gradient(180deg, #001d3d, #003566 60%, #000814)",
+	// CSS's form), to the page's edges
+	Background string `toml:"background,omitempty"`
+	// ColorSpace "cmyk" paints the PDF in device CMYK, for a press: CMYK
+	// colours as given, greys and black (InQuire's own black text, its
+	// rules) on the black ink alone, any other RGB colour converted
+	// without a profile; "" or "rgb" as asked (RGB, CMYK where given)
+	ColorSpace string `toml:"color-space,omitempty"`
 	// TitlePage: a page of its own before the text, the title and the
 	// author (meta's) centred on it, not numbered
 	TitlePage bool `toml:"title-page,omitempty"`
@@ -490,6 +505,9 @@ func (l *Layout) BadValues() []string {
 	}
 	if o := l.Page.Openings; o != "" && o != OpeningsFooter && o != OpeningsHeader && o != OpeningsBoth && o != OpeningsNone {
 		out = append(out, "[page] openings = "+strconv.Quote(o)+": is none of footer, header, both, none (footer is used)")
+	}
+	if c := strings.ToLower(l.Page.ColorSpace); c != "" && c != "rgb" && c != "cmyk" {
+		out = append(out, "[page] color-space = "+strconv.Quote(l.Page.ColorSpace)+": is none of rgb, cmyk (rgb is used)")
 	}
 	if m := l.Page.MarginNotes; m != "" && m != MarginOutside && m != MarginInside && m != "left" && m != "right" {
 		out = append(out, "[page] margin-notes = "+strconv.Quote(m)+": is none of outside, inside, left, right (outside is used)")

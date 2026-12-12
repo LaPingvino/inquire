@@ -32,7 +32,7 @@ func find(ts []canvas.Text, s string) *canvas.Text {
 // A layout's frames take the text in order; breaks move it to the next
 // frame or page; looks set size, colour and alignment.
 func TestLayoutFramesAndLooks(t *testing.T) {
-	red := [3]int{200, 0, 0}
+	red := canvas.RGBInk(200, 0, 0)
 	big := &Look{Size: 30, Color: &red, Align: AlignCenter}
 	doc := &Doc{
 		Blocks: []*Block{

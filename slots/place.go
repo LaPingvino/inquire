@@ -208,6 +208,12 @@ func (p *placer) flat() {
 			p.foot = math.Max(p.foot, bx.Y+bx.H)
 		}
 	}
+	if p.s.Bundle != nil && !math.IsInf(p.top, 1) {
+		// the flow's top is the page's top margin, where its first block
+		// stands no lower than: a space kept over that block (at the
+		// document's start) is not the margin's
+		p.top = math.Min(p.top, render.Margins(p.s.Bundle)[0])
+	}
 	if math.IsInf(p.top, 1) {
 		p.top, p.foot = 72, 0
 	}

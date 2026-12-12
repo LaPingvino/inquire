@@ -75,7 +75,9 @@ func patch(b *bundle.Bundle, src []byte, idx *office.Index, out io.Writer, warn 
 	if len(els) != idx.Elements {
 		return fresh(b, out) // not the package the index was made for
 	}
-	p := &patcher{warn: office.Warner(warn), writer: newWriter(b), pkg: pkg, r: r, idx: idx, els: els, cut: office.CutBody(r.docData, els),
+	b, colorProps := office.ColorsOut(b)
+	p := &patcher{marks: colorProps, warn: office.Warner(warn), writer: newWriter(b), pkg: pkg,
+		r: r, idx: idx, els: els, cut: office.CutBody(r.docData, els),
 		changed: map[string][]byte{}, newNotes: map[string]string{}, usedCom: map[int]bool{},
 		hostXML: map[int]string{}, hostDone: map[int]bool{}}
 	p.setup()

@@ -48,7 +48,7 @@ func (w *writer) graphicStyle(f layout.Frame, picture bool) string {
 	}
 	switch {
 	case f.Background != "":
-		a.WriteString(` fo:background-color="` + office.Attr(f.Background) + `"`)
+		a.WriteString(w.fill(f.Background))
 	case !picture && f.Image == "":
 		// without it LibreOffice paints a text frame white over what is
 		// under it (a picture frame, a frame's text)
@@ -60,6 +60,9 @@ func (w *writer) graphicStyle(f layout.Frame, picture bool) string {
 		a.WriteString(` fo:border="none"`)
 	}
 	a.WriteString(paddingOut(f.Padding) + marginAttrs(f))
+	if !picture && (f.Clip == nil || *f.Clip) {
+		a.WriteString(` style:overflow-behavior="clip"`) // (its text past its foot cut, as the PDF cuts it)
+	}
 	parent := "Frame"
 	if picture {
 		parent = "Graphics"
@@ -69,6 +72,26 @@ func (w *writer) graphicStyle(f layout.Frame, picture bool) string {
 		props = `<style:graphic-properties` + a.String() + `>` + bg + `</style:graphic-properties>`
 	}
 	return w.autoStyle("graphic", ` style:parent-style-name="`+parent+`"`, props)
+}
+
+// ClipProp is the custom property keeping a frame's clip = false: ODF's
+// frames cut their text at their edges (style:overflow-behavior has
+// clip and auto-create-new-frame only), LibreOffice's too.
+func ClipProp(name string) string { return office.PropPrefix + "clip:" + name }
+
+// clipProps are the custom properties keeping the anchored frames' clip
+// = false.
+func clipProps(l *layout.Layout) []office.Prop {
+	var out []office.Prop
+	if l == nil {
+		return nil
+	}
+	for _, f := range l.AnchoredFrames {
+		if f.Clip != nil && !*f.Clip {
+			out = append(out, office.Prop{Name: ClipProp(f.Name), Value: "false"})
+		}
+	}
+	return out
 }
 
 // marginAttrs are a frame's margins as fo:margin-*.

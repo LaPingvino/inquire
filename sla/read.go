@@ -162,8 +162,8 @@ func (rd *reader) meta() {
 	m.Lang = strings.ReplaceAll(lang, "_", "-")
 }
 
-// colorOf is a named colour at a shade as #rrggbb ("" for None or an
-// unknown name).
+// colorOf is a named colour at a shade as #rrggbb, a CMYK one as
+// cmyk(…) ("" for None or an unknown name).
 func (rd *reader) colorOf(name, shade string) string {
 	if name == "" || name == "None" {
 		return ""
@@ -178,6 +178,12 @@ func (rd *reader) colorOf(name, shade string) string {
 	s := 100.0
 	if v, err := strconv.ParseFloat(shade, 64); err == nil {
 		s = v
+	}
+	if c.cmyk && s >= 0 && s < 100 { // a CMYK colour's tint: its inks so much fainter
+		c.c, c.m, c.y, c.k = c.c*s/100, c.m*s/100, c.y*s/100, c.k*s/100
+	}
+	if c.cmyk {
+		return c.value()
 	}
 	return shaded(c.hex(), s)
 }

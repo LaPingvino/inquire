@@ -38,7 +38,7 @@ an error, `--ignore` drops it.
 | `dialect_spelling` | warning | a mark spelled in the other dialect (Markdown's `**bold**` or `~~strike~~` in a .dj, Djot's `{-strike-}` in a .md): each kind said once, at its first block, with how many blocks have it and the first five |
 | `glossary` | warning | a translation not using a glossary's term (`check --glossary`) |
 | `glossary_language` | warning | a glossary without the translation's language |
-| `overflow` | warning | a slide's text, or a fixed frame's, that does not fit |
+| `overflow` | warning | a slide's text, or a frame's, that does not fit (an anchored frame's text past its foot is cut there in the PDF unless the frame says `clip = false`) |
 | `render_failed` | error | the document could not be laid out |
 | `unknown_property` | warning | a style property InQuire does not have: ignored; the message names the one meant (`break-before` → `page-break-before`, `colour` → `color`) |
 | `table_only_property` | warning | `border` or `header-bold` on a paragraph or character style: only table styles draw them |
@@ -158,6 +158,7 @@ anyway, for overflow) and looks at what is drawn.
 | `past_trim` | print | warning | a frame running past the page's edge (the trim and its bleed): what is there is cut off |
 | `font_stand_in` | print | warning | under a print profile any font substitution is a warning, a metric-compatible stand-in too |
 | `gutter_too_small` | kdp | warning | an inside margin under KDP's least gutter for the page count |
+| `rgb_color` | print (not kdp) | warning | the PDF paints colours in RGB, which a press converts by its own profile (a black into all four inks): once when it paints any fill, stroke or gradient of its own in RGB (none under `[layout.page] color-space = "cmyk"`), naming the colours the document gives in RGB (styles, frames, masters, the page, blocks and spans) to give as `cmyk(…)`; once per RGB picture (CMYK and grey ones are not), color-space or not. An EMF/WMF picture's vectors are not looked at. KDP takes RGB and converts it itself |
 
 **Ink, not boxes.** The safe margin is checked against the ink as it
 prints: the page is drawn (at two pixels a point) without the art that

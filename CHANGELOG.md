@@ -5,6 +5,74 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+### Added
+
+- Frames cut their text at their edges in the PDF and its PNG (finding
+  091 §3: a frame's text painted on past its foot): what does not fit is
+  not printed, `check`'s `overflow` still says it, and the frame's border
+  is drawn over. `clip = false` on an anchored frame prints it.
+  ODT writes `style:overflow-behavior="clip"`, DOCX
+  `vertOverflow`/`horzOverflow="clip"`, which LibreOffice was checked to
+  cut at; `clip = false` is DOCX's `"overflow"` and an ODT custom
+  property (ODF has no such frame), both read back, the loss said
+  (LibreOffice cuts the text either way). A master's fixed frames are not
+  cut.
+- CMYK colours (finding 091's requests): `cmyk(c, m, y, k)` (and CSS's
+  `device-cmyk()`) wherever a colour goes, painted in device CMYK in the
+  PDF, its RGB stand-in on screen formats. `[layout.page] color-space =
+  "cmyk"` paints the whole PDF in device CMYK (greys and black on the
+  black ink alone). `check --profile print` says a PDF that still paints
+  RGB, naming the document's RGB colours and RGB pictures (`rgb_color`;
+  not under `kdp`, which takes RGB). ODT and DOCX write the RGB stand-in
+  and keep a style's, frame's, master's or the page's CMYK colour in a
+  custom property, read back; one on a block or span is said lost.
+  Scribus writes and reads CMYK colours as such; the other formats get
+  the RGB stand-in and, for a gradient, its first colour, said.
+- Linear gradient backgrounds (`linear-gradient(…)`, CSS's form) on
+  frames, masters and the new `[layout.page] background` (every page's
+  without a master): an axial shading in the PDF (DeviceCMYK when its
+  stops are), drawn in the PNG; ODT's `draw:gradient` with every stop
+  (LibreOffice's `loext:gradient-stop`), DOCX's `a:gradFill` on a frame
+  and Word's VML page gradient (two colours: said), each checked in
+  LibreOffice and kept as written in a custom property, read back.
+- A `.md` pipe table's delimiter dashes give its columns' widths as
+  pandoc reads them (finding 093: dash weights were ignored, the columns
+  as wide as their text): when a line of the table is longer than 72
+  characters and the dashes are not all `---`, each column's dashes are
+  its weight; an explicit `columns` attribute wins; the Markdown writer
+  writes whole weights back as dashes.
+
+### Changed
+
+- A paragraph of underscores only (three or more) is a writing line, text
+  as written, no longer a thematic break drawn as a short grey centred
+  rule whatever its length (finding 091 §7): it keeps its length and its
+  paragraph's alignment, and one longer than its line is set in one line
+  exactly the measure wide, its underscores closer together, none
+  dropped. That is Djot's own rule (its breaks are `*` and `-` only);
+  `.md` keeps CommonMark's `___` break. The `.dj` writer leaves a writing
+  line's underscores unescaped. ODT and DOCX get the letter spacing the
+  PDF's laying out finds for an overlong one (dropped again on reading
+  back); LibreOffice draws no spacing tighter than a sixth of the size, so
+  a line over about one and a half measures breaks there, and `convert`
+  says so (docs/DESIGN.md §3.1).
+- A pill (a character style's background with padding and radius) broken
+  over lines closes on each line with its padding and rounded ends, as
+  CSS's `box-decoration-break: clone` (finding 093: the text ran flush
+  into the box's edge at a wrap); the line breaker keeps room for the end
+  padding, in justified and right-to-left text too (where the paddings
+  were dropped before). ODT and DOCX draw a character background line
+  by line as well, without padding or radius (kept as before).
+- `space-before` at the top of a page is kept at the document's start and
+  after a break the document asks for (`page-break-before`, `{.PageBreak}`,
+  `frame-break`), whatever sets it, and anywhere when it is set on the
+  block itself; only a block the flow's own page break pushes over loses
+  it, as before (finding 091 §4: 144pt vanished at a cover's start and
+  after a page break). That is Word's rule; the first heading of a
+  document now stands its space-before below the margin, as in Word and
+  LibreOffice (docs/DESIGN.md §5). `merge --by place` takes the flow's
+  top from the page's margin, not from where its first block stands.
+
 ## [0.14.0] - 2026-12-12
 
 ### Added

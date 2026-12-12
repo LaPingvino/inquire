@@ -227,6 +227,10 @@ func shapeLook(lf *layout.Frame, d *office.Node) {
 		}
 		if c := sp.Child(A, "solidFill").Child(A, "srgbClr").Get("", "val"); c != "" {
 			lf.Background = "#" + c
+		} else if gs := sp.Child(A, "gradFill").Child(A, "gsLst").Child(A, "gs"); gs != nil { // (its first colour: a kept gradient's)
+			if c := gs.Child(A, "srgbClr").Get("", "val"); c != "" {
+				lf.Background = "#" + c
+			}
 		}
 		if ln := sp.Child(A, "ln"); ln != nil && ln.Child(A, "noFill") == nil {
 			w := emu(ln.Get("", "w"))
@@ -250,6 +254,10 @@ func shapeLook(lf *layout.Frame, d *office.Node) {
 			lf.Rotate = layout.Angle(q) // text set across: a quarter turn
 		}
 		lf.Grow = bp.Child(A, "spAutoFit") != nil
+		if bp.Get("", "vertOverflow") == "overflow" { // its text past its foot printed
+			no := false
+			lf.Clip = &no
+		}
 		lf.Padding = units.Box{3.6, 7.2, 3.6, 7.2} // Word's insets: 0.05in above and below, 0.1in each side
 		for i, k := range []string{"tIns", "rIns", "bIns", "lIns"} {
 			if v := bp.Get("", k); v != "" {
@@ -589,13 +597,33 @@ func (w *writer) textBoxGraphic(b *model.Block, f layout.Frame) string {
 	return wspGraphic(f, `<wps:txbx><w:txbxContent>`+inner.String()+`</w:txbxContent></wps:txbx>`)
 }
 
+// drawingFill is a background as DrawingML's fill: a colour's
+// a:solidFill, a linear gradient's a:gradFill.
+func drawingFill(bg string) string {
+	angle, stops, ok := office.Gradient(bg)
+	if !ok {
+		c := bg
+		if !strings.HasPrefix(c, "#") {
+			c = office.Solid(bg)
+		}
+		return `<a:solidFill><a:srgbClr val="` + strings.TrimPrefix(c, "#") + `"/></a:solidFill>`
+	}
+	var b strings.Builder
+	b.WriteString(`<a:gradFill rotWithShape="1"><a:gsLst>`)
+	for _, s := range stops {
+		fmt.Fprintf(&b, `<a:gs pos="%d"><a:srgbClr val="%s"/></a:gs>`, int(math.Round(s.At*100000)), strings.TrimPrefix(s.Color, "#"))
+	}
+	fmt.Fprintf(&b, `</a:gsLst><a:lin ang="%d" scaled="0"/></a:gradFill>`, office.DrawingMLAngle(angle))
+	return b.String()
+}
+
 // wspGraphic is the a:graphic of a wps text box shaped as the frame,
 // around its text (txbx: a wps:txbx, or a wps:linkedTxbx going on with
 // another box's).
 func wspGraphic(f layout.Frame, txbx string) string {
 	fill := `<a:noFill/>`
 	if f.Background != "" {
-		fill = `<a:solidFill><a:srgbClr val="` + strings.TrimPrefix(f.Background, "#") + `"/></a:solidFill>`
+		fill = drawingFill(f.Background)
 	}
 	line := `<a:ln><a:noFill/></a:ln>`
 	if f.Border != "" {
@@ -623,6 +651,11 @@ func wspGraphic(f layout.Frame, txbx string) string {
 			min(int64(math.Round(float64(f.Radius/short)*100000)), 50000))
 	}
 	rot, vert := turnAttrs(float64(f.Rotate))
+	if f.Clip != nil && !*f.Clip { // its text past its edges printed (LibreOffice cuts it all the same)
+		vert += ` vertOverflow="overflow" horzOverflow="overflow"`
+	} else {
+		vert += ` vertOverflow="clip" horzOverflow="clip"`
+	}
 	return fmt.Sprintf(`<a:graphic><a:graphicData uri="%s"><wps:wsp><wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm%s><a:off x="0" y="0"/>`+
 		`<a:ext cx="%d" cy="%d"/></a:xfrm>%s%s%s</wps:spPr>%s`+
 		`<wps:bodyPr%s wrap="square" lIns="%d" tIns="%d" rIns="%d" bIns="%d">%s</wps:bodyPr></wps:wsp>`+

@@ -88,6 +88,7 @@ type Result struct {
 	Lines []Line
 	run   *running
 	toc   map[string]string // the headings' pages, as printed, by id
+	fits  map[int]fit       // the writing lines fitted to their line, by place (writingline.go)
 }
 
 // Warning is something drawn otherwise than the document asks: its
@@ -245,6 +246,14 @@ func (r *renderer) once(doc *typeset.Doc, w io.Writer) (*Result, error) {
 	doc.Layout.Placed = placed.placed
 	traced := &lines{r: r}
 	doc.Layout.Trace = traced.trace
+	doc.Layout.Fitted = func(tb *typeset.Block, n int, natural, width, size float64) {
+		if k, ok := r.writing[tb]; ok {
+			if res.fits == nil {
+				res.fits = map[int]fit{}
+			}
+			res.fits[k] = fit{n, natural, width, size}
+		}
+	}
 	fonts := notosans.Fonts()
 	if o.Fonts != nil {
 		fonts = *o.Fonts
@@ -341,6 +350,10 @@ func (e *PageError) Error() string {
 // renderer lowers a bundle into the typesetter's boxes.
 type renderer struct {
 	b *bundle.Bundle
+	// writing are the writing lines' blocks lowered, each with its
+	// place among the document's (writingline.go)
+	writing map[*typeset.Block]int
+	lines   map[*model.Block]int
 	// numbers are the document's counters: a numbered heading's or
 	// caption's label goes before its text
 	numbers *model.Numbers
@@ -428,6 +441,7 @@ func margins(b *bundle.Bundle, w float64) units.Box {
 func (r *renderer) document() *typeset.Doc {
 	b := r.b
 	r.run = newRunning()
+	r.lines = writingLines(b.Doc.Blocks)
 	r.collectNotes(b.Doc.Blocks)
 	r.collectFrames(b.Doc.Blocks)
 	w, h := PageSize(b)
@@ -440,6 +454,7 @@ func (r *renderer) document() *typeset.Doc {
 		return columns(b.Layout.Page.Columns, b.Layout.Page.ColumnGap.Pt(), area)
 	}
 	lay.SpaceAtTop = b.Layout.Page.SpaceAtTop
+	lay.DeviceCMYK = strings.EqualFold(b.Layout.Page.ColorSpace, "cmyk")
 	ownFoot := !b.Layout.HasRegion(layout.RegionFooter) // a footer of its own has the numbers it shows
 	if b.Layout.Page.PageNumbers != nil {
 		ownFoot = *b.Layout.Page.PageNumbers
@@ -450,6 +465,11 @@ func (r *renderer) document() *typeset.Doc {
 	}
 	if len(b.Layout.Masters) == 0 {
 		lay.Frames = plainOf
+		if c, g := rgb(b.Layout.Page.Background), gradient(b.Layout.Page.Background); c != nil || g != nil {
+			lay.Under = func(int) []typeset.Placed {
+				return []typeset.Placed{{Frame: typeset.Frame{W: w, H: h}, Fill: c, Gradient: g}}
+			}
+		}
 		lay.Over = func(n, pages int) []typeset.Placed {
 			if pages < 2 || !ownFoot ||
 				n == 1 && b.Layout.Page.NumberFirstPage != nil && !*b.Layout.Page.NumberFirstPage {
@@ -529,15 +549,15 @@ func (r *renderer) under(master string, w, h float64) []typeset.Placed {
 		return nil
 	}
 	var out []typeset.Placed
-	if c := rgb(m.Background); c != nil {
-		out = append(out, typeset.Placed{Frame: typeset.Frame{W: w, H: h}, Fill: c})
+	if c, g := rgb(m.Background), gradient(m.Background); c != nil || g != nil {
+		out = append(out, typeset.Placed{Frame: typeset.Frame{W: w, H: h}, Fill: c, Gradient: g})
 	}
 	if m.Image != "" {
 		out = append(out, typeset.Placed{Frame: typeset.Frame{W: w, H: h}, Image: r.image(m.Image)})
 	}
 	for _, f := range r.b.Layout.Frames(master) {
-		if c := rgb(f.Background); c != nil {
-			out = append(out, typeset.Placed{Frame: frameOf(f), Fill: c, Rotate: float64(f.Rotate)})
+		if c, g := rgb(f.Background), gradient(f.Background); c != nil || g != nil {
+			out = append(out, typeset.Placed{Frame: frameOf(f), Fill: c, Gradient: g, Rotate: float64(f.Rotate)})
 		}
 		if f.Image != "" {
 			out = append(out, typeset.Placed{Frame: frameOf(f), Image: r.image(f.Image), Rotate: float64(f.Rotate)})
@@ -574,15 +594,27 @@ func (r *renderer) image(src string) *typeset.Image {
 	return &typeset.Image{Src: src, Data: r.b.Files[src]}
 }
 
-func rgb(s string) *[3]int {
-	if s == "" {
-		return nil
-	}
-	cr, cg, cb, ok := units.Color(s)
+// gradient is a linear gradient (canvas.GradientOf); nil for anything
+// else.
+func gradient(s string) *canvas.Gradient {
+	g, ok := canvas.GradientOf(s)
 	if !ok {
 		return nil
 	}
-	return &[3]int{int(cr), int(cg), int(cb)}
+	return &g
+}
+
+// rgb is a colour as the PDF paints it (RGB, or device CMYK); nil for
+// none or no colour.
+func rgb(s string) *canvas.Ink {
+	if s == "" {
+		return nil
+	}
+	c, ok := canvas.InkOf(s)
+	if !ok {
+		return nil
+	}
+	return &c
 }
 
 // collectNotes finds the footnotes' texts by label.
@@ -738,10 +770,12 @@ func (r *renderer) styleOf(b *model.Block, def string) string {
 
 func (r *renderer) look(b *model.Block, def string) *typeset.Look {
 	p := resolveLine(r.b.Styles, r.styleOf(b, def))
-	if d, ok := style.Direct(b.Attr, false); ok { // its direct formatting over its style
+	d, direct := style.Direct(b.Attr, false)
+	if direct { // its direct formatting over its style
 		p = style.GrownBy(p, d) // (a bigger size under an exact line: at least it)
 	}
 	l := LookOf(p)
+	l.KeepSpace = direct && d.SpaceBefore != nil // (kept at a page's top)
 	if b.Attr.HasClass("PageBreak") && l.Break == typeset.BreakNone {
 		l.Break = typeset.BreakPage
 	}
@@ -840,7 +874,14 @@ func (r *renderer) lowered(b *model.Block, def string) []*typeset.Block {
 	}
 	switch b.Kind {
 	case model.Para:
-		return []*typeset.Block{{Kind: typeset.Para, Spans: r.spans(r.labelled(b)), Look: r.look(b, def)}}
+		tb := &typeset.Block{Kind: typeset.Para, Spans: r.spans(r.labelled(b)), Look: r.look(b, def)}
+		if k, ok := r.lines[b]; ok {
+			if r.writing == nil {
+				r.writing = map[*typeset.Block]int{}
+			}
+			r.writing[tb] = k
+		}
+		return []*typeset.Block{tb}
 	case model.Heading:
 		if r.listStyle != "" {
 			return r.block(slideHeading(b), r.listStyle)

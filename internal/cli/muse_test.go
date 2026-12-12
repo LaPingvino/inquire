@@ -180,7 +180,7 @@ func TestCheckNoOverflowForPagination(t *testing.T) {
 	// a running foot longer than its frame is overflow
 	cut := strings.Replace(framed, "{{title}} {{page}}/{{pages}}", strings.Repeat("A running foot far too long for its frame. ", 12), 1)
 	doc = writeDJ(t, "cut.dj", cut)
-	if out, _, _ := run(t, "", "check", doc); !strings.Contains(out, "warning overflow page 1: the text of a fixed frame") {
+	if out, _, _ := run(t, "", "check", doc); !strings.Contains(out, "warning overflow page 1: the text of a frame") {
 		t.Errorf("a fixed frame too small: %s", out)
 	}
 	// a slide too full is overflow

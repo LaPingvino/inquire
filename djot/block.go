@@ -59,7 +59,7 @@ func indent(s string) int {
 
 var (
 	headingRE   = regexp.MustCompile(`^(#{1,6})(?:[ \t]+(.*?))?[ \t]*$`)
-	breakRE     = regexp.MustCompile(`^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$`)
+	breakRE     = regexp.MustCompile(`^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,})$`)
 	listRE      = regexp.MustCompile(`^( {0,3})([-*+]|` + listLabel + `[.)]|\(` + listLabel + `\))([ \t]+|$)`)
 	fenceRE     = regexp.MustCompile("^( {0,3})(`{3,}|~{3,})[ \t]*([^`]*?)[ \t]*$")
 	divRE       = regexp.MustCompile(`^(:{3,})[ \t]*([\p{L}\p{N}_-]*)[ \t]*(\{.*\})?[ \t]*$`)

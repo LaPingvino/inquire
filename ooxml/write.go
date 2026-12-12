@@ -14,6 +14,7 @@ import (
 	"github.com/LaPingvino/inquire/layout"
 	"github.com/LaPingvino/inquire/metafile"
 	"github.com/LaPingvino/inquire/model"
+	"github.com/LaPingvino/inquire/render"
 	"github.com/LaPingvino/inquire/style"
 )
 
@@ -116,18 +117,20 @@ func ExportWarn(b *bundle.Bundle, out io.Writer, warn func(loss string)) error {
 	if src, ok := b.Files[Source]; ok {
 		if idxData, ok := b.Files[office.IndexFile]; ok {
 			if idx, err := office.ReadIndex(idxData); err == nil && idx.Format == "docx" {
-				return patch(office.PageBreaksOut(b), src, idx, out, warn) // (a {.PageBreak} added: a real break)
+				return patch(office.PageBreaksOut(render.FitWritingLines(b)), src, idx, out, warn) // (a {.PageBreak} added: a real break)
 			}
 		}
 	}
-	return fresh(metaview.View(office.View(b), isSVM), out) // Word shows WMF and EMF, not SVM: its PNG drawing
+	return fresh(metaview.View(office.View(render.FitWritingLines(b)), isSVM), out) // Word shows WMF and EMF, not SVM: its PNG drawing
 }
 
 // WriteLosses are what Export loses of b, to be said (convert's
 // warnings): its frame chain's limits.
 func WriteLosses(b *bundle.Bundle) []string {
 	out := slices.Concat(office.ChainLosses(b, patchable(b), true), office.MarginLosses(b, patchable(b)),
-		office.RunningLosses(b, hasRegions(b), patchable(b)), office.TurnLosses(b))
+		office.RunningLosses(b, hasRegions(b), patchable(b)), office.TurnLosses(b), render.WritingLineLosses(b),
+		office.ClipLosses(b.Layout, `written as DrawingML's vertOverflow="overflow"; LibreOffice cuts it at the frame's edges all the same`),
+		office.ColorLosses(b, "DOCX"), pageGradientLosses(b))
 	if office.HasMainFlow(b.Layout) && len(office.Sections(b, b.Styles)) > 1 {
 		out = append(out, "the text runs in a frame chain: its sections (parts, recto and verso starts, openings) are not written")
 	}
@@ -262,6 +265,7 @@ func (w *writer) body() string {
 }
 
 func fresh(b *bundle.Bundle, out io.Writer) error {
+	b, colorProps := office.ColorsOut(b)
 	w := newWriter(b)
 	w.holdFrames = true
 	w.regions = []*model.Block{}
@@ -319,7 +323,7 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 	pkgRels.id(relApp, "docProps/app.xml", false)
 	props := slices.Concat(office.Props(b), office.LeadingMarks(w.sheet), office.WidowsMarks(w.sheet),
 		office.BoxMarks(w.sheet, false), office.TableKeepMarks(w.sheet),
-		office.RunningOut(b, w.sheet))
+		office.RunningOut(b, w.sheet), colorProps)
 	if ink {
 		props = append(props, office.Prop{Name: inkProp, Value: inkColor})
 	}

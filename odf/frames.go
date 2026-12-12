@@ -204,6 +204,10 @@ func (r *reader) geometry(f *office.Node, name string) layout.Frame {
 	if z, ok := zOf(r.props, f.Get(Draw, "name"), f.Get(Draw, "z-index")); ok { // InQuire's, written as its rank
 		lf.Z = z
 	}
+	if r.props[ClipProp(f.Get(Draw, "name"))] == "false" { // InQuire's frame whose text runs past it (ODF cannot say it)
+		no := false
+		lf.Clip = &no
+	}
 	look(&lf, g, lenOf)
 	if href := r.graphicImage(st); href != "" && f.Child(Draw, "image") == nil { // a picture behind its text
 		lf.Image, _ = r.asset(href)

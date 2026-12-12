@@ -255,6 +255,12 @@ func fresh(b *bundle.Bundle, o Options) ([]byte, error) {
 	out.WriteString(" " + w.documentEl(pages) + "\n")
 	styles := w.styles() // before the colours and fonts: they add theirs
 	for _, c := range w.colors {
+		if cy, m, y, k, ok := units.CMYK(c); ok { // a press's inks, as Scribus keeps them
+			pc := func(v float64) string { return strconv.FormatFloat(math.Round(v*10000)/100, 'f', -1, 64) }
+			out.WriteString("  " + newEl("COLOR").a("NAME", colorName(c)).a("SPACE", "CMYK").
+				a("C", pc(cy)).a("M", pc(m)).a("Y", pc(y)).a("K", pc(k)).empty() + "\n")
+			continue
+		}
 		r, g, bl, _ := units.Color(c)
 		out.WriteString("  " + newEl("COLOR").a("NAME", colorName(c)).a("SPACE", "RGB").
 			i("R", int(r)).i("G", int(g)).i("B", int(bl)).empty() + "\n")
@@ -632,6 +638,9 @@ func (w *writer) color(c string) string {
 		return "Black"
 	}
 	h := fmt.Sprintf("#%02x%02x%02x", r, g, b)
+	if cy, m, y, k, isCMYK := units.CMYK(c); isCMYK { // kept as its inks (one name for one colour however it is spelled)
+		h = units.CMYKString(cy, m, y, k)
+	}
 	if !slices.Contains(w.colors, h) {
 		w.colors = append(w.colors, h)
 	}

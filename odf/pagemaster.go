@@ -1,6 +1,11 @@
 package odf
 
 import (
+	"fmt"
+	"hash/fnv"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/LaPingvino/inquire/internal/office"
@@ -33,12 +38,55 @@ func firstMaster(lay *layout.Layout) (string, *layout.Master) {
 func (w *writer) pageBackground() (attrs, child string) {
 	_, m := firstMaster(w.b.Layout)
 	if m == nil {
+		if lay := w.b.Layout; lay != nil && len(lay.Masters) == 0 && lay.Page.Background != "" { // the page's own
+			return w.fill(lay.Page.Background), ""
+		}
 		return "", ""
 	}
-	if strings.HasPrefix(m.Background, "#") {
-		attrs = ` fo:background-color="` + office.Attr(m.Background) + `"`
+	return w.fill(m.Background), w.backgroundImage(m.Image)
+}
+
+// fill is a background as a style's attributes: a colour as
+// fo:background-color, a linear gradient as draw:fill="gradient" naming
+// a draw:gradient of styles.xml's (gradientXML), its first stop's colour
+// as fo:background-color for a reader of one colour; "" for none.
+func (w *writer) fill(bg string) string {
+	if angle, stops, ok := office.Gradient(bg); ok {
+		h := fnv.New32a()
+		fmt.Fprint(h, angle, stops)
+		name := fmt.Sprintf("InQuire_20_Gradient_20_%08x", h.Sum32()) // (the same for the same gradient: a patch's file may have it)
+		if x := gradientXML(name, angle, stops); !slices.Contains(*w.gradients, x) {
+			*w.gradients = append(*w.gradients, x)
+		}
+		return ` draw:fill="gradient" draw:fill-gradient-name="` + name + `" fo:background-color="` + stops[0].Color + `"`
 	}
-	return attrs, w.backgroundImage(m.Image)
+	if strings.HasPrefix(bg, "#") {
+		return ` fo:background-color="` + office.Attr(bg) + `"`
+	}
+	if c := office.Solid(bg); c != "" {
+		return ` fo:background-color="` + c + `"`
+	}
+	return ""
+}
+
+// gradientNameRE is a draw:gradient's name attribute.
+var gradientNameRE = regexp.MustCompile(`draw:name="[^"]*"`)
+
+// gradientXML is a linear draw:gradient: its first and last stops as
+// ODF 1.3 has them, every stop as LibreOffice's loext:gradient-stop
+// (LibreOffice 7.6 on).
+func gradientXML(name string, angle float64, stops []office.GradientStop) string {
+	first, last := stops[0], stops[len(stops)-1]
+	var b strings.Builder
+	fmt.Fprintf(&b, `<draw:gradient draw:name="%s" draw:display-name="%s" draw:style="linear" draw:start-color="%s" draw:end-color="%s"`+
+		` draw:start-intensity="100%%" draw:end-intensity="100%%" draw:angle="%ddeg" draw:border="0%%">`,
+		name, strings.ReplaceAll(name, "_20_", " "), first.Color, last.Color, office.ODFAngle(angle))
+	for _, s := range stops {
+		fmt.Fprintf(&b, `<loext:gradient-stop svg:offset="%s" loext:color-type="rgb" loext:color-value="%s"/>`,
+			strconv.FormatFloat(s.At, 'f', -1, 64), s.Color)
+	}
+	b.WriteString(`</draw:gradient>`)
+	return b.String()
 }
 
 // backgroundImage is a picture of the bundle's stretched over a page or
@@ -150,6 +198,7 @@ func (w *writer) mastersXML() (layouts, masters, autos string, media []office.Pa
 	first, rest := w.pageRegions()
 	hw := newWriter(w.b)
 	hw.prefix = "M"
+	hw.gradients = w.gradients
 	hw.media = w.media
 	for _, p := range w.newMedia {
 		hw.existing[p.Name] = true

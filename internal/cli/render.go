@@ -68,7 +68,8 @@ func layoutProblems(res *render.Result) []check.Problem {
 			what = "slide " + strconv.Itoa(slideOf(res.Slides, n))
 		}
 		ps = append(ps, check.Problem{Severity: check.Warning, Code: "overflow",
-			Message: what + ": the text of a fixed frame (a running head or foot) is longer than the frame and runs past its foot"})
+			Message: what + ": the text of a frame is longer than the frame and runs past its foot " +
+				"(an anchored frame is cut there unless its layout says clip = false; a running head or foot is not)"})
 	}
 	return ps
 }

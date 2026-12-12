@@ -116,6 +116,7 @@ func Read(data []byte, opt Options) (*bundle.Bundle, error) {
 	office.ApplyTOCProps(blocks, r.props)
 	if !r.opt.Passthrough { // (read for patching: as the index has it)
 		office.PageBreaksIn(blocks)
+		office.WritingLinesIn(blocks)
 	}
 	return r.finish(blocks, data)
 }
@@ -407,6 +408,7 @@ func (r *reader) finish(blocks []*model.Block, src []byte) (*bundle.Bundle, erro
 		var said []string
 		blocks, said = office.RunningIn(blocks, r.layout, r.sheet, r.props)
 		b.Notes = append(b.Notes, said...)
+		office.ColorsIn(r.sheet, r.layout, r.props) // (CMYK colours, gradients: kept in custom properties)
 	}
 	b.SetBlocks(blocks)
 	b.Meta.Lang = r.defLang

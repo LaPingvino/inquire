@@ -34,6 +34,13 @@ type Drawer interface {
 	SetTextColor(r, g, b int)
 	SetFillColor(r, g, b int)
 	SetDrawColor(r, g, b int)
+	// SetTextInk, SetFillInk, SetDrawInk set them as inks (RGB or CMYK)
+	SetTextInk(c Ink)
+	SetFillInk(c Ink)
+	SetDrawInk(c Ink)
+	// FillGradient fills a rectangle, its corners rounded to r, with a
+	// linear gradient
+	FillGradient(x, y, w, h, r float64, g Gradient)
 	SetLineWidth(w float64)
 	SetAlpha(alpha float64, blend string)
 	// SetTextRenderingMode 3 prints text invisible (to be read, not seen)
@@ -92,6 +99,9 @@ type Drawing struct {
 	// the writer said (SourceImage)
 	Images  map[string]image.Image
 	Sources map[string]string
+	// RGB: the PDF paints a colour of its own in RGB (a fill, a stroke, a
+	// gradient; not a picture's pixels): a press converts it
+	RGB bool
 	// Next, in a drawing its writer stopped before its end (Lexington's
 	// Resume), is the start of the page it stopped before.
 	Next *PageStart
@@ -195,6 +205,8 @@ type Box struct {
 	Stroke      bool
 	StrokeColor color.RGBA
 	LineWidth   float64
+	// Gradient, when set, fills it instead of FillColor (its first stop's)
+	Gradient *Gradient
 	Paint
 }
 
@@ -227,6 +239,7 @@ func NewRecorder(d *Doc) *Recorder {
 // Drawing is what was drawn, a page for each of the PDF's.
 func (r *Recorder) Drawing() Drawing {
 	d := r.drawing
+	d.RGB = r.paintedRGB
 	r.recorded(r.PageCount())
 	d.Pages = slices.Clone(r.drawing.Pages[:r.PageCount()])
 	for i := range d.Pages {

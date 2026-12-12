@@ -1,9 +1,12 @@
 package mdtext
 
 import (
+	"cmp"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/LaPingvino/inquire/model"
 )
@@ -81,13 +84,22 @@ func (mw *mdWriter) blocks(bs []*model.Block) string {
 			}
 			bl = &c
 		}
-		if mw.opt.Twin && !bl.Attr.Empty() && bl.Kind != model.Heading && bl.Kind != model.Raw && bl.Kind != model.Div {
+		if bl.Kind == model.Table && mw.dashesSay(bl) { // its widths are its dashes': not on an attribute line too
+			c := *bl
+			c.Attr.KV = slices.DeleteFunc(slices.Clone(c.Attr.KV), func(kv model.KV) bool { return kv.Key == "columns" })
+			c.Attr.Set("dash-columns", bl.Attr.Get("columns")) // (for table: taken off again)
+			bl = &c
+		}
+		if mw.opt.Twin && !onlyDashes(bl.Attr) && bl.Kind != model.Heading && bl.Kind != model.Raw && bl.Kind != model.Div {
 			attr = bl.Attr.String() + "\n" // on the line over the block, as in Djot
 			if bl.Kind == model.List && bl.Ordered && bl.Start > 1 {
 				attr += "\n" // a list from 2 on cannot interrupt the line's paragraph
 			}
 			c := *bl
 			c.Attr = model.Attr{}
+			if w := cmp.Or(bl.Attr.Get("dash-columns"), bl.Attr.Get("columns")); w != "" && bl.Kind == model.Table {
+				c.Attr.Set("dash-columns", w)
+			}
 			bl = &c
 		}
 		if s := mw.block(bl); s != "" {
@@ -321,19 +333,72 @@ func (mw *mdWriter) table(bl *model.Block) string {
 	} else {
 		out.WriteString(row(nil))
 	}
+	widths := dashCounts(cmp.Or(bl.Attr.Get("dash-columns"), bl.Attr.Get("columns")), cols)
 	var seps []string
 	for c := 0; c < cols; c++ {
 		a := ""
 		if c < len(bl.Align) {
 			a = bl.Align[c]
 		}
-		seps = append(seps, map[string]string{"": "---", "left": ":--", "right": "--:", "center": ":-:"}[a])
+		sep := map[string]string{"": "---", "left": ":--", "right": "--:", "center": ":-:"}[a]
+		if widths != nil { // the columns' weights as the dashes pandoc reads them as
+			sep = sep[:1] + strings.Repeat("-", widths[c]-2) + sep[2:]
+		}
+		seps = append(seps, sep)
 	}
 	out.WriteString("|" + strings.Join(seps, "|") + "|\n")
 	for _, r := range rows {
 		out.WriteString(row(r))
 	}
 	return out.String()
+}
+
+// dashCounts are a columns attribute's widths as delimiter dashes: when
+// it is a whole weight (at least 3) for each of the cols columns
+// ("10* 30*"), those; nil otherwise.
+func dashCounts(columns string, cols int) []int {
+	f := strings.Fields(columns)
+	if len(f) != cols {
+		return nil
+	}
+	out := make([]int, cols)
+	for i, w := range f {
+		n, err := strconv.Atoi(strings.TrimSuffix(w, "*"))
+		if !strings.HasSuffix(w, "*") || err != nil || n < 3 {
+			return nil
+		}
+		out[i] = n
+	}
+	return out
+}
+
+// dashesSay reports whether a table's columns attribute is said by its
+// delimiter row's dashes alone: weights dashCounts writes that a reader
+// takes as widths (mdtext's dashWidths: a line past dashLine, not every
+// column at the fewest).
+func (mw *mdWriter) dashesSay(bl *model.Block) bool {
+	cols := 0
+	for _, r := range bl.Rows {
+		cols = max(cols, len(r))
+	}
+	w := dashCounts(bl.Attr.Get("columns"), cols)
+	if w == nil || !slices.ContainsFunc(w, func(n int) bool { return n > 3 }) {
+		return false
+	}
+	c := *bl
+	c.Attr = model.Attr{KV: []model.KV{{Key: "dash-columns", Value: bl.Attr.Get("columns")}}}
+	for _, l := range strings.Split(mw.table(&c), "\n") {
+		if utf8.RuneCountInString(l) > dashLine {
+			return true
+		}
+	}
+	return false
+}
+
+// onlyDashes reports whether an attribute set is empty but for the
+// dash-columns the writer passes itself.
+func onlyDashes(a model.Attr) bool {
+	return len(a.Classes) == 0 && a.ID == "" && !slices.ContainsFunc(a.KV, func(kv model.KV) bool { return kv.Key != "dash-columns" })
 }
 
 // cell is a table cell's inlines on one line, | escaped: a line break
