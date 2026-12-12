@@ -5,6 +5,49 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+### Fixed
+
+- No unembedded fonts in a PDF (handover 103: Helvetica in a KDP
+  interior, which KDP turns down). An SVG's generic `sans-serif`,
+  `serif` or `monospace`, a family neither the document nor the computer
+  has, and a metafile's (EMF, WMF, SVM) face by its name no longer print
+  in the PDF's standard Type 1 fonts: they print in an embedded face of
+  their kind — the document's own (its body face when that is of the
+  kind, Courier Badi for monospace), else the computer's (Liberation,
+  DejaVu, Noto…), else the Go fonts built in. `font_substituted` names
+  that face. The body text never printed in a standard font; now nothing
+  does.
+- A PDF document written a second time (or after `RemovePages`) no longer
+  names objects left over from the first: a link annotation not written
+  again kept its old object number, which the structure tree then named
+  (another object by then), and its structure parent was numbered anew
+  each time. Found by a new structural test that walks the page tree
+  (every kid a page or page-tree node, `/Parent` and `/Count` right, the
+  cross-reference table and every reference sound, every page a link,
+  outline entry or structure element names in the tree), after handover
+  103's `mutool clean` failure ("non-page object in page tree") on a
+  0.17.0 guide. That failure did not reproduce here (mutool 1.28.7): a
+  guide-like document — SVG maps with labels and halos over several
+  pages, table of contents, master frames with running head and foot, a
+  page frame, notes, links — and the test corpus pass the walk and
+  `mutool clean` with page ranges.
+
+- Brackets in text through the Markdown/Djot twin round trip (handover
+  102): both writers escaped every `[` and `]`, so Olavo's labels
+  `**[Decidido — 2026-12-10]:**` came back `**\[Decidido …\]:**`. A
+  pair of brackets is now escaped only where a reader would take it for
+  markup: before `(`, `[` or `{` (link, reference link, span), as a note
+  or citation (`[^…`, `@`), after `^` (pandoc's inline note), as `[[…]]`,
+  at a line's start before `:` or as a task box, or as a label the
+  document defines; a bracket without its partner in the same text, or a
+  pair split by emphasis or a link, stays escaped. Ordinary text now goes
+  `.md` → `.dj` → `.md` byte for byte.
+
+### Added
+
+- `font_not_embedded` (error, `print` and `kdp` profiles): a font the PDF
+  uses without embedding it.
+
 ## [0.17.0] - 2026-12-12
 
 ### Added

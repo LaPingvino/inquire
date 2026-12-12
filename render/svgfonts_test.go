@@ -93,8 +93,11 @@ func TestSVGTextInDocumentFonts(t *testing.T) {
 	}
 }
 
-// A family list none of whose families the computer has prints in the
-// standard font of its kind, and says so naming it.
+// A family list none of whose families the computer has prints in an
+// embedded face of its kind, and says so naming it; a generic family
+// prints in the document's own face of its kind (the body's Noto Sans
+// for sans-serif) without a word. Neither is a standard font, which a
+// press turns down (handover 103).
 func TestSVGTextFallbackSaid(t *testing.T) {
 	was := Face
 	defer func() { Face = was }()
@@ -104,15 +107,20 @@ func TestSVGTextFallbackSaid(t *testing.T) {
 		`<text x="10" y="35" font-family="sans-serif">Generic</text></svg>`
 	pdf, _, warns := renderSVG(t, []byte(svg))
 	all := strings.Join(warns, "\n")
-	want := `font_substituted: map.svg: fonts "Nowhere Sans" and "Elsewhere" are not on this computer: their text prints in Times`
-	if !strings.Contains(all, want) {
-		t.Errorf("no %q in\n%s", want, all)
+	want := `font_substituted: map.svg: fonts "Nowhere Sans" and "Elsewhere" are not on this computer: their text prints in `
+	if !strings.Contains(all, want) || strings.Contains(all, "Times") {
+		t.Errorf("no %q (with an embedded face) in\n%s", want, all)
 	}
 	if strings.Count(all, "font_substituted") != 1 {
 		t.Errorf("the generic family warned:\n%s", all)
 	}
-	if !strings.Contains(pdf, "/Times-Roman") {
-		t.Error("the lost text is not in Times")
+	if strings.Contains(pdf, "/Subtype /Type1") || strings.Contains(pdf, "/Times-Roman") {
+		t.Error("a standard font in the PDF")
+	}
+	for _, other := range []string{"LiberationSans", "DejaVuSans+", "DejaVuSans ", "Arimo"} {
+		if strings.Contains(pdf, other) {
+			t.Errorf("sans-serif printed in %s, not the body's face", other)
+		}
 	}
 }
 

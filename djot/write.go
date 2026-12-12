@@ -15,7 +15,7 @@ import (
 func Write(bs []*model.Block) string {
 	var b strings.Builder
 	writeBlocks(&b, bs, "", "", false)
-	out := strings.TrimRight(b.String(), "\n")
+	out := strings.TrimRight(syntax.ResolveBrackets(b.String()), "\n")
 	if out == "" {
 		return ""
 	}
@@ -207,7 +207,9 @@ func writeLine(ins []model.Inline) string {
 }
 
 // WriteInlines is inlines as Djot text.
-func WriteInlines(ins []model.Inline) string { return writeInlines(ins, false) }
+func WriteInlines(ins []model.Inline) string {
+	return syntax.ResolveBrackets(writeInlines(ins, false))
+}
 
 // writeInlines writes inlines; top: a block's whole text (where a break
 // at the end says nothing Djot can say).
@@ -220,11 +222,19 @@ func writeInlines(ins []model.Inline, top bool) string {
 		in := ins[i]
 		attr := in.Attr.String()
 		switch in.Kind {
-		case model.Text:
-			b.WriteString(escapeText(in.Text))
-			continue
-		case model.SoftBreak:
-			b.WriteString("\n")
+		case model.Text, model.SoftBreak:
+			// text over line ends at once: a pair of brackets in it is one
+			// text's (syntax.MarkBrackets)
+			var t strings.Builder
+			for ; i < len(ins) && (ins[i].Kind == model.Text || ins[i].Kind == model.SoftBreak); i++ {
+				if ins[i].Kind == model.SoftBreak {
+					t.WriteString("\n")
+				} else {
+					t.WriteString(ins[i].Text)
+				}
+			}
+			i--
+			b.WriteString(escapeText(t.String()))
 			continue
 		case model.HardBreak:
 			if top && trailingBreaks(ins[i:]) {
@@ -312,8 +322,13 @@ func dest(url, title string) string {
 	return u
 }
 
-var textEscaper = strings.NewReplacer(`\`, `\\`, `*`, `\*`, `_`, `\_`, "`", "\\`", `[`, `\[`, `]`, `\]`,
+var textEscaper = strings.NewReplacer(`\`, `\\`, `*`, `\*`, `_`, `\_`, "`", "\\`",
 	`{`, `\{`, `~`, `\~`, `^`, `\^`)
+
+// escapePlain escapes what Djot would read as markup, its brackets
+// marked for syntax.ResolveBrackets: escaped where they would read as a
+// link, a span, a note, a citation.
+func escapePlain(s string) string { return syntax.MarkBrackets(textEscaper.Replace(s)) }
 
 // writingLine reports whether a paragraph's text is underscores only,
 // three or more: a line to write on, text (Djot's thematic breaks are
@@ -324,22 +339,22 @@ func writingLine(t string) bool { return len(t) >= 3 && strings.Trim(t, "_") == 
 // brackets ([@key, p. 12]) are left as they are, the citation's form.
 func escapeText(s string) string {
 	if !strings.Contains(s, "[@") && !strings.Contains(s, "[-@") && !strings.Contains(s, "[see") {
-		return textEscaper.Replace(s)
+		return escapePlain(s)
 	}
 	r := []rune(s)
 	var b strings.Builder
 	at := 0
 	for _, c := range syntax.Citations(s) {
 		span := string(r[c.Start:c.End])
-		if c.InText || textEscaper.Replace(span[1:len(span)-1]) != span[1:len(span)-1] ||
+		if inner := span[1 : len(span)-1]; c.InText || textEscaper.Replace(inner) != inner || strings.ContainsAny(inner, "[]") ||
 			c.End < len(r) && strings.ContainsRune("([{", r[c.End]) {
 			continue
 		}
-		b.WriteString(textEscaper.Replace(string(r[at:c.Start])))
+		b.WriteString(escapePlain(string(r[at:c.Start])))
 		b.WriteString(span)
 		at = c.End
 	}
-	b.WriteString(textEscaper.Replace(string(r[at:])))
+	b.WriteString(escapePlain(string(r[at:])))
 	return b.String()
 }
 

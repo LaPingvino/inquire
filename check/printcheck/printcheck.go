@@ -71,6 +71,7 @@ func Run(b *bundle.Bundle, res *render.Result, s check.Settings) []check.Problem
 	ps = append(ps, resolution(res.Drawing, g)...)
 	ps = append(ps, ink(res.Drawing, g)...)
 	ps = append(ps, pastTrim(res, g)...)
+	ps = append(ps, unembedded(res.Drawing)...)
 	if s.Profile == "kdp" {
 		ps = append(ps, gutter(b, len(res.Drawing.Pages))...)
 	} else { // (KDP takes RGB and converts it itself)
@@ -374,4 +375,17 @@ func cmpOr(a, b string) string {
 		return a
 	}
 	return b
+}
+
+// unembedded is a font the PDF uses without embedding it: a press, KDP
+// among them, turns such a PDF down. InQuire embeds every font it
+// prints in; one is a bug, or a writer of its own asking canvas for a
+// standard font by name.
+func unembedded(d canvas.Drawing) []check.Problem {
+	if len(d.Unembedded) == 0 {
+		return nil
+	}
+	return []check.Problem{{Severity: check.Error, Code: check.CodeFontNotEmbedded,
+		Message: fmt.Sprintf("the PDF uses %s without embedding it: a press, KDP among them, turns it down",
+			strings.Join(d.Unembedded, ", "))}}
 }

@@ -113,6 +113,9 @@ func (t *StructTree) pageParent(p *Page) int {
 }
 
 func (t *StructTree) annotParent(a *Annot) int {
+	if t.annots[a.parent] == a { // (numbered by an earlier Write)
+		return a.parent
+	}
 	n := t.nextParent
 	t.nextParent++
 	t.annots[n] = a

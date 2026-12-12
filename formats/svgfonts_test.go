@@ -52,8 +52,8 @@ func TestSVGTextInRTFStandIn(t *testing.T) {
 	if dark < 50 {
 		t.Errorf("the PNG has %d inked pixels: its text is not drawn", dark)
 	}
-	want := `map.svg (drawn as a PNG for RTF): font "No Such Face" is not on this computer: its text prints in Helvetica`
-	if !strings.Contains(strings.Join(losses, "\n"), want) {
+	want := `map.svg (drawn as a PNG for RTF): font "No Such Face" is not on this computer: its text prints in `
+	if all := strings.Join(losses, "\n"); !strings.Contains(all, want) || strings.Contains(all, "Helvetica") {
 		t.Errorf("no %q in\n%s", want, strings.Join(losses, "\n"))
 	}
 }

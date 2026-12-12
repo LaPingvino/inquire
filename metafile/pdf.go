@@ -177,7 +177,7 @@ func (e *pdfEmitter) stroke(p path, pn pen) {
 	e.raw("S")
 }
 
-// text shows a run: in the face found for it or the standard font, the
+// text shows a run: in its face (fontSpec.face), the
 // computer's fonts for what it lacks, its letter spacing as the
 // character spacing, stretched to its width (its advances' sum).
 func (e *pdfEmitter) text(t *textRun) {
@@ -204,15 +204,8 @@ func (e *pdfEmitter) text(t *textRun) {
 	x := 0.0
 	o := pdfw.TextOptions{CharSpacing: t.Spacing}
 	for _, pc := range ps {
-		if pc.File == nil {
-			enc, _ := pdfw.WinAnsi(pc.Text)
-			if f := e.doc.StdFont(t.Font.stdName()); f != nil {
-				e.pg.ShowStd(f, t.Size, x, e.pg.H, enc, o)
-			}
-		} else {
-			f := e.doc.AddFont(pc.File)
-			e.pg.ShowGlyphs(f, t.Size, x, e.pg.H, f.Glyphs(pc.Text), o)
-		}
+		f := e.doc.AddFont(pc.File)
+		e.pg.ShowGlyphs(f, t.Size, x, e.pg.H, f.Glyphs(pc.Text), o)
 		x += pc.Width*t.Size + t.Spacing*float64(utf8.RuneCountInString(pc.Text))
 	}
 	// the lines under and through, in text space

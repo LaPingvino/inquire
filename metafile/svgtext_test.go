@@ -132,8 +132,9 @@ func TestSVGHaloAndAnchor(t *testing.T) {
 }
 
 // Only what falls back is said: a list none of whose families is
-// found, once, naming the standard font it prints in; a face of another
-// weight or slant; a generic family and a found one say nothing.
+// found, once, naming the embedded face of its kind it prints in; a face
+// of another weight or slant; a generic family and a found one say
+// nothing. Every text has a face to embed.
 func TestSVGFontNotes(t *testing.T) {
 	p, err := DecodeSVGFonts([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">`+
 		`<text x="1" y="10" font-family="Jost">a</text><text x="1" y="20" font-family="monospace">b</text>`+
@@ -144,11 +145,17 @@ func TestSVGFontNotes(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(p.Notes) != 2 || p.Notes[0].Code != "font_substituted" ||
-		p.Notes[0].Message != `font "Gone" is not on this computer: its text prints in Helvetica` ||
+		!strings.HasPrefix(p.Notes[0].Message, `font "Gone" is not on this computer: its text prints in `) ||
+		strings.Contains(p.Notes[0].Message, "Helvetica") ||
 		p.Notes[1].Message != "Jost at weight 600 italic is not on this computer: its text prints in Jost Italic (weight 400 italic)" {
 		t.Errorf("notes %+v", p.Notes)
 	}
 	ts := textOps(p)
+	for _, r := range ts {
+		if r.Font.File == nil {
+			t.Errorf("%q in %q has no face to embed", r.Text, r.Font.Family)
+		}
+	}
 	if f := ts[len(ts)-1]; f.Font.File == nil || !f.Font.Italic || f.Font.Weight != 600 || math.Abs(f.Size-9) > 0.01 {
 		t.Errorf("the font shorthand gave %+v at %v", f.Font, f.Size)
 	}

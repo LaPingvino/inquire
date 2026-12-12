@@ -8,7 +8,7 @@ After a hard break, [a span]{.Keyword #k1 note="a b"} and [a link](https://examp
 
 Changes: {++inserted *text*++}{#c1}, {--deleted--}, {~~old~>new~~}{#c2 author=Ana},
 {==marked==}{>>a comment on it<<} and {>>a point comment<<}; a field {{data.audience}}
-and {{title}}; a note.[^n1] Specials: 5 \* 3 \_ \[x\] #1 $5 \~ \^ < & &amp; \{ @x.
+and {{title}}; a note.[^n1] Specials: 5 \* 3 \_ [x] #1 $5 \~ \^ < & &amp; \{ @x.
 
 {.Wide}
 | Name | Value |

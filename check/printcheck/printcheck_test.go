@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/inquire/check"
 	"github.com/LaPingvino/inquire/render"
 )
@@ -237,5 +238,26 @@ func TestRGBColor(t *testing.T) {
 	}
 	if got := run(t, printSrc, files, check.Settings{Profile: "kdp"}); strings.Contains(got, "rgb_color") {
 		t.Errorf("kdp said RGB:\n%s", got)
+	}
+}
+
+// A map's generic sans-serif prints in an embedded face (handover 103:
+// Helvetica, unembedded, in a KDP interior); a standard font in the PDF
+// is an error under the print profiles.
+func TestFontsEmbedded(t *testing.T) {
+	svg := []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">` +
+		`<text x="10" y="20" font-family="sans-serif" stroke="white" paint-order="stroke">Lisboa</text>` +
+		`<text x="10" y="40" font-family="Jost, sans-serif" font-weight="600">Porto</text>` +
+		`<text x="10" y="60" font-family="serif">Faro</text><text x="10" y="80" font-family="monospace">P1</text></svg>`)
+	src := "# Map\n\n![The map](map.svg)\n"
+	for _, profile := range []string{"print", "kdp"} {
+		if got := run(t, src, map[string][]byte{"map.svg": svg}, check.Settings{Profile: profile}); strings.Contains(got, check.CodeFontNotEmbedded) {
+			t.Errorf("%s:\n%s", profile, got)
+		}
+	}
+	ps := unembedded(canvas.Drawing{Unembedded: []string{"Helvetica", "Times-Bold"}})
+	if len(ps) != 1 || ps[0].Severity != check.Error || ps[0].Code != check.CodeFontNotEmbedded ||
+		!strings.Contains(ps[0].Message, "Helvetica, Times-Bold") {
+		t.Errorf("unembedded: %+v", ps)
 	}
 }
