@@ -1597,9 +1597,10 @@ nested metafiles) are played there, so the two outputs draw the same list:
 
 - `Picture.PNG(dpi)` paints it on a transparent ground with a scanline
   filler of its own (even-odd and non-zero fills; rasterx's scanner has
-  no even-odd) and rasterx's stroker; text as the glyphs' outlines, the
-  standard fonts in the Go fonts stretched to the standard widths, what
-  they lack from the computer's fonts (`pdfw/sysfont`).
+  no even-odd) and rasterx's stroker; text as the glyphs' outlines: a
+  face found for an SVG's text in its own, the standard fonts in the Go
+  fonts stretched to the standard widths, what they lack from the
+  computer's fonts (`pdfw/sysfont`).
 - `Picture.Draw(d, x, y, w, h)` draws it into a PDF as vectors through
   `canvas.Doc.DrawVector` (the page's state saved, the rectangle clipped):
   paths as PDF paths, text in the standard fonts (characters they lack in
@@ -1659,12 +1660,16 @@ character (it is drawn from its first value), `rotate`, `textPath`,
 either), and a variable font's other instances (its default one
 prints, as in the body).
 
-A writer that turns an SVG into a PNG (the PNG PowerPoint gets beside
-the SVG, RTF, Word 97 `.doc`) draws it through the same reader
-(`metafile.DrawableSVG`), so its text is there in the computer's
-fonts. oksvg, which drops text entirely, draws only an SVG that draws
-nothing as vectors. Formats that keep the SVG keep it as it is, its
-fonts referenced by name.
+A writer that turns an SVG with text into a PNG (the PNG PowerPoint
+gets beside the SVG, RTF, Word 97 `.doc`) draws it through the same
+reader (`metafile.DrawableSVG`), so its text is there in the
+computer's fonts (not the document's: a writer has no PDF fonts), and
+what of its text prints otherwise than asked is in convert's report
+("map.svg (drawn as a PNG for RTF): font "Jost" is not on this
+computer…"). oksvg, which drops text entirely but draws a gradient's
+middle stops, still draws an SVG without text. Formats that keep the
+SVG (DOCX, ODT, ODP, HTML, EPUB, SILE) keep its bytes as they are, its
+fonts named in it for the application that shows it.
 
 An EMF+ file is drawn by the EMF records it keeps beside its EMF+ ones (a
 dual file, as Office writes them); an EMF+-only file draws nothing
@@ -2139,7 +2144,8 @@ Exit status: 0 ok, 1 problems found (`check`) or failure, 2 usage.
   not hyphenate, so `lang=` has no hyphenation to choose. A later step
   could add hyphenation patterns, chosen by the block's language.
 * **Arbitrary fonts.** PDF uses the embedded Noto Sans (and canvas's
-  script fallbacks). Rare scripts take a system font at runtime, never a
+  script fallbacks), and the computer's faces for the families styles
+  and SVG text name. Rare scripts take a system font at runtime, never a
   bundled one; so does Arabic in proportional text (the computer's
   sans-serif Arabic face, Courier Badi's monospaced Arabic where there is
   none, as in the browser).

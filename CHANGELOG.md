@@ -29,12 +29,13 @@ releases before it are described by their tags' messages.)
   draws their outlines). An SVG that a writer turns into a PNG (the
   PowerPoint fallback beside the SVG, RTF, Word 97 `.doc`) is now drawn
   through the same reader, with its text in the computer's fonts.
-  oksvg, used before, drops text entirely; it is still used for an SVG
-  that draws nothing as vectors. Formats that keep the SVG (DOCX, ODT,
+  oksvg, used before, drops text entirely; it still draws an SVG
+  without text (it draws a gradient's middle stops). A font that such a
+  PNG lacks is listed in convert's report. Formats that keep the SVG (DOCX, ODT,
   EPUB, HTML, SILE) keep it as it is; its fonts stay referenced by name.
 - `render/testdata/inqwire-harbour.svg`, a small map made by InqWire
   0.1.0 (halos, start/middle/end anchors, bold, italic, sublabels), as a
-  fixture.
+  fixture, with the map spec that makes it.
 
 ## [0.16.0] - 2026-12-12
 

@@ -317,7 +317,7 @@ func TestClassName(t *testing.T) {
 }
 
 // Pictures RTF has no keyword for are carried: a GIF and an SVG drawn as
-// PNGs (the SVG by metafile, sharp at its own size), an EMF and a placeable WMF as metafiles (the WMF read back with
+// PNGs, an EMF and a placeable WMF as metafiles (the WMF read back with
 // its placeable header), one named by its address as an INCLUDEPICTURE
 // field; none comes back as its description in the text.
 func TestPictureKinds(t *testing.T) {
@@ -340,7 +340,7 @@ func TestPictureKinds(t *testing.T) {
 	records := []byte{1, 0, 9, 0, 0, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0} // a header and EOF
 	b.Files["assets/m.wmf"] = placeable(records, 1440, 720)
 	src := write(t, b, Options{})
-	for _, want := range []string{`\pngblip\picw4\pich3`, `\pngblip\picw42\pich21\picwgoal300\pichgoal150`, `\emfblip\picw1000\pich500\picwgoal566\pichgoal283`,
+	for _, want := range []string{`\pngblip\picw4\pich3`, `\pngblip\picw20\pich10`, `\emfblip\picw1000\pich500\picwgoal566\pichgoal283`,
 		`\wmetafile8\picw2540\pich1270\picwgoal1440\pichgoal720`, `{\field{\*\fldinst{INCLUDEPICTURE "https://example.org/x.png" \\d}}{\fldrslt{remote one}}}`} {
 		if !strings.Contains(src, want) {
 			t.Errorf("missing %s in\n%s", want, src)
