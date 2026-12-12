@@ -83,7 +83,7 @@ func (r *reader) tocBlock(sdt *office.Node) *model.Block {
 	if content == nil {
 		return b
 	}
-	from, to, title, leader, inField, titled := 0, 0, "", "", false, false
+	from, to, title, leader, inField := 0, 0, "", "", false
 	for _, p := range content.Elements() {
 		instr := ""
 		for _, it := range findAll(p, "instrText") {
@@ -105,13 +105,14 @@ func (r *reader) tocBlock(sdt *office.Node) *model.Block {
 				leader = rightLeader(p)
 			}
 		case st == "TOCHeading" && title == "":
-			title, titled = strings.TrimSpace(wText(p)), true
+			title = strings.TrimSpace(wText(p))
 		case p.Is(W, "p"):
-			if it := r.paragraph(p); it.block != nil && (!titled || !tocOrnament(it.block)) {
+			if it := r.paragraph(p); it.block != nil {
 				b.Children = append(b.Children, it.block)
 			}
 		}
 	}
+	b.Children = office.TOCWithoutOrnament(b.Children, r.props, r.tocs, tocOrnament)
 	setTOCAttrs(&b.Attr, from, to, title, leader)
 	b.Attr = office.TOCMerged(b.Attr, r.props, r.tocs)
 	return b
@@ -161,9 +162,8 @@ func findAll(n *office.Node, local string) []*office.Node {
 	return out
 }
 
-// tocOrnament reports whether a block under a table of contents' title
-// is its separator (a paragraph in TOCSeparator, a rule): made again
-// from its separator= attribute, not read.
+// tocOrnament reports whether a block read under a table of contents'
+// title may be its separator (a paragraph in TOCSeparator, a rule).
 func tocOrnament(b *model.Block) bool {
 	return b.Kind == model.Break || b.Kind == model.Para && b.Attr.Style() == model.TOCSeparatorStyle
 }

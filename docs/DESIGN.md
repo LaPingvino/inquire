@@ -779,7 +779,7 @@ moving.
 | PDF, PNG | the entries, linked, settled as above | — |
 | ODT | `text:table-of-content`: its source's `text:outline-level` (the level it lists up to), its title template, an entry template a level (link, chapter, text, right tab stop with that level's `style:leader-char` and `TOCLeader`'s style, page number in `TOCPage`'s) LibreOffice updates it by; its index title the title and the ornament under it; its body the entries as InQuire laid them out (their links in `Index Link`, plain), ornaments and subtitles among them | the levels, title and leader from its source; the entries are made again |
 | DOCX | a content control of the "Table of Contents" gallery holding the title (`TOCHeading`), the ornament under it and a `TOC \o "from-to" \h \z \u` field whose result is the entries as InQuire laid them out (leader and page number runs in `TOCLeader` and `TOCPage`), the headings bookmarked | the levels from the field, the title from the TOC Heading paragraph, the leader from the first entry's right tab |
-| LaTeX | `\tableofcontents` (its title as `\contentsname`, `tocdepth` the levels) | — |
+| LaTeX | `\tableofcontents` (its title as `\contentsname`, `tocdepth` the levels); its look is the class's: leaders, subtitles, ornaments and the entry styles are not written | — |
 | RTF, DOC, SILE, SLA | the entries written out, with the pages InQuire's PDF has (said) | — |
 | HTML, EPUB, FB2, text, slides | the entries written out as links, no page numbers (said) | — |
 

@@ -66,6 +66,12 @@ func (w *writer) tocXML(b *model.Block) string {
 	}
 	w.tocLinks = true
 	for _, e := range render.TOCEntries(w.b, b, w.tocPages, true) {
+		if e.Kind != model.Para { // an ornament's rule
+			for _, u := range unitsOf(e) {
+				s.WriteString(w.unitXML(u, nil))
+			}
+			continue
+		}
 		s.WriteString(w.para(unit{b: e}, nil))
 	}
 	w.tocLinks = false
@@ -132,18 +138,18 @@ func (r *reader) tocItem(e *office.Node) item {
 					continue // its title
 				}
 				it := r.element(c)
-				if it.block != nil && it.kind != "raw" && (!titled || !tocOrnament(it.block)) {
+				if it.block != nil && it.kind != "raw" {
 					b.Children = append(b.Children, it.block)
 				}
 			}
+			b.Children = office.TOCWithoutOrnament(b.Children, r.props, r.tocs, tocOrnament)
 		}
 	}
 	return item{el: e, kind: "toc", block: b}
 }
 
-// tocOrnament reports whether a block under a table of contents' title
-// is its separator (a paragraph in TOCSeparator, a rule): made again
-// from its separator= attribute, not read.
+// tocOrnament reports whether a block read under a table of contents'
+// title may be its separator (a paragraph in TOCSeparator, a rule).
 func tocOrnament(b *model.Block) bool {
 	return b.Kind == model.Break || b.Kind == model.Para && b.Attr.Style() == model.TOCSeparatorStyle
 }

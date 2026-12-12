@@ -149,6 +149,34 @@ func TOCStyled(t *testing.T, ext string, export func(*bundle.Bundle) ([]byte, er
 			t.Errorf("%s: style %s not read back", ext, st[1])
 		}
 	}
+	for _, v := range []struct{ from, to string }{
+		{`separator="✦ ✦ ✦"`, `separator="rule"`}, // a rule
+		{`title="Enhavo" `, ``},                   // no title: the ornament where it would be
+	} {
+		vb, err := bundle.Parse(strings.Replace(TOCStyledSource, v.from, v.to, 1))
+		if err != nil {
+			t.Fatal(err)
+		}
+		vd, err := export(vb)
+		if err != nil {
+			t.Fatal(err)
+		}
+		vback, err := read(vd)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var vt *model.Block
+		model.Walk(vback.Doc.Blocks, func(bl, _ *model.Block) bool {
+			if model.IsTOC(bl) && vt == nil {
+				vt = bl
+			}
+			return true
+		})
+		want := model.TOCOf(&model.Block{Attr: vb.Doc.Blocks[0].Attr})
+		if vt == nil || model.TOCOf(vt).Separator != want.Separator || len(vt.Children) != 0 {
+			t.Errorf("%s: %s read back as %+v", ext, v.to, vt)
+		}
+	}
 	pages := PDFText(t, LibreOfficePDF(t, data, ext), "-layout")
 	text := strings.Join(strings.Fields(pages[0]), "") // (pdftotext runs the ornament's spaced stars together)
 	if want := "Enhavo✦✦✦Unua1§§1–10Ĉapitro"; !strings.HasPrefix(text, want) || !strings.Contains(text, "1✦✦✦Dua1✦✦✦") {

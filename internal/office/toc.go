@@ -102,6 +102,18 @@ func TOCMerged(read model.Attr, props map[string]string, n int) model.Attr {
 	return out
 }
 
+// TOCWithoutOrnament are a table of contents' blocks as read, without
+// the ornament under its title that its writing added (the last block,
+// when ornament says it is one and the nth's kept attributes put one
+// there): it is made again from its separator= attribute.
+func TOCWithoutOrnament(bs []*model.Block, props map[string]string, n int, ornament func(*model.Block) bool) []*model.Block {
+	kept, ok := TOCAttr(props, n)
+	if !ok || !model.TOCOf(&model.Block{Attr: kept}).SeparatorAt["title"] || len(bs) == 0 || !ornament(bs[len(bs)-1]) {
+		return bs
+	}
+	return bs[:len(bs)-1]
+}
+
 // ApplyTOCProps puts back the headings' entry attributes the custom
 // properties keep (TOCProps).
 func ApplyTOCProps(bs []*model.Block, props map[string]string) {
