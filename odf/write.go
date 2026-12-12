@@ -27,6 +27,9 @@ type writer struct {
 	// headings' pages they show (render.TOCPages), laid out once
 	tocs     int
 	tocPages map[string]string
+	// tocLinks: links are written in IndexLink (a table of contents'
+	// entries: plain, as LibreOffice's own)
+	tocLinks bool
 	// lifted are the frames written as a character in a paragraph of
 	// their own (liftedFrame), by name
 	lifted []string

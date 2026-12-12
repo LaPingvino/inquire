@@ -727,13 +727,41 @@ where the document is laid out:
 * `levels` — the heading levels it lists: `"1-3"` (the default), `"2-3"`,
   `"2"` (1 to 2);
 * `leaders` — what fills the room before a page number: `dots` (the
-  default), `middle-dots`, `dashes`, `line`, `none`;
+  default), `middle-dots`, `dashes`, `line`, `none`; several, one a
+  level from the first it lists (`leaders="none dots"`: parts without,
+  chapters with; the last for the levels after);
 * `title` — a title over the entries, in style `TOCHeading`; blocks inside
   the div print before it;
+* `separator` — an ornament: a line of text (`"✦ ✦ ✦"`, inline markup
+  allowed) in style `TOCSeparator` (centred by default), or `rule` for a
+  thematic break's rule; `separator-at` says where, any of `title` (under
+  the title), `groups` (before each entry of the highest level listed
+  but the first: between the parts), `end` (after the last entry);
+  `groups` by default;
 * on a heading: `toc=false` leaves it out; `toc-subtitle="…"` puts a line
-  under its entry (style `TOCSubtitle`, at its indent), the finding's
-  italic §§ ranges. Headings in frames, notes and speaker notes are not
-  listed.
+  under its entry (style `TOCSubtitle1`…`TOCSubtitle6` by the heading's
+  level when the sheet has it, else `TOCSubtitle`; at its indent), the
+  finding's italic §§ ranges. Headings in frames, notes and speaker
+  notes are not listed.
+
+How it looks is the styles': the title is `TOCHeading`, an entry
+`TOC1`–`TOC6` (its font, size, colour, indents, spacing), a subtitle as
+above, an ornament `TOCSeparator`, and two character styles when the
+sheet has them: `TOCPage` for the page numbers and `TOCLeader` for the
+leader (its colour, weight, size), each with a level's own over it
+(`TOCPage1`: the parts' numbers bold). The entries are links to their
+headings but print as their paragraph's text, as a word processor's do
+(not blue, not underlined).
+
+```toml
+[paragraph.TOCHeading]
+align = "center"
+color = "#8a6d1f"
+[character.TOCPage1]
+bold = true
+[character.TOCLeader]
+color = "#999999"
+```
 
 An entry is a paragraph in `TOC1`–`TOC6` (by level; Word's `toc 1`…,
 LibreOffice's `Contents 1`…): the heading's text with its number, linked
@@ -749,8 +777,8 @@ moving.
 | Format | Out | Read |
 |---|---|---|
 | PDF, PNG | the entries, linked, settled as above | — |
-| ODT | `text:table-of-content`: its source's `text:outline-level` (the level it lists up to), its title template, an entry template a level (link, chapter, text, right tab stop with `style:leader-char`, page number) LibreOffice updates it by; its body the entries as InQuire laid them out | the levels, title and leader from its source; the entries are made again |
-| DOCX | a content control of the "Table of Contents" gallery holding the title (`TOCHeading`) and a `TOC \o "from-to" \h \z \u` field whose result is the entries as InQuire laid them out, the headings bookmarked | the levels from the field, the title from the TOC Heading paragraph, the leader from the first entry's right tab |
+| ODT | `text:table-of-content`: its source's `text:outline-level` (the level it lists up to), its title template, an entry template a level (link, chapter, text, right tab stop with that level's `style:leader-char` and `TOCLeader`'s style, page number in `TOCPage`'s) LibreOffice updates it by; its index title the title and the ornament under it; its body the entries as InQuire laid them out (their links in `Index Link`, plain), ornaments and subtitles among them | the levels, title and leader from its source; the entries are made again |
+| DOCX | a content control of the "Table of Contents" gallery holding the title (`TOCHeading`), the ornament under it and a `TOC \o "from-to" \h \z \u` field whose result is the entries as InQuire laid them out (leader and page number runs in `TOCLeader` and `TOCPage`), the headings bookmarked | the levels from the field, the title from the TOC Heading paragraph, the leader from the first entry's right tab |
 | LaTeX | `\tableofcontents` (its title as `\contentsname`, `tocdepth` the levels) | — |
 | RTF, DOC, SILE, SLA | the entries written out, with the pages InQuire's PDF has (said) | — |
 | HTML, EPUB, FB2, text, slides | the entries written out as links, no page numbers (said) | — |
@@ -758,9 +786,17 @@ moving.
 What ODT and DOCX cannot say rides along as custom properties
 (`inquire:toc:N`, the table of contents' attributes; `inquire:toc-heading:ID`,
 a heading's `toc` and `toc-subtitle`), read back onto the blocks; ODT also
-cannot start from a level other than 1 (DOCX can). A subtitle is a
-paragraph of the entries as written; Word and LibreOffice drop it when
-they update the table of contents. A patched office document (an import
+cannot start from a level other than 1 (DOCX can). A subtitle, and an
+ornament between the groups or at the end, is a paragraph of the
+entries as written; Word and LibreOffice drop them when they update the
+table of contents (the ornament under the title stays: it is outside the
+entries). An ODT's entry templates name the page numbers' and leaders'
+styles and each level's leader, which LibreOffice builds the entries by
+when it updates them (written as LibreOffice reads them; an update itself
+not checked); a DOCX's TOC field has no place for them, so Word drops them on an update, and LibreOffice does
+not show them in a DOCX at all (it shows the entries' paragraph styles;
+checked). Read back, the styles are styles and the attributes come from
+`inquire:toc:N`; the ornaments are made again, not read as blocks. A patched office document (an import
 kept with its package) keeps its own table of contents as it was, a
 passthrough block: it is not laid out in the PDF.
 

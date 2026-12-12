@@ -153,6 +153,9 @@ func (rw *runWriter) wrap(marks []office.Mark) {
 		if t := link.Attr.Get("title"); t != "" {
 			title = ` office:title="` + office.Attr(t) + `"`
 		}
+		if rw.w.tocLinks {
+			title += ` text:style-name="` + indexLink + `" text:visited-style-name="` + indexLink + `"`
+		}
 		rw.out.WriteString(`<text:a xlink:type="simple" xlink:href="` + office.Attr(link.URL) + `"` + title + `>`)
 		rw.link = link
 	}

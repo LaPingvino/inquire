@@ -96,6 +96,9 @@ func TOCMerged(read model.Attr, props map[string]string, n int) model.Attr {
 			out.Set(k, read.Get(k))
 		}
 	}
+	if len(want.Leaders) > 1 && want.Leader == got.Leader { // a leader a level, the file's first as kept: kept
+		out.Set("leaders", kept.Get("leaders"))
+	}
 	return out
 }
 

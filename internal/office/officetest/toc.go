@@ -78,3 +78,80 @@ func TOC(t *testing.T, ext string, export func(*bundle.Bundle) ([]byte, error), 
 		t.Errorf("%s: LibreOffice's contents: %q, want %q", ext, got, want)
 	}
 }
+
+// TOCStyledSource is a table of contents styled to stand for a book's
+// hand-made contents page: a leader a level, its page numbers and
+// leaders in character styles, ornaments under its title, between its
+// parts and at its end, a subtitle style for its first level.
+const TOCStyledSource = `+++
+[layout.page]
+paper = "432pt×648pt"
+margins = "54pt"
+[styles.character.TOCPage]
+color = "#8a6d1f"
+[styles.character.TOCPage1]
+bold = true
+[styles.character.TOCLeader]
+color = "#999999"
+[styles.paragraph.TOCSubtitle1]
+italic = true
+size = 9
++++
+::: toc {levels="1-2" title="Enhavo" leaders="none dots" separator="✦ ✦ ✦" separator-at="title groups end"}
+:::
+
+# Unua {toc-subtitle="§§ 1–10"}
+
+## Ĉapitro
+
+One.
+
+# Dua
+
+Two.
+`
+
+// TOCStyled checks that a styled table of contents goes out and comes
+// back with its attributes and styles, its ornaments not read as blocks
+// of its own, and that LibreOffice prints them where InQuire does.
+func TOCStyled(t *testing.T, ext string, export func(*bundle.Bundle) ([]byte, error), read func([]byte) (*bundle.Bundle, error)) {
+	t.Helper()
+	b, err := bundle.Parse(TOCStyledSource)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := export(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, err := read(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var toc *model.Block
+	model.Walk(back.Doc.Blocks, func(bl, _ *model.Block) bool {
+		if model.IsTOC(bl) && toc == nil {
+			toc = bl
+		}
+		return true
+	})
+	if toc == nil {
+		t.Fatalf("%s: no table of contents read back:\n%s", ext, back.Content)
+	}
+	got := model.TOCOf(toc)
+	if got.LeaderAt(1) != "" || got.LeaderAt(2) != "." || got.Separator != "✦ ✦ ✦" || !got.SeparatorAt["title"] ||
+		!got.SeparatorAt["groups"] || !got.SeparatorAt["end"] || len(toc.Children) != 0 {
+		t.Errorf("%s: read back as %s with %d blocks", ext, toc.Attr.String(), len(toc.Children))
+	}
+	for _, st := range [][2]string{{"character", "TOCPage"}, {"character", "TOCPage1"}, {"character", "TOCLeader"},
+		{"paragraph", "TOCSubtitle1"}} {
+		if !back.Styles.Has(st[0], st[1]) {
+			t.Errorf("%s: style %s not read back", ext, st[1])
+		}
+	}
+	pages := PDFText(t, LibreOfficePDF(t, data, ext), "-layout")
+	text := strings.Join(strings.Fields(pages[0]), "") // (pdftotext runs the ornament's spaced stars together)
+	if want := "Enhavo✦✦✦Unua1§§1–10Ĉapitro"; !strings.HasPrefix(text, want) || !strings.Contains(text, "1✦✦✦Dua1✦✦✦") {
+		t.Errorf("%s: LibreOffice's contents: %q, want %q…, 1✦✦✦Dua1✦✦✦", ext, text, want)
+	}
+}

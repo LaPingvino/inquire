@@ -87,7 +87,7 @@ func contrast(b *bundle.Bundle, addrs []string) []Problem {
 				continue
 			}
 			where := "styles " + fam + "." + n
-			hint := fmt.Sprintf("; meant not to be seen: [check] invisible-styles = [%q]", n)
+			hint := fmt.Sprintf("; if it is meant not to be seen: [check] invisible-styles = [%q]", n)
 			switch {
 			case p.Background != nil:
 				sayN(where, ink(p, under), *p.Background, " (its background)", 1, hint)

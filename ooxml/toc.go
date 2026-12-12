@@ -39,6 +39,11 @@ func (w *writer) tocXML(b *model.Block) string {
 		w.useStyle(style.Paragraph, "TOCHeading")
 		s.WriteString(`<w:p><w:pPr><w:pStyle w:val="TOCHeading"/></w:pPr>` + w.inlines([]model.Inline{model.T(t.Title)}) + `</w:p>`)
 	}
+	if sep := render.TOCTitleSeparator(b); sep != nil { // (before the field: Word keeps it when it updates the entries)
+		for _, u := range unitsOf(sep) {
+			s.WriteString(w.unitXML(u, nil))
+		}
+	}
 	begin := `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> TOC \o "` +
 		strconv.Itoa(t.From) + "-" + strconv.Itoa(t.To) + `" \h \z \u </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>`
 	end := `<w:r><w:fldChar w:fldCharType="end"/></w:r>`
@@ -78,7 +83,7 @@ func (r *reader) tocBlock(sdt *office.Node) *model.Block {
 	if content == nil {
 		return b
 	}
-	from, to, title, leader, inField := 0, 0, "", "", false
+	from, to, title, leader, inField, titled := 0, 0, "", "", false, false
 	for _, p := range content.Elements() {
 		instr := ""
 		for _, it := range findAll(p, "instrText") {
@@ -100,9 +105,9 @@ func (r *reader) tocBlock(sdt *office.Node) *model.Block {
 				leader = rightLeader(p)
 			}
 		case st == "TOCHeading" && title == "":
-			title = strings.TrimSpace(wText(p))
+			title, titled = strings.TrimSpace(wText(p)), true
 		case p.Is(W, "p"):
-			if it := r.paragraph(p); it.block != nil {
+			if it := r.paragraph(p); it.block != nil && !(titled && tocOrnament(it.block)) {
 				b.Children = append(b.Children, it.block)
 			}
 		}
@@ -154,4 +159,11 @@ func findAll(n *office.Node, local string) []*office.Node {
 	}
 	walk(n)
 	return out
+}
+
+// tocOrnament reports whether a block under a table of contents' title
+// is its separator (a paragraph in TOCSeparator, a rule): made again
+// from its separator= attribute, not read.
+func tocOrnament(b *model.Block) bool {
+	return b.Kind == model.Break || b.Kind == model.Para && b.Attr.Style() == model.TOCSeparatorStyle
 }

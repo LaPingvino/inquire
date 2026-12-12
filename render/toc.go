@@ -27,7 +27,9 @@ import (
 // (settle). Its entries are paragraphs in TOC1–TOC6, the heading's text
 // linked to it, a right tab at the column's edge with the leader asked,
 // and the page's number as printed (a part's number form, roman in the
-// front matter).
+// front matter); the leader and the number in the character styles
+// TOCLeader and TOCPage (by level: TOCPage1…) when the sheet has them,
+// ornaments (separator=) between the groups, under the title, at the end.
 
 // maxPasses is how often a document with a table of contents is laid
 // out at most to settle its page numbers.
@@ -46,29 +48,94 @@ func (r *renderer) toc(b *model.Block, def string) []*typeset.Block {
 			Look: r.look(&model.Block{}, "TOCHeading")})
 	}
 	width := r.columnWidth()
-	for _, h := range model.TOCHeadings(r.b.Doc.Blocks, t) {
-		lv := min(max(h.Level, 1), 6)
-		look := r.look(&model.Block{}, "TOC"+strconv.Itoa(lv))
-		look.Tabs = append(look.Tabs, typeset.TabStop{Pos: max(width-look.IndentLeft, 0), Align: "right", Leader: t.Leader})
+	heads := model.TOCHeadings(r.b.Doc.Blocks, t)
+	seps := tocSeparators(t, heads)
+	at := func(i int) {
+		for _, s := range seps {
+			if s.before == i {
+				out = append(out, r.block(s.block, "")...)
+			}
+		}
+	}
+	at(-1)
+	for i, h := range heads {
+		at(i)
+		para, subStyle, page, leader := model.TOCLook(h.Level, r.b.Styles.Has)
+		look := r.look(&model.Block{}, para)
+		look.Tabs = append(look.Tabs, typeset.TabStop{Pos: max(width-look.IndentLeft, 0), Align: "right", Leader: t.LeaderAt(h.Level)})
 		look.IndentRight = 0 // (the number at the column's edge)
 		id := h.ID()
-		spans := r.spans(entryText(r.labelled(h)))
-		for i := range spans {
-			spans[i].Link = "#" + id
-		}
 		label, ok := r.o.toc[id]
 		if !ok {
 			label = placeholder
 		}
-		spans = append(spans, typeset.Span{Text: "\t"}, typeset.Span{Text: label, Link: "#" + id})
+		ins := append(entryText(r.labelled(h)), styledText("\t", leader), styledText(label, page))
+		spans := r.spans(ins)
+		for i := range spans {
+			spans[i].Link, spans[i].PlainLink = "#"+id, true // (as a word processor shows its entries)
+		}
 		out = append(out, &typeset.Block{Kind: typeset.Para, Spans: spans, Look: look})
 		if sub := h.Attr.Get("toc-subtitle"); sub != "" {
-			sl := r.look(&model.Block{}, "TOCSubtitle")
+			sl := r.look(&model.Block{}, subStyle)
 			sl.IndentLeft += look.IndentLeft
 			out = append(out, &typeset.Block{Kind: typeset.Para, Spans: r.spans(entryText(djot.ParseInlines(sub))), Look: sl})
 		}
 	}
+	at(len(heads))
 	r.hasTOC = true
+	return out
+}
+
+// styledText is text in a character style ("": as it is).
+func styledText(text, st string) model.Inline {
+	if st == "" {
+		return model.T(text)
+	}
+	return model.Inline{Kind: model.Span, Attr: model.Attr{Classes: []string{st}}, Children: []model.Inline{model.T(text)}}
+}
+
+// tocSeparator is a table of contents' ornament and where it goes:
+// before its entry before (from 0; -1: under its title, before all of
+// them; len(heads): after the last).
+type tocSeparator struct {
+	before int
+	block  *model.Block
+}
+
+// tocSeparators are a table of contents' ornaments (separator=) where
+// separator-at puts them: under the title, before each entry of the
+// highest level it lists but the first (between its groups), after the
+// end. An ornament is a paragraph of its text in TOCSeparator, or a
+// rule (a thematic break) for separator="rule".
+func tocSeparators(t model.TOC, heads []*model.Block) []tocSeparator {
+	if t.Separator == "" {
+		return nil
+	}
+	one := func() *model.Block {
+		if t.Separator == model.SeparatorRule {
+			return &model.Block{Kind: model.Break}
+		}
+		return &model.Block{Kind: model.Para, Attr: model.Attr{Classes: []string{model.TOCSeparatorStyle}},
+			Inlines: entryText(djot.ParseInlines(t.Separator))}
+	}
+	var out []tocSeparator
+	if t.SeparatorAt["title"] {
+		out = append(out, tocSeparator{-1, one()})
+	}
+	if t.SeparatorAt["groups"] {
+		top := 7
+		for _, h := range heads {
+			top = min(top, h.Level)
+		}
+		for i, h := range heads {
+			if i > 0 && h.Level == top {
+				out = append(out, tocSeparator{i, one()})
+			}
+		}
+	}
+	if t.SeparatorAt["end"] && len(heads) > 0 {
+		out = append(out, tocSeparator{len(heads), one()})
+	}
 	return out
 }
 
@@ -161,15 +228,28 @@ func tocKey(b *bundle.Bundle) [32]byte {
 // linked to it, a tab and its page (pages: TOCPages; "" when not known),
 // a right tab stop at the column's edge with the leader (from the
 // paragraph's indent, as InQuire and ODF measure it; fromIndent false:
-// from the text's edge, as Word does); a subtitle (toc-subtitle=) under
-// its entry in TOCSubtitle.
+// from the text's edge, as Word does), its level's leader; the leader
+// and page in their character styles when the sheet has them
+// (model.TOCLook); a subtitle (toc-subtitle=) under its entry in its
+// level's TOCSubtitle; the ornaments between the groups and after the
+// end (separator=; the one under the title: TOCTitleSeparator).
 func TOCEntries(b *bundle.Bundle, toc *model.Block, pages map[string]string, fromIndent bool) []*model.Block {
 	t := model.TOCOf(toc)
 	width := TextWidth(b)
 	nums := b.Numbers()
 	var out []*model.Block
-	for _, h := range model.TOCHeadings(b.Doc.Blocks, t) {
-		st := "TOC" + strconv.Itoa(min(max(h.Level, 1), 6))
+	heads := model.TOCHeadings(b.Doc.Blocks, t)
+	seps := tocSeparators(t, heads)
+	at := func(i int) {
+		for _, s := range seps {
+			if s.before == i {
+				out = append(out, s.block)
+			}
+		}
+	}
+	for i, h := range heads {
+		at(i)
+		st, subStyle, page, leader := model.TOCLook(h.Level, b.Styles.Has)
 		indent := 0.0
 		if l := b.Styles.Resolve(style.Paragraph, st).IndentLeft; l != nil {
 			indent = l.Pt()
@@ -181,33 +261,47 @@ func TOCEntries(b *bundle.Bundle, toc *model.Block, pages map[string]string, fro
 		if pages == nil { // (a format without pages: the headings' text alone)
 			out = append(out, &model.Block{Kind: model.Para, Attr: model.Attr{Classes: []string{st}},
 				Inlines: []model.Inline{{Kind: model.Link, URL: "#" + h.ID(), Children: text}}})
-			out = append(out, subtitle(h, indent)...)
+			out = append(out, subtitle(h, subStyle, indent)...)
 			continue
 		}
-		ins := []model.Inline{{Kind: model.Link, URL: "#" + h.ID(), Children: append(text, model.T("\t"+pages[h.ID()]))}}
+		ins := []model.Inline{{Kind: model.Link, URL: "#" + h.ID(),
+			Children: append(text, styledText("\t", leader), styledText(pages[h.ID()], page))}}
 		pos := width
 		if fromIndent {
 			pos = max(width-indent, 0)
 		}
 		tabs := strconv.FormatFloat(math.Round(pos*100)/100, 'f', -1, 64) + "pt right"
-		if t.Leader != "" {
-			tabs += " " + t.Leader
+		if l := t.LeaderAt(h.Level); l != "" {
+			tabs += " " + l
 		}
 		out = append(out, &model.Block{Kind: model.Para, Attr: model.Attr{Classes: []string{st}, KV: []model.KV{{Key: "tabs", Value: tabs}}},
 			Inlines: ins})
-		out = append(out, subtitle(h, indent)...)
+		out = append(out, subtitle(h, subStyle, indent)...)
 	}
+	at(len(heads))
 	return out
 }
 
+// TOCTitleSeparator is a table of contents' ornament under its title,
+// for a word processor's file, which writes it with the title (nil:
+// none). TOCEntries leaves it out.
+func TOCTitleSeparator(toc *model.Block) *model.Block {
+	for _, s := range tocSeparators(model.TOCOf(toc), nil) {
+		if s.before < 0 {
+			return s.block
+		}
+	}
+	return nil
+}
+
 // subtitle is a heading's toc-subtitle as a paragraph at its entry's
-// indent (none when it has none).
-func subtitle(h *model.Block, indent float64) []*model.Block {
+// indent in its style (none when it has none).
+func subtitle(h *model.Block, st string, indent float64) []*model.Block {
 	sub := h.Attr.Get("toc-subtitle")
 	if sub == "" {
 		return nil
 	}
-	return []*model.Block{{Kind: model.Para, Attr: model.Attr{Classes: []string{"TOCSubtitle"},
+	return []*model.Block{{Kind: model.Para, Attr: model.Attr{Classes: []string{st},
 		KV: []model.KV{{Key: "indent-left", Value: strconv.FormatFloat(indent, 'f', -1, 64) + "pt"}}},
 		Inlines: entryText(djot.ParseInlines(sub))}}
 }
@@ -239,6 +333,9 @@ func TOCExpanded(b *bundle.Bundle, pages map[string]string) *bundle.Bundle {
 			if t := model.TOCOf(bl).Title; t != "" {
 				d.Children = append(d.Children, &model.Block{Kind: model.Para, Attr: model.Attr{Classes: []string{"TOCHeading"}},
 					Inlines: []model.Inline{model.T(t)}})
+			}
+			if s := TOCTitleSeparator(bl); s != nil {
+				d.Children = append(d.Children, s)
 			}
 			d.Children = append(d.Children, TOCEntries(b, bl, pages, true)...)
 			out = append(out, d)

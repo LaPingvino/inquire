@@ -1310,6 +1310,7 @@ type style struct {
 	rise                       float64 // raised by, in points (a note's number)
 	lead                       float64 // a line's height in sizes (0: leading)
 	underline                  bool
+	plainLink                  bool // its link not underlined
 	bg canvas.Ink // the colour behind a paragraph's lines, if hasBg
 	hasBg                      bool
 	// fontName is the family asked for ("": the text's face), family its
@@ -1500,7 +1501,10 @@ func (p *pdfWriter) pieces(spans []Span, base style) []piece {
 		st.strike = s.Strike
 		st.mono = s.Code
 		if s.Link != "" {
-			st.href, st.color = s.Link, canvas.RGBInk(26, 13, 171)
+			st.href, st.plainLink = s.Link, s.PlainLink
+			if !s.PlainLink {
+				st.color = canvas.RGBInk(26, 13, 171)
+			}
 		}
 		st = spanLooked(st, s.Look)
 		if s.Look != nil && (s.Look.Font != "" || s.Look.Weight > 0) || st.mono != base.mono {
@@ -2787,9 +2791,9 @@ func (p *pdfWriter) draw(pc piece, x, y, lh float64) {
 		sh.Cell(d, pc.face, pc.st.fontStyle(), pc.st.size, pc.w, lh, pc.text, "L")
 	}
 	base := y + lh/2 + 0.3*pc.st.size // gofpdf's baseline in a cell
-	if pc.st.href != "" || pc.st.strike || pc.st.underline {
+	if pc.st.href != "" && !pc.st.plainLink || pc.st.strike || pc.st.underline {
 		d.SetFillInk(pc.st.color)
-		if pc.st.href != "" || pc.st.underline {
+		if pc.st.href != "" && !pc.st.plainLink || pc.st.underline {
 			d.Rect(x, base+pc.st.size*0.12, pc.w, pc.st.size*0.06, "F")
 		}
 		if pc.st.strike {

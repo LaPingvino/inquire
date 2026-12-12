@@ -123,8 +123,11 @@ type Span struct {
 	Bold, Italic, Strike bool
 	Code                 bool   // in a monospaced font
 	Link                 string // where the text links to
-	Break                bool   // a line break, without text
-	Note                 []*Block
+	// PlainLink prints a link as the text around it, not blue and
+	// underlined (a table of contents' entry, as word processors show it)
+	PlainLink bool
+	Break     bool // a line break, without text
+	Note      []*Block
 	// Image, when set, makes the span a picture (Text its alt text).
 	Image *Image
 	// Look is how the span prints over its paragraph (nil: as the

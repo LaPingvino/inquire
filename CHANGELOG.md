@@ -5,8 +5,32 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+### Added
+
+- A table of contents can be styled to stand in for a hand-made contents
+  page (finding 096's "TOC styling"; docs/DESIGN.md §3.10):
+  - character styles `TOCPage` and `TOCLeader` for the page numbers and
+    the leaders, with a level's own over them (`TOCPage1`…);
+  - `TOCSubtitle1`…`TOCSubtitle6` for a level's subtitles;
+  - `leaders="none dots"`: a leader for each level;
+  - `separator="✦ ✦ ✦"` (or `rule`): an ornament in `TOCSeparator`
+    between the parts, with `separator-at` putting it under the title or
+    after the end too.
+
+  ODT names the styles and each level's leader in its entry templates,
+  and puts the title's ornament in the index title. DOCX puts the
+  title's ornament before the TOC field, and its entries' leader and
+  page runs in their styles. Both were checked in LibreOffice, and both
+  read back. Word and LibreOffice drop the ornaments between the entries
+  when they update (as with subtitles), and a DOCX's runs lose their
+  styles (LibreOffice does not show them; Word drops them on an update).
+
 ### Fixed
 
+- A table of contents' entries print as their paragraph's text, no
+  longer blue and underlined like a web link (they still link to their
+  headings), as Word's and LibreOffice's do. In ODT their links are in
+  `Index Link`, so LibreOffice shows them plain too.
 - `sparse_page` counts a page's own anchored frames with its text
   (finding 094 §1: a planner set in frames had 75 of 76 pages said 0%
   full): a painted frame (background, border, picture) or one holding
