@@ -33,6 +33,7 @@ import (
 	"golang.org/x/text/unicode/bidi"
 
 	"github.com/LaPingvino/inquire/direction"
+	"github.com/LaPingvino/inquire/hyphen"
 	"github.com/LaPingvino/inquire/lekhan"
 )
 
@@ -1288,6 +1289,8 @@ type style struct {
 	widows, orphans int
 	// hl is a span's background box (SpanLook.Background)
 	hl highlight
+	// hyph hyphenates the paragraph's words (Look.Hyphenate; nil: not)
+	hyph *hyphen.Hyphenator
 }
 
 // highlight is a span's background box: its colour, its padding (top,
@@ -1399,6 +1402,9 @@ type piece struct {
 	// pad: room inside a span's background box (its padding), w wide,
 	// nothing drawn
 	pad bool
+	// hyphen: the line ends inside its word, at a hyphenation point: its
+	// text ends with the hyphen drawn, read as a soft hyphen
+	hyphen bool
 }
 
 // cut is the piece's characters a..b (of its text), its marks' places
@@ -1978,7 +1984,19 @@ func (p *pdfWriter) linesAt(ps []piece, widthAt func(i int) float64) [][]piece {
 			continue
 		}
 		if len(line) > 0 {
+			if head, tail, ok := p.hyphenated(ps[i:j], width+fits-w); ok { // as much of the word as fits, hyphenated
+				line = append(line, head...)
+				end()
+				ps = slices.Concat(ps[:i], tail, ps[j:])
+				continue
+			}
 			end()
+			continue
+		}
+		if head, tail, ok := p.hyphenated(ps[i:j], width+fits); ok { // a word longer than the line, hyphenated
+			line = append(line, head...)
+			end()
+			ps = slices.Concat(ps[:i], tail, ps[j:])
 			continue
 		}
 		// a word longer than the line: as much of it as fits, broken
@@ -2537,8 +2555,8 @@ func (p *pdfWriter) readAs(pc piece) func() {
 			span.ActualText = asWritten(pc.text)
 			return p.tag.CloseStruct
 		}
-	} else if raw, ok := rawWriter(p.d); ok && pc.broken && p.tag != nil {
-		raw.RawWriteStr("/Span <</ActualText " + pdfw.TextString(pc.text+"\u00ad") + ">> BDC")
+	} else if raw, ok := rawWriter(p.d); ok && (pc.broken || pc.hyphen) && p.tag != nil {
+		raw.RawWriteStr("/Span <</ActualText " + pdfw.TextString(hyphenless(pc)+"\u00ad") + ">> BDC")
 		return func() { raw.RawWriteStr("EMC") }
 	}
 	return func() {}

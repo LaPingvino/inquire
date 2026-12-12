@@ -717,6 +717,12 @@ func LookOf(p style.Props) *typeset.Look {
 	if p.Orphans != nil {
 		l.Orphans = max(*p.Orphans, 1)
 	}
+	if p.Hyphenation != nil {
+		l.Hyphenate = *p.Hyphenation
+	}
+	if p.Lang != nil {
+		l.Lang = *p.Lang
+	}
 	l.Break = breakOf(p.PageBreakBefore)
 	return l
 }

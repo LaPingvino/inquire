@@ -216,6 +216,10 @@ func (r *reader) styles(root *office.Node) {
 			}
 			readProps(d, &base)
 			r.family(&base)
+			base.Lang = nil // (the document's: its meta)
+			if base.Hyphenation != nil && !*base.Hyphenation {
+				base.Hyphenation = nil // (not hyphenating is the default)
+			}
 		}
 	}
 	for _, k := range sortedKeys(r.named) {
@@ -236,6 +240,9 @@ func (r *reader) styles(root *office.Node) {
 		var p style.Props
 		readProps(s, &p)
 		r.family(&p)
+		if p.Lang != nil && *p.Lang == r.defLang {
+			p.Lang = nil // (the document's language: its meta says it)
+		}
 		p.BasedOn = r.styleName(fam, s.Get(Style, "parent-style-name"))
 		p.Next = r.styleName(fam, s.Get(Style, "next-style-name"))
 		if fam == style.Paragraph && p.BasedOn == "" { // a root style: over the document's defaults

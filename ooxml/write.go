@@ -287,10 +287,11 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 	parts = append(parts, hdrParts...)
 	w.docRels.id(relStyles, "styles.xml", false)
 	ink := needsInk(w.b.Layout)
-	parts = append(parts, office.Part{Name: "word/styles.xml", Data: stylesXML(weighted(w.sheet), w.b.Meta.Lang, ink)})
+	hyph := hyphenates(w.b)
+	parts = append(parts, office.Part{Name: "word/styles.xml", Data: stylesXML(weighted(w.sheet), w.b.Meta.Lang, ink, hyph)})
 	w.docRels.id(relSettings, "settings.xml", false)
 	mirror := w.b.Layout != nil && w.b.Layout.Page.MirrorMargins
-	parts = append(parts, office.Part{Name: "word/settings.xml", Data: settingsXML(w.b.Meta.Lang, bg != "", mirror, sided)})
+	parts = append(parts, office.Part{Name: "word/settings.xml", Data: settingsXML(w.b.Meta.Lang, bg != "", mirror, sided, hyph)})
 	if len(w.num.nums) > 0 {
 		w.docRels.id(relNumbering, "numbering.xml", false)
 		parts = append(parts, office.Part{Name: "word/numbering.xml", Data: w.num.xml()})
@@ -502,4 +503,20 @@ func sortedKeys(m map[string]bool) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// hyphenates reports whether a document asks for hyphenation anywhere: a
+// paragraph style or a block's own hyphenation = true.
+func hyphenates(b *bundle.Bundle) bool {
+	for name := range b.Styles.Paragraph {
+		if h := b.Styles.Resolve(style.Paragraph, name).Hyphenation; h != nil && *h {
+			return true
+		}
+	}
+	found := false
+	model.Walk(b.Doc.Blocks, func(bl, _ *model.Block) bool {
+		found = found || bl.Attr.Get("hyphenation") == "true"
+		return !found
+	})
+	return found
 }

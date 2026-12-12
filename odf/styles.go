@@ -148,6 +148,17 @@ var props = []prop{
 	boolProp(true, Style, "text-line-through-style", "solid", "none", func(p *style.Props) **bool { return &p.Strike }),
 	strProp(true, FO, "color", func(p *style.Props) **string { return &p.Color }),
 	lenProp(true, FO, "letter-spacing", func(p *style.Props) **units.Length { return &p.LetterSpacing }),
+	boolProp(true, FO, "hyphenate", "true", "false", func(p *style.Props) **bool { return &p.Hyphenation }),
+	{true, func(p *style.Props) string { // a style's language (fo:language, fo:country, fo:script)
+		if p.Lang == nil || *p.Lang == "" {
+			return ""
+		}
+		return langAttrs(*p.Lang)
+	}, func(n *office.Node, p *style.Props) {
+		if l := office.JoinLang(n.Get(FO, "language"), n.Get(FO, "script"), n.Get(FO, "country")); l != "" {
+			p.Lang = &l
+		}
+	}},
 }
 
 // putWeight writes bold and a weight as fo:font-weight: a weight as its

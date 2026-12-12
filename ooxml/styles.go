@@ -98,6 +98,20 @@ var props = []prop{
 	{false, "tabs", putTabs, getTabs},
 	{false, "spacing", putSpacing, getSpacing},
 	{false, "ind", putInd, getInd},
+	{false, "suppressAutoHyphens", func(p *style.Props) string { // hyphenation: w:autoHyphenation on, this off
+		if p.Hyphenation == nil {
+			return ""
+		}
+		if *p.Hyphenation {
+			return `<w:suppressAutoHyphens w:val="0"/>`
+		}
+		return "<w:suppressAutoHyphens/>"
+	}, func(n *office.Node, p *style.Props) {
+		if b := onOff(n.Child(W, "suppressAutoHyphens")); b != nil {
+			h := !*b
+			p.Hyphenation = &h
+		}
+	}},
 	{false, "jc", putJc, getJc},
 	{false, "outlineLvl", func(p *style.Props) string {
 		if p.OutlineLevel == nil {
@@ -122,6 +136,16 @@ var props = []prop{
 		return flagProp(true, "b", func(*style.Props) **bool { return &b }).put(p)
 	}, flagProp(true, "b", func(p *style.Props) **bool { return &p.Bold }).get},
 	flagProp(true, "i", func(p *style.Props) **bool { return &p.Italic }),
+	{true, "lang", func(p *style.Props) string { // a style's language
+		if p.Lang == nil || *p.Lang == "" {
+			return ""
+		}
+		return `<w:lang w:val="` + office.Attr(*p.Lang) + `"/>`
+	}, func(n *office.Node, p *style.Props) {
+		if l := n.Child(W, "lang").Get(W, "val"); l != "" {
+			p.Lang = &l
+		}
+	}},
 	flagProp(true, "strike", func(p *style.Props) **bool { return &p.Strike }),
 	{true, "color", func(p *style.Props) string {
 		if p.Color == nil {
@@ -559,8 +583,10 @@ func plumbingStyles() string { return plumbingXML["Hyperlink"] + plumbingXML["Fo
 
 // stylesXML is a fresh styles.xml from a sheet; lang (meta's) is the
 // document's language; ink: text without a colour of its own black
-// (inkProp), not Word's automatic colour.
-func stylesXML(s *style.Sheet, lang string, ink bool) []byte {
+// (inkProp), not Word's automatic colour; hyphenate: hyphenation is on
+// in settings.xml, suppressed in docDefaults (a style asking for it says
+// w:suppressAutoHyphens w:val="0").
+func stylesXML(s *style.Sheet, lang string, ink, hyphenate bool) []byte {
 	var b strings.Builder
 	b.WriteString(xmlHeader + `<w:styles xmlns:w="` + W + `">`)
 	rPr := ""
@@ -574,7 +600,11 @@ func stylesXML(s *style.Sheet, lang string, ink bool) []byte {
 	if rPr == `<w:rPr></w:rPr>` {
 		rPr = `<w:rPr/>`
 	}
-	b.WriteString(`<w:docDefaults><w:rPrDefault>` + rPr + `</w:rPrDefault><w:pPrDefault><w:pPr/></w:pPrDefault></w:docDefaults>`)
+	pPr := `<w:pPr/>`
+	if hyphenate {
+		pPr = `<w:pPr><w:suppressAutoHyphens/></w:pPr>`
+	}
+	b.WriteString(`<w:docDefaults><w:rPrDefault>` + rPr + `</w:rPrDefault><w:pPrDefault>` + pPr + `</w:pPrDefault></w:docDefaults>`)
 	for _, fam := range []string{style.Paragraph, style.Character, style.Table} {
 		names := s.Names(fam)
 		sort.Strings(names)

@@ -20,7 +20,7 @@ import (
 var (
 	paraKeys = []string{"font", "size", "weight", "bold", "italic", "underline", "strike", "color", "background", "align",
 		"space-before", "space-after", "indent-left", "indent-right", "indent-first", "line-height", "tabs", "tab-distance",
-		"letter-spacing", "keep-with-next", "keep-together", "widows", "orphans", "page-break-before"}
+		"letter-spacing", "keep-with-next", "keep-together", "widows", "orphans", "page-break-before", "hyphenation"}
 	spanKeys = []string{"font", "size", "weight", "underline", "color", "background", "letter-spacing"}
 )
 
@@ -67,7 +67,7 @@ func setDirect(p *Props, k, v string) bool {
 	}
 	str := func(dst **string) bool { s := v; *dst = &s; return true }
 	flags := map[string]**bool{"bold": &p.Bold, "italic": &p.Italic, "underline": &p.Underline, "strike": &p.Strike,
-		"keep-with-next": &p.KeepWithNext, "keep-together": &p.KeepTogether}
+		"keep-with-next": &p.KeepWithNext, "keep-together": &p.KeepTogether, "hyphenation": &p.Hyphenation}
 	if dst, ok := flags[k]; ok {
 		return flag(dst)
 	}
@@ -155,7 +155,7 @@ func directValue(p Props, k string) string {
 		"indent-left": p.IndentLeft, "indent-right": p.IndentRight, "indent-first": p.IndentFirst, "tab-distance": p.TabDistance,
 		"letter-spacing": p.LetterSpacing}
 	bools := map[string]*bool{"bold": p.Bold, "italic": p.Italic, "underline": p.Underline, "strike": p.Strike,
-		"keep-with-next": p.KeepWithNext, "keep-together": p.KeepTogether}
+		"keep-with-next": p.KeepWithNext, "keep-together": p.KeepTogether, "hyphenation": p.Hyphenation}
 	strs := map[string]*string{"font": p.Font, "color": p.Color, "background": p.Background, "align": p.Align,
 		"line-height": p.LineHeight, "tabs": p.Tabs}
 	if v, ok := lengths[k]; ok && v != nil {

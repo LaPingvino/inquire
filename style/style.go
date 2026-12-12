@@ -51,6 +51,14 @@ type Props struct {
 	// Widows and Orphans are the fewest lines of a paragraph left alone
 	// at the top of a page and at the foot of one (2 by default; 1:
 	// none): ODF fo:widows/fo:orphans, DOCX w:widowControl (2 only)
+	// Hyphenation breaks words at the line's end by their language's
+	// patterns (package hyphen), justified or not: ODF fo:hyphenate,
+	// DOCX w:autoHyphenation and w:suppressAutoHyphens
+	Hyphenation *bool `toml:"hyphenation,omitempty"`
+	// Lang is the text's language (a BCP 47 tag: "eo", "pt-BR"), which its
+	// hyphenation goes by; a block's lang= and the document's are over and
+	// under it: ODF fo:language and fo:country, DOCX w:lang
+	Lang            *string    `toml:"lang,omitempty"`
 	Widows          *int       `toml:"widows,omitempty"`
 	Orphans         *int       `toml:"orphans,omitempty"`
 	PageBreakBefore *PageBreak `toml:"page-break-before,omitempty"`
@@ -253,6 +261,8 @@ func Over(base, top Props) Props {
 	set(&o.IndentFirst, top.IndentFirst)
 	setB(&o.KeepWithNext, top.KeepWithNext)
 	setB(&o.KeepTogether, top.KeepTogether)
+	setB(&o.Hyphenation, top.Hyphenation)
+	setS(&o.Lang, top.Lang)
 	if top.Widows != nil {
 		o.Widows = top.Widows
 	}

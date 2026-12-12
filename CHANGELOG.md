@@ -25,6 +25,18 @@ releases before it are described by their tags' messages.)
   on converting either into the other. LaTeX writes `\tableofcontents`;
   the other formats write the entries out, with the PDF's pages where they
   have pages, and say so (docs/DESIGN.md §3.10).
+- Hyphenation: `hyphenation = true` on a style (or `{hyphenation=true}` on
+  a block) breaks a word that does not fit at a line's end at the last
+  place its language's patterns allow, in justified and ragged text. The
+  language is the block's `lang=`, the style's `lang`, else the
+  document's. Liang's algorithm over the hyph-utf8 patterns (TeX's) for
+  eo, en-us, en-gb, de (1996), nl, fr, es, pt and it, embedded with their
+  licences in `hyphen/patterns/NOTICE`; a word with letters the patterns
+  lack stays whole; a hyphen drawn reads as a soft hyphen in the PDF.
+  `no_hyphenation` warns when the language has no patterns. ODT
+  `fo:hyphenate` and `fo:language`/`fo:country`, DOCX
+  `w:autoHyphenation` with `w:suppressAutoHyphens` and `w:lang`, both
+  ways; LibreOffice keeps them on saving either again.
 
 ## [0.13.0] - 2026-12-12
 
