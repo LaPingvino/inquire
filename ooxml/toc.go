@@ -107,7 +107,7 @@ func (r *reader) tocBlock(sdt *office.Node) *model.Block {
 		case st == "TOCHeading" && title == "":
 			title, titled = strings.TrimSpace(wText(p)), true
 		case p.Is(W, "p"):
-			if it := r.paragraph(p); it.block != nil && !(titled && tocOrnament(it.block)) {
+			if it := r.paragraph(p); it.block != nil && (!titled || !tocOrnament(it.block)) {
 				b.Children = append(b.Children, it.block)
 			}
 		}

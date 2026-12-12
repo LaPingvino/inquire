@@ -132,7 +132,7 @@ func (r *reader) tocItem(e *office.Node) item {
 					continue // its title
 				}
 				it := r.element(c)
-				if it.block != nil && it.kind != "raw" && !(titled && tocOrnament(it.block)) {
+				if it.block != nil && it.kind != "raw" && (!titled || !tocOrnament(it.block)) {
 					b.Children = append(b.Children, it.block)
 				}
 			}
