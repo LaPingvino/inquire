@@ -47,6 +47,9 @@ type Options struct {
 	// found of them (running.go)
 	pages int
 	prev  *running
+	// toc are the headings' pages a laying out found, as printed, by id
+	// (a table of contents' numbers; nil: none known yet)
+	toc map[string]string
 }
 
 // Result is a rendered document: its PDF's drawing, and what laying it
@@ -84,6 +87,7 @@ type Result struct {
 	// (lines.go): what layout did, for check's layout report
 	Lines []Line
 	run   *running
+	toc   map[string]string // the headings' pages, as printed, by id
 }
 
 // Warning is something drawn otherwise than the document asks: its
@@ -192,15 +196,23 @@ func PDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
 	}
 	r := &renderer{b: b, o: o}
 	doc := r.document()
-	if (r.needPages || r.needFirst) && o.pages == 0 { // a page's frame shows {{pages}}: count them first
-		first, err := PDF(b, io.Discard, Options{Final: o.Final, Fonts: o.Fonts, pages: -1})
-		if err != nil {
-			return nil, err
-		}
-		o.pages, o.prev = max(len(first.Pages), 1), first.run
-		r = &renderer{b: b, o: o}
-		doc = r.document()
+	// a page's frame shows {{pages}}, a table of contents the headings'
+	// pages: laid out until they settle
+	if (r.needPages || r.needFirst || r.hasTOC) && o.pages == 0 {
+		return settled(b, w, o, r.hasTOC)
 	}
+	return r.once(doc, w)
+}
+
+// once lays a document out once, with what earlier layings out found
+// (Options' pages, prev, toc).
+func once(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
+	r := &renderer{b: b, o: o}
+	return r.once(r.document(), w)
+}
+
+func (r *renderer) once(doc *typeset.Doc, w io.Writer) (*Result, error) {
+	b, o := r.b, r.o
 	var warned warnings
 	doc.Warn = warned.warn
 	res := &Result{Words: words(b.Doc), BodyLine: bodyLine(b.Styles)}
@@ -254,6 +266,7 @@ func PDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
 	r.braces(warned.warn)
 	res.Warnings = warned.list
 	res.run = r.run
+	res.toc = r.run.tocLabels(b.Layout)
 	for n := range r.run.blank {
 		res.Blank = append(res.Blank, n)
 	}
@@ -367,6 +380,9 @@ type renderer struct {
 	inlineFrames map[string]bool
 	// from is the block each typeset block was lowered from
 	from map[*typeset.Block]*model.Block
+	// hasTOC: the document has a table of contents (its page numbers
+	// settle over layings out)
+	hasTOC bool
 }
 
 // PageSize is the document's paper, in points: layout.toml's, styles'
@@ -701,6 +717,12 @@ func LookOf(p style.Props) *typeset.Look {
 	if p.Orphans != nil {
 		l.Orphans = max(*p.Orphans, 1)
 	}
+	if p.Hyphenation != nil {
+		l.Hyphenate = *p.Hyphenation
+	}
+	if p.Lang != nil {
+		l.Lang = *p.Lang
+	}
 	l.Break = breakOf(p.PageBreakBefore)
 	return l
 }
@@ -860,6 +882,9 @@ func (r *renderer) lowered(b *model.Block, def string) []*typeset.Block {
 		// its paragraphs in the quotation's style, read as one quotation
 		return []*typeset.Block{{Kind: typeset.Group, Tag: "BlockQuote", Children: out}}
 	case model.Div:
+		if model.IsTOC(b) {
+			return r.toc(b, def)
+		}
 		if b.Attr.Style() == "notes" {
 			return nil // speaker notes are not printed
 		}
@@ -867,6 +892,19 @@ func (r *renderer) lowered(b *model.Block, def string) []*typeset.Block {
 			return []*typeset.Block{r.grid(b, def)}
 		}
 		inner := r.blocks(b.Children, r.styleOf(b, def))
+		if br := r.blockLook(b); br.Break != typeset.BreakNone { // {.PageBreak} on a div: its first block on a new page
+			if len(inner) == 0 {
+				return []*typeset.Block{{Kind: typeset.Group, Look: br}} // (an empty one: what follows)
+			}
+			lk := typeset.Look{}
+			if inner[0].Look != nil {
+				lk = *inner[0].Look
+			}
+			if lk.Break == typeset.BreakNone {
+				lk.Break = br.Break
+			}
+			inner[0].Look = &lk
+		}
 		if l := r.divKeep(b); l != nil && len(inner) > 0 {
 			if l.KeepTogether { // its blocks on one page: one group
 				return []*typeset.Block{{Kind: typeset.Group, Children: inner, Look: l}}

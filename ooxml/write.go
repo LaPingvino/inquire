@@ -22,6 +22,12 @@ const Source = office.SourcePrefix + "docx"
 
 // writer is the state of one export.
 type writer struct {
+	// tocPages are the headings' pages tables of contents show
+	// (render.TOCPages), laid out once
+	tocPages map[string]string
+	// plainLinks: links are written without the Hyperlink style (a table
+	// of contents' entries, as Word writes them)
+	plainLinks bool
 	// lifted are the frames written as a character in a paragraph of
 	// their own (liftedFrame), by name
 	lifted  []string
@@ -110,11 +116,11 @@ func ExportWarn(b *bundle.Bundle, out io.Writer, warn func(loss string)) error {
 	if src, ok := b.Files[Source]; ok {
 		if idxData, ok := b.Files[office.IndexFile]; ok {
 			if idx, err := office.ReadIndex(idxData); err == nil && idx.Format == "docx" {
-				return patch(b, src, idx, out, warn)
+				return patch(office.PageBreaksOut(b), src, idx, out, warn) // (a {.PageBreak} added: a real break)
 			}
 		}
 	}
-	return fresh(metaview.View(office.MarginNotesOut(b), isSVM), out) // Word shows WMF and EMF, not SVM: its PNG drawing
+	return fresh(metaview.View(office.View(b), isSVM), out) // Word shows WMF and EMF, not SVM: its PNG drawing
 }
 
 // WriteLosses are what Export loses of b, to be said (convert's
@@ -281,10 +287,11 @@ func fresh(b *bundle.Bundle, out io.Writer) error {
 	parts = append(parts, hdrParts...)
 	w.docRels.id(relStyles, "styles.xml", false)
 	ink := needsInk(w.b.Layout)
-	parts = append(parts, office.Part{Name: "word/styles.xml", Data: stylesXML(weighted(w.sheet), w.b.Meta.Lang, ink)})
+	hyph := hyphenates(w.b)
+	parts = append(parts, office.Part{Name: "word/styles.xml", Data: stylesXML(weighted(w.sheet), w.b.Meta.Lang, ink, hyph)})
 	w.docRels.id(relSettings, "settings.xml", false)
 	mirror := w.b.Layout != nil && w.b.Layout.Page.MirrorMargins
-	parts = append(parts, office.Part{Name: "word/settings.xml", Data: settingsXML(w.b.Meta.Lang, bg != "", mirror, sided)})
+	parts = append(parts, office.Part{Name: "word/settings.xml", Data: settingsXML(w.b.Meta.Lang, bg != "", mirror, sided, hyph)})
 	if len(w.num.nums) > 0 {
 		w.docRels.id(relNumbering, "numbering.xml", false)
 		parts = append(parts, office.Part{Name: "word/numbering.xml", Data: w.num.xml()})
@@ -365,8 +372,31 @@ func (w *writer) sectPr(hdrRef string, titlePg bool, k int) string {
 	if lay := w.b.Layout; lay != nil {
 		gutter = tw(lay.Page.Gutter.Pt())
 	}
+	hdr, ftr := w.regionDistances(ph)
 	return fmt.Sprintf(`<w:sectPr>`+hdrRef+typ+`<w:pgSz w:w="%d" w:h="%d"/><w:pgMar w:top="%d" w:right="%d" w:bottom="%d" w:left="%d" `+
-		`w:header="708" w:footer="708" w:gutter="%d"/>%s</w:sectPr>`, tw(pw), tw(ph), tw(m[0]), tw(m[1]), tw(m[2]), tw(m[3]), gutter, rest)
+		`w:header="%d" w:footer="%d" w:gutter="%d"/>%s</w:sectPr>`, tw(pw), tw(ph), tw(m[0]), tw(m[1]), tw(m[2]), tw(m[3]),
+		tw(hdr), tw(ftr), gutter, rest)
+}
+
+// regionDistances are the header's distance from the page's top and the
+// footer's from its foot (points): where the header's and footer's own
+// frames stand (their y; the room under the footer's), as the reader
+// takes them back; Word's 35.4pt where none says.
+func (w *writer) regionDistances(ph float64) (hdr, ftr float64) {
+	hdr, ftr = 35.4, 35.4
+	for _, b := range w.regions {
+		f := w.frameOf(b)
+		if f.Anchor != layout.AnchorPage || f.VPos != "" || regionLook(f) {
+			continue
+		}
+		switch {
+		case f.Region == layout.RegionHeader && f.Y > 0:
+			hdr = f.Y.Pt()
+		case f.Region == layout.RegionFooter && f.H > 0 && ph-f.Y.Pt()-f.H.Pt() > 0:
+			ftr = ph - f.Y.Pt() - f.H.Pt()
+		}
+	}
+	return hdr, ftr
 }
 
 // footnotesXML is the footnotes part: the separators and the notes.
@@ -496,4 +526,20 @@ func sortedKeys(m map[string]bool) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// hyphenates reports whether a document asks for hyphenation anywhere: a
+// paragraph style or a block's own hyphenation = true.
+func hyphenates(b *bundle.Bundle) bool {
+	for name := range b.Styles.Paragraph {
+		if h := b.Styles.Resolve(style.Paragraph, name).Hyphenation; h != nil && *h {
+			return true
+		}
+	}
+	found := false
+	model.Walk(b.Doc.Blocks, func(bl, _ *model.Block) bool {
+		found = found || bl.Attr.Get("hyphenation") == "true"
+		return !found
+	})
+	return found
 }

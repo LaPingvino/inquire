@@ -44,22 +44,22 @@ func init() {
 	Register(Format{Name: "inq", Title: "InQuire bundle, zipped", Extensions: []string{".inq"}, MIME: "application/x-inquire+zip", Read: readInq, Write: writeInq})
 	Register(Format{Name: "inqs", Title: "InQuire bundle as one s-expression (the whole bundle, files embedded)", Extensions: []string{".inqs"}, MIME: "text/x-inquire-sexpr", Read: readInqs, Write: writeInqs})
 	Register(Format{Name: "markdown", Title: "Markdown: the twin of .dj (CommonMark, pandoc's extensions)", Extensions: []string{".md", ".markdown"}, MIME: "text/markdown", Read: readMarkdown, Write: writeMarkdown})
-	Register(Format{Name: "html", Title: "HTML (one XHTML5 file)", Extensions: []string{".html", ".htm", ".xhtml"}, MIME: "text/html", Read: readHTML, Write: titled(viewed(biblio.Resolve, false, writeHTML))})
-	Register(Format{Name: "epub", Title: "EPUB 3 (reads EPUB 2)", Extensions: []string{".epub"}, MIME: "application/epub+zip", Read: readEPUB, Write: viewed(biblio.Resolve, false, writeEPUB)})
-	Register(Format{Name: "fb2", Title: "FictionBook 2", Extensions: []string{".fb2"}, MIME: "application/x-fictionbook+xml", Read: readFB2, Write: viewed(biblio.Resolve, false, writeFB2)})
+	Register(Format{Name: "html", Title: "HTML (one XHTML5 file)", Extensions: []string{".html", ".htm", ".xhtml"}, MIME: "text/html", Read: readHTML, Write: tocWritten(false, titled(viewed(biblio.Resolve, false, writeHTML)))})
+	Register(Format{Name: "epub", Title: "EPUB 3 (reads EPUB 2)", Extensions: []string{".epub"}, MIME: "application/epub+zip", Read: readEPUB, Write: tocWritten(false, viewed(biblio.Resolve, false, writeEPUB))})
+	Register(Format{Name: "fb2", Title: "FictionBook 2", Extensions: []string{".fb2"}, MIME: "application/x-fictionbook+xml", Read: readFB2, Write: tocWritten(false, viewed(biblio.Resolve, false, writeFB2))})
 	Register(Format{Name: "docx", Title: "Word (OOXML)", Extensions: []string{".docx"}, MIME: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", Read: readDOCX, Write: coverKept(inFlow(titled(viewed(biblio.ResolveWord, true, writeDOCX)))), Lossy: lossyDOCX})
 	Register(Format{Name: "odt", Title: "OpenDocument text", Extensions: []string{".odt"}, MIME: "application/vnd.oasis.opendocument.text", Read: readODT, Write: coverKept(inFlow(titled(viewed(biblio.Resolve, true, writeODT)))), Lossy: lossyODT})
-	Register(Format{Name: "pptx", Title: "PowerPoint (OOXML)", Extensions: []string{".pptx"}, MIME: "application/vnd.openxmlformats-officedocument.presentationml.presentation", Read: readPPTX, Write: viewed(biblio.Resolve, true, writePPTX)})
-	Register(Format{Name: "odp", Title: "OpenDocument presentation", Extensions: []string{".odp"}, MIME: "application/vnd.oasis.opendocument.presentation", Read: readODP, Write: viewed(biblio.Resolve, true, writeODP)})
+	Register(Format{Name: "pptx", Title: "PowerPoint (OOXML)", Extensions: []string{".pptx"}, MIME: "application/vnd.openxmlformats-officedocument.presentationml.presentation", Read: readPPTX, Write: tocWritten(false, viewed(biblio.Resolve, true, writePPTX))})
+	Register(Format{Name: "odp", Title: "OpenDocument presentation", Extensions: []string{".odp"}, MIME: "application/vnd.oasis.opendocument.presentation", Read: readODP, Write: tocWritten(false, viewed(biblio.Resolve, true, writeODP))})
 	Register(Format{Name: "latex", Title: "LaTeX (Beamer for slides)", Extensions: []string{".tex", ".latex"}, MIME: "application/x-tex", Read: readLaTeX, Write: viewed(biblio.KeepLaTeX, false, writeLaTeX)})
-	Register(Format{Name: "beamer", Title: "Beamer slides (LaTeX)", Read: readBeamer, Write: viewed(biblio.KeepLaTeX, false, writeBeamer)})
-	Register(Format{Name: "rtf", Title: "Rich Text Format", Extensions: []string{".rtf"}, MIME: "application/rtf", Read: readRTF, Write: inFlow(titled(viewed(biblio.Resolve, true, writeRTF))), Lossy: lossyRTF})
-	Register(Format{Name: "doc", Title: "Word 97–2003", Extensions: []string{".doc"}, MIME: "application/msword", Read: readDoc, Write: inFlow(titled(viewed(biblio.Resolve, true, writeDoc))), Lossy: lossyDoc})
+	Register(Format{Name: "beamer", Title: "Beamer slides (LaTeX)", Read: readBeamer, Write: tocWritten(false, viewed(biblio.KeepLaTeX, false, writeBeamer))})
+	Register(Format{Name: "rtf", Title: "Rich Text Format", Extensions: []string{".rtf"}, MIME: "application/rtf", Read: readRTF, Write: tocWritten(true, inFlow(titled(viewed(biblio.Resolve, true, writeRTF)))), Lossy: lossyRTF})
+	Register(Format{Name: "doc", Title: "Word 97–2003", Extensions: []string{".doc"}, MIME: "application/msword", Read: readDoc, Write: tocWritten(true, inFlow(titled(viewed(biblio.Resolve, true, writeDoc)))), Lossy: lossyDoc})
 	Register(Format{Name: "pdf", Title: "PDF (reads tagged PDFs by their structure, others by how they look)", Extensions: []string{".pdf"}, MIME: "application/pdf", Read: readPDF, Write: writePDF, Lossy: lossyPDF})
-	Register(Format{Name: "sla", Title: "Scribus 1.6", Extensions: []string{".sla", ".sla.gz"}, MIME: "application/vnd.scribus", Read: readSLA, Write: writeSLA, Lossy: lossySLA})
-	Register(Format{Name: "sile", Title: "SILE (SIL)", Extensions: []string{".sil"}, MIME: "text/x-sile", Read: readSILE, Write: inFlow(titled(viewed(biblio.Resolve, true, writeSILE))), Lossy: lossySILE})
+	Register(Format{Name: "sla", Title: "Scribus 1.6", Extensions: []string{".sla", ".sla.gz"}, MIME: "application/vnd.scribus", Read: readSLA, Write: tocWritten(true, writeSLA), Lossy: lossySLA})
+	Register(Format{Name: "sile", Title: "SILE (SIL)", Extensions: []string{".sil"}, MIME: "text/x-sile", Read: readSILE, Write: tocWritten(true, inFlow(titled(viewed(biblio.Resolve, true, writeSILE)))), Lossy: lossySILE})
 	Register(Format{Name: "xliff", Title: "XLIFF 2.1 (for translation)", Extensions: []string{".xlf", ".xliff"}, MIME: "application/xliff+xml", Read: readXLIFF, Write: writeXLIFF, Lossy: lossyXLIFF})
-	Register(Format{Name: "text", Title: "Plain text", Extensions: []string{".txt"}, MIME: "text/plain", Write: viewed(biblio.Resolve, false, writeText)})
+	Register(Format{Name: "text", Title: "Plain text", Extensions: []string{".txt"}, MIME: "text/plain", Write: tocWritten(false, viewed(biblio.Resolve, false, writeText))})
 }
 
 // viewed is a writer given the document as biblio sets it for its
@@ -189,6 +189,7 @@ func readDOCX(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
 }
 
 func writeDOCX(b *bundle.Bundle, w io.Writer, opt Options) error {
+	b = dropFrames(b, opt)
 	opt.warn(ooxml.WriteLosses(b))
 	return ooxml.ExportWarn(b, w, opt.Warn)
 }
@@ -231,6 +232,7 @@ func readLinked(b *bundle.Bundle, read func(name string) ([]byte, bool)) {
 }
 
 func writeODT(b *bundle.Bundle, w io.Writer, opt Options) error {
+	b = dropFrames(b, opt)
 	opt.warn(odf.WriteLosses(b))
 	return odf.ExportWarn(b, w, opt.Warn)
 }
@@ -473,4 +475,14 @@ func writeXLIFF(b *bundle.Bundle, w io.Writer, opt Options) error {
 		o.Original = filepath.Base(b.Path)
 	}
 	return xliff.Write(b, w, o)
+}
+
+// dropFrames is b without the frames of opt.DropFrames' regions, said.
+func dropFrames(b *bundle.Bundle, opt Options) *bundle.Bundle {
+	nb, names := office.DropRegions(b, opt.DropFrames)
+	if len(names) > 0 {
+		opt.warn([]string{fmt.Sprintf("left out as asked (--drop-frames %s), their text with them: %s",
+			strings.Join(opt.DropFrames, ","), strings.Join(names, ", "))})
+	}
+	return nb
 }

@@ -168,6 +168,7 @@ plain text.
 | `::: {table=grid}` > `{table=row}` > `{table=cell}` | grid table | cells that hold blocks (§3.3) |
 | `* * *` or `---` | thematic break | in slides: a slide break (§9) |
 | `::: Name` … `:::` | div | a named container: `::: notes`, `::: columns`, any style |
+| `::: toc` … `:::` | table of contents | filled from the headings where it is laid out (§3.10) |
 | `[^n]: text` | footnote | indented lines continue it |
 | `{=raw #id}` | passthrough block | an opaque piece kept from an import (§7) |
 
@@ -700,6 +701,61 @@ numbering used apart, a continue-list): `list-1`, `list-2` … unless the
 file keeps a name (DOCX `w:name`, RTF `\listname`, an ODT `xml:id`
 InQuire wrote).
 
+### 3.10 Table of contents **[done]**
+
+A div of class `toc` is a table of contents, filled from the headings
+where the document is laid out:
+
+```djot
+{levels="1-2" leaders=dots title="Enhavo"}
+::: toc
+:::
+
+# Parto Unua {toc-subtitle="§§ 1–147"}
+
+## Antaŭparolo {toc=false}
+```
+
+* `levels` — the heading levels it lists: `"1-3"` (the default), `"2-3"`,
+  `"2"` (1 to 2);
+* `leaders` — what fills the room before a page number: `dots` (the
+  default), `middle-dots`, `dashes`, `line`, `none`;
+* `title` — a title over the entries, in style `TOCHeading`; blocks inside
+  the div print before it;
+* on a heading: `toc=false` leaves it out; `toc-subtitle="…"` puts a line
+  under its entry (style `TOCSubtitle`, at its indent), the finding's
+  italic §§ ranges. Headings in frames, notes and speaker notes are not
+  listed.
+
+An entry is a paragraph in `TOC1`–`TOC6` (by level; Word's `toc 1`…,
+LibreOffice's `Contents 1`…): the heading's text with its number, linked
+to it, a right tab at the column's edge with the leader, and the page it
+starts on as that page prints its number (a part's form: roman in the
+front matter, decimal after a restart). The page numbers are known only
+once the pages are: the PDF is laid out with the numbers the last laying
+out found until they no longer change (a long table of contents pushing
+the text on settles in a few), at most six times; if they still move, the
+last laying out is printed and `toc_unsettled` says which entries kept
+moving.
+
+| Format | Out | Read |
+|---|---|---|
+| PDF, PNG | the entries, linked, settled as above | — |
+| ODT | `text:table-of-content`: its source's `text:outline-level` (the level it lists up to), its title template, an entry template a level (link, chapter, text, right tab stop with `style:leader-char`, page number) LibreOffice updates it by; its body the entries as InQuire laid them out | the levels, title and leader from its source; the entries are made again |
+| DOCX | a content control of the "Table of Contents" gallery holding the title (`TOCHeading`) and a `TOC \o "from-to" \h \z \u` field whose result is the entries as InQuire laid them out, the headings bookmarked | the levels from the field, the title from the TOC Heading paragraph, the leader from the first entry's right tab |
+| LaTeX | `\tableofcontents` (its title as `\contentsname`, `tocdepth` the levels) | — |
+| RTF, DOC, SILE, SLA | the entries written out, with the pages InQuire's PDF has (said) | — |
+| HTML, EPUB, FB2, text, slides | the entries written out as links, no page numbers (said) | — |
+
+What ODT and DOCX cannot say rides along as custom properties
+(`inquire:toc:N`, the table of contents' attributes; `inquire:toc-heading:ID`,
+a heading's `toc` and `toc-subtitle`), read back onto the blocks; ODT also
+cannot start from a level other than 1 (DOCX can). A subtitle is a
+paragraph of the entries as written; Word and LibreOffice drop it when
+they update the table of contents. A patched office document (an import
+kept with its package) keeps its own table of contents as it was, a
+passthrough block: it is not laid out in the PDF.
+
 ## 4. Layer 2: styles (`styles.toml`)
 
 Styles map close to 1:1 onto `styles.xml` in both ODF and OOXML. Three
@@ -770,6 +826,8 @@ header-bold = true
 | `keep-with-next` (headings: on by default) | `w:keepNext` | `fo:keep-with-next` | on the page of the next block's first lines (its orphans; all of a block that does not break): the whole block when it does not break itself (a heading), else its last lines (its widows), as word processors keep with next |
 | `keep-together` (on a paragraph, or a div: its blocks) | `w:keepLines`; a div's paragraphs each with `w:keepLines` and all but the last `w:keepNext` (Word has no group) | `fo:keep-together`; a div as in DOCX | whole on one page when it fits on one; taller than a page it is split and said (`keep_too_tall`) |
 | `widows`, `orphans` (2 by default; 1: none) | `w:widowControl` (on is 2 lines each; other numbers of a style kept as the custom property `inquire:widows:Style`, a paragraph's own said lost) | `fo:widows`, `fo:orphans` (absent: none, so an ODT's style without them reads back as 1) | the fewest lines of a paragraph alone at a page's top and at its foot: a break falls only where both are left, a paragraph too short for both goes whole |
+| `hyphenation` (`true`; off by default; also a block's `hyphenation=` attribute) | `w:autoHyphenation` in settings.xml when anything hyphenates, then `w:suppressAutoHyphens` in docDefaults and `w:val="0"` on what hyphenates (a style, a paragraph); read: on where settings.xml says so and nothing suppresses it | `fo:hyphenate` | a word that does not fit at a line's end, justified or ragged, is broken at the last place its language's Liang patterns (TeX's, from hyph-utf8: eo, en-us, en-gb, de, nl, fr, es, pt, it; `hyphen/patterns/NOTICE`) allow whose head and hyphen still fit, or after a hyphen of its own; the hyphen reads as a soft hyphen (`/ActualText`); a word with a letter the patterns lack (a transliteration's á) stays whole; a language without patterns is said (`no_hyphenation`) |
+| `lang` (a style's language, BCP 47; a block's `lang=` over it, the document's under) | `w:lang` in `w:rPr` | `fo:language`, `fo:country`, `fo:script` (one equal to the document's dropped on reading) | the language hyphenation goes by |
 | `page-break-before` | `w:pageBreakBefore` | `fo:break-before="page"` | new page/frame |
 | `outline-level` | `w:outlineLvl` | `style:default-outline-level` | headings only make the PDF outline **[designed: by level]** |
 
@@ -1076,6 +1134,40 @@ Councillors …
 :::
 ```
 
+Frames on every page (`pages = "all"` or `"after"`) go where a word
+processor keeps them, never into the body (where Word would show them
+on the first page only and an editor reflowing the text would have to
+delete them): **[done]**
+
+* `region = "header"` / `"footer"`: the page style's header or footer
+  (above); `region = "margin"`: on every page beside the text (a thumb
+  index, a side title), which ODT and DOCX place on the page from the
+  header.
+* A running frame with no region lying wholly in the top or bottom
+  margin is the header's or footer's; one wholly in a side margin is a
+  margin frame (`office.BandOf`). The PDF is laid out as before. Not
+  when `[page] header`/`footer` give running heads: the header and
+  footer are theirs, and such a frame stays where it was (a frame that
+  says its region is said not written: `RunningLosses`). A margin frame
+  on one page only is a frame of that page's, as any.
+* A word processor's page has one header and one footer: of the frames
+  of one region (and the same pages) the first that starts at the left
+  margin is the header's own text (a header's paragraphs start there;
+  DOCX's header and footer distances are its y and the room under it),
+  the others and the margin frames are frames placed on the page
+  (`hrel`/`vrel = "page"`) anchored in it (a margin frame with no header
+  to go in gets an empty one). Read back, each is a running page frame
+  of its own again, in the region it sits in (an empty header made for
+  them dropped). DOCX keeps no names for a header's or footer's own
+  frame: it reads back as `Header`/`Footer` (ODT keeps them).
+* `convert --drop-frames header,footer,margin` (or `all`) leaves those
+  frames and their text out of an ODT or DOCX, for an editor who
+  reflows the text; `margin` takes the margin notes too; said, with
+  their names. Limits: a header's frames for page 1 only beside ones
+  for every page (`pages = "all"` and `"after"` in one region) still
+  share one slot in the writers, the first kept; a patched export
+  (same-format, passthrough) keeps its own headers and footers.
+
 The PDF/PNG renderer places them: a page frame on its page, a paragraph
 frame at its paragraph (on the next column or page when it does not
 fit); text keeps out of a frame's rectangle line by line (`wrap = left`:
@@ -1105,7 +1197,13 @@ shape kept. A text box whose file gives no size is as wide as its text,
 at most the column, and grows with it (written anew: the column's
 width), never a zero-wide box.
 * `page-break-before` (or `{.PageBreak}`) moves to the next page;
-  `frame-break` to the next frame in the chain. A break before the
+  `frame-break` to the next frame in the chain. `{.PageBreak}` on a div
+  breaks before its first block; an empty `::: {.PageBreak}` div before
+  what follows it. ODT and DOCX write it as the paragraph's
+  `fo:break-before="page"` / `w:pageBreakBefore` (a div's on its first
+  paragraph; before a table or code an empty paragraph that breaks), and
+  read a plain break back as `{.PageBreak}` (an empty breaking paragraph
+  as the empty div). A break before the
   text's first block is dropped (no empty first page), except when page
   1 holds frames anchored to it by number (a cover): there the text
   starts on page 2, and page-anchored frames keep the pages they name.

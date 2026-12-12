@@ -1,10 +1,16 @@
 package check
 
 import (
+	"maps"
+	"reflect"
+	"slices"
 	"strings"
+
+	"github.com/BurntSushi/toml"
 
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/internal/tomlkeys"
+	"github.com/LaPingvino/inquire/layout"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
 )
@@ -50,6 +56,7 @@ func LayerKeys(b *bundle.Bundle) []Problem {
 			ps = append(ps, Problem{Severity: Warning, Code: CodeLayoutValue, Address: "layout", Message: v})
 		}
 	}
+	ps = append(ps, frontTables(b)...)
 	if b.Doc != nil {
 		model.Walk(b.Doc.Blocks, func(bl, _ *model.Block) bool {
 			if name := bl.Attr.Get("part"); name != "" && (b.Layout == nil || b.Layout.Parts[name] == nil) {
@@ -58,6 +65,54 @@ func LayerKeys(b *bundle.Bundle) []Problem {
 			}
 			return true
 		})
+	}
+	return ps
+}
+
+// frontTables are the tables at the top of a single file's front matter
+// named as a layout's or the styles' ([master.X] for [layout.master.X],
+// [paragraph.Body] for [styles.paragraph.Body]): read as data, so a
+// layout written one level too high would do nothing, silently.
+func frontTables(b *bundle.Bundle) []Problem {
+	if b.Front == "" {
+		return nil
+	}
+	var all map[string]any
+	if _, err := toml.Decode(b.Front, &all); err != nil {
+		return nil
+	}
+	lay := tomlkeys.Known(reflect.TypeOf(layout.Layout{}), nil)
+	sty := tomlkeys.Known(reflect.TypeOf(style.Sheet{}), nil)
+	var ps []Problem
+	for _, k := range slices.Sorted(maps.Keys(all)) {
+		tbl, ok := all[k].(map[string]any)
+		if !ok {
+			if _, list := all[k].([]map[string]any); !list {
+				continue
+			}
+		}
+		layer := ""
+		switch {
+		case k == "check": // ([check] belongs at the top)
+			continue
+		case slices.Contains(lay, k):
+			layer = "layout"
+		case slices.Contains(sty, k):
+			layer = "styles"
+		default:
+			continue
+		}
+		name := "[" + k + "]"
+		right := "[" + layer + "." + k + "]"
+		if len(tbl) == 1 { // [master.X]: the table as written
+			for sub, v := range tbl {
+				if _, deeper := v.(map[string]any); deeper {
+					name, right = "["+k+"."+sub+"]", "["+layer+"."+k+"."+sub+"]"
+				}
+			}
+		}
+		ps = append(ps, Problem{Severity: Warning, Code: CodeFrontMatterTable, Address: "front matter " + k,
+			Message: name + " at the top of the front matter is read as data, not as the " + layer + ": write " + right})
 	}
 	return ps
 }

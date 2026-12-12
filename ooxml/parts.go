@@ -211,8 +211,9 @@ func mediaType(ext string) string {
 }
 
 // settingsXML is a fresh settings.xml; lang (meta's) is the language
-// Word's theme fonts are chosen for.
-func settingsXML(lang string, background, mirror, sided bool) []byte {
+// Word's theme fonts are chosen for; hyphenate: a style or paragraph
+// asks for hyphenation (docDefaults then suppress it where none does).
+func settingsXML(lang string, background, mirror, sided, hyphenate bool) []byte {
 	themeLang := ""
 	if lang != "" {
 		themeLang = `<w:themeFontLang w:val="` + office.Attr(lang) + `"/>`
@@ -223,6 +224,9 @@ func settingsXML(lang string, background, mirror, sided bool) []byte {
 	}
 	if mirror { // the margins' left the inside, right the outside (the schema's order: after the background)
 		bg += `<w:mirrorMargins/>`
+	}
+	if hyphenate { // hyphenation on, off where a style or paragraph suppresses it (after mirrorMargins)
+		bg += `<w:autoHyphenation/>`
 	}
 	if sided { // even pages' headers and footers their own (after mirrorMargins, before footnotePr)
 		bg += `<w:evenAndOddHeaders/>`

@@ -69,6 +69,9 @@ func (w *writer) unitXML(u unit, t *tmpl) string {
 	if isGrid(u.b) {
 		return w.gridXML(u.b)
 	}
+	if model.IsTOC(u.b) {
+		return w.tocXML(u.b)
+	}
 	switch u.b.Kind {
 	case model.Table:
 		return w.table(u, t)

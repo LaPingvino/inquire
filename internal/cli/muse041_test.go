@@ -327,8 +327,8 @@ func minimalDocx(t *testing.T, body string, extra ...[2]string) []byte {
 
 // What a read cannot model is never dropped in silence: its text stays
 // in the .dj as a plain paragraph (unmapped=), and convert and check say
-// what was kept so or left out (a table of contents, an object without
-// text).
+// what was kept so or left out (an object without text). Word's table
+// of contents is read as a toc block, its own paragraphs in it.
 func TestMuseNothingDroppedSilently(t *testing.T) {
 	body := `<w:p><w:r><w:t>Opening.</w:t></w:r></w:p>` +
 		`<w:sdt><w:sdtPr><w:docPartObj><w:docPartGallery w:val="Table of Contents"/></w:docPartObj></w:sdtPr><w:sdtContent>` +
@@ -350,7 +350,10 @@ func TestMuseNothingDroppedSilently(t *testing.T) {
 	if !strings.Contains(string(dj), "{unmapped=w:customXml}\nText in a custom element.") {
 		t.Errorf("the custom element's text is not in the .dj:\n%s", dj)
 	}
-	for _, want := range []string{"table of contents", "w:customXml", "embedded object"} {
+	if !strings.Contains(string(dj), "::: toc\nContents\n:::") {
+		t.Errorf("the table of contents is not a toc block:\n%s", dj)
+	}
+	for _, want := range []string{"w:customXml", "embedded object"} {
 		if !strings.Contains(stderr, want) {
 			t.Errorf("convert does not say %q:\n%s", want, stderr)
 		}

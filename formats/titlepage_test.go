@@ -39,7 +39,7 @@ func TestTitlePageAndGenerator(t *testing.T) {
 		if got[0] != "The Lighthouse" || got[1] != "A. Keeper" || got[2] != "One" {
 			t.Errorf("%s: the title page's lines not first: %q", name, got)
 		}
-		if (name == "docx" || name == "odt") && bs[2].Attr.Get("page-break-before") != "true" {
+		if (name == "docx" || name == "odt") && !bs[2].Attr.HasClass("PageBreak") {
 			t.Errorf("%s: the text does not start on a page of its own: %v", name, bs[2].Attr)
 		}
 		if name == "rtf" && !bytes.Contains(out.Bytes(), []byte(`\pagebb`)) {

@@ -27,6 +27,9 @@ const (
 	CodeFieldBraces       = "field_braces"
 	CodeLayoutValue       = "layout_value"
 	CodeUnknownPart       = "unknown_part"
+	CodeTOCUnsettled      = "toc_unsettled"
+	CodeNoHyphenation     = "no_hyphenation"
+	CodeFrontMatterTable  = "front_matter_table"
 )
 
 // CodeInfo is a problem code: its usual severity and what it means.
@@ -80,6 +83,9 @@ var Codes = func() map[string]CodeInfo {
 		{CodeFrameOnBlankPage, Warning, "", "a frame anchored to a page left blank (a break to a recto or verso, padding): not drawn"},
 		{CodeLayoutValue, Warning, "", "a layout.toml value its key does not take (number-format, openings, a part's start…): its default"},
 		{CodeUnknownPart, Warning, "", "a block's {part=name} with no [parts.name] in layout.toml"},
+		{CodeTOCUnsettled, Warning, "", "a table of contents whose page numbers kept changing over layings out: the last is printed"},
+		{CodeFrontMatterTable, Warning, "", "a layout or styles table at the top of the front matter ([master.X]): read as data"},
+		{CodeNoHyphenation, Warning, "", "hyphenation = true on text whose language has no hyphenation patterns: its words are not hyphenated"},
 		{CodeFieldBraces, Warning, "", "a running head or foot with {page} in single braces: printed as written ({{page}} is the field)"},
 		{CodeUnknownCheckCode, Warning, "", "a code in --error, --ignore or [check] that check does not have"},
 		{CodeUnknownProfile, Warning, "", "a check profile that does not exist"},

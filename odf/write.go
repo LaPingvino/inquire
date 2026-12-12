@@ -21,6 +21,10 @@ const Source = office.SourcePrefix + "odt"
 
 // writer is the state of one export.
 type writer struct {
+	// tocs counts the tables of contents written; tocPages are the
+	// headings' pages they show (render.TOCPages), laid out once
+	tocs     int
+	tocPages map[string]string
 	// lifted are the frames written as a character in a paragraph of
 	// their own (liftedFrame), by name
 	lifted []string
@@ -129,11 +133,11 @@ func ExportWarn(b *bundle.Bundle, out io.Writer, warn func(loss string)) error {
 	if src, ok := b.Files[Source]; ok {
 		if idxData, ok := b.Files[office.IndexFile]; ok {
 			if idx, err := office.ReadIndex(idxData); err == nil && idx.Format == "odt" {
-				return patch(b, src, idx, out, warn)
+				return patch(office.PageBreaksOut(b), src, idx, out, warn) // (a {.PageBreak} added: a real break)
 			}
 		}
 	}
-	return fresh(office.MarginNotesOut(b), out)
+	return fresh(office.View(b), out)
 }
 
 // WriteLosses are what Export loses of b, to be said (convert's
@@ -505,7 +509,7 @@ func unitsOf(top *model.Block) []unit {
 	qstyle := "" // a quote's own style (its class), for its paragraphs
 	walk = func(b *model.Block, quote bool) {
 		switch {
-		case isFrame(b), isGrid(b):
+		case isFrame(b), isGrid(b), model.IsTOC(b):
 			out = append(out, unit{b: b, top: top, quote: quote, id: b.Attr.ID})
 			return
 		}
@@ -539,6 +543,8 @@ func unitsOf(top *model.Block) []unit {
 				}
 				out = append(out, u)
 			}
+		case model.Heading: // (its id a bookmark: a table of contents links to it)
+			out = append(out, unit{b: b, top: top, quote: quote, qstyle: qstyle, id: b.ID()})
 		default:
 			out = append(out, unit{b: b, top: top, quote: quote, qstyle: qstyle, id: b.Attr.ID})
 		}

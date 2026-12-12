@@ -148,6 +148,17 @@ var props = []prop{
 	boolProp(true, Style, "text-line-through-style", "solid", "none", func(p *style.Props) **bool { return &p.Strike }),
 	strProp(true, FO, "color", func(p *style.Props) **string { return &p.Color }),
 	lenProp(true, FO, "letter-spacing", func(p *style.Props) **units.Length { return &p.LetterSpacing }),
+	boolProp(true, FO, "hyphenate", "true", "false", func(p *style.Props) **bool { return &p.Hyphenation }),
+	{true, func(p *style.Props) string { // a style's language (fo:language, fo:country, fo:script)
+		if p.Lang == nil || *p.Lang == "" {
+			return ""
+		}
+		return langAttrs(*p.Lang)
+	}, func(n *office.Node, p *style.Props) {
+		if l := office.JoinLang(n.Get(FO, "language"), n.Get(FO, "script"), n.Get(FO, "country")); l != "" {
+			p.Lang = &l
+		}
+	}},
 }
 
 // putWeight writes bold and a weight as fo:font-weight: a weight as its
@@ -461,7 +472,9 @@ func styleXML(fam, name string, p *style.Props, display string, xname func(fam, 
 
 var displayNames = map[string]string{"Heading1": "Heading 1", "Heading2": "Heading 2", "Heading3": "Heading 3",
 	"Heading4": "Heading 4", "Heading5": "Heading 5", "Heading6": "Heading 6", "ListBullet": "List Bullet",
-	"ListNumber": "List Number", "FootnoteText": "Footnote Text", "CodeChar": "Code Char"}
+	"ListNumber": "List Number", "FootnoteText": "Footnote Text", "CodeChar": "Code Char",
+	"TOCHeading": "Contents Heading", "TOC1": "Contents 1", "TOC2": "Contents 2", "TOC3": "Contents 3", "TOC4": "Contents 4",
+	"TOC5": "Contents 5", "TOC6": "Contents 6"}
 
 // extraStyles are styles the writer uses that styles.toml has no word
 // for.

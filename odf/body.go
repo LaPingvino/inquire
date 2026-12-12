@@ -132,6 +132,8 @@ func (r *reader) element(e *office.Node) item {
 		if it, ok := r.list(e); ok {
 			return it
 		}
+	case e.Is(Text, "table-of-content") && !r.opt.Passthrough:
+		return r.tocItem(e)
 	case e.Is(Table, "table"):
 		if it, ok := r.table(e); ok {
 			return it
@@ -698,6 +700,8 @@ func (r *reader) group(items []item) []*model.Block {
 			if e := items[i].el; len(items[i].frames) == 0 && e != nil {
 				if e.Is(Text, "table-of-content") {
 					r.losses = append(r.losses, "the table of contents (made from the headings) left out")
+				} else if br := office.BreakStandIn(items[i].block); br != nil {
+					out = append(out, br)
 				} else if sb := office.StandIn(items[i].block.Attr.Get("kind"), e.InnerText()); sb != nil {
 					r.losses = append(r.losses, fmt.Sprintf("a %s InQuire does not model kept as plain text: %q",
 						items[i].block.Attr.Get("kind"), preview(model.PlainText(sb.Inlines))))

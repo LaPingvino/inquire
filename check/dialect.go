@@ -1,6 +1,7 @@
 package check
 
 import (
+	"fmt"
 	"strings"
 	"unicode/utf8"
 
@@ -11,10 +12,13 @@ import (
 // spelling finds marks spelled in the other dialect: in a .md, Djot's
 // {-strike-}, {_x_} and {*x*} where Markdown's marks would do; in a .dj, Markdown's **bold**, __bold__ and
 // ~~strike~~, and a lone *x* (strong in Djot) in a file that spells bold
-// the Markdown way, where it was likely meant as italic. Each is said
-// once a block.
+// the Markdown way, where it was likely meant as italic. Each kind is
+// said once, at its first block, with how many blocks have it and the
+// first few (a long book spelled one way throughout is one warning a
+// kind, not hundreds).
 func spelling(b *bundle.Bundle, addrs []string) []Problem {
-	var ps []Problem
+	var order []string
+	where := map[string][]string{}
 	mdBold := false
 	marks := make([][]string, len(b.Doc.Blocks))
 	for i, bl := range b.Doc.Blocks {
@@ -59,12 +63,31 @@ func spelling(b *bundle.Bundle, addrs []string) []Problem {
 				}
 			}
 			if msg != "" {
-				ps = append(ps, Problem{Severity: Warning, Code: "dialect_spelling", Address: addrs[i], Message: msg})
+				if where[msg] == nil {
+					order = append(order, msg)
+				}
+				where[msg] = append(where[msg], addrs[i])
 			}
 		}
 	}
+	var ps []Problem
+	for _, msg := range order {
+		at := where[msg]
+		if len(at) > 1 {
+			few := at[:min(len(at), spellingPlaces)]
+			more := ""
+			if len(at) > len(few) {
+				more = ", …"
+			}
+			msg += fmt.Sprintf(" (in %d blocks: %s%s)", len(at), strings.Join(few, ", "), more)
+		}
+		ps = append(ps, Problem{Severity: Warning, Code: "dialect_spelling", Address: at[0], Message: msg})
+	}
 	return ps
 }
+
+// spellingPlaces is how many blocks a dialect_spelling warning names.
+const spellingPlaces = 5
 
 // explicitNeedless tells whether Djot's explicit mark at s[i] ({-x-},
 // {_x_}, {*x*}) closes and could have been spelled with Markdown's marks

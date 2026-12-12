@@ -646,9 +646,10 @@ func (r *reader) standIn(it item) *model.Block {
 	switch {
 	case e == nil || kind == "w:sectPr":
 		return nil
+	case office.BreakStandIn(it.block) != nil:
+		return office.BreakStandIn(it.block)
 	case e.Is(W, "sdt") && isTOC(e):
-		r.losses = append(r.losses, "Word's table of contents (made from the headings) left out")
-		return nil
+		return r.tocBlock(e) // (its entries made again from the headings)
 	}
 	if len(it.frames) > 0 { // its text is its frames'
 		return nil

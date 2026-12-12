@@ -40,6 +40,8 @@ var Aliases = map[string]string{
 	"basedon": "based-on", "parent": "based-on", "inherits": "based-on", "extends": "based-on",
 	"next-style": "next", "outline": "outline-level", "level": "outline-level",
 	"tab-stops": "tabs", "tabstops": "tabs",
+	"hyphenate": "hyphenation", "hyphens": "hyphenation", "auto-hyphenation": "hyphenation", "autohyphenation": "hyphenation",
+	"language": "lang", "locale": "lang",
 }
 
 // hints say where a property styles.toml lacks lives instead.

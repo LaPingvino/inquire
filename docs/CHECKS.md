@@ -35,7 +35,7 @@ an error, `--ignore` drops it.
 | `list_continues` | warning | a list continuing one that does not exist |
 | `list_name_once` | warning | a named list used once |
 | `counter_once` | warning | a counter used once |
-| `dialect_spelling` | warning | a word in another dialect's spelling |
+| `dialect_spelling` | warning | a mark spelled in the other dialect (Markdown's `**bold**` or `~~strike~~` in a .dj, Djot's `{-strike-}` in a .md): each kind said once, at its first block, with how many blocks have it and the first five |
 | `glossary` | warning | a translation not using a glossary's term (`check --glossary`) |
 | `glossary_language` | warning | a glossary without the translation's language |
 | `overflow` | warning | a slide's text, or a fixed frame's, that does not fit |
@@ -43,6 +43,7 @@ an error, `--ignore` drops it.
 | `unknown_property` | warning | a style property InQuire does not have: ignored; the message names the one meant (`break-before` → `page-break-before`, `colour` → `color`) |
 | `table_only_property` | warning | `border` or `header-bold` on a paragraph or character style: only table styles draw them |
 | `unknown_layout_key` | warning | a layout.toml key InQuire does not have: ignored, with the one meant |
+| `front_matter_table` | warning | a layout or styles table written at the top of a file's front matter (`[master.X]`, `[paragraph.Body]`, `[[frames]]`): top-level tables are data, so it would do nothing; the message gives the right spelling (`[layout.master.X]`) |
 | `picture_unreadable` | warning | a picture that cannot be drawn: a placeholder box prints instead |
 | `svg_unsupported` | warning | an SVG element or feature the PDF does not draw, named; the rest of the picture is drawn |
 | `font_substituted` | warning | a font family the computer lacks: another family prints (named) |
@@ -51,7 +52,9 @@ an error, `--ignore` drops it.
 | `frame_on_blank_page` | warning | a page frame anchored to a page left blank (a break to a recto or verso, or `pad-pages`): it is not drawn |
 | `layout_value` | warning | a layout.toml value its key does not take (`number-format = "roman"`, `openings`, a part's `start`, `margin-notes`): the default is used |
 | `unknown_part` | warning | `{part=name}` on a block with no `[parts.name]`: the part starts where the text is, its numbers going on |
+| `toc_unsettled` | warning | a table of contents (`::: toc`) whose page numbers kept changing over six layings out (an entry's number growing a line, pushing a heading to the next page and back): the last laying out is printed; the message names the entries still moving |
 | `field_braces` | warning | a running head or foot (`[page] header`, `footer`…) with `{page}`, `{section}`… in single braces: printed as written; `{{page}}` is the field |
+| `no_hyphenation` | warning | `hyphenation = true` on text whose language has no hyphenation patterns (or with no language at all): its words are not hyphenated; the message lists the languages that have them |
 | `keep_too_tall` | warning | a block kept together (`keep-together`) taller than a page: it is split where it must, its widows and orphans kept |
 | `low_contrast` | warning | text whose colour is too close to what it is drawn on, under WCAG 2's 4.5:1: a paragraph or character style's colour on its own background (white text on a pale pill), a span's own `color`/`background`, a style's or span's colour on the white page when it has no background (white text with nothing behind it); with a page master that has a background of its own the white-page case is not said |
 | `cell_overflow` | warning | a table cell's content wider than its column: a word broken to fit, a picture wider than it; once a column of a table, with how many cells, their rows and pages; a row taller than a page (it runs past the page's foot: a row does not break); a table's columns asked wider than the text all together (set narrower in proportion) |

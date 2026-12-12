@@ -5,6 +5,75 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+### Added
+
+- A table of contents: `::: toc` (with `levels="1-2"`, `leaders=dots|none|…`,
+  `title="…"`), filled from the headings where the document is laid out:
+  an entry a heading (`TOC1`–`TOC6`), its text linked to it, a right tab
+  with the leader and the page it starts on in its part's number form
+  (roman front matter, a restart after); `toc=false` on a heading leaves
+  it out, `toc-subtitle="…"` puts a line under its entry. The PDF is laid
+  out again with the numbers found until they settle (`toc_unsettled`
+  when six layings out are not enough). ODT writes
+  `text:table-of-content` (levels, title, entry templates with the
+  leader, its body the entries with InQuire's pages), DOCX a TOC field
+  (`\o "from-to" \h`) in Word's table-of-contents content control with
+  the entries as its result, the headings bookmarked; both read back as a
+  toc block (before, a table of contents was left out with a loss), what
+  they cannot say kept as custom properties. Checked in LibreOffice: its
+  PDF prints the entries and numbers, and it keeps both as a live index
+  on converting either into the other. LaTeX writes `\tableofcontents`;
+  the other formats write the entries out, with the PDF's pages where they
+  have pages, and say so (docs/DESIGN.md §3.10).
+- Hyphenation: `hyphenation = true` on a style (or `{hyphenation=true}` on
+  a block) breaks a word that does not fit at a line's end at the last
+  place its language's patterns allow, in justified and ragged text. The
+  language is the block's `lang=`, the style's `lang`, else the
+  document's. Liang's algorithm over the hyph-utf8 patterns (TeX's) for
+  eo, en-us, en-gb, de (1996), nl, fr, es, pt and it, embedded with their
+  licences in `hyphen/patterns/NOTICE`; a word with letters the patterns
+  lack stays whole; a hyphen drawn reads as a soft hyphen in the PDF.
+  `no_hyphenation` warns when the language has no patterns. ODT
+  `fo:hyphenate` and `fo:language`/`fo:country`, DOCX
+  `w:autoHyphenation` with `w:suppressAutoHyphens` and `w:lang`, both
+  ways; LibreOffice keeps them on saving either again.
+
+- `front_matter_table` warns of a layout or styles table written at the
+  top of the front matter (`[master.X]`, `[paragraph.Body]`): top-level
+  tables are data, so it did nothing, silently; the message gives the
+  right spelling (`[layout.master.X]`).
+
+- Frames on every page go to ODT and DOCX headers and footers, not the
+  body: a running page frame with no `region` lying in the top or
+  bottom margin is the header's or footer's, one in a side margin (or
+  `region = "margin"`) is placed on the page from the header; more than
+  one frame of a region no longer loses all but the first (the others
+  are placed on the page inside the header or footer). Read back, each
+  is a running page frame in its region again. The DOCX header and
+  footer distances follow the frames (they were Word's default 35.4pt,
+  moving a header frame's text). `convert --drop-frames
+  header,footer,margin|all` leaves them out of an ODT or DOCX (`margin`
+  the margin notes too), said. Checked in LibreOffice: every frame on
+  every page, where InQuire's PDF has it.
+
+### Changed
+
+- `dialect_spelling` says each kind of mark once, at its first block, with
+  how many blocks have it and the first five, instead of once a block: a
+  long book spelled the Markdown way throughout gave hundreds of lines.
+
+### Fixed
+
+- `{.PageBreak}` is a real page break in ODT and DOCX (it was written as
+  a paragraph style of that name, which breaks nothing): the paragraph's
+  `fo:break-before` / `w:pageBreakBefore`, a div's on its first
+  paragraph, an empty div's on what follows, before a table an empty
+  breaking paragraph; read back as `{.PageBreak}`. Checked in
+  LibreOffice. The PDF breaks for the empty-div form too.
+- A `{.PageBreak}` on a frame's div breaks before the paragraph that
+  anchors it in ODT and DOCX (not inside the frame); `.doc` output no
+  longer counts a margin frame as a header or footer.
+
 ## [0.13.0] - 2026-12-12
 
 ### Added

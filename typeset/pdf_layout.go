@@ -3,6 +3,7 @@
 package typeset
 
 import (
+	"cmp"
 	"math"
 	"slices"
 
@@ -56,6 +57,11 @@ type Look struct {
 	// Weight is Font's weight (100–900; 0: what its name says, else
 	// 400): its regular face's, Bold the heavier one
 	Weight int
+	// Hyphenate breaks words at a line's end by their language's
+	// patterns (package hyphen): the block's Lang, else Lang, else the
+	// document's
+	Hyphenate bool
+	Lang      string
 }
 
 // LineSpacing is an office line height (a zero one is unset).
@@ -409,7 +415,16 @@ func (p *pdfWriter) textPage() int { return p.d.PageNo() - p.skip }
 // looked is the base style with a block's look over it, its face
 // found.
 func (p *pdfWriter) looked(base style, l *Look) style {
-	return p.resolved(lookedOver(base, l))
+	st := p.resolved(lookedOver(base, l))
+	st.hyph = nil
+	if l != nil && l.Hyphenate {
+		lang := l.Lang
+		if p.cur != nil && p.cur.Lang != "" {
+			lang = p.cur.Lang
+		}
+		st.hyph = p.hyphenator(cmp.Or(lang, p.doc.Lang))
+	}
+	return st
 }
 
 func lookedOver(base style, l *Look) style {

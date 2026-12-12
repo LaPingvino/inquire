@@ -58,7 +58,7 @@ func (p Problem) String() string {
 // KnownDivs are div names with a meaning of their own (not styles).
 var KnownDivs = map[string]bool{"notes": true, "columns": true, "column": true, "incremental": true,
 	"nonincremental": true, "slide": true, "Block": true, "block": true, "alertblock": true, "exampleblock": true,
-	"center": true}
+	"center": true, "toc": true}
 
 // KnownClasses are block classes with a meaning of their own.
 var KnownClasses = map[string]bool{"incremental": true, "nonincremental": true, "notes": true, "slide": true,

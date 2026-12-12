@@ -38,6 +38,7 @@ type region struct {
 
 // reader is the state of one import.
 type reader struct {
+	tocs    int // the tables of contents read
 	opt     Options
 	pkg     *office.Package
 	content []byte
@@ -112,6 +113,10 @@ func Read(data []byte, opt Options) (*bundle.Bundle, error) {
 		return nil, err
 	}
 	blocks := r.body(text)
+	office.ApplyTOCProps(blocks, r.props)
+	if !r.opt.Passthrough { // (read for patching: as the index has it)
+		office.PageBreaksIn(blocks)
+	}
 	return r.finish(blocks, data)
 }
 
@@ -214,6 +219,10 @@ func (r *reader) styles(root *office.Node) {
 			}
 			readProps(d, &base)
 			r.family(&base)
+			base.Lang = nil // (the document's: its meta)
+			if base.Hyphenation != nil && !*base.Hyphenation {
+				base.Hyphenation = nil // (not hyphenating is the default)
+			}
 		}
 	}
 	for _, k := range sortedKeys(r.named) {
@@ -234,6 +243,9 @@ func (r *reader) styles(root *office.Node) {
 		var p style.Props
 		readProps(s, &p)
 		r.family(&p)
+		if p.Lang != nil && *p.Lang == r.defLang {
+			p.Lang = nil // (the document's language: its meta says it)
+		}
 		p.BasedOn = r.styleName(fam, s.Get(Style, "parent-style-name"))
 		p.Next = r.styleName(fam, s.Get(Style, "next-style-name"))
 		if fam == style.Paragraph && p.BasedOn == "" { // a root style: over the document's defaults
@@ -391,6 +403,7 @@ func (r *reader) finish(blocks []*model.Block, src []byte) (*bundle.Bundle, erro
 	if !r.opt.Passthrough { // (a patch keeps the paragraphs' properties as they were)
 		office.DropLeadingAttrs(r.sheet, r.props, blocks)
 		blocks = office.MarginNotesIn(blocks, r.layout) // (a patch keeps them as the frames they are)
+		blocks = office.RegionsIn(blocks, r.layout, r.page)
 		var said []string
 		blocks, said = office.RunningIn(blocks, r.layout, r.sheet, r.props)
 		b.Notes = append(b.Notes, said...)

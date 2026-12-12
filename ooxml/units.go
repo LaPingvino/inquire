@@ -33,7 +33,7 @@ func unitsOf(top *model.Block) []unit {
 	var out []unit
 	var walk func(b *model.Block, u unit)
 	walk = func(b *model.Block, u unit) {
-		if isFrame(b) || isGrid(b) { // a frame (its drawing) or a grid (its table): one unit
+		if isFrame(b) || isGrid(b) || model.IsTOC(b) { // a frame (its drawing), a grid (its table), a table of contents: one unit
 			u.b = b
 			out = append(out, u)
 			return
@@ -73,6 +73,8 @@ func unitsOf(top *model.Block) []unit {
 	for i := range out {
 		if out[i].id == "" && out[i].b != top && out[i].b.Attr.ID != "" {
 			out[i].id = out[i].b.Attr.ID
+		} else if out[i].id == "" && out[i].b != top && out[i].b.Kind == model.Heading {
+			out[i].id = out[i].b.ID() // (a table of contents links to it)
 		}
 	}
 	return out

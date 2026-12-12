@@ -42,16 +42,20 @@ type styleInfo struct {
 
 // reader is the state of one import.
 type reader struct {
+	tocs    int // the tables of contents read
 	opt     Options
 	pkg     *office.Package
 	docData []byte
 	rels    *rels
 	styles  map[string]*styleInfo
 	defPara string
-	defLang string            // the language of docDefaults' runs
-	props   map[string]string // the custom document properties
-	nums    numDefs
-	counts  map[string]*[9]int // list items counted so far, by numbering
+	defLang string // the language of docDefaults' runs
+	// autoHyph: settings.xml's w:autoHyphenation is on (a paragraph
+	// hyphenates where w:suppressAutoHyphens does not stop it)
+	autoHyph bool
+	props    map[string]string // the custom document properties
+	nums     numDefs
+	counts   map[string]*[9]int // list items counted so far, by numbering
 	// listsBy are the top-level numbered lists by the numbering they
 	// count in: two or more of one go on from each other (a shared
 	// numId across what stands between them), and are named alike
@@ -124,6 +128,10 @@ func Read(data []byte, opt Options) (*bundle.Bundle, error) {
 		r.readMaster(doc.Root(), sect)
 	}
 	blocks := r.body(body)
+	office.ApplyTOCProps(blocks, r.props)
+	if !r.opt.Passthrough { // (read for patching: as the index has it)
+		office.PageBreaksIn(blocks)
+	}
 	if sect != nil {
 		blocks = append(blocks, r.headerFooters(sect)...) // after the body, as an ODT's
 	}
@@ -202,6 +210,14 @@ func (r *reader) readStyles(data []byte) {
 		}
 		r.defLang = dd.Path(W, "rPrDefault", "rPr", "lang").Get(W, "val")
 	}
+	defaults.Lang = nil // (the document's: its meta)
+	r.autoHyph = r.autoHyphenation()
+	if r.autoHyph && (defaults.Hyphenation == nil || *defaults.Hyphenation) { // hyphenated, but where suppressed
+		t := true
+		defaults.Hyphenation = &t
+	} else {
+		defaults.Hyphenation = nil
+	}
 	for _, s := range t.Root().Children(W, "style") {
 		si := &styleInfo{typ: s.Get(W, "type"), id: office.StyleName(s.Get(W, "styleId")), name: s.Child(W, "name").Get(W, "val"),
 			basedOn: office.StyleName(s.Child(W, "basedOn").Get(W, "val")), n: s,
@@ -265,9 +281,29 @@ func (r *reader) styleRef(id string) string {
 	return id
 }
 
+// autoHyphenation reports whether settings.xml turns hyphenation on.
+func (r *reader) autoHyphenation() bool {
+	d, err := r.pkg.Read("word/settings.xml")
+	if err != nil {
+		return false
+	}
+	t, err := office.Parse(d)
+	if err != nil || t.Root() == nil {
+		return false
+	}
+	on := onOff(t.Root().Child(W, "autoHyphenation"))
+	return on != nil && *on
+}
+
 func (r *reader) styleProps(si *styleInfo, fam string) style.Props {
 	var p style.Props
 	readProps(si.n.Child(W, "pPr"), si.n.Child(W, "rPr"), &p)
+	if p.Lang != nil && *p.Lang == r.defLang {
+		p.Lang = nil // (the document's language: its meta says it)
+	}
+	if p.Hyphenation != nil && *p.Hyphenation && !r.autoHyph {
+		p.Hyphenation = nil // (not suppressed, but the document does not hyphenate)
+	}
 	if rPr := si.n.Child(W, "rPr"); fam == style.Character && p.Background == nil && rPr.Child(W, "shd") != nil {
 		p.Background = getShd(rPr) // a character style's shading, on its runs
 	}
@@ -325,6 +361,7 @@ func (r *reader) finish(blocks []*model.Block, src []byte) (*bundle.Bundle, erro
 	if !r.opt.Passthrough { // (a patch keeps the paragraphs' properties as they were)
 		office.DropLeadingAttrs(r.sheet, r.props, blocks)
 		blocks = office.MarginNotesIn(blocks, r.layout) // (a patch keeps them as the frames they are)
+		blocks = office.RegionsIn(blocks, r.layout, r.page)
 		var said []string
 		blocks, said = office.RunningIn(blocks, r.layout, r.sheet, r.props)
 		b.Notes = append(b.Notes, said...)
