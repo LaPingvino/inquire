@@ -163,7 +163,8 @@ func labelStyle(format string) string {
 // tell marks the first of a block's lowered blocks to be told where it
 // starts: a heading (running heads show levels 1 and 2, a table of
 // contents any), a part's first block (its start's break, its
-// numbering).
+// numbering). A div's part is its first block's (told after it: both
+// kept).
 func (r *renderer) tell(b *model.Block, pbs []*typeset.Block) {
 	if len(pbs) == 0 || r.run == nil {
 		return
@@ -189,6 +190,14 @@ func (r *renderer) tell(b *model.Block, pbs []*typeset.Block) {
 	}
 	if t.level == 0 && t.part == nil {
 		return
+	}
+	if was, ok := r.run.told[pbs[0]]; ok { // a div's part on its first block, a heading (finding 095)
+		if t.level == 0 {
+			t.level, t.text, t.id = was.level, was.text, was.id
+		}
+		if t.part == nil {
+			t.part = was.part
+		}
 	}
 	pbs[0].Tell = true
 	r.run.told[pbs[0]] = t

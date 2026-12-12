@@ -83,3 +83,27 @@ func TestTOCSettle(t *testing.T) {
 		t.Errorf("steady: settled %v after %d passes, want 2", ok, n)
 	}
 }
+
+// part= on a div is its first block's (finding 095: ::: {part=front}
+// was taken but its headings' entries said page 0, the heading's own
+// telling overwritten by the div's): the entries get their pages in the
+// parts' number forms.
+func TestTOCPartOnDiv(t *testing.T) {
+	src := "+++\n[layout.page]\npaper = \"A5\"\nfooter = \"{{page}}\"\n" +
+		"[layout.parts.front]\nnumbering = { restart = 1, format = \"lower-roman\" }\n" +
+		"[layout.parts.body]\nstart = \"right\"\nnumbering = { restart = 1, format = \"decimal\" }\n+++\n" +
+		"::: {part=front}\n# Preface\n\nText.\n\n::: toc {levels=\"1\" title=\"Contents\"}\n:::\n:::\n\n" +
+		"::: {part=body}\n# Part One\n\nBody text.\n:::\n"
+	b, err := bundle.Parse(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := PDF(b, &bytes.Buffer{}, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	toc := pageText(res, 0)
+	if !regexp.MustCompile(`Preface \.+ ?i Part One \.+ ?1 i$`).MatchString(toc) || len(res.Pages) != 3 {
+		t.Errorf("contents with parts on divs: %q (%d pages)", toc, len(res.Pages))
+	}
+}

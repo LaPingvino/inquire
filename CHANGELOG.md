@@ -26,6 +26,12 @@ releases before it are described by their tags' messages.)
   passed over for the style, so the 0.15.0 promise holds: the style's
   space-before stands at the new page's top. ODT and DOCX write the
   block's style with the break, read back as both classes.
+- `part=` on a div (`::: {part=front}`) starts the part at the div's
+  first block (finding 095: the numbering worked, but its headings'
+  table of contents entries said page 0, the div's telling of its part
+  overwriting the heading's). ODT and DOCX keep it on that first block,
+  read back there (it was dropped, said, as its block's text no longer
+  matched).
 
 ## [0.15.0] - 2026-12-12
 

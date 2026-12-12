@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/djot"
 	"github.com/LaPingvino/inquire/layout"
 	"github.com/LaPingvino/inquire/model"
@@ -50,5 +51,27 @@ func TestRunningIn(t *testing.T) {
 	out, notes = RunningIn(bs, lay, style.Default(), map[string]string{RunningProp: keptRunning})
 	if len(out) != 3 || len(lay.AnchoredFrames) != 1 || lay.Page.Header != "" || len(notes) != 2 {
 		t.Errorf("edited: %d blocks, frames %v, header %q, notes %q", len(out), lay.AnchoredFrames, lay.Page.Header, notes)
+	}
+}
+
+// A part set on a div starts at the div's first block: kept by its text
+// and put back on it once the office file has no div (finding 095).
+func TestRunningPartOnDiv(t *testing.T) {
+	b, err := bundle.Parse("+++\n[layout.parts.front]\nnumbering = { restart = 1, format = \"lower-roman\" }\n+++\n" +
+		"::: {part=front}\n# Preface\n\nText.\n:::\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	props := RunningOut(b, b.Styles)
+	if len(props) != 1 || !strings.Contains(props[0].Value, `text = "Preface"`) {
+		t.Fatalf("kept: %v", props)
+	}
+	flat := []*model.Block{
+		{Kind: model.Heading, Level: 1, Inlines: djot.ParseInlines("Preface")},
+		{Kind: model.Para, Inlines: djot.ParseInlines("Text.")},
+	}
+	out, notes := RunningIn(flat, &layout.Layout{}, style.Default(), map[string]string{RunningProp: props[0].Value})
+	if len(notes) != 0 || out[0].Attr.Get("part") != "front" {
+		t.Errorf("read back: %v, notes %q", out[0].Attr, notes)
 	}
 }

@@ -28,7 +28,11 @@ keeps them apart, so each converts on its own.
 
 A part starts at a block marked `{part=name}` and runs until the next part
 starts (parts are a row, like Word's sections; a document without marks is
-one part). What a part *is* lives in `layout.toml`:
+one part). The mark may be on a div that holds the part's content
+(`::: {part=front}` … `:::`): the part starts at the div's first block,
+as if marked there, and runs on past the div's end until the next part
+starts (a div does not end a part). ODT and DOCX have no div: read back,
+the mark is on that first block. What a part *is* lives in `layout.toml`:
 
 ```toml designed
 [parts.front]
