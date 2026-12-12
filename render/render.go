@@ -892,6 +892,19 @@ func (r *renderer) lowered(b *model.Block, def string) []*typeset.Block {
 			return []*typeset.Block{r.grid(b, def)}
 		}
 		inner := r.blocks(b.Children, r.styleOf(b, def))
+		if br := r.blockLook(b); br.Break != typeset.BreakNone { // {.PageBreak} on a div: its first block on a new page
+			if len(inner) == 0 {
+				return []*typeset.Block{{Kind: typeset.Group, Look: br}} // (an empty one: what follows)
+			}
+			lk := typeset.Look{}
+			if inner[0].Look != nil {
+				lk = *inner[0].Look
+			}
+			if lk.Break == typeset.BreakNone {
+				lk.Break = br.Break
+			}
+			inner[0].Look = &lk
+		}
 		if l := r.divKeep(b); l != nil && len(inner) > 0 {
 			if l.KeepTogether { // its blocks on one page: one group
 				return []*typeset.Block{{Kind: typeset.Group, Children: inner, Look: l}}

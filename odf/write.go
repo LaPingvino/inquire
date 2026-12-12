@@ -133,11 +133,11 @@ func ExportWarn(b *bundle.Bundle, out io.Writer, warn func(loss string)) error {
 	if src, ok := b.Files[Source]; ok {
 		if idxData, ok := b.Files[office.IndexFile]; ok {
 			if idx, err := office.ReadIndex(idxData); err == nil && idx.Format == "odt" {
-				return patch(b, src, idx, out, warn)
+				return patch(office.PageBreaksOut(b), src, idx, out, warn) // (a {.PageBreak} added: a real break)
 			}
 		}
 	}
-	return fresh(office.MarginNotesOut(b), out)
+	return fresh(office.PageBreaksOut(office.MarginNotesOut(b)), out)
 }
 
 // WriteLosses are what Export loses of b, to be said (convert's

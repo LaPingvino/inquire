@@ -700,6 +700,8 @@ func (r *reader) group(items []item) []*model.Block {
 			if e := items[i].el; len(items[i].frames) == 0 && e != nil {
 				if e.Is(Text, "table-of-content") {
 					r.losses = append(r.losses, "the table of contents (made from the headings) left out")
+				} else if br := office.BreakStandIn(items[i].block); br != nil {
+					out = append(out, br)
 				} else if sb := office.StandIn(items[i].block.Attr.Get("kind"), e.InnerText()); sb != nil {
 					r.losses = append(r.losses, fmt.Sprintf("a %s InQuire does not model kept as plain text: %q",
 						items[i].block.Attr.Get("kind"), preview(model.PlainText(sb.Inlines))))

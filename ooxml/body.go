@@ -646,6 +646,8 @@ func (r *reader) standIn(it item) *model.Block {
 	switch {
 	case e == nil || kind == "w:sectPr":
 		return nil
+	case office.BreakStandIn(it.block) != nil:
+		return office.BreakStandIn(it.block)
 	case e.Is(W, "sdt") && isTOC(e):
 		return r.tocBlock(e) // (its entries made again from the headings)
 	}

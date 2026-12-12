@@ -116,11 +116,11 @@ func ExportWarn(b *bundle.Bundle, out io.Writer, warn func(loss string)) error {
 	if src, ok := b.Files[Source]; ok {
 		if idxData, ok := b.Files[office.IndexFile]; ok {
 			if idx, err := office.ReadIndex(idxData); err == nil && idx.Format == "docx" {
-				return patch(b, src, idx, out, warn)
+				return patch(office.PageBreaksOut(b), src, idx, out, warn) // (a {.PageBreak} added: a real break)
 			}
 		}
 	}
-	return fresh(metaview.View(office.MarginNotesOut(b), isSVM), out) // Word shows WMF and EMF, not SVM: its PNG drawing
+	return fresh(metaview.View(office.PageBreaksOut(office.MarginNotesOut(b)), isSVM), out) // Word shows WMF and EMF, not SVM: its PNG drawing
 }
 
 // WriteLosses are what Export loses of b, to be said (convert's

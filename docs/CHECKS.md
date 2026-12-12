@@ -43,6 +43,7 @@ an error, `--ignore` drops it.
 | `unknown_property` | warning | a style property InQuire does not have: ignored; the message names the one meant (`break-before` → `page-break-before`, `colour` → `color`) |
 | `table_only_property` | warning | `border` or `header-bold` on a paragraph or character style: only table styles draw them |
 | `unknown_layout_key` | warning | a layout.toml key InQuire does not have: ignored, with the one meant |
+| `front_matter_table` | warning | a layout or styles table written at the top of a file's front matter (`[master.X]`, `[paragraph.Body]`, `[[frames]]`): top-level tables are data, so it would do nothing; the message gives the right spelling (`[layout.master.X]`) |
 | `picture_unreadable` | warning | a picture that cannot be drawn: a placeholder box prints instead |
 | `svg_unsupported` | warning | an SVG element or feature the PDF does not draw, named; the rest of the picture is drawn |
 | `font_substituted` | warning | a font family the computer lacks: another family prints (named) |

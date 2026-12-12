@@ -38,11 +38,25 @@ releases before it are described by their tags' messages.)
   `w:autoHyphenation` with `w:suppressAutoHyphens` and `w:lang`, both
   ways; LibreOffice keeps them on saving either again.
 
+- `front_matter_table` warns of a layout or styles table written at the
+  top of the front matter (`[master.X]`, `[paragraph.Body]`): top-level
+  tables are data, so it did nothing, silently; the message gives the
+  right spelling (`[layout.master.X]`).
+
 ### Changed
 
 - `dialect_spelling` says each kind of mark once, at its first block, with
   how many blocks have it and the first five, instead of once a block: a
   long book spelled the Markdown way throughout gave hundreds of lines.
+
+### Fixed
+
+- `{.PageBreak}` is a real page break in ODT and DOCX (it was written as
+  a paragraph style of that name, which breaks nothing): the paragraph's
+  `fo:break-before` / `w:pageBreakBefore`, a div's on its first
+  paragraph, an empty div's on what follows, before a table an empty
+  breaking paragraph; read back as `{.PageBreak}`. Checked in
+  LibreOffice. The PDF breaks for the empty-div form too.
 
 ## [0.13.0] - 2026-12-12
 
