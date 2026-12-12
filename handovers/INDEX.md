@@ -3,6 +3,12 @@
 Newest first. Each entry is a directory in this folder, identical to
 the `inquire-findings-<version>.zip` given to Joop at the time.
 
+- `099/` — 2026-12-12. InQuire 0.16.0 probe: sparse_page counts
+  frame content (planner's 75 false pages gone), invisible styles
+  out of low_contrast (only real gold remains), Iqán stable at
+  164pp, transit EN 49pp, planner 76pp — all text-identical, none
+  rebuilt. Native styled TOC for the Iqán contents page now
+  possible; adoption is Joop's call.
 - `096/` — 2026-12-12. InQuire 0.15.0 probe: writing lines, frame
   clipping (+`clip = false`), pill wraps, gradient page background,
   CMYK/`color-space`/`rgb_color`, Markdown dash widths — all
