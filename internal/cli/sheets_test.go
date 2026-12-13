@@ -32,18 +32,21 @@ func TestDiagramSheets(t *testing.T) {
 	write("maps/harbour.toml", string(harbour))
 	write("styles/house.toml", "[style]\nname = \"house\"\nextends = \"styles/base.toml\"\n")
 	write("styles/base.toml", "[style]\nname = \"base\"\n[style.fit]\nmin-type = 6\n[style.asserts]\nall = [\"labels:horizontal\"]\n")
+	write("styles/strict.toml", "[style]\nname = \"strict\"\n[style.asserts]\nall = [\"min-type:40\"]\n")
 	doc := filepath.Join(dir, "guide.dj")
 	write("guide.dj", "+++\n[meta]\ndiagram-style = \"styles/house.toml\"\n+++\n\n"+
 		"::: diagram {#harbour spec=maps/harbour.toml}\n:::\n\n"+
 		"``` dot {#flow style=technical}\ndigraph { a -> b }\n```\n\n"+
 		"``` dot {#gone style=styles/none.toml}\ndigraph { a -> b }\n```\n\n"+
-		"``` dot {#odd style=pocket}\ndigraph { a -> b }\n```\n")
+		"``` dot {#odd style=pocket}\ndigraph { a -> b }\n```\n\n"+
+		"``` dot {#strict style=styles/strict.toml}\ndigraph { a -> b }\n```\n")
 	out, _, _ := run(t, "", "check", doc)
 	for _, want := range []string{
 		"style: styles/house.toml (the document's)",
 		"style: technical (style=)",
 		"error missing_asset #gone: diagram style sheet styles/none.toml is not in the bundle",
 		"error diagram_style #odd: style pocket (style=), drawn without it: unknown style sheet \"pocket\" (shipped: ",
+		"error diagram.assert_failed #strict: ", // a sheet's assertion, with its places
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in\n%s", want, out)

@@ -87,14 +87,13 @@ CSS separates content from presentation. InQuire picks the sheet, resolves it an
 InqWire (`Options.Style`, with `Options.Lookup` over the bundle's files).
 
 - **Which sheet.** The first of: the block's `style=`; the sheet its spec names itself (`[map]
-  style`, a DOT graph's `style`); the document's house sheet, `diagram-style` in its metadata:
+  style`, a DOT graph's `style`); the document's house sheet, `diagram-style` in its metadata
+  (the front matter's `[meta]`, or `data.toml`'s in a bundle):
 
   ```toml
-  +++
   [meta]
   title = "Lisbon in your pocket"
   diagram-style = "pocket-guide"      # or a file: "styles/guide.toml"
-  +++
   ```
 
   A pocket guide sets its sheet once there; a block that wants another says `style=`. The
