@@ -46,9 +46,7 @@ releases before it are described by their tags' messages.)
 - InQuire requires InqWire (its Graphviz engine, `gv`, too: pure Go,
   Graphviz compiled to WebAssembly run by wazero). The binary grows by
   about 7.8 MB (47.7 → 55.5 MB on linux/amd64), 6.4 MB of it Graphviz.
-  InqWire is required at its main pseudo-version
-  (v0.2.2-0.20261213012426-908dff0d4329): **bump it to InqWire's
-  release tag when it is out.**
+  InqWire v0.3.0 is required.
 
 ## [0.18.0] - 2026-12-12
 

@@ -17,7 +17,7 @@ require (
 )
 
 require (
-	github.com/LaPingvino/inqwire v0.2.2-0.20261213012426-908dff0d4329
+	github.com/LaPingvino/inqwire v0.3.0
 	github.com/disintegration/imaging v1.6.2 // indirect
 	github.com/flopp/go-findfont v0.1.0 // indirect
 	github.com/fogleman/gg v1.3.0 // indirect
