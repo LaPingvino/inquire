@@ -17,6 +17,8 @@ import (
 // FaceFound is a face PDFFonts.Face found: its file, the family and
 // style it is ("Lato", "Light Italic"), its weight and slant, and
 // whether it is the metric-compatible stand-in of the family asked.
+// Problem, when the computer has the family but its face cannot be read
+// (ok false), says why.
 type FaceFound struct {
 	Data    []byte
 	Family  string
@@ -24,6 +26,7 @@ type FaceFound struct {
 	Weight  int
 	Italic  bool
 	StandIn bool
+	Problem string
 }
 
 // boldOf is the weight bold text takes over a family's weight w.
@@ -60,10 +63,18 @@ func (p *pdfWriter) weightedFace(name string, weight int) string {
 		asked = 400
 	}
 	reg, ok := p.f.Face(name, asked, namedItalic)
-	if !ok || reg.Data != nil && canvas.ShaperOf(reg.Data) == nil {
+	if ok && reg.Data != nil && canvas.ShaperOf(reg.Data) == nil {
+		ok, reg.Problem = false, "its font file cannot be shaped"
+	}
+	if !ok {
 		p.famFace[key] = ""
-		p.doc.warn("font_substituted", fmt.Sprintf("font %q is not on this computer: its text prints in the document's "+
-			"own face (Noto Sans unless the PDF's fonts are set)", name))
+		if reg.Problem != "" {
+			p.doc.warn("font_substituted", fmt.Sprintf("font %q is on this computer but cannot be printed (%s): its text "+
+				"prints in the document's own face (Noto Sans unless the PDF's fonts are set)", name, reg.Problem))
+		} else {
+			p.doc.warn("font_substituted", fmt.Sprintf("font %q is not on this computer: its text prints in the document's "+
+				"own face (Noto Sans unless the PDF's fonts are set)", name))
+		}
 		return ""
 	}
 	if reg.Data == nil { // the text's own face

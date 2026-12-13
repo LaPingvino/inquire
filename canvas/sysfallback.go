@@ -1,7 +1,9 @@
 package canvas
 
 import (
+	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/LaPingvino/inquire/pdfw"
@@ -51,36 +53,71 @@ func PrefetchSystemFonts(runes []rune, lang string) { sysfont.Prefetch(runes, la
 
 // SystemFamily is the computer's face of a family in a style (a
 // metric-compatible stand-in's when it lacks the family: Liberation Sans
-// for Arial), as a font file of its own; nil if it has none.
+// for Arial), as a font file of its own; nil if it has none (or none
+// that can be read).
 func SystemFamily(name string, bold, italic bool) []byte {
-	face := sysfont.Family(name, bold, italic)
-	if face == "" {
+	w := 400
+	if bold {
+		w = 700
+	}
+	if _, named, _ := sysfont.SplitStyle(name); named > 0 && !bold {
+		w = named
+	}
+	data, _, ok := SystemFace(name, w, italic)
+	if !ok {
 		return nil
 	}
-	path, index := sysfont.SplitFace(face)
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil
-	}
-	return CollectionFace(data, index)
+	return data
 }
 
 // SystemFace is the computer's face of a family at a weight (100–900; 0:
-// what the name says, else 400) and slant, as a font file of its own,
-// and which face it is (sysfont.Face: "Lato Light" is Lato at 300, a
-// family the computer lacks its metric-compatible stand-in's); ok false
-// if it has none.
+// what the name says, else 400) and slant, as a TrueType or OpenType
+// font file of its own, and which face it is (sysfont.Face: "Lato Light"
+// is Lato at 300, a family the computer lacks its metric-compatible
+// stand-in's); ok false if it has none. A variable font's face is its
+// instance at the face's coordinates (InstanceFont), a Type 1 font's
+// is converted (Type1Font). One that cannot be made so is not ok, and
+// found.Problem says why.
 func SystemFace(name string, weight int, italic bool) (data []byte, found sysfont.Found, ok bool) {
 	found, ok = sysfont.Face(name, weight, italic)
 	if !ok {
 		return nil, found, false
 	}
+	data, err := faceData(found)
+	if err != nil {
+		found.Problem = err.Error()
+		return nil, found, false
+	}
+	return data, found, true
+}
+
+// faceData is a face's font file as the PDF prints it: a collection's
+// face alone, a variable font's instance, a Type 1 font converted.
+func faceData(found sysfont.Found) ([]byte, error) {
 	path, index := sysfont.SplitFace(found.Face)
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return nil, found, false
+		return nil, err
 	}
-	return CollectionFace(b, index), found, true
+	if IsType1(b) {
+		out, err := Type1Font(b)
+		if err != nil {
+			return nil, fmt.Errorf("its Type 1 font %s cannot be read: %w", filepath.Base(path), err)
+		}
+		return out, nil
+	}
+	data := CollectionFace(b, index)
+	if data == nil {
+		return nil, fmt.Errorf("its file %s cannot be read", filepath.Base(path))
+	}
+	if found.Axes != nil {
+		out, err := InstanceFont(data, found.Axes)
+		if err != nil {
+			return nil, fmt.Errorf("its variable font %s cannot be instanced: %w", filepath.Base(path), err)
+		}
+		return out, nil
+	}
+	return data, nil
 }
 
 // FaceFile is a font file's face as the PDF prints it, the same one
@@ -89,3 +126,7 @@ func SystemFace(name string, weight int, italic bool) (data []byte, found sysfon
 func FaceFile(data []byte) (*pdfw.FontFile, error) {
 	return pdfw.CachedFont(glyphCoded(data).data, 0)
 }
+
+// SystemColourFonts are, of runes, those only a colour font of the
+// computer's has (sysfont.ColourFonts): their pictures are not drawn.
+func SystemColourFonts(runes []rune) map[rune]sysfont.ColourFont { return sysfont.ColourFonts(runes) }

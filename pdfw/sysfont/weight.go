@@ -3,27 +3,34 @@
 package sysfont
 
 import (
-	"encoding/binary"
-	"io"
+	"maps"
+	"math"
 	"os"
 	"runtime"
+	"strconv"
 	"strings"
-
-	"golang.org/x/image/font/sfnt"
 )
 
 // Face is the computer's face of a family at a weight (100–900; 0:
 // what the name says, "Lato Light", else 400) and slant: a face of the
 // family itself, else of the family its name names with its style words
-// split off ("Lato Regular" is Lato at 400), else of its
+// split off ("Lato Regular" is Lato at 400), else the family with its
+// foundry's name before it ("Charter": Bitstream Charter), else of its
 // metric-compatible stand-in (StandIns). ok is false when the computer
-// has none of them.
+// has none of them. A variable font's face is one of its named
+// instances, at the weight asked where its wght axis reaches it
+// (Found.Axes: the coordinates its reader instances it at).
 func Face(name string, weight int, italic bool) (Found, bool) {
 	sys.mu.Lock()
 	defer sys.mu.Unlock()
 	if sys.walk == nil {
 		sys.walk = folderFonts(fontDirs(runtime.GOOS, "", homeDir(), os.Getenv))
 	}
+	return faceIn(sys.walk, name, weight, italic)
+}
+
+// faceIn is Face among faces (sys.mu held).
+func faceIn(faces []string, name string, weight int, italic bool) (Found, bool) {
 	base, w, it := SplitStyle(name)
 	if weight == 0 {
 		weight = w
@@ -36,111 +43,148 @@ func Face(name string, weight int, italic bool) (Found, bool) {
 	if base != name {
 		try = append(try, base)
 	}
+	for _, fam := range try {
+		for _, foundry := range foundries {
+			try = append(try, foundry+" "+fam)
+		}
+	}
 	for i, fam := range append(try, StandIns(base)...) {
-		descs := familyFaces(sys.walk, fam)
+		descs := familyFaces(faces, fam)
 		if f, ok := Choose(descs, weight, italic); ok {
+			f = atWeight(f, weight)
 			return Found{Face: f.Face, Family: f.Family, Sub: f.Sub, Weight: f.Weight, Italic: f.Italic,
-				StandIn: i >= len(try)}, true
+				StandIn: i >= len(try), Axes: f.Axes}, true
 		}
 	}
 	return Found{}, false
 }
 
+// foundries are the names a family's may begin with on the computer
+// though a document leaves them out: Bitstream Charter for Charter.
+var foundries = []string{"Bitstream", "URW", "Adobe", "ITC"}
+
 // familyFaces are the faces whose family (typographic, or Windows's) is
-// fam, with their weights and slants (sys.mu held).
+// fam, with their weights and slants: a variable font's named instances
+// each, and if it has an italic or slant axis but no italic instance,
+// each again as italic (sys.mu held).
 func familyFaces(faces []string, fam string) []FaceDesc {
-	want := strings.ToLower(strings.TrimSpace(fam))
+	want := strings.TrimSpace(fam)
 	if want == "" {
 		return nil
 	}
 	var out []FaceDesc
-	var buf sfnt.Buffer
 	for _, face := range faces {
-		path, index := SplitFace(face)
-		fams := families(path)
-		if index >= len(fams) {
+		m, ok := metaOf(face)
+		if !ok || !strings.EqualFold(m.family, want) && !strings.EqualFold(m.winFamily, want) {
 			continue
 		}
-		if !strings.EqualFold(fams[index], want) && !strings.EqualFold(winFamily(face, &buf), want) {
-			continue
-		}
-		f := openFont(face)
-		if f == nil {
-			continue
-		}
-		sub, err := f.Name(&buf, sfnt.NameIDTypographicSubfamily)
-		if err != nil || sub == "" {
-			sub, _ = f.Name(&buf, sfnt.NameIDSubfamily)
-		}
-		w, it, ok := os2(path, index)
-		if !ok { // no OS/2 table: by the style's name
-			b, i := subStyle(sub)
-			w, it = 400, i
-			if b {
-				w = 700
-			}
-			if _, sw, _ := SplitStyle("x " + sub); sw > 0 {
+		w := m.weight
+		if w == 0 { // no OS/2 table: by the style's name
+			w = 400
+			if _, sw, _ := SplitStyle("x " + m.sub); sw > 0 {
 				w = sw
 			}
 		}
-		it = it || strings.Contains(strings.ToLower(sub), "italic") || strings.Contains(strings.ToLower(sub), "oblique")
-		out = append(out, FaceDesc{Face: face, Family: fams[index], Sub: sub, Weight: w, Italic: it})
+		if len(m.axes) == 0 {
+			out = append(out, FaceDesc{Face: face, Family: m.family, Sub: m.sub, Weight: w, Italic: m.italic})
+			continue
+		}
+		out = append(out, varFaces(face, m, w)...)
 	}
 	return out
 }
 
-// os2 reads a face's weight class and italic bit from its OS/2 table.
-func os2(path string, index int) (weight int, italic, ok bool) {
-	fh, err := os.Open(path)
-	if err != nil {
-		return 0, false, false
+// varFaces are a variable face's named instances as faces (its default
+// one if it names none), each with its coordinates.
+func varFaces(face string, m faceMeta, w int) []FaceDesc {
+	insts := m.instances
+	if len(insts) == 0 {
+		insts = []varInstance{{sub: m.sub, coords: map[string]float64{}}}
 	}
-	defer fh.Close()
-	read := func(off int64, n int) []byte {
-		b := make([]byte, n)
-		if _, err := fh.ReadAt(b, off); err != nil && err != io.EOF {
-			return nil
+	var out []FaceDesc
+	anyItalic := false
+	for _, in := range insts {
+		d := FaceDesc{Face: face, Family: m.family, Sub: in.sub, Weight: w, Italic: m.italic, Axes: map[string]float64{}}
+		for _, a := range m.axes {
+			v, ok := in.coords[a.tag]
+			if !ok {
+				v = a.def
+			}
+			d.Axes[a.tag] = v
+			switch a.tag {
+			case "wght":
+				d.Weight = int(math.Round(v))
+			case "ital":
+				d.Italic = d.Italic || v >= 0.5
+			case "slnt":
+				d.Italic = d.Italic || v <= -1
+			}
 		}
-		return b
-	}
-	hdr := read(0, 12)
-	if hdr == nil {
-		return 0, false, false
-	}
-	var start int64
-	if string(hdr[:4]) == "ttcf" {
-		offs := read(12+4*int64(index), 4)
-		if offs == nil {
-			return 0, false, false
+		if s := strings.ToLower(in.sub); strings.Contains(s, "italic") || strings.Contains(s, "oblique") {
+			d.Italic = true
 		}
-		start = int64(binary.BigEndian.Uint32(offs))
-		if hdr = read(start, 12); hdr == nil {
-			return 0, false, false
-		}
+		anyItalic = anyItalic || d.Italic
+		out = append(out, d)
 	}
-	n := int(binary.BigEndian.Uint16(hdr[4:]))
-	dir := read(start+12, 16*n)
-	if dir == nil {
-		return 0, false, false
+	if anyItalic {
+		return out
 	}
-	for i := range n {
-		e := dir[16*i:]
-		if string(e[:4]) != "OS/2" {
+	// an italic axis (1: italic) or a slant one (negative: leaning right)
+	for _, a := range m.axes {
+		var at float64
+		switch {
+		case a.tag == "ital" && a.max >= 1:
+			at = 1
+		case a.tag == "slnt" && a.min < 0:
+			at = a.min
+		default:
 			continue
 		}
-		t := read(int64(binary.BigEndian.Uint32(e[8:])), 64)
-		if len(t) < 64 {
-			return 0, false, false
+		for _, d := range out[:len(insts)] {
+			it := d
+			it.Axes = maps.Clone(d.Axes)
+			it.Axes[a.tag] = at
+			it.Italic = true
+			it.Sub = strings.TrimPrefix(strings.TrimSpace(d.Sub+" Italic"), "Regular ")
+			out = append(out, it)
 		}
-		w := int(binary.BigEndian.Uint16(t[4:]))
-		sel := binary.BigEndian.Uint16(t[62:])
-		if w < 1 || w > 1000 {
-			return 0, false, false
-		}
-		if w < 10 { // some old fonts give 1–9 for 100–900
-			w *= 100
-		}
-		return w, sel&1 != 0 || sel&(1<<9) != 0, true
+		break
 	}
-	return 0, false, false
+	return out
+}
+
+// atWeight is a variable face at the weight asked, where its wght axis
+// reaches it (a named instance is chosen nearest: Cantarell at 600 is
+// its Bold's file at wght 600, not at 700).
+func atWeight(f FaceDesc, weight int) FaceDesc {
+	if f.Axes == nil || f.Weight == weight {
+		return f
+	}
+	if _, ok := f.Axes["wght"]; !ok {
+		return f
+	}
+	m := sys.meta[f.Face]
+	for _, a := range m.axes {
+		if a.tag == "wght" && float64(weight) >= a.min && float64(weight) <= a.max {
+			f.Axes = maps.Clone(f.Axes)
+			f.Axes["wght"] = float64(weight)
+			f.Weight = weight
+			f.Sub = weightSub(weight, f.Italic)
+		}
+	}
+	return f
+}
+
+// weightSub is a style's name for a weight and slant ("SemiBold Italic").
+func weightSub(w int, italic bool) string {
+	names := map[int]string{100: "Thin", 200: "ExtraLight", 300: "Light", 400: "Regular", 500: "Medium",
+		600: "SemiBold", 700: "Bold", 800: "ExtraBold", 900: "Black"}
+	s, ok := names[w]
+	if !ok {
+		s = "W" + strconv.Itoa(w)
+	}
+	if italic {
+		s = strings.TrimPrefix(s+" Italic", "Regular ")
+	}
+	return s
 }

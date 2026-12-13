@@ -2,11 +2,7 @@
 
 package sysfont
 
-import (
-	"strings"
-
-	"golang.org/x/image/font/sfnt"
-)
+import "strings"
 
 // Metric-compatible stand-ins: a family a document names that the
 // computer lacks is printed in one drawn to the same widths, so that its
@@ -47,20 +43,4 @@ func Family(name string, bold, italic bool) string {
 		return ""
 	}
 	return f.Face
-}
-
-// winFamily is a face's family name as Windows has it (name ID 1).
-func winFamily(face string, buf *sfnt.Buffer) string {
-	f := openFont(face)
-	if f == nil {
-		return ""
-	}
-	n, _ := f.Name(buf, sfnt.NameIDFamily)
-	return n
-}
-
-// subStyle reads a subfamily's name: bold, italic.
-func subStyle(sub string) (bold, italic bool) {
-	s := strings.ToLower(sub)
-	return strings.Contains(s, "bold"), strings.Contains(s, "italic") || strings.Contains(s, "oblique")
 }

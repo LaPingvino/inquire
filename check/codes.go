@@ -24,6 +24,7 @@ const (
 	CodeFontSubstituted   = "font_substituted"
 	CodeFontStandIn       = "font_stand_in"
 	CodeFontFace          = "font_face"
+	CodeGlyphMissing      = "glyph_missing"
 	CodeUnknownCheckCode  = "unknown_check_code"
 	CodeUnknownProfile    = "unknown_profile"
 	CodeCheckSetting      = "check_setting"
@@ -93,6 +94,7 @@ var Codes = func() map[string]CodeInfo {
 		{CodeFontSubstituted, Warning, "", "a font family the computer lacks: another family prints"},
 		{CodeFontStandIn, Info, "", "a family printed in its metric-compatible stand-in (Arial in Liberation Sans)"},
 		{CodeFontFace, Warning, "", "a weight or style of a family the computer lacks: another face of it prints"},
+		{CodeGlyphMissing, Warning, "", "a character no font has (or only a colour font): named, with its code point"},
 		{CodeKeepTooTall, Warning, "", "a block kept together (keep-together) that is taller than a page: it is split"},
 		{CodeFrameOnBlankPage, Warning, "", "a frame anchored to a page left blank (a break to a recto or verso, padding): not drawn"},
 		{CodeLayoutValue, Warning, "", "a layout.toml value its key does not take (number-format, openings, a part's start…): its default"},

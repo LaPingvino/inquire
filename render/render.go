@@ -685,7 +685,7 @@ var Face = func(name string, weight int, italic bool) (typeset.FaceFound, bool) 
 	}
 	data, f, ok := canvas.SystemFace(name, weight, italic)
 	if !ok {
-		return typeset.FaceFound{}, false
+		return typeset.FaceFound{Problem: f.Problem}, false
 	}
 	return typeset.FaceFound{Data: data, Family: f.Family, Sub: f.Sub, Weight: f.Weight, Italic: f.Italic, StandIn: f.StandIn}, true
 }

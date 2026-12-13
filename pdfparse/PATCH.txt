@@ -77,3 +77,8 @@ codes: a ligature took the next code's width for its second letter and
 advanced twice, so in a TJ array (LibreOffice's) the text after it
 stood past where the next string started, and a word was read split
 ("justifie d", "fla t").
+
+GlyphRune, exported from the glyph-name table (name.go), reads a
+glyph's name as the Adobe Glyph List does (uniXXXX, uXXXX, a suffix
+after a dot): InQuire's canvas maps a Type 1 font's glyphs to their
+characters by it.
