@@ -130,6 +130,13 @@ func (p *pdfWriter) boxGroup(b *Block, bx *Box, left float64, quoted, first bool
 	look := b.Look
 	p.gapTop(look, textSize*0.6, first)
 	kids := b.Children
+	if len(kids) > 0 && kids[0].Look != nil && kids[0].Look.SpaceBefore != nil {
+		first := kids[0].Look
+		was := first.SpaceBefore
+		none := 0.0
+		first.SpaceBefore = &none
+		defer func() { first.SpaceBefore = was }()
+	}
 	if n := len(kids); n > 0 && kids[n-1].Look != nil && kids[n-1].Look.SpaceAfter != nil {
 		last := kids[n-1].Look
 		was := last.SpaceAfter

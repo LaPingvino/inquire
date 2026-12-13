@@ -93,6 +93,7 @@ var props = []prop{
 		}
 	}},
 	{false, "widowControl", putWidows, getWidows},
+	{false, "pBdr", putPBdr, getPBdr},
 	{false, "shd", func(p *style.Props) string { return shd(p.Background) },
 		func(n *office.Node, p *style.Props) { p.Background = getShd(n) }},
 	{false, "tabs", putTabs, getTabs},
@@ -671,3 +672,77 @@ func weighted(s *style.Sheet) *style.Sheet {
 	}
 	return c
 }
+
+// putPBdr writes a paragraph style's box's borders (docs/DESIGN.md
+// §4.4) as w:pBdr, each side's padding its w:space (Word joins the
+// borders of paragraphs alike into one box); a side padded but not
+// bordered has a border of no width (w:val="none") to carry its space.
+// The radius, the badge and padding past Word's 31 pt are a custom
+// property's (office.BoxMarks).
+func putPBdr(p *style.Props) string {
+	borders, pad := style.BoxBorders(*p), style.BoxPadding(*p)
+	var b strings.Builder
+	for _, i := range []int{0, 3, 2, 1} { // Word's order: top, left, bottom, right
+		v, name := borders[i], [4]string{"top", "right", "bottom", "left"}[i]
+		space := strconv.Itoa(min(int(math.Round(pad[i])), 31))
+		if v == "" || v == "none" {
+			if pad[i] > 0 {
+				b.WriteString(`<w:` + name + ` w:val="none" w:sz="0" w:space="` + space + `" w:color="auto"/>`)
+			}
+			continue
+		}
+		sz, color := borderSpec(v)
+		fmt.Fprintf(&b, `<w:%s w:val="single" w:sz="%d" w:space="%s" w:color="%s"/>`, name, sz, space, color)
+	}
+	if b.Len() == 0 {
+		return ""
+	}
+	return "<w:pBdr>" + b.String() + "</w:pBdr>"
+}
+
+// getPBdr reads w:pBdr as a box's borders (alike on all sides: border)
+// and its spaces as its padding.
+func getPBdr(n *office.Node, p *style.Props) {
+	bdr := n.Child(W, "pBdr")
+	if bdr == nil {
+		return
+	}
+	var sides [4]string
+	var pad [4]float64
+	padded := false
+	for i, name := range []string{"top", "right", "bottom", "left"} {
+		e := bdr.Child(W, name)
+		if e == nil {
+			continue
+		}
+		if sp, err := strconv.ParseFloat(e.Get(W, "space"), 64); err == nil && sp > 0 {
+			pad[i], padded = sp, true
+		}
+		if v := e.Get(W, "val"); v == "" || v == "none" || v == "nil" {
+			continue
+		}
+		sz, _ := strconv.ParseFloat(e.Get(W, "sz"), 64)
+		s := strconv.FormatFloat(sz/8, 'f', -1, 64) + "pt"
+		if c := e.Get(W, "color"); c != "" && c != "auto" {
+			s += " #" + c
+		}
+		sides[i] = s
+	}
+	if sides[0] != "" && sides[0] == sides[1] && sides[0] == sides[2] && sides[0] == sides[3] {
+		v := sides[0]
+		p.Border = &v
+	} else {
+		for i, dst := range []**string{&p.BorderTop, &p.BorderRight, &p.BorderBottom, &p.BorderLeft} {
+			if sides[i] != "" {
+				v := sides[i]
+				*dst = &v
+			}
+		}
+	}
+	if padded {
+		v := style.Padding(fmt.Sprintf("%spt %spt %spt %spt", num(pad[0]), num(pad[1]), num(pad[2]), num(pad[3])))
+		p.Padding = &v
+	}
+}
+
+func num(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }

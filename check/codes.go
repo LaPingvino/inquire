@@ -17,6 +17,7 @@ const DiagramPrefix = "diagram."
 const (
 	CodeUnknownProperty   = "unknown_property"
 	CodeTableOnlyProperty = "table_only_property"
+	CodeBoxProperty       = "box_property"
 	CodeUnknownLayoutKey  = "unknown_layout_key"
 	CodePictureUnreadable = "picture_unreadable"
 	CodeSVGUnsupported    = "svg_unsupported"
@@ -85,6 +86,7 @@ var Codes = func() map[string]CodeInfo {
 		{CodeUnknownProperty, Warning, "", "a style property InQuire does not have: ignored (with the one meant)"},
 		{CodeTableOnlyProperty, Warning, "", "a property its style's family does not draw: header-bold off a table style, " +
 			"a box's border or badge on a character style"},
+		{CodeBoxProperty, Warning, "", "a box's property (a callout's: border, padding, badge) InQuire cannot read or draw as written"},
 		{CodeUnknownLayoutKey, Warning, "", "a layout.toml key InQuire does not have: ignored (with the one meant)"},
 		{CodePictureUnreadable, Warning, "", "a picture that cannot be drawn: a placeholder box prints instead"},
 		{CodeSVGUnsupported, Warning, "", "an SVG element or feature the PDF does not draw (named); the rest is drawn"},

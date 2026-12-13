@@ -1,6 +1,8 @@
 package render
 
 import (
+	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/LaPingvino/inquire/djot"
@@ -10,26 +12,9 @@ import (
 	"github.com/LaPingvino/inquire/units"
 )
 
-// Boxes (docs/DESIGN.md §4.4): a paragraph style's background, border
-// (all sides or one), padding, radius and badge draw a box round its
-// paragraph's lines; a div of such a style (or with them on it) is a
-// callout: one box round all its blocks, which moves with the text.
-
-// HasBox reports whether p draws a box round its lines: a background, a
-// border, padding, a badge (a radius alone rounds nothing).
-func HasBox(p style.Props) bool {
-	return p.Background != nil || boxEdges(p) || p.Badge != nil || p.BadgeImage != nil
-}
-
-// boxEdges reports whether p sets a border or padding.
-func boxEdges(p style.Props) bool {
-	return p.Border != nil || p.BorderTop != nil || p.BorderRight != nil || p.BorderBottom != nil || p.BorderLeft != nil ||
-		p.Padding != nil || p.PaddingTop != nil || p.PaddingRight != nil || p.PaddingBottom != nil || p.PaddingLeft != nil
-}
-
 // boxOf is the typesetter's box for p (nil when it draws none).
 func (r *renderer) boxOf(p style.Props) *typeset.Box {
-	if !HasBox(p) {
+	if !style.HasBox(p) {
 		return nil
 	}
 	bx := &typeset.Box{Fill: rgb(deref(p.Background))}
@@ -86,17 +71,6 @@ func deref(s *string) string {
 	return *s
 }
 
-// unboxed is p without what a box draws or where it stands (its
-// background, borders, padding, radius, badge, indents, page break):
-// what a callout's blocks take from its style, the box being its own.
-func unboxed(p style.Props) style.Props {
-	p.Background, p.Border, p.BorderTop, p.BorderRight, p.BorderBottom, p.BorderLeft = nil, nil, nil, nil, nil, nil
-	p.Padding, p.PaddingTop, p.PaddingRight, p.PaddingBottom, p.PaddingLeft, p.Radius = nil, nil, nil, nil, nil, nil
-	p.Badge, p.BadgeImage, p.BadgeSize, p.BadgeFill, p.BadgeColor, p.BadgeCorner = nil, nil, nil, nil, nil, nil
-	p.IndentLeft, p.IndentRight, p.PageBreakBefore, p.KeepWithNext = nil, nil, nil, nil
-	return p
-}
-
 // divProps are a div's style's properties (its class, when that is a
 // paragraph style) with its own attributes over them.
 func (r *renderer) divProps(b *model.Block) style.Props {
@@ -142,4 +116,42 @@ func (r *renderer) callout(b *model.Block, p style.Props, def string) *typeset.B
 		l.Break = breakOf(p.PageBreakBefore)
 	}
 	return &typeset.Block{Kind: typeset.Group, Children: inner, Look: l}
+}
+
+// joinBoxes draws paragraphs in a row with the same box (its fill,
+// borders, padding, radius, badge and indents alike) as one box round
+// them all, as Word and LibreOffice join their borders and shading: a
+// group of them, its space before the first's, after the last's.
+func joinBoxes(bs []*typeset.Block) []*typeset.Block {
+	boxed := func(b *typeset.Block) bool {
+		return (b.Kind == typeset.Para || b.Kind == typeset.Heading) && b.Float == nil && b.Look != nil && b.Look.Box != nil
+	}
+	alike := func(a, b *typeset.Block) bool {
+		return a.Look.IndentLeft == b.Look.IndentLeft && a.Look.IndentRight == b.Look.IndentRight &&
+			b.Look.Break == typeset.BreakNone && reflect.DeepEqual(a.Look.Box, b.Look.Box)
+	}
+	var out []*typeset.Block
+	for i := 0; i < len(bs); {
+		j := i + 1
+		for boxed(bs[i]) && j < len(bs) && boxed(bs[j]) && alike(bs[i], bs[j]) {
+			j++
+		}
+		if j-i < 2 {
+			out = append(out, bs[i])
+			i++
+			continue
+		}
+		first, last := bs[i].Look, bs[j-1].Look
+		l := &typeset.Look{Box: first.Box, IndentLeft: first.IndentLeft, IndentRight: first.IndentRight,
+			SpaceBefore: first.SpaceBefore, SpaceAfter: last.SpaceAfter, Break: first.Break, KeepSpace: first.KeepSpace}
+		run := bs[i:j]
+		for _, c := range run {
+			lk := *c.Look
+			lk.Box, lk.Background, lk.IndentLeft, lk.IndentRight, lk.Break = nil, nil, 0, 0, typeset.BreakNone
+			c.Look = &lk
+		}
+		out = append(out, &typeset.Block{Kind: typeset.Group, Children: slices.Clone(run), Look: l})
+		i = j
+	}
+	return out
 }

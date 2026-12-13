@@ -24,9 +24,11 @@ func (r *renderer) grid(b *model.Block, def string) *typeset.Block {
 	// the table style's border (Word's Table Grid) is every cell's that
 	// has none of its own
 	ruled := ""
+	var ts style.Props // (its background and padding: every cell's that has none of its own)
 	if st := b.Attr.Style(); st != "" && r.b.Styles.Has(style.Table, st) {
-		if p := r.b.Styles.Resolve(style.Table, st); p.Border != nil {
-			ruled = *p.Border
+		ts = r.b.Styles.Resolve(style.Table, st)
+		if ts.Border != nil {
+			ruled = *ts.Border
 		}
 	}
 	for _, row := range b.Children {
@@ -40,6 +42,12 @@ func (r *renderer) grid(b *model.Block, def string) *typeset.Block {
 		var cells []typeset.GridCell
 		for _, c := range row.Children {
 			gc := r.gridCell(c, def, ruled)
+			if gc.Fill == nil && ts.Background != nil {
+				gc.Fill = rgb(*ts.Background)
+			}
+			if ts.Padding != nil && !slices.ContainsFunc(c.Attr.KV, func(kv model.KV) bool { return strings.HasPrefix(kv.Key, "padding") }) {
+				gc.Padding = ts.Padding.Box()
+			}
 			if id := b.ID(); id != "" { // its box, as a simple table's cells' (Box)
 				gc.Box = id + "/r" + strconv.Itoa(len(g.Rows)+1) + "c" + strconv.Itoa(len(cells)+1)
 			}

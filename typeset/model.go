@@ -104,7 +104,10 @@ type TableLook struct {
 	Border      float64
 	Rule        *canvas.Ink
 	Fill        *canvas.Ink
-	Cols        []ColWidth
+	// CellFill fills the body rows' cells (its table style's background;
+	// nil: none)
+	CellFill *canvas.Ink
+	Cols     []ColWidth
 	// Align are the columns' alignments (AlignDefault: left, or right
 	// in a table read right to left)
 	Align []Align

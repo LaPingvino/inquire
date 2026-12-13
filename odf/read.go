@@ -260,6 +260,9 @@ func (r *reader) styles(root *office.Node) {
 		if mark := r.props[style.BoxMarkProp(fam, name)]; (fam == style.Character || fam == style.Table) && mark != "" {
 			style.ReadBoxMark(&p, mark) // a pill's padding and radius, which run shading cannot say
 		}
+		if mark := r.props[style.BoxMarkProp(fam, name)]; fam == style.Paragraph && mark != "" {
+			style.ReadBoxMarkText(&p, mark) // a box's radius, badge and exact borders and padding
+		}
 		if mark := r.props[style.LeadingMarkProp(name)]; fam == style.Paragraph && mark != "" {
 			style.ReadLeadingMark(&p, mark) // InQuire's leading, written as an exact line
 		}

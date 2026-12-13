@@ -874,9 +874,12 @@ header-bold = true
 | `underline`, `strike` | `w:u`, `w:strike` | `style:text-underline-style`, `…line-through…` | on character styles; on paragraphs **[designed]** |
 | `color` | `w:color` | `fo:color` | text colour (`cmyk(…)`: below the table) |
 | `letter-spacing` (`"3pt"`, negative tightens) | `w:spacing w:val` in `w:rPr` (twips) | `fo:letter-spacing` | room after each character (PDF `Tc`), measured into line breaking; not in joined Arabic |
-| `background` | `w:shd` (a character style's and a span's in `w:rPr`) | `fo:background-color` (a character style's and a span's in `style:text-properties`) | box behind the block; on a character style or a span, a box behind its text (as tall as its letters, one a line it runs over) |
-| `padding` (one to four lengths, CSS order; a number is points) | a character style's: none, kept as the custom property `inquire:box:Style` ("1pt 4pt; 6pt", with the radius), read back; a table style's: `w:tblCellMar` | a character style's: as DOCX; a table style's: each cell's `fo:padding` | a character style's: room around its text inside its background, the left and right taken into the line (a pill); a box broken over lines closes on each with its padding and rounded ends (CSS's `box-decoration-break: clone`), as LibreOffice and Word draw a character background line by line (they have no padding or radius: kept as the custom property); a table style's: its cells' room inside their borders |
-| `radius` | none: kept with the padding (`inquire:box:Style`), the run's shading square; `convert` says it | as DOCX | a character style's background box's corners rounded |
+| `background` | `w:shd` (a character style's and a span's in `w:rPr`) | `fo:background-color` (a character style's and a span's in `style:text-properties`) | one box behind the block's lines and the room between them (§4.4); on a character style or a span, a box behind its text (as tall as its letters, one a line it runs over); on a table style, its cells' fill |
+| `border`, `border-top`/`-right`/`-bottom`/`-left` ("4pt #007a33"; a CSS style word is read past; `none`) | a paragraph style's: `w:pBdr` (each side's padding its `w:space`, at most 31 pt); a table style's: `w:tblBorders` | a paragraph style's: `fo:border-*`; a table style's: each cell's | a paragraph style's box's border (§4.4); a table style's cells' rules |
+| `padding-top`/`-right`/`-bottom`/`-left` | `w:pBdr`'s `w:space` (a side padded, not bordered: `w:val="none"`) | `fo:padding-*` | one side's padding over `padding` |
+| `badge`, `badge-image`, `badge-size`, `badge-fill`, `badge-color`, `badge-corner` | none: kept with the box (`inquire:box:paragraph:Style`), read back; `convert` says it | as DOCX | a mark over the box's corner (§4.4) |
+| `padding` (one to four lengths, CSS order; a number is points) | a paragraph style's: `w:pBdr`'s `w:space` (§4.4); a character style's: none, kept as the custom property `inquire:box:Style` ("1pt 4pt; 6pt", with the radius), read back; a table style's: `w:tblCellMar` | a character style's: as DOCX; a table style's: each cell's `fo:padding` | a character style's: room around its text inside its background, the left and right taken into the line (a pill); a box broken over lines closes on each with its padding and rounded ends (CSS's `box-decoration-break: clone`), as LibreOffice and Word draw a character background line by line (they have no padding or radius: kept as the custom property); a table style's: its cells' room inside their borders |
+| `radius` | none: kept with the padding (`inquire:box:Style`; a paragraph style's in `inquire:box:paragraph:Style`), the run's shading or the paragraph's border square; `convert` says it | as DOCX | a character style's background box's corners rounded; a paragraph style's box's (§4.4) |
 | `align` (left, center, right, justify) | `w:jc` | `fo:text-align` | alignment (justify sets as left) |
 | `space-before`, `space-after` | `w:spacing before/after` | `fo:margin-top/bottom` | gaps (at a page's top: §5, `space-at-top`) |
 | `leading` | `w:spacing line` exact (size × leading; at least that in a paragraph holding a picture) | `fo:line-height` exact (the same; `style:line-height-at-least` with a picture) | line height: size × leading |
@@ -938,8 +941,10 @@ A key a style does not have (a typo, CSS's `colour`, `break-before`,
 `padding`) is not read, and never silently: `check` and `render` warn
 `unknown_property` for each, with the property meant
 (`break-before` → `page-break-before`, `colour` → `color`, `tracking` →
-`letter-spacing`); `border`/`header-bold` on a paragraph or character
-style warn `table_only_property` (only table styles draw them); a
+`letter-spacing`); `header-bold` on a paragraph or character style, and
+a box's border, side padding or badge on a character style, warn
+`table_only_property`; a box's property InQuire cannot read or draw as
+written warns `box_property` (§4.4); a
 layout.toml key it does not have warns `unknown_layout_key`
 (docs/CHECKS.md lists every code).
 
@@ -1020,6 +1025,81 @@ is a share of the font's own line, as ODT's percent: it reads as
 the same way: a quote in the default `Quote` style is `> text`, so
 `{.Quote}` on a paragraph reads back as a quote; a quote in another
 style keeps its class.
+
+### 4.4 Boxes and callouts **[done]**
+
+A paragraph style's `background`, `border` (all sides, or one side's:
+`border-left = "4pt #007a33"` is an accent bar), `padding` (and
+`padding-top` …), `radius` and badge draw a **box** round its
+paragraph's lines: one fill behind them and the leading between them,
+the borders on its edges, the text inside the padding. Its `indent-left`
+and `indent-right` are outside the box, its space before and after too.
+The same properties on a block's attributes (`{border-left="4pt
+#c75109"}`) draw its own.
+
+```toml
+[paragraph.Tip]
+background = "#eef6f3"
+border-left = "4pt #007a33"
+padding = "6pt 8pt 6pt 14pt"
+radius = "4pt"              # rounds the fill (and a border alike on all four sides)
+badge = "💡"                # a glyph, a word, or badge-image = "icons/tip.svg"
+badge-fill = "#007a33"      # a circle behind it (none: the mark alone)
+badge-color = "#ffffff"
+badge-size = "16pt"         # across (twice the text's size by default)
+badge-corner = "top-left"   # top-right, bottom-left, bottom-right
+```
+
+A **callout** is a div of such a style, or with such attributes:
+`::: Tip` … `:::`. It is one box round all its blocks (paragraphs,
+lists, tables, pictures), which flow inside it; its blocks take the
+style's text (font, size, colour, spacing between them) but not its box,
+its indents or its page break, which are the callout's. The first
+block's space before and the last's after are left out: the padding is
+the room there. Paragraphs in a row with the same box (fill, borders,
+padding, radius, badge and indents alike) are drawn as one box, as Word
+and LibreOffice join their borders and shading; a callout written to
+DOCX or ODT reads back as such paragraphs and draws the same.
+
+How a callout moves with the text (the rules):
+
+- It is kept together when it fits on a page (or column): moved whole to
+  the next one when it does not fit where it is. `keep-together = false`
+  lets it break anywhere, as a paragraph does (its widows and orphans
+  kept).
+- One taller than a page breaks, without a warning (`keep_too_tall` is
+  for a keep the document asked for).
+- At a break the box is cut: its fill and side borders go on in the next
+  page or column; the cut edges have no border and square corners (CSS's
+  `box-decoration-break: slice`), but the padding is drawn on both sides
+  of the cut (as `clone` would), so no line touches the fill's edge. A
+  cut's bottom padding stops at the page's foot; a box never starts with
+  its top padding alone at a page's foot (its top is kept with its first
+  lines).
+- A badge's centre is on its corner: half of it out of the box, over the
+  room around it. A top corner's is drawn on the box's first part, a
+  bottom corner's on its last. It is an ornament: not read in a tagged
+  PDF. Pad the box so its first line clears the badge.
+- A radius rounds the fill, and a border alike on all four sides; a
+  border on some sides only is drawn as square bars (`check` says so:
+  `box_property`).
+- A box beside a frame the text wraps round is drawn at its full width:
+  its lines wrap round the frame, its fill does not.
+
+In the PDF the box is drawn under its lines once its height on the page
+is known (canvas.Doc.Here and DrawUnder splice it into the page's
+content). Out:
+
+| Format | A paragraph style's box | A callout |
+|---|---|---|
+| `.dj`, `.md`, `.inqs` | as written | as written: a div |
+| HTML, EPUB | CSS on its class: `background-color`, `border-*`, `padding`, `border-radius`; the badge a `::before` (read back) | a `<div>` of its class (a block's own box as its `style`; a block's own badge is kept as `data-badge` only) |
+| ODT | `fo:background-color`, `fo:border-*`, `fo:padding-*`; radius and badge in `inquire:box:paragraph:Style` | its paragraphs in its style (or carrying its box as their direct formatting), which LibreOffice joins into one box; the div is not kept |
+| DOCX | `w:shd`, `w:pBdr` (padding as `w:space`, at most 31 pt); radius and badge as ODT | as ODT, Word joining them |
+
+`convert` says what a format leaves out (the radius and badge it cannot
+draw, a callout written as paragraphs, a block's own radius or badge,
+which no style keeps), as principle 7 asks.
 
 ## 5. Layer 3: layout (`layout.toml`)
 

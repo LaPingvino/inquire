@@ -43,6 +43,10 @@ func (r *renderer) tableLook(b *model.Block, def string) *typeset.TableLook {
 		box := ts.Padding.Box()
 		tl.Padding = (*[4]float64)(&box)
 	}
+	if ts.Background != nil { // every cell's fill, the header row's too
+		tl.CellFill = rgb(*ts.Background)
+		tl.Fill = tl.CellFill
+	}
 	if ts.Border != nil {
 		if strings.TrimSpace(*ts.Border) == "none" {
 			tl.Border = -1

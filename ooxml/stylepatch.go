@@ -84,7 +84,8 @@ func patchStyle(x, fam string, was, now *style.Props) (out string, lost []string
 	x = setChild(x, nil, styleOrder, "next", val("next", was.Next), val("next", now.Next))
 	rw, rn := style.Rounded(was), style.Rounded(now) // (as the index compares them)
 	for _, pr := range props {
-		if !pr.inRun && fam != style.Paragraph && fam != style.Table || pr.put(rw) == pr.put(rn) {
+		if !pr.inRun && fam != style.Paragraph && fam != style.Table || pr.elem == "pBdr" && fam != style.Paragraph ||
+			pr.put(rw) == pr.put(rn) {
 			continue
 		}
 		old, cur := pr.put(was), pr.put(now)

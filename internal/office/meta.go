@@ -140,6 +140,13 @@ func WidowsMarks(s *style.Sheet) []Prop {
 // cell carries it).
 func BoxMarks(s *style.Sheet, tables bool) []Prop {
 	var out []Prop
+	for _, n := range s.Names(style.Paragraph) { // a box: its radius, badge, exact borders and padding
+		if p := s.Get(style.Paragraph, n); p != nil && s.Own[style.Paragraph][n] {
+			if mark := style.BoxMarkText(*p); mark != "" {
+				out = append(out, Prop{Name: style.BoxMarkProp(style.Paragraph, n), Value: mark})
+			}
+		}
+	}
 	fams := []string{style.Character}
 	if tables {
 		fams = append(fams, style.Table)
@@ -173,6 +180,24 @@ const BoxLoss = "a character style's background box (a pill's padding and rounde
 // shading stays and the box is kept in a custom property (BoxMarks).
 func BoxLosses(s *style.Sheet, format string) []string {
 	var out []string
+	for _, n := range s.Names(style.Paragraph) {
+		p := s.Get(style.Paragraph, n)
+		if p == nil || !s.Own[style.Paragraph][n] {
+			continue
+		}
+		var what []string
+		if p.Radius != nil && style.HasBox(*p) {
+			what = append(what, "its rounded corners")
+		}
+		if p.Badge != nil || p.BadgeImage != nil {
+			what = append(what, "its badge")
+		}
+		if len(what) > 0 {
+			out = append(out, fmt.Sprintf("paragraph style %s: %s, which %s's paragraph borders cannot draw, are left out "+
+				"(its box is drawn with its borders, shading and padding); kept as the custom property %s, read back",
+				n, strings.Join(what, " and "), format, style.BoxMarkProp(style.Paragraph, n)))
+		}
+	}
 	for _, n := range s.Names(style.Character) {
 		p := s.Get(style.Character, n)
 		if p == nil || !s.Own[style.Character][n] || p.Padding == nil && p.Radius == nil {

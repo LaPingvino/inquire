@@ -259,6 +259,9 @@ func (r *reader) readStyles(data []byte) {
 		if mark := r.props[style.BoxMarkProp(fam, si.id)]; fam == style.Character && mark != "" {
 			style.ReadBoxMark(&p, mark) // a pill's padding and radius, which run shading cannot say
 		}
+		if mark := r.props[style.BoxMarkProp(fam, si.id)]; fam == style.Paragraph && mark != "" {
+			style.ReadBoxMarkText(&p, mark) // a box's radius, badge and exact borders and padding
+		}
 		if mark := r.props[style.LeadingMarkProp(si.id)]; fam == style.Paragraph && mark != "" {
 			style.ReadLeadingMark(&p, mark) // InQuire's leading, written as an exact line
 		}

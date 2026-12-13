@@ -804,7 +804,7 @@ func (r *renderer) look(b *model.Block, def string) *typeset.Look {
 	name := r.styleOf(b, def)
 	p := resolveLine(r.b.Styles, name)
 	if name == r.unboxedStyle && b.Attr.Style() != name { // a callout's block: the box is the callout's
-		p = unboxed(p)
+		p = style.Unboxed(p)
 	}
 	d, direct := style.Direct(b.Attr, false)
 	if direct { // its direct formatting over its style
@@ -843,7 +843,7 @@ func (r *renderer) topBlocks(bs []*model.Block) []*typeset.Block {
 		}
 		out = append(out, pbs...)
 	}
-	return out
+	return joinBoxes(out)
 }
 
 // blocks lowers blocks into typeset's boxes; def is the paragraph style
@@ -853,7 +853,7 @@ func (r *renderer) blocks(bs []*model.Block, def string) []*typeset.Block {
 	for _, b := range bs {
 		out = append(out, r.block(b, def)...)
 	}
-	return out
+	return joinBoxes(out)
 }
 
 // labelled is a block's text with its counter's label before it, if it
@@ -969,7 +969,7 @@ func (r *renderer) lowered(b *model.Block, def string) []*typeset.Block {
 		if b.Attr.Get("table") == "grid" {
 			return []*typeset.Block{r.grid(b, def)}
 		}
-		if p := r.divProps(b); HasBox(p) {
+		if p := r.divProps(b); style.HasBox(p) {
 			return []*typeset.Block{r.callout(b, p, def)}
 		}
 		inner := r.blocks(b.Children, r.styleOf(b, def))

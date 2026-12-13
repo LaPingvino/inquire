@@ -292,6 +292,12 @@ func (p *pdfWriter) table(b *Block, left float64) {
 				case row.head:
 					p.d.SetFillInk(*tl.Fill)
 					p.d.Rect(x, top, widths[c], h, "F")
+				case tl.CellFill != nil && tl.Border > 0:
+					p.d.SetFillInk(*tl.CellFill)
+					p.d.Rect(x, top, widths[c], h, "FD")
+				case tl.CellFill != nil:
+					p.d.SetFillInk(*tl.CellFill)
+					p.d.Rect(x, top, widths[c], h, "F")
 				case tl.Border > 0:
 					p.d.Rect(x, top, widths[c], h, "D")
 				}

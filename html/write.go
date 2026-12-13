@@ -287,7 +287,7 @@ func (f *Fragment) block(s *strings.Builder, b *model.Block) {
 			s.WriteString("</aside>\n")
 			return
 		}
-		s.WriteString("<div" + attrs(b.Attr, "") + ">\n")
+		s.WriteString("<div" + attrs(b.Attr, "") + f.direct(b) + ">\n")
 		f.Blocks(s, b.Children)
 		s.WriteString("</div>\n")
 	case model.Code:

@@ -140,6 +140,7 @@ var props = []prop{
 		}
 	}},
 	strProp(false, FO, "background-color", func(p *style.Props) **string { return &p.Background }),
+	{false, putBox, getBox},
 	{true, putFont, getFont},
 	lenProp(true, FO, "font-size", func(p *style.Props) **units.Length { return &p.Size }),
 	{true, putWeight, getWeight},
@@ -518,4 +519,102 @@ func propsHash(p *style.Props) string {
 	s := style.Sheet{Paragraph: map[string]*style.Props{"x": p}, Own: map[string]map[string]bool{style.Paragraph: {"x": true}}}
 	t, _ := s.HashText()
 	return office.Key(t)
+}
+
+var boxSides = [4]string{"top", "right", "bottom", "left"}
+
+// putBox writes a paragraph style's box's borders and padding
+// (docs/DESIGN.md §4.4) as fo:border-* and fo:padding-* (LibreOffice
+// joins the borders of paragraphs alike into one box); its radius and
+// badge are a custom property's (office.BoxMarks).
+func putBox(p *style.Props) string {
+	var b strings.Builder
+	for i, v := range style.BoxBorders(*p) {
+		switch {
+		case v == "none":
+			b.WriteString(` fo:border-` + boxSides[i] + `="none"`)
+		case v != "":
+			w, c := 0.5, "#000000"
+			for _, f := range strings.Fields(v) {
+				if strings.HasPrefix(f, "#") {
+					c = f
+				} else if l, err := units.ParseLength(f); err == nil {
+					w = l
+				}
+			}
+			fmt.Fprintf(&b, ` fo:border-%s="%s solid %s"`, boxSides[i], ptLen(lenOf(w)), office.Attr(c))
+		}
+	}
+	if style.Padded(*p) {
+		for i, v := range style.BoxPadding(*p) {
+			b.WriteString(` fo:padding-` + boxSides[i] + `="` + ptLen(lenOf(v)) + `"`)
+		}
+	}
+	return b.String()
+}
+
+// getBox reads fo:border(-*) and fo:padding(-*) as a box's: a border
+// alike on all sides as border, else each side's.
+func getBox(n *office.Node, p *style.Props) {
+	getBorders(n, p)
+	getPadding(n, p)
+}
+
+// getBorders reads fo:border(-*) as a box's borders.
+func getBorders(n *office.Node, p *style.Props) {
+	var sides [4]string
+	for i, s := range boxSides {
+		v := n.Get(FO, "border-"+s)
+		if v == "" {
+			v = n.Get(FO, "border")
+		}
+		if v == "" {
+			continue
+		}
+		if strings.TrimSpace(v) == "none" {
+			sides[i] = "none"
+			continue
+		}
+		var out []string
+		for _, f := range strings.Fields(v) {
+			if strings.HasPrefix(f, "#") {
+				out = append(out, f)
+			} else if l := readLen(f); l != nil {
+				out = append(out, ptLen(l))
+			}
+		}
+		sides[i] = strings.Join(out, " ")
+	}
+	if sides[0] != "" && sides[0] != "none" && sides[0] == sides[1] && sides[0] == sides[2] && sides[0] == sides[3] {
+		v := sides[0]
+		p.Border = &v
+	} else {
+		for i, dst := range []**string{&p.BorderTop, &p.BorderRight, &p.BorderBottom, &p.BorderLeft} {
+			if sides[i] != "" && sides[i] != "none" {
+				v := sides[i]
+				*dst = &v
+			}
+		}
+	}
+}
+
+// getPadding reads fo:padding(-*) as a box's padding.
+func getPadding(n *office.Node, p *style.Props) {
+	var pad [4]string
+	padded := false
+	for i, s := range boxSides {
+		v := n.Get(FO, "padding-"+s)
+		if v == "" {
+			v = n.Get(FO, "padding")
+		}
+		if l := readLen(v); l != nil {
+			pad[i], padded = ptLen(l), padded || l.Pt() > 0
+		} else {
+			pad[i] = "0pt"
+		}
+	}
+	if padded {
+		v := style.Padding(strings.Join(pad[:], " "))
+		p.Padding = &v
+	}
 }

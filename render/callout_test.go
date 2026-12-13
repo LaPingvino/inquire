@@ -248,3 +248,62 @@ Plain.
 		t.Errorf("the cell's badge %+v is not on its box's corner %+v", c, cell)
 	}
 }
+
+// A table style's background fills its cells (a simple table's, its
+// header row's too, and a grid's that have none of their own), its
+// padding is their room, its border their rules.
+func TestTableStyleBackground(t *testing.T) {
+	res := calloutPDF(t, `+++
+[styles.table.TipTable]
+background = "#EEF6F3"
+border = "1pt #007A33"
+padding = "8pt"
++++
+{.TipTable}
+| Head |
+|---|
+| Body cell |
+
+::: TipTable {table=grid columns="4cm"}
+::: {table=row}
+::: {table=cell}
+Grid cell.
+:::
+:::
+:::
+`)
+	bs, _ := fills(res, 0, tint)
+	if len(bs) != 3 {
+		t.Fatalf("%d cells filled, want the header, the body cell and the grid's: %+v", len(bs), bs)
+	}
+	_, tx := firstText(res, 0, "Body")
+	if tx.X < bs[1].X+8-0.5 {
+		t.Errorf("text at %v: not in the cell's 8pt padding from %v", tx.X, bs[1].X)
+	}
+}
+
+// Paragraphs in a row with the same box are one box, as Word and
+// LibreOffice join their borders and shading (what a callout written to
+// DOCX or ODT reads back as); a paragraph of another box starts its own.
+func TestJoinedBoxes(t *testing.T) {
+	res := calloutPDF(t, `+++
+[styles.paragraph.Tip]
+background = "#EEF6F3"
+padding = "6pt"
+[styles.paragraph.Other]
+background = "#EEF6F3"
+padding = "2pt"
++++
+{.Tip}
+One.
+
+{.Tip}
+Two.
+
+{.Other}
+Three.
+`)
+	if bs, _ := fills(res, 0, tint); len(bs) != 2 {
+		t.Errorf("%d fills, want the two Tips joined and the Other alone: %+v", len(bs), bs)
+	}
+}

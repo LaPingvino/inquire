@@ -82,3 +82,52 @@ func TestCodesDocumented(t *testing.T) {
 		}
 	}
 }
+
+// A box's properties InQuire cannot read or draw as written are said
+// (handover 112): a border of neither width nor colour, an unknown
+// badge corner, a badge picture the bundle lacks, a radius with a
+// one-sided border; a box written right says nothing.
+func TestBoxPropertyWarns(t *testing.T) {
+	b, err := bundle.Parse(`+++
+[styles.paragraph.Tip]
+background = "#EEF6F3"
+border-left = "4pt #007A33"
+radius = "4pt"
+badge = "!"
+badge-corner = "upper-left"
+[styles.paragraph.Good]
+background = "#EEF6F3"
+border = "1pt #007A33"
+radius = "4pt"
+padding = "6pt 8pt"
+badge-image = "tip.png"
++++
+::: {border="thick" badge-image="missing.svg"}
+Text.
+:::
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Files["tip.png"] = []byte("png")
+	var got []string
+	for _, p := range Run(b) {
+		if p.Code == CodeBoxProperty {
+			got = append(got, p.String())
+		}
+	}
+	all := strings.Join(got, "\n")
+	for _, want := range []string{
+		"styles paragraph.Tip: badge-corner = \"upper-left\"",
+		"styles paragraph.Tip: radius with a border on some sides only",
+		"block: border = \"thick\": no width",
+		"block: badge-image = \"missing.svg\": the bundle has no such file",
+	} {
+		if !strings.Contains(all, want) {
+			t.Errorf("no %q in\n%s", want, all)
+		}
+	}
+	if strings.Contains(all, "Good") || len(got) != 4 {
+		t.Errorf("%d problems, want 4 (none of Good):\n%s", len(got), all)
+	}
+}
