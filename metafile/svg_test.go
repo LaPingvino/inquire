@@ -69,6 +69,87 @@ func TestSVGRich(t *testing.T) {
 	}
 }
 
+// A pattern fill (InqWire's striped range: a 6×6 userSpaceOnUse tile
+// of two colours, turned 45°) tiles its content clipped to the shape
+// instead of dropping to white.
+func TestSVGPatternFill(t *testing.T) {
+	p, err := DecodeSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">` +
+		`<defs><pattern id="range" patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)">` +
+		`<rect width="6" height="6" fill="#F6C177"/><rect width="3" height="6" fill="#9B5DE5"/></pattern></defs>` +
+		`<rect x="10" y="10" width="80" height="80" fill="url(#range)"/></svg>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Unsupported) > 0 {
+		t.Errorf("unsupported %v", p.Unsupported)
+	}
+	fills := map[color.RGBA]int{}
+	for _, o := range p.ops {
+		if o.Kind != opFill || o.Clip == nil || len(o.Clip.paths) != 2 {
+			t.Fatalf("op %+v, want fills clipped to the shape and their tile", o)
+		}
+		fills[o.Fill]++
+	}
+	if fills[color.RGBA{0xf6, 0xc1, 0x77, 255}] == 0 || fills[color.RGBA{0x9b, 0x5d, 0xe5, 255}] == 0 {
+		t.Fatalf("tile colours %v, want both stripe colours", fills)
+	}
+	img, err := p.Image(72)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[color.RGBA]bool{}
+	b := img.Bounds()
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			seen[img.RGBAAt(x, y)] = true
+		}
+	}
+	if !seen[color.RGBA{0xf6, 0xc1, 0x77, 255}] || !seen[color.RGBA{0x9b, 0x5d, 0xe5, 255}] {
+		t.Errorf("raster lacks a stripe colour: %v", seen)
+	}
+	if c := img.RGBAAt(2, 2); c.A != 0 {
+		t.Errorf("outside the shape painted %v, want clear", c)
+	}
+}
+
+// Bounding-box pattern units (the default) and a pattern viewBox
+// tile too, the second through an href to the first's tile size.
+func TestSVGPatternUnits(t *testing.T) {
+	p, err := DecodeSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50" viewBox="0 0 100 50">` +
+		`<defs>` +
+		`<pattern id="dots" width="0.25" height="0.5"><rect width="12" height="25" fill="#ff0000"/></pattern>` +
+		`<pattern id="rings" patternUnits="userSpaceOnUse" width="10" height="10" viewBox="0 0 10 10">` +
+		`<circle cx="5" cy="5" r="4" fill="#0000ff"/></pattern></defs>` +
+		`<rect width="50" height="50" fill="url(#dots)"/>` +
+		`<rect x="50" width="50" height="50" fill="url(#rings)"/></svg>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Unsupported) > 0 {
+		t.Errorf("unsupported %v", p.Unsupported)
+	}
+	img, err := p.Image(72)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// px are 0.75pt, so the 100×50 picture is 75×37.5pt at 72dpi
+	red, blue := 0, 0
+	b := img.Bounds()
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			switch img.RGBAAt(x, y) {
+			case color.RGBA{255, 0, 0, 255}:
+				red++
+			case color.RGBA{0, 0, 255, 255}:
+				blue++
+			}
+		}
+	}
+	if red < 100 || blue < 100 {
+		t.Errorf("red %d blue %d pixels, want both tiles well drawn", red, blue)
+	}
+}
+
 // Path data: relative and absolute commands, implicit lines after a
 // move, numbers run together, arcs, smooth curves.
 func TestSVGPathData(t *testing.T) {

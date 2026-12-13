@@ -5,6 +5,15 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+### Fixed
+
+- SVG pattern fills print: the tile is repeated clipped to the shape
+  (either units, `patternTransform`, a `viewBox`, `href` chains)
+  instead of the shape printing white with `pattern (as a fill)`
+  named unsupported — InqWire's striped range areas among them. A
+  pattern stroke or text fill prints in the tile's first colour and
+  is named.
+
 ## [0.24.2] - 2026-12-13
 
 ### Fixed

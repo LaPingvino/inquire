@@ -121,9 +121,13 @@ func (s *svgPlayer) place(bits []textBit) []placedBit {
 	return out
 }
 
-// paintColor is a paint's colour (a gradient's mean).
+// paintColor is a paint's colour (a gradient's mean, a pattern's
+// first colour: text is not tiled).
 func (s *svgPlayer) paintColor(pt paint, st svgStyle) color.RGBA {
 	switch {
+	case pt.ref != "" && s.ids[pt.ref] != nil && s.ids[pt.ref].name == "pattern":
+		s.unsupported("pattern (as a text fill: drawn in its first colour)")
+		return s.patternColor(pt.ref)
 	case pt.ref != "":
 		return s.gradientMean(pt.ref)
 	case pt.cur:

@@ -32,11 +32,12 @@ var ErrNotSVG = errors.New("metafile: not an SVG file")
 // rectangles, circles, ellipses, lines, polylines and polygons with
 // their fill, stroke, dashes, caps, joins and opacities, groups and
 // transforms, the viewBox (and preserveAspectRatio), <use>, clip paths,
-// linear and radial gradients (by their first and last stops), text
+// linear and radial gradients (by their first and last stops), pattern
+// fills (their tile repeated, clipped to the shape), text
 // (its tspans, in the faces its font-family names, found among the
 // computer's fonts: SystemFonts), and pictures it embeds as data: URIs.
-// What it does not draw (CSS <style> sheets, masks, filters, patterns,
-// markers, text on a path, linked pictures…) is named in the Picture's
+// What it does not draw (CSS <style> sheets, masks, filters, pattern
+// strokes, markers, text on a path, linked pictures…) is named in the Picture's
 // Unsupported, so the caller can say so; what it can, it draws. Text
 // printed otherwise than asked (a font not found) is said in its Notes.
 func DecodeSVG(data []byte) (*Picture, error) { return DecodeSVGFonts(data, SystemFonts) }
@@ -194,6 +195,16 @@ func (m mat) apply(p pt) pt { return pt{m[0]*p.X + m[2]*p.Y + m[4], m[1]*p.X + m
 // scale is the factor lengths grow by (the root of the determinant).
 func (m mat) scale() float64 { return math.Sqrt(math.Abs(m[0]*m[3] - m[1]*m[2])) }
 
+// inv is m's inverse, and whether it has one.
+func (m mat) inv() (mat, bool) {
+	det := m[0]*m[3] - m[1]*m[2]
+	if det == 0 || !finite(det) {
+		return identity, false
+	}
+	return mat{m[3] / det, -m[1] / det, -m[2] / det, m[0] / det,
+		(m[2]*m[5] - m[3]*m[4]) / det, (m[1]*m[4] - m[0]*m[5]) / det}, true
+}
+
 // viewBox reads "minx miny w h".
 func viewBox(s string) ([4]float64, bool) {
 	f := numbers(s)
@@ -335,7 +346,7 @@ type svgStyle struct {
 	hidden           bool
 }
 
-// paint is a fill or stroke: none, a colour or a gradient (by id).
+// paint is a fill or stroke: none, a colour, a gradient or a pattern (by id).
 type paint struct {
 	none bool
 	c    color.RGBA
@@ -353,6 +364,7 @@ type svgPlayer struct {
 	ids   map[string]*svgNode
 	said  map[string]bool
 	use   int // <use> depth, against loops
+	pat   int // pattern depth, against a pattern filling itself
 	fonts Fonts
 	faces map[faceKey]fontSpec
 }
@@ -584,7 +596,7 @@ func (s *svgPlayer) parsePaint(v string, inherit paint, cur color.RGBA) paint {
 		id := strings.Trim(strings.TrimSpace(v[4:end]), `"'`)
 		id = strings.TrimPrefix(id, "#")
 		fallback := strings.TrimSpace(v[end+1:])
-		if g := s.ids[id]; g != nil && (g.name == "linearGradient" || g.name == "radialGradient") {
+		if g := s.ids[id]; g != nil && (g.name == "linearGradient" || g.name == "radialGradient" || g.name == "pattern") {
 			return paint{ref: id}
 		}
 		if g := s.ids[id]; g != nil {
@@ -704,7 +716,7 @@ func (s *svgPlayer) group(n *svgNode, m mat, st svgStyle, clip *clip) {
 // skipped are never drawn themselves.
 var (
 	svgSkipped = map[string]bool{"defs": true, "title": true, "desc": true, "metadata": true, "linearGradient": true,
-		"radialGradient": true, "clipPath": true, "symbol": true, "stop": true, "namedview": true, "script": true}
+		"radialGradient": true, "pattern": true, "clipPath": true, "symbol": true, "stop": true, "namedview": true, "script": true}
 )
 
 //nolint:gocyclo,funlen // one case an element
@@ -892,7 +904,9 @@ func (s *svgPlayer) shape(p path, m mat, st svgStyle, clip *clip) {
 	}
 	pts := transformed(p, m.apply)
 	if !st.fill.none {
-		if st.fill.ref != "" {
+		if st.fill.ref != "" && s.ids[st.fill.ref] != nil && s.ids[st.fill.ref].name == "pattern" {
+			s.pattern(p, pts, m, st, clip)
+		} else if st.fill.ref != "" {
 			s.gradient(p, pts, m, st, clip)
 		} else {
 			c := st.fill.c
@@ -907,7 +921,10 @@ func (s *svgPlayer) shape(p path, m mat, st svgStyle, clip *clip) {
 		if st.stroke.cur {
 			c = st.color
 		}
-		if st.stroke.ref != "" {
+		if st.stroke.ref != "" && s.ids[st.stroke.ref] != nil && s.ids[st.stroke.ref].name == "pattern" {
+			c = s.patternColor(st.stroke.ref)
+			s.unsupported("pattern stroke (drawn in its first colour)")
+		} else if st.stroke.ref != "" {
 			c = s.gradientMean(st.stroke.ref)
 			s.unsupported("gradient stroke (drawn in its mean colour)")
 		}
@@ -1071,6 +1088,158 @@ func (s *svgPlayer) gradient(p, pts path, m mat, st svgStyle, clip *clip) {
 			P1: p0.add(d.mul(stops[len(stops)-1].off)), Steps: 64}
 	}
 	s.pic.add(op{Kind: opGradient, Path: pts, EvenOdd: st.evenOdd, Grad: &gr, Clip: clip})
+}
+
+// patternAttr is a pattern's attribute, its own or the one it links
+// to (gradAttr's walk, for patterns).
+func (s *svgPlayer) patternAttr(g *svgNode, k string) (string, bool) {
+	return s.gradAttr(g, k)
+}
+
+// patternChildren are a pattern's children, its own or those of the
+// pattern it links to.
+func (s *svgPlayer) patternChildren(g *svgNode) []*svgNode {
+	for seen := 0; g != nil && seen < 8; seen++ {
+		if len(g.children) > 0 {
+			return g.children
+		}
+		g = s.ids[strings.TrimPrefix(g.attr["href"], "#")]
+	}
+	return nil
+}
+
+// patternColor is a pattern's first drawn colour (for a stroke or
+// text, where the tile itself is not drawn).
+func (s *svgPlayer) patternColor(id string) color.RGBA {
+	for _, k := range s.patternChildren(s.ids[id]) {
+		if v, ok := props(k)["fill"]; ok {
+			if c, ok := parseColor(v, color.RGBA{0, 0, 0, 255}); ok {
+				return c
+			}
+		}
+	}
+	return color.RGBA{0, 0, 0, 255}
+}
+
+// pattern fills p (pts in points) with the tile st.fill names: the
+// pattern's children drawn again at every tile position covering the
+// shape, clipped to it. The tile's x, y, width and height are in the
+// shape's bounding box (objectBoundingBox, the default) or in user
+// units (userSpaceOnUse); patternTransform turns the whole tiling;
+// a viewBox maps the children into the tile, else
+// patternContentUnits says whether their coordinates are user units
+// (the default) or fractions of the bounding box.
+func (s *svgPlayer) pattern(p, pts path, m mat, st svgStyle, clipIn *clip) {
+	g := s.ids[st.fill.ref]
+	lo, hi, ok := p.bounds()
+	if !ok || s.pat > 4 {
+		s.unsupported("pattern (nested too deep)")
+		return
+	}
+	bw, bh := hi.X-lo.X, hi.Y-lo.Y
+	units, _ := s.patternAttr(g, "patternUnits")
+	// base maps the pattern's space to user units: the bounding box
+	// for objectBoundingBox, the user space itself otherwise.
+	base := identity
+	if units != "userSpaceOnUse" {
+		if bw <= 0 || bh <= 0 {
+			return
+		}
+		base = translateM(lo.X, lo.Y).mul(scaleM(bw, bh))
+	}
+	// a tile length: a percentage of its dimension, a fraction of the
+	// box in bounding-box units, else user units.
+	length := func(k string, dim float64) float64 {
+		v, ok := s.patternAttr(g, k)
+		if !ok {
+			return 0
+		}
+		v = strings.TrimSpace(v)
+		if strings.HasSuffix(v, "%") {
+			f, _ := svgLength(v, 1, st.fontSize)
+			if units == "userSpaceOnUse" {
+				return f * dim
+			}
+			return f
+		}
+		f, _ := svgLength(v, dim, st.fontSize)
+		return f
+	}
+	x, y := length("x", bw), length("y", bh)
+	w, h := length("width", bw), length("height", bh)
+	if w <= 0 || h <= 0 {
+		return // a tile of no size paints nothing
+	}
+	tile := identity
+	if t, ok := s.patternAttr(g, "patternTransform"); ok {
+		tile = transformOf(t)
+	}
+	// content maps the children's coordinates into one tile.
+	var content mat
+	if vb, hasVB := viewBox(mustAttr(s, g, "viewBox")); hasVB {
+		par, _ := s.patternAttr(g, "preserveAspectRatio")
+		content = viewBoxM(vb, w, h, par)
+	} else if cu, _ := s.patternAttr(g, "patternContentUnits"); cu == "objectBoundingBox" {
+		if units == "userSpaceOnUse" {
+			content = translateM(lo.X, lo.Y).mul(scaleM(bw, bh))
+		} else {
+			content = identity
+		}
+	} else if units == "userSpaceOnUse" {
+		content = identity
+	} else {
+		// user-unit children in a bounding-box tile
+		content = scaleM(1/bw, 1/bh).mul(translateM(-lo.X, -lo.Y))
+	}
+	// the tiles covering the shape: its box in pattern space
+	toPattern, ok := base.mul(tile).inv()
+	if !ok {
+		s.unsupported("pattern (a transform with no inverse)")
+		return
+	}
+	plo, phi := pt{math.Inf(1), math.Inf(1)}, pt{math.Inf(-1), math.Inf(-1)}
+	for _, c := range []pt{lo, {hi.X, lo.Y}, hi, {lo.X, hi.Y}} {
+		q := toPattern.apply(c)
+		plo.X, plo.Y = math.Min(plo.X, q.X), math.Min(plo.Y, q.Y)
+		phi.X, phi.Y = math.Max(phi.X, q.X), math.Max(phi.Y, q.Y)
+	}
+	i0, i1 := int(math.Floor((plo.X-x)/w)), int(math.Floor((phi.X-x)/w))
+	j0, j1 := int(math.Floor((plo.Y-y)/h)), int(math.Floor((phi.Y-y)/h))
+	if float64(i1-i0+1)*float64(j1-j0+1) > 20000 {
+		s.unsupported("pattern (its tile too fine to draw: the shape prints in its first colour)")
+		s.pic.add(op{Kind: opFill, Path: pts, EvenOdd: st.evenOdd,
+			Fill: alpha(s.patternColor(st.fill.ref), st.fillOp*st.opacity), Clip: clipIn})
+		return
+	}
+	// the tile drawn once, in pattern space; each placing maps it
+	// (mapOp) and clips it to the shape
+	sub := &svgPlayer{pic: &Picture{}, ids: s.ids, said: s.said, use: s.use, pat: s.pat + 1,
+		fonts: s.fonts, faces: s.faces}
+	baseStyle := s.styled(defaultSVGStyle(), g)
+	for _, k := range s.patternChildren(g) {
+		sub.element(k, content, baseStyle, nil)
+	}
+	if len(sub.pic.ops) == 0 {
+		return
+	}
+	shapeClip := clipIn.with(pts, st.evenOdd)
+	a := st.fillOp * st.opacity
+	for j := j0; j <= j1; j++ {
+		for i := i0; i <= i1; i++ {
+			at := m.mul(base).mul(tile).mul(translateM(x+float64(i)*w, y+float64(j)*h))
+			tileClip := shapeClip.with(transformed(rectPath(pt{}, pt{w, h}), at.apply), false)
+			for _, o := range sub.pic.ops {
+				placed := mapOp(o, at.apply, at.scale(), map[*clip]*clip{})
+				placed.Clip = joinClips(tileClip, placed.Clip)
+				s.pic.add(fade(placed, a))
+			}
+		}
+	}
+}
+
+func mustAttr(s *svgPlayer, g *svgNode, k string) string {
+	v, _ := s.patternAttr(g, k)
+	return v
 }
 
 // image draws an <image> the SVG embeds (a data: URI of a PNG or JPEG);
