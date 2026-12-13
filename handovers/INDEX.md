@@ -3,6 +3,16 @@
 Newest first. Each entry is a directory in this folder, identical to
 the `inquire-findings-<version>.zip` given to Joop at the time.
 
+- `108/` — 2026-12-13. InQuire 0.21.0+0.22.0 probe (InqWire
+  0.5.0 style sheets, 0.7.0 asks round). 106/107 findings
+  fixed on the MTS repro: min-type=7 nothing gave, no
+  text_too_small; min-type=12 type raised to 12, counts split
+  "left out by giving way" / "still without a place", needs
+  quoted at 12pt. style=pocket-guide named in fit note;
+  unknown sheet is a clear diagram_style error. Guide EN
+  50pp / planner 76pp / Iqán 164pp text-identical, nothing
+  rebuilt (guide still embeds pre-rendered SVGs; adopting
+  diagram blocks + diagram-style is Joop's call).
 - `107/` — 2026-12-13. InQuire 0.20.1 probe (InqWire 0.4.1:
   own-size diagram's fit report/fit_floor now InqWire's).
   Check output byte-identical to 0.20.0 on the 106 MTS spec
