@@ -1,0 +1,41 @@
++++
+[meta]
+title="p"
+kind="document"
+[layout.page]
+paper="360pt×576pt"
+margins="30pt 22pt 40pt 28pt"
+[styles.paragraph.Normal]
+font="PT Serif"
+size="9.3pt"
+leading=1.5
+[styles.paragraph.Dummies]
+based-on="Normal"
+background="#EEF6F3"
+border="1pt solid #007A33"
+padding="8pt 10pt"
+radius="6pt"
+badge="💡"
+badge-fill="#007A33"
+badge-color="#FFFFFF"
+[styles.paragraph.SS4]
+font="Source Serif 4"
+size="11pt"
+[styles.paragraph.Charter]
+font="Bitstream Charter"
+size="11pt"
+[styles.table.Tinted]
+background="#DDE8F0"
++++
+{.Dummies}
+*TIP* — Dummies box with badge, radius, border, leading 1.5 background: Lisbon and Porto each have one card system covering almost everything; everywhere else find the regional networks.
+
+{.SS4}
+Source Serif 4 regular and **bold words here** to check variable weight.
+
+{.Charter}
+Bitstream Charter Type 1 regular and **bold words here**.
+
+| Head A | Head B |
+|---|---|
+| cell one | cell two |
