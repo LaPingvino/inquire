@@ -9,7 +9,8 @@ import (
 // InqWire's fit report (size class, box, scale, type size, printed
 // size, a reflow, a growth limit, the host's shrink, what gave way, the
 // names left out; for a diagram drawn at its own size and not shrunk,
-// that), the frame's changes, and how the document placed it (Placed).
+// that), the frame's changes, how the document placed it (Placed), and
+// the style sheet it was drawn in (or why that could not be used).
 func (d *Drawn) FitNote() string {
 	var b strings.Builder
 	if f := d.Result.Fit; f != nil {
@@ -25,6 +26,9 @@ func (d *Drawn) FitNote() string {
 	}
 	if p := d.Placed.String(d); p != "" {
 		b.WriteString("; placed: " + p)
+	}
+	if sh := d.Sheet.String(); sh != "" {
+		b.WriteString("; style: " + sh)
 	}
 	return b.String()
 }

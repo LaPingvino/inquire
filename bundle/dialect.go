@@ -175,6 +175,8 @@ func (b *Bundle) parseYAMLFront() error {
 			b.Meta.Bibliography = yamlText(v)
 		case "csl":
 			b.Meta.CSL = yamlText(v)
+		case "diagram-style":
+			b.Meta.DiagramStyle = yamlText(v)
 		case "nocite":
 			b.Meta.Nocite = yamlText(v)
 		case "kind":
@@ -244,6 +246,7 @@ func mergeMeta(a, b Meta) Meta {
 	set(&a.Paper, b.Paper)
 	set(&a.Bibliography, b.Bibliography)
 	set(&a.CSL, b.CSL)
+	set(&a.DiagramStyle, b.DiagramStyle)
 	set(&a.Nocite, b.Nocite)
 	if b.SlideLevel != 0 {
 		a.SlideLevel = b.SlideLevel
@@ -349,4 +352,5 @@ func (b *Bundle) ReadAssets(read func(name string) ([]byte, bool)) {
 			}
 		}
 	}
+	b.readDiagramFiles(read)
 }

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -41,7 +42,7 @@ func (r *renderer) diagram(b *model.Block, def string) []*typeset.Block {
 		img.Alt = "Diagram"
 	}
 	img.Make = func(fonts metafile.Fonts, room typeset.Room) typeset.Made {
-		s := r.settleDiagram(b, diagram.Fonts{Fonts: fonts, Family: r.diagramFamily()}, room)
+		s := r.settleDiagram(b, r.diagramDoc(fonts), room)
 		switch {
 		case s.Next:
 			return typeset.Made{Next: true}
@@ -63,13 +64,16 @@ func (r *renderer) diagram(b *model.Block, def string) []*typeset.Block {
 // order), drawing it once a room in a render; the renderer keeps the
 // last drawing of each block, with how it was placed
 // (Result.Diagrams).
-func (r *renderer) settleDiagram(b *model.Block, fonts diagram.Fonts, room typeset.Room) diagram.Settled {
+func (r *renderer) settleDiagram(b *model.Block, doc diagram.Doc, room typeset.Room) diagram.Settled {
 	c := r.o.diagrams
 	if c == nil { // (PDF makes one for all its layings out)
 		c = &diagram.Cache{}
 		r.o.diagrams = c
 	}
-	s := diagram.Settle(context.Background(), c, b, r.b.Files, fonts, diagram.Offer{
+	if room.Fresh > 0 || room.From > 0 { // the text's flow: its column is the one most maps are laid out in
+		c.Ahead(context.Background(), r.diagramBlocks(), doc, diagram.Room{W: room.W, H: cmp.Or(room.Fresh, room.H)}, true, aheadWorkers())
+	}
+	s := diagram.Settle(context.Background(), c, b, doc, diagram.Offer{
 		Room: diagram.Room{W: room.W, H: room.H}, Fresh: room.Fresh, Grow: diagram.Room{W: room.GrowW, H: room.GrowH},
 		Page: room.Page, From: room.From, Left: room.Left, Grown: diagram.Room{W: room.GrownW, H: room.GrownH}})
 	if s.Drawn != nil {
@@ -80,6 +84,28 @@ func (r *renderer) settleDiagram(b *model.Block, fonts diagram.Fonts, room types
 	}
 	return s
 }
+
+// diagramDoc is what the document gives its diagrams: its files, the
+// faces, the family, the house sheet.
+func (r *renderer) diagramDoc(fonts metafile.Fonts) diagram.Doc {
+	return diagram.Doc{Files: r.b.Files, Fonts: fonts, Family: r.diagramFamily(), Style: r.b.Meta.DiagramStyle}
+}
+
+// diagramBlocks are the document's diagram blocks, in its order.
+func (r *renderer) diagramBlocks() []*model.Block {
+	var out []*model.Block
+	model.Walk(r.b.Doc.Blocks, func(b, _ *model.Block) bool {
+		if b.Kind == model.Diagram {
+			out = append(out, b)
+		}
+		return true
+	})
+	return out
+}
+
+// aheadWorkers is how many diagrams are drawn beside the laying out
+// (diagram.Cache.Ahead): a core is left for the laying out itself.
+var aheadWorkers = func() int { return runtime.NumCPU() - 1 }
 
 // diagramFamily is the family a diagram that names no font prints in:
 // the body text's family when its style names one, else the text
@@ -132,7 +158,7 @@ func DiagramView(b *bundle.Bundle) (view *bundle.Bundle, notes []string) {
 		// face's own family before its kind
 		family = name + ", " + family
 	}
-	df := diagram.Fonts{Fonts: fonts.SVGFonts(), Family: family}
+	df := diagram.Doc{Files: b.Files, Fonts: fonts.SVGFonts(), Family: family, Style: b.Meta.DiagramStyle}
 	pw, ph := PageSize(b)
 	m := Margins(b)
 	room := diagram.Room{W: pw - m[1] - m[3], H: ph - m[0] - m[2]}
@@ -146,6 +172,18 @@ func DiagramView(b *bundle.Bundle) (view *bundle.Bundle, notes []string) {
 			room = diagram.Room{W: bf.W, H: bf.H}
 		}
 	}
+	// the maps drawn side by side first (each on its own, as it would be
+	// drawn in turn; DOT one at a time, when its turn comes)
+	var blocks []*model.Block
+	model.Walk(b.Doc.Blocks, func(bl, _ *model.Block) bool {
+		if bl.Kind == model.Diagram {
+			blocks = append(blocks, bl)
+		}
+		return true
+	})
+	cache := &diagram.Cache{}
+	defer cache.Stop()
+	cache.Ahead(context.Background(), blocks, df, room, false, aheadWorkers()+1)
 	n := 0
 	var lower func(bs []*model.Block) []*model.Block
 	lower = func(bs []*model.Block) []*model.Block {
@@ -158,7 +196,7 @@ func DiagramView(b *bundle.Bundle) (view *bundle.Bundle, notes []string) {
 				continue
 			}
 			n++
-			out = append(out, drawnPicture(&nb, bl, df, room, n, &notes))
+			out = append(out, drawnPicture(&nb, cache.Draw(context.Background(), bl, df, room), bl, n, &notes))
 			out = append(out, lower(bl.Children)...)
 		}
 		return out
@@ -168,13 +206,12 @@ func DiagramView(b *bundle.Bundle) (view *bundle.Bundle, notes []string) {
 }
 
 // drawnPicture is a diagram block as a paragraph holding its picture.
-func drawnPicture(b *bundle.Bundle, bl *model.Block, fonts diagram.Fonts, room diagram.Room, n int, notes *[]string) *model.Block {
+func drawnPicture(b *bundle.Bundle, d *diagram.Drawn, bl *model.Block, n int, notes *[]string) *model.Block {
 	caption := bl.Attr.Get("caption")
 	name := "diagram " + strconv.Itoa(n)
 	if id := bl.ID(); id != "" {
 		name = "diagram #" + id
 	}
-	d := diagram.Draw(context.Background(), bl, b.Files, fonts, room)
 	p := &model.Block{Kind: model.Para, Attr: model.Attr{ID: bl.Attr.ID, Classes: bl.Attr.Classes}}
 	if d.Err != nil || len(d.SVG) == 0 {
 		*notes = append(*notes, name+": not drawn ("+strings.Join(strings.Fields(fmt.Sprint(d.Err)), " ")+"): its caption stands in its place")

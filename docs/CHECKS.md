@@ -68,6 +68,7 @@ an error, `--ignore` drops it.
 | `unknown_profile` | warning | a check profile that does not exist |
 | `check_setting` | warning | a `[check]` setting that cannot be read |
 | `diagram_unreadable` | error | a diagram block whose spec does not read (TOML or DOT InqWire cannot read, an attribute such as `width` or `give` that does not read): nothing is drawn, a placeholder box prints. A spec file missing from the bundle is `missing_asset` |
+| `diagram_style` | error | a diagram's style sheet cannot be used: its `style=`, its spec's own (`[map] style`, a DOT graph's `style`) or the document's `diagram-style` names a sheet InqWire does not ship (the shipped sheets are named) or one that does not read (its place named: `rule.station.colour: …`); the diagram is drawn without it. The house sheet's is said once, at `meta diagram-style`. A sheet file missing from the bundle is `missing_asset` |
 
 ## Diagrams: what InqWire finds
 
@@ -119,7 +120,7 @@ assertion written in the spec that does not hold is
 | `diagram.edge_touches_label` | info | a line's centre misses a label's letters, but its stroke touches them |
 | `diagram.expand_auto` | info | a schematic map without expand has its crowded centre enlarged, because that leaves fewer problems |
 | `diagram.expand_grown` | info | the map's enlarged centre was enlarged further, because that leaves fewer problems |
-| `diagram.fit` | info | how a diagram was fitted and placed, said for every diagram (also when nothing had to give): size class, box, scale, type size, printed size, a reflow, a growth limit that held, a shrink to the room, what gave way and every name left out; the frame's changes; and how the document placed it (fitted exactly, fitted to what was left of the page, moved to page N, frame grown), with what it needs with nothing given when that was asked |
+| `diagram.fit` | info | how a diagram was fitted and placed, said for every diagram (also when nothing had to give): size class, box, scale, type size, printed size, a reflow, a growth limit that held, a shrink to the room, what gave way and every name left out; the frame's changes; how the document placed it (fitted exactly, fitted to what was left of the page, moved to page N, frame grown), with what it needs with nothing given when that was asked; and the style sheet it was drawn in |
 | `diagram.fit_floor` | warning | even with everything in the give order given, down to the min-type floor, some names find no place |
 | `diagram.geo_swapped` | warning | a station lies far from the others, but with its two numbers swapped it would lie among them |
 | `diagram.junction_off_trunk` | warning | the lines reach a junction only by turning back from the trunk that leads to it |
@@ -141,15 +142,15 @@ assertion written in the spec that does not hold is
 | `diagram.node_clipped` | error | a node lies past the edge of a fixed canvas |
 | `diagram.node_overlap` | warning | two nodes overlap |
 | `diagram.not_laid_out` | error | the scene has nodes without positions; geometric checks were skipped |
-| `diagram.reflow` | info | a DOT diagram was laid out again for its frame (the other rank direction, wide ranks of leaves staggered) because that prints its type larger; `reflow=false` on the block keeps it as written |
 | `diagram.position_untangled` | warning | a line doubled back in the given positions; the schematic layout moved a stop on along the line (check the coordinates or the stop order) |
+| `diagram.reflow` | info | a DOT diagram was laid out again for its target (another rank direction, wide ranks staggered) because that prints its type larger |
 | `diagram.ring_covers_stations` | warning | a water ring holds most of the stations: it is likely closed along the wrong shore |
 | `diagram.ring_degenerate` | error | an area's ring has fewer than three distinct points or encloses no area |
 | `diagram.ring_self_cross` | warning | an area's ring crosses itself (a figure eight), so part of it is filled inside out |
 | `diagram.ring_self_touch` | warning | an area's ring has a point on one of its own edges: it comes back along itself and fills a slab or leaves a sliver |
 | `diagram.station_far_out` | warning | a station lies far from all the others (maplang.FarOutFactor times their median spread): a digit off, or another place of the same name |
 | `diagram.station_undefined` | warning | a map line names a station that has no table of its own (a typo?); it was placed between its neighbours |
-| `diagram.text_too_small` | warning | scaled into its target size, the drawing's text prints smaller than the size class allows (scene.ClassSpec.MinFont) |
+| `diagram.text_too_small` | warning | as printed, the drawing's text is smaller than its type floor (fit.min-type, else the size class's min-font) |
 | `diagram.water_over_label` | info | a station on land has its name mostly on the water |
 | `diagram.water_over_station` | warning | a station is drawn in the water although its position is on land |
 
@@ -363,6 +364,12 @@ frame, in the general terms of InqWire's result: nodes, edges, groups
 and labels, with a map's lines and stops as one case of them. Every
 assertion the diagram's own spec holds is an outcome too, by its source
 text (`ok   diagram #harbour: assert terminus:red:Docks`).
+A sheet's assertions are outcomes the same way; `style` names the
+sheet the diagram must be drawn in and holds them together (`ok   diagram
+#harbour: style pocket-guide`, else what it was drawn in, or the
+assertions that failed with their first problem). A style assertion that
+fails is `diagram.assert_failed` in `check`, with its places, like any
+other.
 
 ```toml
 [[diagram]]
@@ -373,6 +380,8 @@ labels-placed = "all"         # every label has a place (none left out); or a nu
 max-dropped = 0               # names fitting may leave out, at most
 size = "page"                 # the size class it was drawn for: pocket, page, poster
 min-type = 6                  # its ordinary type prints at least this (points)
+style = "pocket-guide"        # drawn in this style sheet (the name the document gives it, or the
+                              # sheet's own [style] name), and every assertion of the sheet held
 legend = ["Red line", "Blue line"]          # the legend's entries, in order
 problems = ["line_loops_back"]              # codes it must have (diagram. may be left off)
 no-problems = ["label_unplaced", "fit_floor"]   # codes it must not have

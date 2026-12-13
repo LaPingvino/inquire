@@ -13,7 +13,7 @@ import (
 
 func diagramDoc(t *testing.T) *bundle.Bundle {
 	t.Helper()
-	b, err := bundle.Parse("# Diagrams\n\n::: diagram {#harbour spec=maps/harbour.toml caption=\"The harbour\"}\n:::\n\n" +
+	b, err := bundle.Parse("# Diagrams\n\n::: diagram {#harbour spec=maps/harbour.toml caption=\"The harbour\" style=styles/guide.toml}\n:::\n\n" +
 		"``` dot {#flow caption=\"Flow\"}\ndigraph { Parse -> Check -> Render }\n```\n\nThe end.\n")
 	if err != nil {
 		t.Fatal(err)
@@ -23,6 +23,9 @@ func diagramDoc(t *testing.T) *bundle.Bundle {
 		t.Fatal(err)
 	}
 	b.Files["maps/harbour.toml"] = data
+	b.Files["styles/guide.toml"] = []byte("[style]\nname = \"guide\"\nextends = \"schematic\"\n")
+	b.Files["styles/house.toml"] = []byte("[style]\nname = \"house\"\n")
+	b.Meta.DiagramStyle = "styles/house.toml"
 	return b
 }
 
@@ -82,6 +85,14 @@ func TestDiagramsThroughFormats(t *testing.T) {
 			if ds[0].DiagramSpec() != "maps/harbour.toml" || ds[0].ID() != "harbour" || ds[0].Attr.Get("caption") != "The harbour" ||
 				!bytes.Equal(back.Files["maps/harbour.toml"], diagramDoc(t).Files["maps/harbour.toml"]) {
 				t.Errorf("the map: %+v", ds[0])
+			}
+			for _, n := range []string{"styles/guide.toml", "styles/house.toml"} {
+				if !bytes.Equal(back.Files[n], diagramDoc(t).Files[n]) {
+					t.Errorf("the style sheet %s is not read back: %q", n, back.Files[n])
+				}
+			}
+			if ds[0].Attr.Get("style") != "styles/guide.toml" || back.Meta.DiagramStyle != "styles/house.toml" {
+				t.Errorf("style= %q, the house sheet %q", ds[0].Attr.Get("style"), back.Meta.DiagramStyle)
 			}
 			if ds[1].Lang != "dot" || ds[1].ID() != "flow" || !strings.Contains(ds[1].Text, "Parse -> Check") {
 				t.Errorf("the DOT diagram: %+v", ds[1])

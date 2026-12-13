@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/xml"
 	"path"
+	"sort"
 	"strings"
 
 	"github.com/LaPingvino/inquire/bundle"
@@ -19,8 +20,16 @@ import (
 //	<metadata><inquire:diagram xmlns:inquire="…" lang="dot" attr="{#deps width=8cm}"
 //	  spec="maps/mts.toml">the spec's text</inquire:diagram></metadata>
 //
-// attr the block's attributes (spec= among them for one from a file),
-// spec the file for a diagram from a file (the text is the file's then).
+// attr the block's attributes (spec= among them for one from a file,
+// style= for one that names its sheet), spec the file for a diagram
+// from a file (the text is the file's then), house the document's house
+// sheet (meta's diagram-style) when it has one. Each style sheet file
+// the drawing was drawn with, and the house sheet's, follows it, so
+// nothing the document needs to draw it again is lost (docs/DESIGN.md,
+// principle 7):
+//
+//	<inquire:sheet xmlns:inquire="…" name="styles/guide.toml">the sheet's text</inquire:sheet>
+//
 // An SVG reader ignores metadata; InQuire's own reads it (Extract).
 
 // Namespace is the metadata element's XML namespace.
@@ -31,23 +40,30 @@ type metaElem struct {
 	Lang    string   `xml:"lang,attr,omitempty"`
 	Attr    string   `xml:"attr,attr,omitempty"`
 	Spec    string   `xml:"spec,attr,omitempty"`
+	House   string   `xml:"house,attr,omitempty"`
+	Text    string   `xml:",chardata"`
+}
+
+type sheetElem struct {
+	XMLName xml.Name `xml:"https://github.com/LaPingvino/inquire/diagram sheet"`
+	Name    string   `xml:"name,attr"`
 	Text    string   `xml:",chardata"`
 }
 
 // Embed puts the block's spec into an SVG's metadata, right after the
-// root's start tag.
-func Embed(data []byte, b *model.Block, src Source) []byte {
+// root's start tag, with the document's house sheet (house) and the
+// style sheet files it was drawn with (sheets, by name).
+func Embed(data []byte, b *model.Block, src Source, house string, sheets map[string][]byte) []byte {
 	loc := rootRE.FindIndex(data)
 	if loc == nil {
 		return data
 	}
 	a := b.Attr
-	e := metaElem{Lang: b.Lang, Spec: src.File, Text: string(src.Data)}
+	e := metaElem{Lang: b.Lang, Spec: src.File, House: house, Text: string(src.Data)}
 	if !a.Empty() {
 		e.Attr = a.String()
 	}
 	var buf bytes.Buffer
-	buf.WriteString(`<metadata><inquire:diagram xmlns:inquire="` + Namespace + `"`)
 	attr := func(k, v string) {
 		if v != "" {
 			buf.WriteString(" " + k + `="`)
@@ -55,12 +71,27 @@ func Embed(data []byte, b *model.Block, src Source) []byte {
 			buf.WriteString(`"`)
 		}
 	}
+	buf.WriteString(`<metadata><inquire:diagram xmlns:inquire="` + Namespace + `"`)
 	attr("lang", e.Lang)
 	attr("attr", e.Attr)
 	attr("spec", e.Spec)
+	attr("house", e.House)
 	buf.WriteString(">")
 	_ = xml.EscapeText(&buf, []byte(e.Text))
-	buf.WriteString("</inquire:diagram></metadata>\n")
+	buf.WriteString("</inquire:diagram>")
+	names := make([]string, 0, len(sheets))
+	for n := range sheets {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		buf.WriteString(`<inquire:sheet xmlns:inquire="` + Namespace + `"`)
+		attr("name", n)
+		buf.WriteString(">")
+		_ = xml.EscapeText(&buf, sheets[n])
+		buf.WriteString("</inquire:sheet>")
+	}
+	buf.WriteString("</metadata>\n")
 	out := make([]byte, 0, len(data)+buf.Len())
 	out = append(out, data[:loc[1]]...)
 	out = append(out, '\n')
@@ -68,24 +99,39 @@ func Embed(data []byte, b *model.Block, src Source) []byte {
 	return append(out, data[loc[1]:]...)
 }
 
-// Extract reads the diagram block an SVG drawing keeps (Embed): the
-// block (its spec= naming the file for one from a file), and the file's
-// name and bytes ("" inline). ok false: the SVG keeps none.
-func Extract(data []byte) (b *model.Block, file string, spec []byte, ok bool) {
+// Kept is what an SVG drawing keeps of its diagram block (Embed): the
+// block (its spec= naming the file for one from a file), the spec
+// file's name and bytes ("" inline), the document's house sheet, and the
+// style sheet files, by name.
+type Kept struct {
+	Block  *model.Block
+	File   string
+	Spec   []byte
+	House  string
+	Sheets map[string][]byte
+}
+
+// Extract reads the diagram block an SVG drawing keeps (Embed). ok
+// false: the SVG keeps none. (A drawing from before style sheets keeps
+// no sheets and no house.)
+func Extract(data []byte) (k Kept, ok bool) {
 	i := bytes.Index(data, []byte(Namespace))
 	if i < 0 {
-		return nil, "", nil, false
+		return Kept{}, false
 	}
 	start := bytes.LastIndex(data[:i], []byte("<inquire:diagram"))
 	end := bytes.Index(data[i:], []byte("</inquire:diagram>"))
 	if start < 0 || end < 0 {
-		return nil, "", nil, false
+		return Kept{}, false
 	}
+	end += i + len("</inquire:diagram>")
 	var e metaElem
-	if err := xml.Unmarshal(data[start:i+end+len("</inquire:diagram>")], &e); err != nil {
-		return nil, "", nil, false
+	if err := xml.Unmarshal(data[start:end], &e); err != nil {
+		return Kept{}, false
 	}
-	b = &model.Block{Kind: model.Diagram, Lang: e.Lang}
+	k.House, k.Sheets = e.House, extractSheets(data[end:])
+	b := &model.Block{Kind: model.Diagram, Lang: e.Lang}
+	k.Block = b
 	if e.Attr != "" {
 		if a, format, n, aok := djot.ParseAttr(e.Attr); aok && format == "" && n == len(e.Attr) {
 			b.Attr = a
@@ -95,7 +141,8 @@ func Extract(data []byte) (b *model.Block, file string, spec []byte, ok bool) {
 		if b.Attr.Get("spec") == "" {
 			b.Attr.Set("spec", e.Spec)
 		}
-		return b, e.Spec, []byte(e.Text), true
+		k.File, k.Spec = e.Spec, []byte(e.Text)
+		return k, true
 	}
 	b.Text = e.Text
 	if b.Text != "" && !strings.HasSuffix(b.Text, "\n") {
@@ -104,7 +151,35 @@ func Extract(data []byte) (b *model.Block, file string, spec []byte, ok bool) {
 	if b.Lang == "" {
 		b.Lang = model.DiagramInqWire
 	}
-	return b, "", nil, true
+	return k, true
+}
+
+// extractSheets are the sheet elements that follow a diagram element in
+// its metadata (data: what follows it), by name.
+func extractSheets(data []byte) map[string][]byte {
+	if stop := bytes.Index(data, []byte("</metadata>")); stop >= 0 {
+		data = data[:stop]
+	}
+	var out map[string][]byte
+	for {
+		start := bytes.Index(data, []byte("<inquire:sheet"))
+		if start < 0 {
+			return out
+		}
+		end := bytes.Index(data[start:], []byte("</inquire:sheet>"))
+		if end < 0 {
+			return out
+		}
+		end += start + len("</inquire:sheet>")
+		var e sheetElem
+		if err := xml.Unmarshal(data[start:end], &e); err == nil && e.Name != "" {
+			if out == nil {
+				out = map[string][]byte{}
+			}
+			out[e.Name] = []byte(e.Text)
+		}
+		data = data[end:]
+	}
 }
 
 // Restore makes each picture of a diagram (a paragraph holding only an
@@ -136,10 +211,11 @@ func Restore(b *bundle.Bundle) int {
 			if !metafile.IsSVG(data) {
 				continue
 			}
-			d, file, spec, ok := Extract(data)
+			k, ok := Extract(data)
 			if !ok {
 				continue
 			}
+			d, file, spec := k.Block, k.File, k.Spec
 			if d.Attr.ID == "" {
 				d.Attr.ID = bl.Attr.ID
 			}
@@ -150,13 +226,21 @@ func Restore(b *bundle.Bundle) int {
 			if file != "" && !safeSpec(file) { // a name an imported file gives: inside the bundle, no layer
 				continue
 			}
+			if b.Files == nil {
+				b.Files = map[string][]byte{}
+			}
 			if file != "" {
-				if b.Files == nil {
-					b.Files = map[string][]byte{}
-				}
 				if _, have := b.Files[file]; !have {
 					b.Files[file] = spec
 				}
+			}
+			for name, data := range k.Sheets { // its style sheets, where they may go
+				if _, have := b.Files[name]; !have && safeSpec(name) && bundle.SheetFile(name) {
+					b.Files[name] = data
+				}
+			}
+			if b.Meta.DiagramStyle == "" && k.House != "" { // a format that lost the document's meta
+				b.Meta.DiagramStyle = k.House
 			}
 			if used[url]--; used[url] == 0 {
 				delete(b.Files, url)

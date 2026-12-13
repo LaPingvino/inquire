@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"maps"
+	"slices"
 	"sync"
 
 	"github.com/LaPingvino/inqwire"
@@ -156,12 +158,18 @@ func (d *Drawn) given() bool {
 
 // Cache keeps each diagram drawn for a room, and what it asks of a
 // column's width, across the layings out of one render: a crowded map
-// takes seconds to lay out, and Ask draws it at several widths. Its
-// zero value is ready; a nil Cache keeps nothing.
+// takes seconds to lay out, and Ask draws it at several widths. A
+// drawing or answer being made is waited for, never made twice; Ahead
+// makes them before they are asked for. Its zero value is ready; a nil
+// Cache keeps nothing.
 type Cache struct {
 	mu    sync.Mutex
-	drawn map[drawKey]*Drawn
-	needs map[askKey]asked
+	drawn map[drawKey]*cached[*Drawn]
+	needs map[askKey]*cached[asked]
+	// ahead: Ahead has started (once a cache); stop ends what it has
+	// not begun
+	ahead bool
+	stop  chan struct{}
 }
 
 type drawKey struct {
@@ -179,80 +187,194 @@ type asked struct {
 	err error
 }
 
-// Draw is Draw, once a block and room.
-func (c *Cache) Draw(ctx context.Context, b *model.Block, files map[string][]byte, fonts Fonts, room Room) *Drawn {
-	if c == nil {
-		return Draw(ctx, b, files, fonts, room)
-	}
-	k := drawKey{b, room.W, room.H}
+// cached is a value being made or made: done is closed when v is set.
+type cached[T any] struct {
+	done chan struct{}
+	v    T
+}
+
+// once is m[k]'s value, made by make if no one has made or is making
+// it (the others wait for that one).
+func once[K comparable, T any](c *Cache, m *map[K]*cached[T], k K, make func() T) T {
 	c.mu.Lock()
-	d, ok := c.drawn[k]
+	if *m == nil {
+		*m = map[K]*cached[T]{}
+	}
+	e, ok := (*m)[k]
+	if !ok {
+		e = &cached[T]{done: make0()}
+		(*m)[k] = e
+	}
 	c.mu.Unlock()
 	if ok {
-		return d
+		<-e.done
+		return e.v
 	}
-	d = Draw(ctx, b, files, fonts, room)
-	c.mu.Lock()
-	if c.drawn == nil {
-		c.drawn = map[drawKey]*Drawn{}
+	e.v = make()
+	close(e.done)
+	return e.v
+}
+
+func make0() chan struct{} { return make(chan struct{}) }
+
+// Draw is Draw, once a block and room.
+func (c *Cache) Draw(ctx context.Context, b *model.Block, doc Doc, room Room) *Drawn {
+	if c == nil {
+		return Draw(ctx, b, doc, room)
 	}
-	c.drawn[k] = d
-	c.mu.Unlock()
-	return d
+	return c.draw(ctx, b, b, doc, room)
+}
+
+// draw is Draw of b kept as key's (Ahead draws a copy of the block).
+func (c *Cache) draw(ctx context.Context, key, b *model.Block, doc Doc, room Room) *Drawn {
+	return once(c, &c.drawn, drawKey{key, room.W, room.H}, func() *Drawn { return Draw(ctx, b, doc, room) })
 }
 
 // Ask is what a diagram block needs of a column w points wide
 // (inqwire.Ask, the column's width as the target, its size class and
 // settings as Draw gives them), once a block and width.
-func (c *Cache) Ask(ctx context.Context, b *model.Block, files map[string][]byte, fonts Fonts, w float64) (*inqwire.Needs, error) {
-	k := askKey{b, w}
-	if c != nil {
-		c.mu.Lock()
-		a, ok := c.needs[k]
+func (c *Cache) Ask(ctx context.Context, b *model.Block, doc Doc, w float64) (*inqwire.Needs, error) {
+	if c == nil {
+		return Ask(ctx, b, doc, w)
+	}
+	return c.ask(ctx, b, b, doc, w)
+}
+
+// ask is Ask of b kept as key's.
+func (c *Cache) ask(ctx context.Context, key, b *model.Block, doc Doc, w float64) (*inqwire.Needs, error) {
+	a := once(c, &c.needs, askKey{key, w}, func() asked {
+		n, err := Ask(ctx, b, doc, w)
+		return asked{n, err}
+	})
+	return a.n, a.err
+}
+
+// Ahead starts, once a cache, what the laying out of a document's flow
+// will most likely ask of its maps (docs/DIAGRAMS.md, "Cost"): each map
+// block's drawing for a fresh column (room) and, with needs, for one
+// that gives way there, what it needs of the column's width; in the
+// document's order, on up to workers goroutines (0 or 1: none). Each is what Draw and Ask would make when asked, so
+// the outcome is the same, sooner. DOT diagrams are left to be drawn
+// when asked: Graphviz takes one at a time anyway. Stop ends what has
+// not begun.
+func (c *Cache) Ahead(ctx context.Context, blocks []*model.Block, doc Doc, room Room, needs bool, workers int) {
+	if c == nil || workers < 2 {
+		return
+	}
+	c.mu.Lock()
+	if c.ahead {
 		c.mu.Unlock()
-		if ok {
-			return a.n, a.err
+		return
+	}
+	c.ahead = true
+	if c.stop == nil {
+		c.stop = make(chan struct{})
+	}
+	stop := c.stop
+	c.mu.Unlock()
+	// what the goroutines read is theirs: the caller may change its
+	// bundle once the render is done, while one is still drawing
+	doc.Files = maps.Clone(doc.Files)
+	type job struct{ key, b *model.Block }
+	var todo []job
+	for _, b := range blocks {
+		if isMap(b, doc.Files) {
+			todo = append(todo, job{b, copyBlock(b)})
 		}
 	}
-	n, err := Ask(ctx, b, files, fonts, w)
-	if c != nil {
-		c.mu.Lock()
-		if c.needs == nil {
-			c.needs = map[askKey]asked{}
-		}
-		c.needs[k] = asked{n, err}
-		c.mu.Unlock()
+	var jobs []func()
+	for _, m := range todo {
+		// a map that gives in a fresh column is asked what it needs
+		// there (Settle asks that of every diagram that gives)
+		jobs = append(jobs, func() {
+			if d := c.draw(ctx, m.key, m.b, doc, room); needs && d.Err == nil && !d.given() {
+				_, _ = c.ask(ctx, m.key, m.b, doc, room.W)
+			}
+		})
 	}
-	return n, err
+	queue := make(chan func())
+	go func() {
+		defer close(queue)
+		for _, j := range jobs {
+			select {
+			case queue <- j:
+			case <-stop:
+				return
+			}
+		}
+	}()
+	for range min(workers, len(jobs)) {
+		go func() {
+			for j := range queue {
+				j()
+			}
+		}()
+	}
+}
+
+// Stop ends what Ahead has not begun (a drawing being made is
+// finished); a laying out that asks for one later makes it then.
+func (c *Cache) Stop() {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.stop == nil {
+		c.stop = make(chan struct{})
+	}
+	select {
+	case <-c.stop:
+	default:
+		close(c.stop)
+	}
+}
+
+// copyBlock is a diagram block as Draw reads it, sharing nothing that
+// may change: its attributes, language and text.
+func copyBlock(b *model.Block) *model.Block {
+	return &model.Block{Kind: b.Kind, Lang: b.Lang, Text: b.Text, Attr: model.Attr{ID: b.Attr.ID,
+		Classes: slices.Clone(b.Attr.Classes), KV: slices.Clone(b.Attr.KV)}}
+}
+
+// isMap reports whether a diagram block is in InqWire's map language
+// (drawn in Go, safe to draw beside others).
+func isMap(b *model.Block, files map[string][]byte) bool {
+	if b.Kind != model.Diagram {
+		return false
+	}
+	src, err := SourceOf(b, files)
+	return err == nil && src.Lang == model.DiagramInqWire
 }
 
 // Ask is what a diagram block needs of a column w points wide:
 // inqwire.Ask with the column's width as the target (its width= share
-// of it when it sets one), in its size class, with its settings.
-func Ask(ctx context.Context, b *model.Block, files map[string][]byte, fonts Fonts, w float64) (*inqwire.Needs, error) {
-	src, err := SourceOf(b, files)
+// of it when it sets one), in its size class, with its settings and
+// sheet.
+func Ask(ctx context.Context, b *model.Block, doc Doc, w float64) (*inqwire.Needs, error) {
+	p, err := prepare(ctx, b, doc)
 	if err != nil {
 		return nil, err
 	}
-	set, err := SettingsOf(b)
-	if err != nil {
-		return nil, err
-	}
-	if set.Width != "" {
-		if asked, err := widthOf(set.Width, w); err == nil && asked < w {
+	if p.set.Width != "" {
+		if asked, err := widthOf(p.set.Width, w); err == nil && asked < w {
 			w = asked
 		}
 	}
-	opt := options(src, set, fonts)
-	opt.Target = scene.Target{Width: w, Class: set.Class}
-	return inqwire.Ask(ctx, src.Data, opt)
+	opt := p.opt
+	opt.Target = scene.Target{Width: w, Class: p.set.Class}
+	if opt.Format != inqwire.Map {
+		dotMu.Lock()
+		defer dotMu.Unlock()
+	}
+	return inqwire.Ask(ctx, p.src.Data, opt)
 }
 
 // Settle negotiates a diagram's room with the document (the order is
 // above) and draws it, through c.
-func Settle(ctx context.Context, c *Cache, b *model.Block, files map[string][]byte, fonts Fonts, o Offer) Settled {
-	st := settler{ctx: ctx, c: c, b: b, files: files, fonts: fonts, o: o}
-	set, err := SettingsOf(b)
+func Settle(ctx context.Context, c *Cache, b *model.Block, doc Doc, o Offer) Settled {
+	st := settler{ctx: ctx, c: c, b: b, doc: doc, o: o}
+	set, err := settingsOf(ctx, b, doc)
 	switch {
 	case err != nil:
 		return st.place(st.draw(o.Room), Placement{})
@@ -270,28 +392,37 @@ func Settle(ctx context.Context, c *Cache, b *model.Block, files map[string][]by
 	case o.Grown != (Room{}):
 		p.Need = st.need(o.Grown.W) // (asked of the frame's width before it grew)
 		p.Limit = p.Need != nil && !fits(*p.Need, o.Room)
-	case o.From > 0 || d.Err == nil && !d.given(): // moved, or giving where nothing more can be given
+	case d.Err == nil && !d.given(): // giving where nothing more can be given (moved here or not)
 		p.Need = st.need(o.Room.W)
 	}
 	return st.place(d, p)
+}
+
+// settingsOf are a block's settings as Draw reads them: its sheet's fit
+// when it names none.
+func settingsOf(ctx context.Context, b *model.Block, doc Doc) (Settings, error) {
+	p, err := prepare(ctx, b, doc)
+	if err != nil {
+		return Settings{}, err
+	}
+	return p.set, nil
 }
 
 // settler is one negotiation.
 type settler struct {
 	ctx   context.Context
 	c     *Cache
-	b     *model.Block
-	files map[string][]byte
-	fonts Fonts
-	o     Offer
+	b   *model.Block
+	doc Doc
+	o   Offer
 }
 
-func (st settler) draw(r Room) *Drawn { return st.c.Draw(st.ctx, st.b, st.files, st.fonts, r) }
+func (st settler) draw(r Room) *Drawn { return st.c.Draw(st.ctx, st.b, st.doc, r) }
 
 // need is what the diagram needs of a column w wide with nothing given;
 // nil when InqWire cannot say.
 func (st settler) need(w float64) *inqwire.Need {
-	n, err := st.c.Ask(st.ctx, st.b, st.files, st.fonts, w)
+	n, err := st.c.Ask(st.ctx, st.b, st.doc, w)
 	if err != nil || len(n.Steps) == 0 {
 		return nil
 	}
@@ -331,10 +462,12 @@ func (st settler) flow(set Settings) Settled {
 		return st.place(d, p)
 	}
 	if set.Fit == FitWidth {
-		if n := st.need(o.Room.W); n != nil && fits(*n, o.Room) {
-			// what InqWire promised, held to: drawn there it must give
-			// nothing and fit, else the document gives more room
-			if l := st.draw(o.Room); l.Err == nil && l.given() && l.H <= o.Room.H+0.01 {
+		// drawn there it must give nothing and fit, and InqWire must say
+		// it needs no more than that with nothing given; the drawing is
+		// asked first, as it costs a drawing and the answer a ladder of
+		// them
+		if l := st.draw(o.Room); l.Err == nil && l.given() && l.H <= o.Room.H+0.01 {
+			if n := st.need(o.Room.W); n != nil && fits(*n, o.Room) {
 				return st.place(l, Placement{Need: n, FittedLeft: true})
 			}
 		}
@@ -356,7 +489,7 @@ func (st settler) frame(set Settings) Settled {
 	var steps []inqwire.Need
 	if set.Fit == FitContent { // its own size is what it needs
 		steps = []inqwire.Need{{Width: d.wide, Height: d.tall, Font: d.Result.Size.Font, Found: true}}
-	} else if n, err := st.c.Ask(st.ctx, st.b, st.files, st.fonts, o.Room.W); err == nil {
+	} else if n, err := st.c.Ask(st.ctx, st.b, st.doc, o.Room.W); err == nil {
 		steps = n.Steps
 	}
 	if len(steps) == 0 {

@@ -39,8 +39,9 @@ type Source struct {
 	File string
 }
 
-// ErrNoSpec: a diagram block names a file the bundle does not have.
-var ErrNoSpec = errors.New("no such file in the bundle")
+// ErrNoFile: a diagram block names a file the bundle does not have (its
+// spec, a style sheet). check says it as missing_asset.
+var ErrNoFile = errors.New("no such file in the bundle")
 
 // SourceOf is a diagram block's spec: its text, or the file its spec=
 // names among files (a DOT file by its extension .dot or .gv, else by
@@ -52,7 +53,7 @@ func SourceOf(b *model.Block, files map[string][]byte) (Source, error) {
 	}
 	data, ok := files[name]
 	if !ok {
-		return Source{File: name}, fmt.Errorf("spec %q: %w", name, ErrNoSpec)
+		return Source{File: name}, fmt.Errorf("spec %q: %w", name, ErrNoFile)
 	}
 	lang := ""
 	switch strings.ToLower(path.Ext(name)) {
@@ -71,13 +72,20 @@ func cmp(a, b string) string {
 	return b
 }
 
-// Fonts are the faces a diagram prints in: Fonts finds a font-family
-// list's face (the PDF's, typeset.PDFFonts.SVGFonts), and Family is the
-// family list a diagram that names no font of its own prints in (the
-// document's text face; "" sans-serif).
-type Fonts struct {
+// Doc is what the document gives each diagram it draws: its files (the
+// specs and style sheets, by the names the document gives them), the
+// faces it prints in (Fonts finds a font-family list's face: the PDF's,
+// typeset.PDFFonts.SVGFonts), the family a diagram that names no font
+// of its own prints in (the document's text face; "" sans-serif), and
+// the house style sheet (Style: meta's diagram-style).
+type Doc struct {
+	Files  map[string][]byte
 	Fonts  metafile.Fonts
 	Family string
+	// Style is the sheet a diagram is drawn in when neither it (style=)
+	// nor its spec names one: a sheet InqWire ships by name, or a .toml
+	// file among Files; "" none.
+	Style string
 }
 
 // Room is the room the document gives a diagram: its column's (or
@@ -119,6 +127,9 @@ type Drawn struct {
 	// wide and tall are its printed size before it was shrunk to the
 	// room (Result.ShrinkTo)
 	wide, tall float64
+	// Sheet is the style sheet it was drawn in (none: the zero Sheet),
+	// with where it came from, or why it could not be used.
+	Sheet Sheet
 	// Err is why it could not be drawn: the spec is missing or does not
 	// read (InqWire's error).
 	Err error
@@ -126,7 +137,7 @@ type Drawn struct {
 
 // Settings are a diagram block's attributes, read: width ("100%" of
 // the room, or a length), height (a length), fit (width, frame or
-// content), size (pocket, page, poster), give (steps, or none),
+// content; "" when the block names none: its sheet's, else width), size (pocket, page, poster), give (steps, or none),
 // min-type (points), margin (the printed margin round the drawing,
 // inside its frame: InqWire's fit.margin) and reflow (false: a DOT
 // diagram is laid out as written, never turned or staggered for its
@@ -153,7 +164,7 @@ const (
 // first that does not read.
 func SettingsOf(b *model.Block) (Settings, error) {
 	a := b.Attr
-	s := Settings{Width: a.Get("width"), Fit: cmp(a.Get("fit"), FitWidth)}
+	s := Settings{Width: a.Get("width"), Fit: strings.TrimSpace(a.Get("fit"))}
 	if s.Width != "" {
 		if _, err := widthOf(s.Width, 100); err != nil {
 			return s, err
@@ -167,7 +178,7 @@ func SettingsOf(b *model.Block) (Settings, error) {
 		s.Height = v
 	}
 	switch s.Fit {
-	case FitWidth, FitFrame, FitContent:
+	case "", FitWidth, FitFrame, FitContent:
 	default:
 		return s, fmt.Errorf("fit: %q is none of width, frame, content", s.Fit)
 	}
@@ -247,11 +258,55 @@ func (s Settings) knobs(own bool) map[string]float64 {
 // for more (fit.grow = 1, FitReport.Held "grow").
 func (s Settings) own() bool { return s.Fit == FitWidth && s.Width == "" && s.Height == 0 }
 
+// plan is a diagram block read for drawing: its spec, its settings (its
+// sheet's fit when it names none), the sheet it is drawn in, and
+// InqWire's options for it.
+type plan struct {
+	src   Source
+	set   Settings
+	sheet Sheet
+	opt   inqwire.Options
+}
+
+// prepare reads a diagram block for drawing in doc. The error is the
+// block's (its spec missing, an attribute that does not read); a sheet
+// that cannot be used is said in plan.sheet.Err, and the diagram is
+// drawn without it.
+func prepare(ctx context.Context, b *model.Block, doc Doc) (*plan, error) {
+	src, err := SourceOf(b, doc.Files)
+	if err != nil {
+		return nil, err
+	}
+	set, err := SettingsOf(b)
+	if err != nil {
+		return nil, err
+	}
+	p := &plan{src: src, set: set, sheet: sheetOf(ctx, b, src, doc)}
+	if p.set.Fit == "" {
+		p.set.Fit = FitWidth
+		if sh := p.sheet.Sheet; sh != nil {
+			switch sh.Fit.Fit {
+			case FitWidth, FitFrame, FitContent:
+				p.set.Fit = sh.Fit.Fit
+			}
+		}
+	}
+	p.opt = options(p.src, p.set, doc)
+	p.opt.Style = p.sheet.forInqWire()
+	if p.sheet.setsFont() {
+		// the sheet names the face: it wins over the document's (still
+		// the measurer's for text that names none)
+		p.opt.Family = ""
+	}
+	p.opt.Lookup = lookup(doc.Files, nil)
+	return p, nil
+}
+
 // options are InqWire's options for a block: its format, the house
 // font, the measurer over the PDF's faces, the give order and knobs.
-func options(src Source, set Settings, fonts Fonts) inqwire.Options {
-	family := cmp(fonts.Family, "sans-serif")
-	opt := inqwire.Options{Measurer: &measurer{m: metafile.NewTextMeasurer(fonts.Fonts), family: family}, DOT: gv.Engine{},
+func options(src Source, set Settings, doc Doc) inqwire.Options {
+	family := cmp(doc.Family, "sans-serif")
+	opt := inqwire.Options{Measurer: &measurer{m: metafile.NewTextMeasurer(doc.Fonts), family: family}, DOT: gv.Engine{},
 		Give: set.Give, Family: family, Knobs: set.knobs(set.own())}
 	switch src.Lang {
 	case model.DiagramDOT:
@@ -283,23 +338,19 @@ func widthOf(v string, room float64) (float64, error) {
 // Draw lays a diagram block out for room and draws it. The error in
 // Drawn.Err is one the spec has (missing, unreadable); everything
 // InqWire finds is in Result.Problems.
-func Draw(ctx context.Context, b *model.Block, files map[string][]byte, fonts Fonts, room Room) *Drawn {
+func Draw(ctx context.Context, b *model.Block, doc Doc, room Room) *Drawn {
 	d := &Drawn{Room: room}
-	src, err := SourceOf(b, files)
+	p, err := prepare(ctx, b, doc)
 	if err != nil {
 		d.Err = err
 		return d
 	}
-	set, err := SettingsOf(b)
-	if err != nil {
-		d.Err = err
-		return d
-	}
-	opt := options(src, set, fonts)
+	src, set, opt := p.src, p.set, p.opt
+	d.Sheet = p.sheet
 	w := d.target(set, room)
 	draw := func(t scene.Target) error {
 		opt.Target = t
-		r, err := inqwire.Draw(ctx, src.Data, opt)
+		r, err := drawLocked(ctx, src, opt)
 		if err != nil {
 			return err
 		}
@@ -335,7 +386,7 @@ func Draw(ctx context.Context, b *model.Block, files map[string][]byte, fonts Fo
 	d.Result.ShrinkTo(room.W, room.H)
 	sz := d.Result.Size
 	d.W, d.H, d.Type = sz.PrintWidth, sz.PrintHeight, sz.Font
-	d.SVG = Embed(sized(svg.Bytes(d.Result.Scene, svg.Options{}), d.W, d.H), b, src)
+	d.SVG = Embed(sized(svg.Bytes(d.Result.Scene, svg.Options{}), d.W, d.H), b, src, doc.Style, d.sheetFiles(doc))
 	switch {
 	case set.MinType > 0:
 		d.Floor = set.MinType
@@ -346,6 +397,15 @@ func Draw(ctx context.Context, b *model.Block, files map[string][]byte, fonts Fo
 		d.Floor = spec.MinFont
 	}
 	return d
+}
+
+// drawLocked is inqwire.Draw, a DOT spec's one at a time (dotMu).
+func drawLocked(ctx context.Context, src Source, opt inqwire.Options) (*inqwire.Result, error) {
+	if opt.Format != inqwire.Map {
+		dotMu.Lock()
+		defer dotMu.Unlock()
+	}
+	return inqwire.Draw(ctx, src.Data, opt)
 }
 
 // target is the box InqWire is asked to fit (Drawn.Target) for the

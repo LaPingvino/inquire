@@ -298,7 +298,7 @@ func TestDiagramNegotiatesPage(t *testing.T) {
 	moved, marks := negotiated(t, 12, chain)
 	m := moved.Diagrams[0].Drawn
 	note = m.FitNote()
-	if !strings.Contains(note, "placed: moved to page 2 (") || !strings.Contains(note, "it needs") {
+	if !strings.Contains(note, "placed: moved to page 2 (") || strings.Contains(note, "it needs") { // (giving nothing: not asked)
 		t.Errorf("moved: note %q", note)
 	}
 	if len(marks[1]) != 0 || len(marks[2]) != 1 {

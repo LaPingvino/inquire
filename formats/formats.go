@@ -301,12 +301,9 @@ func handOut(b *bundle.Bundle, opt Options) (*bundle.Bundle, error) {
 			named[in.URL] = true
 		}
 	})
-	model.Walk(b.Doc.Blocks, func(bl, _ *model.Block) bool {
-		if spec := bl.DiagramSpec(); spec != "" {
-			named[spec] = true
-		}
-		return true
-	})
+	for _, name := range b.DiagramFiles(func(name string) ([]byte, bool) { data, ok := b.Files[name]; return data, ok }) {
+		named[name] = true // the diagrams' specs and style sheets
+	}
 	for name := range b.Files {
 		if strings.HasPrefix(name, "assets/") || named[name] && bundle.Inside(name) {
 			names = append(names, name)

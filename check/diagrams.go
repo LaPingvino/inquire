@@ -17,10 +17,27 @@ const (
 	// CodeDiagramUnreadable: the spec does not read (bad TOML, DOT that
 	// does not parse, an attribute that does not read); nothing is drawn.
 	CodeDiagramUnreadable = "diagram_unreadable"
+	// CodeDiagramStyle: a diagram's style sheet cannot be used (a name
+	// InqWire does not ship, a sheet that does not read); the diagram is
+	// drawn without it. A sheet file the bundle lacks is missing_asset.
+	CodeDiagramStyle = "diagram_style"
 	// CodeDiagramFit is InqWire's fit note, which InQuire says for every
 	// diagram (success included), with the frame's changes.
 	CodeDiagramFit = DiagramPrefix + iwcheck.CodeFit
 )
+
+// HouseSheetProblems are what check says of the document's house
+// diagram sheet (meta's diagram-style), once for every diagram drawn
+// in it: diagram_style when it cannot be used (a file the bundle lacks
+// is missing_asset, said by Run).
+func HouseSheetProblems(name string, files map[string][]byte) []Problem {
+	sh := diagram.ResolveSheet(name, diagram.SheetDoc, files)
+	if sh.Err == nil || errors.Is(sh.Err, diagram.ErrNoFile) {
+		return nil
+	}
+	return []Problem{{Severity: Error, Code: CodeDiagramStyle, Address: "meta diagram-style",
+		Message: "style " + sh.Name + ": every diagram it would style is drawn without it: " + diagram.SheetMessage(sh.Err)}}
+}
 
 // DiagramProblems are what check says of a drawn diagram at address addr:
 // InqWire's problems and failed assertions under their codes (each
@@ -35,13 +52,25 @@ func DiagramProblems(d *diagram.Drawn, addr string) []Problem {
 		return nil
 	}
 	if d.Err != nil {
-		if errors.Is(d.Err, diagram.ErrNoSpec) {
+		if errors.Is(d.Err, diagram.ErrNoFile) {
 			return nil
 		}
 		return []Problem{{Severity: Error, Code: CodeDiagramUnreadable, Address: addr,
 			Message: "not drawn: " + strings.Join(strings.Fields(d.Err.Error()), " ")}}
 	}
 	var ps []Problem
+	var missing *diagram.NoFileError
+	switch sh := d.Sheet; {
+	case sh.Err == nil, sh.From == diagram.SheetDoc: // (the house sheet's is said once, by Run)
+	case errors.As(sh.Err, &missing):
+		if !sh.Listed { // (else Run says it, with the bundle's files)
+			ps = append(ps, Problem{Severity: Error, Code: "missing_asset", Address: addr,
+				Message: "diagram style sheet " + missing.Name + " is not in the bundle"})
+		}
+	default:
+		ps = append(ps, Problem{Severity: Error, Code: CodeDiagramStyle, Address: addr,
+			Message: "style " + sh.Name + " (" + sh.From + "), drawn without it: " + diagram.SheetMessage(sh.Err)})
+	}
 	fitSaid := false
 	for _, p := range d.Result.Problems {
 		msg := p.Message

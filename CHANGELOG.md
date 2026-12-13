@@ -5,6 +5,43 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+### Added
+
+- Diagram style sheets (InqWire 0.5, docs/DIAGRAMS.md "Style sheets"): `style=` on a diagram
+  block names a sheet InqWire ships (`pocket-guide`, `schematic`, `technical`…) or a `.toml` file
+  in the bundle; `diagram-style` in the metadata is the document's house sheet, for every block
+  that names none and whose spec names none (a pocket guide sets it once). A sheet's
+  `[style.fit] fit` is the block's default; the block's `fit=` wins. The sheet files and what
+  they extend travel like spec files (a bundle, beside a single `.dj`/`.md`, `convert`'s
+  assets) and in the SVG metadata of exported drawings, with the house sheet, so ODT and the
+  other SVG-keeping formats read them back. The fit note names the sheet (`style: pocket-guide
+  (the document's)`).
+- `diagram_style` (error): a sheet name InqWire does not ship (the shipped named) or a sheet that
+  does not read (its place named); the diagram is drawn without it. A missing sheet file is
+  `missing_asset`. The house sheet's is said once, at `meta diagram-style`.
+- `inquire test`: a `[[diagram]]` table's `style` names the sheet the diagram must be drawn in,
+  every assertion of the sheet holding.
+- Frame copy-fitting with the diagrams' fitting words, written down as design
+  (docs/DIAGRAMS.md); not built.
+
+### Changed
+
+- InqWire 0.5.0: style sheets, min-type a hard floor on fitted maps, `Ask` refined by bisection.
+- `inqwire.Ask` (a ladder of drawings) only when its answer is used: in the flow a diagram is
+  drawn for what is left before it is asked; a diagram moved on that gives nothing is not asked,
+  and its fit note no longer ends with "it needs …".
+- Maps are drawn ahead, side by side, while the document is laid out (each drawing, and Ask for
+  one that gives way, as the laying out would make them, on all cores but one; the same PDF and
+  `check`), and other formats draw their pictures side by side. A drawing being made is waited
+  for, never made twice. DOT is drawn one at a time (Graphviz is not safe for concurrent use;
+  InqWire does not lock). A nine-map guide on InqWire 0.5: `check` 49 s → 10 s on A4, 56 s →
+  about 25 s on a pocket page (8 cores; 44 s on 2).
+- docs/CHECKS.md's table of `diagram.` codes is InqWire's code list row for row (a test; the
+  fit note's meaning is InQuire's): `diagram.reflow` and `diagram.text_too_small` read as
+  InqWire 0.5 has them.
+- `diagram.ErrNoSpec` is `diagram.ErrNoFile` (a spec or a sheet); `diagram.Fonts` is
+  `diagram.Doc` (files, faces, family, house sheet); `diagram.Extract` returns `Kept`.
+
 ## [0.20.1] - 2026-12-13
 
 ### Changed

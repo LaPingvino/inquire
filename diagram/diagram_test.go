@@ -35,7 +35,7 @@ func TestDrawFixtures(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			files := map[string][]byte{"maps/harbour.toml": fixture(t, "harbour.toml")}
 			start := time.Now()
-			d := Draw(context.Background(), c.b, files, Fonts{}, Room{W: 300, H: 600})
+			d := Draw(context.Background(), c.b, Doc{Files: files}, Room{W: 300, H: 600})
 			if d.Err != nil {
 				t.Fatal(d.Err)
 			}
@@ -50,7 +50,8 @@ func TestDrawFixtures(t *testing.T) {
 			if len(v.Unsupported) > 0 {
 				t.Errorf("not drawn: %v", v.Unsupported)
 			}
-			b, file, spec, ok := Extract(d.SVG)
+			k, ok := Extract(d.SVG)
+			b, file, spec := k.Block, k.File, k.Spec
 			if !ok || b.ID() != c.b.ID() || b.Text != c.b.Text || (file != "") != c.b.DiagramFromFile() {
 				t.Errorf("kept %+v %q", b, file)
 			}
@@ -66,7 +67,7 @@ func TestDrawFixtures(t *testing.T) {
 func TestRestoreRefusesLayers(t *testing.T) {
 	for _, name := range []string{"styles.toml", "../x.toml", "content.dj", "maps/ok.toml"} {
 		b := &model.Block{Kind: model.Diagram, Attr: model.Attr{KV: []model.KV{{Key: "spec", Value: name}}}}
-		svg := Embed([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"></svg>`), b, Source{File: name, Data: []byte("[map]\n")})
+		svg := Embed([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"></svg>`), b, Source{File: name, Data: []byte("[map]\n")}, "", nil)
 		bd := &bundle.Bundle{Doc: &model.Doc{Blocks: []*model.Block{{Kind: model.Para, Inlines: []model.Inline{{Kind: model.Image, URL: "a.svg"}}}}},
 			Files: map[string][]byte{"a.svg": svg}}
 		n := Restore(bd)
@@ -84,7 +85,7 @@ func dotBlock(text string, kv ...model.KV) *model.Block {
 // included), not the canvas times the scale again.
 func TestDrawPrintSize(t *testing.T) {
 	b := dotBlock(string(fixture(t, "flow.dot")), model.KV{Key: "width", Value: "60%"})
-	d := Draw(context.Background(), b, nil, Fonts{}, Room{W: 300, H: 600})
+	d := Draw(context.Background(), b, Doc{}, Room{W: 300, H: 600})
 	if d.Err != nil {
 		t.Fatal(d.Err)
 	}
@@ -118,7 +119,7 @@ func TestDrawAttributes(t *testing.T) {
 		{[]model.KV{{Key: "margin", Value: "0"}}, 0, true},
 		{[]model.KV{{Key: "margin", Value: "10pt"}, {Key: "reflow", Value: "false"}}, 10, false},
 	} {
-		d := Draw(ctx, dotBlock(chain, c.kv...), nil, Fonts{}, Room{W: 200, H: 600})
+		d := Draw(ctx, dotBlock(chain, c.kv...), Doc{}, Room{W: 200, H: 600})
 		if d.Err != nil {
 			t.Fatal(d.Err)
 		}
@@ -133,7 +134,7 @@ func TestDrawAttributes(t *testing.T) {
 			t.Errorf("%v: fit.grow %v, want 1 (its own size)", c.kv, g)
 		}
 	}
-	d := Draw(ctx, dotBlock(chain, model.KV{Key: "width", Value: "100%"}), nil, Fonts{}, Room{W: 200, H: 600})
+	d := Draw(ctx, dotBlock(chain, model.KV{Key: "width", Value: "100%"}), Doc{}, Room{W: 200, H: 600})
 	if g := d.Result.Scene.Knob(scene.KnobGrow); g == 1 {
 		t.Error("width= asked for the column, yet it is kept at its own size")
 	}
@@ -151,7 +152,7 @@ func TestFitNote(t *testing.T) {
 	b := &model.Block{Kind: model.Diagram, Lang: "inqwire", Text: "[map]\nwidth = 900\nheight = 300\n[station.a]\nname = \"Alpha\"\n" +
 		"at = [9.70, 47.55]\n[station.b]\nname = \"Beta\"\nat = [9.80, 47.56]\n[line.r]\nname = \"Red\"\ncolour = \"#E2001A\"\n" +
 		"stations = [\"a\", \"b\"]\n", Attr: model.Attr{KV: []model.KV{{Key: "fit", Value: "content"}}}}
-	d := Draw(context.Background(), b, nil, Fonts{}, Room{W: 450, H: 600})
+	d := Draw(context.Background(), b, Doc{}, Room{W: 450, H: 600})
 	if d.Err != nil {
 		t.Fatal(d.Err)
 	}
@@ -174,18 +175,20 @@ func TestSettle(t *testing.T) {
 	chain := "digraph { a -> b -> c -> d -> e -> f }"
 	c := &Cache{}
 	b := dotBlock(chain)
-	settle := func(b *model.Block, o Offer) Settled { return Settle(ctx, c, b, nil, Fonts{}, o) }
+	settle := func(b *model.Block, o Offer) Settled { return Settle(ctx, c, b, Doc{}, o) }
 	// room enough where it stands
 	s := settle(b, Offer{Room: Room{W: 240, H: 500}, Fresh: 600, Page: 3})
 	if s.Drawn == nil || !strings.Contains(s.Drawn.FitNote(), "placed: fitted exactly (page 3)") {
 		t.Fatalf("room enough: %+v", s)
 	}
-	// too little left: moves; asked again there, it says so
+	// too little left: moves; asked again there, it says so (and,
+	// giving nothing there, is not asked what it needs: an Ask is a
+	// ladder of drawings)
 	if s = settle(b, Offer{Room: Room{W: 240, H: 40}, Fresh: 600, Page: 3}); !s.Next {
 		t.Fatalf("40 pt left: %+v", s)
 	}
 	s = settle(b, Offer{Room: Room{W: 240, H: 600}, Page: 4, From: 3, Left: 40})
-	if s.Drawn == nil || !strings.Contains(s.Drawn.FitNote(), "placed: moved to page 4 (40 pt were left on page 3); it needs ") {
+	if s.Drawn == nil || !strings.HasSuffix(s.Drawn.FitNote(), "placed: moved to page 4 (40 pt were left on page 3)") {
 		t.Fatalf("moved: %+v", s.Drawn.FitNote())
 	}
 	// in a frame that may grow: it asks for what it needs
@@ -219,7 +222,7 @@ func TestSettle(t *testing.T) {
 // held at its grow limit (fit.grow = 1), said in the note.
 func TestDrawOwnSize(t *testing.T) {
 	b := dotBlock("digraph { node [fontsize=8]; a -> b -> c }")
-	d := Draw(context.Background(), b, nil, Fonts{}, Room{W: 450, H: 600})
+	d := Draw(context.Background(), b, Doc{}, Room{W: 450, H: 600})
 	if d.Err != nil {
 		t.Fatal(d.Err)
 	}
@@ -233,11 +236,12 @@ func TestDrawOwnSize(t *testing.T) {
 // read back, the block has them.
 func TestEmbedKeepsFitAttributes(t *testing.T) {
 	b := dotBlock("digraph { a -> b }", model.KV{Key: "margin", Value: "0"}, model.KV{Key: "reflow", Value: "false"})
-	d := Draw(context.Background(), b, nil, Fonts{}, Room{W: 300, H: 300})
+	d := Draw(context.Background(), b, Doc{}, Room{W: 300, H: 300})
 	if d.Err != nil {
 		t.Fatal(d.Err)
 	}
-	got, _, _, ok := Extract(d.SVG)
+	k, ok := Extract(d.SVG)
+	got := k.Block
 	if !ok || got.Attr.Get("margin") != "0" || got.Attr.Get("reflow") != "false" {
 		t.Errorf("read back %+v", got)
 	}
@@ -247,7 +251,7 @@ func TestEmbedKeepsFitAttributes(t *testing.T) {
 // names, edge labels, group titles.
 func TestDrawHouseFont(t *testing.T) {
 	b := dotBlock(`digraph { subgraph cluster_x { label="Group"; a -> b [label="edge"] } b -> c }`)
-	d := Draw(context.Background(), b, nil, Fonts{Family: "House Face, serif"}, Room{W: 300, H: 300})
+	d := Draw(context.Background(), b, Doc{Family: "House Face, serif"}, Room{W: 300, H: 300})
 	if d.Err != nil {
 		t.Fatal(d.Err)
 	}

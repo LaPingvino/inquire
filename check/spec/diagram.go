@@ -35,6 +35,11 @@ type Diagram struct {
 	NoProblems []string `toml:"no-problems,omitempty"`
 	// Size is the size class it was drawn for (pocket, page, poster)
 	Size string `toml:"size,omitempty"`
+	// Style is the style sheet it must be drawn in (by the name the
+	// document gives it, "pocket-guide" or "styles/guide.toml", or the
+	// sheet's own [style] name), every one of that sheet's assertions
+	// holding
+	Style string `toml:"style,omitempty"`
 	// MinType is the least ordinary type size it may print at, in points
 	MinType float64 `toml:"min-type,omitempty"`
 	// Legend are its legend's entries, in order
@@ -206,6 +211,10 @@ func diagramCounts(name string, d *render.Diagram, q Diagram) []Outcome {
 	for _, c := range q.NoProblems {
 		say("has no "+code(c), codes[code(c)] == 0, "%d found", codes[code(c)])
 	}
+	if q.Style != "" {
+		ok, detail := styleOutcome(d, q.Style)
+		say("style "+q.Style, ok, "%s", detail)
+	}
 	if q.Size != "" {
 		say("size "+q.Size, string(r.Size.Class) == q.Size, "drawn for %q", r.Size.Class)
 	}
@@ -221,6 +230,38 @@ func diagramCounts(name string, d *render.Diagram, q Diagram) []Outcome {
 		say("legend "+strings.Join(q.Legend, ", "), slices.Equal(got, q.Legend), "legend: %s", strings.Join(got, ", "))
 	}
 	return out
+}
+
+// styleOutcome reports whether a diagram was drawn in the sheet named,
+// and that sheet's assertions all held: what it was drawn in otherwise,
+// or the assertions that failed, each with its first problem.
+func styleOutcome(d *render.Diagram, name string) (bool, string) {
+	sh := d.Drawn.Sheet
+	switch {
+	case sh.Name == "":
+		return false, "drawn in no style sheet"
+	case sh.Err != nil:
+		return false, "style " + sh.String()
+	case sh.Name != name && sh.Sheet.Name != name:
+		return false, "drawn in " + sh.String()
+	}
+	var failed []string
+	held := 0
+	for _, a := range sh.Sheet.Asserts {
+		i := slices.IndexFunc(d.Drawn.Result.Assertions, func(o iwcheck.Outcome) bool { return o.Source == a })
+		switch {
+		case i < 0:
+			failed = append(failed, a+": not checked")
+		case d.Drawn.Result.Assertions[i].OK:
+			held++
+		default:
+			failed = append(failed, a+": "+outcomeDetail(false, d.Drawn.Result.Assertions[i].Problems))
+		}
+	}
+	if len(failed) > 0 {
+		return false, strings.Join(failed, "; ")
+	}
+	return true, fmt.Sprintf("%d of its assertions held", held)
 }
 
 func outcomeDetail(ok bool, ps []iwcheck.Problem) string {

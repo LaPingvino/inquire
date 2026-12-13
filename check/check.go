@@ -6,6 +6,7 @@ package check
 
 import (
 	"fmt"
+	"path"
 	"sort"
 	"strings"
 
@@ -96,6 +97,13 @@ func Run(b *bundle.Bundle) []Problem {
 	for id := range ids {
 		allIDs[id] = true
 	}
+	have := func(name string) ([]byte, bool) { data, ok := b.Files[name]; return data, ok }
+	for _, name := range bundle.SheetFiles(b.Meta.DiagramStyle, have) {
+		if _, ok := b.Files[name]; !ok {
+			add(Error, "missing_asset", "meta diagram-style", "diagram style sheet %s is not in the bundle", name)
+		}
+	}
+	ps = append(ps, HouseSheetProblems(b.Meta.DiagramStyle, b.Files)...)
 	notes, refs := map[string]bool{}, map[string]bool{}
 	for i, top := range d.Blocks {
 		where := addrs[i]
@@ -120,9 +128,13 @@ func Run(b *bundle.Bundle) []Problem {
 					add(Warning, "unknown_style", at, "no paragraph style %q", s)
 				}
 			}
-			if spec := bl.DiagramSpec(); spec != "" {
-				if _, ok := b.Files[spec]; !ok {
-					add(Error, "missing_asset", at, "diagram spec %s is not in the bundle", spec)
+			for _, name := range bundle.DiagramBlockFiles(bl, have) {
+				if _, ok := b.Files[name]; !ok {
+					what := "diagram style sheet"
+					if name == path.Clean(bl.DiagramSpec()) {
+						what = "diagram spec"
+					}
+					add(Error, "missing_asset", at, "%s %s is not in the bundle", what, name)
 				}
 			}
 			if bl.Kind == model.Footnote {

@@ -141,8 +141,9 @@ that falls back to encoding the values **[done]**.
 `meta` (in front matter, or `[meta]` at the top of `data.toml` in a
 bundle) holds `title`, `author`, `date`, `lang`, `kind` (`document` or
 `slides`), `paper` (`a4`, `letter`, `a5`, or `W×H` with units:
-`16cm×9cm`, `13.333in×7.5in`), and for citations `bibliography` and
-`csl` (§3.5). In front matter these keys may also stand outside any
+`16cm×9cm`, `13.333in×7.5in`), for citations `bibliography` and
+`csl` (§3.5), and `diagram-style`, the house style sheet of its diagrams
+(docs/DIAGRAMS.md). In front matter these keys may also stand outside any
 table (`title = "…"` before the first table, Hugo's way and the YAML
 twin's): they are metadata all the same, `[meta]`'s value first where
 both are given, and any other key there is a field (`{{data.key}}`), as
