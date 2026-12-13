@@ -7,7 +7,7 @@ releases before it are described by their tags' messages.)
 
 ### Changed
 
-- InqWire 0.9.1 (its CHANGELOG 0.9.1): a height cap never collapses a map. When narrowing it
+- InqWire 0.10.0 (its CHANGELOG 0.9.1 and 0.10.0): a height cap never collapses a map. When narrowing it
   would lose its legend's band, or the narrowed drawing has errors a frame avoids, the map is
   drawn as a frame of its width and the cap's height; the fit note's frame says so (`framed at
   the N pt its column holds, its width kept`, or `at its height= of N pt`), InqWire's report

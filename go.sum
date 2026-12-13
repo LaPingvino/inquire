@@ -4,6 +4,8 @@ github.com/LaPingvino/inqwire v0.9.0 h1:gqhmdUKHlCnjX0WSIle9U8IftxYQojBJvmasa+L1
 github.com/LaPingvino/inqwire v0.9.0/go.mod h1:rf4+B7MrbLrAKlS9egBSdwcnYkyg91yayGAWPT8ZsmU=
 github.com/LaPingvino/inqwire v0.9.1 h1:HDZhto6fFnt8IDKp3P2PqEgIobtLCQSd91jCRvfYQJU=
 github.com/LaPingvino/inqwire v0.9.1/go.mod h1:rf4+B7MrbLrAKlS9egBSdwcnYkyg91yayGAWPT8ZsmU=
+github.com/LaPingvino/inqwire v0.10.0 h1:ORysM7nBtHdpJ7E1HynTBUnfuSV5pe7ZcWwZEYbIROw=
+github.com/LaPingvino/inqwire v0.10.0/go.mod h1:rf4+B7MrbLrAKlS9egBSdwcnYkyg91yayGAWPT8ZsmU=
 github.com/corona10/goimagehash v1.1.0 h1:teNMX/1e+Wn/AYSbLHX8mj+mF9r60R1kBeqE9MkoYwI=
 github.com/corona10/goimagehash v1.1.0/go.mod h1:VkvE0mLn84L4aF8vCb6mafVajEb6QYMHl2ZJLn0mOGI=
 github.com/disintegration/imaging v1.6.2 h1:w1LecBlG2Lnp8B3jk5zSuNqd7b4DXhcjwek1ei82L+c=

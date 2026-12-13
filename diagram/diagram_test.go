@@ -504,8 +504,8 @@ func TestDrawTallWidthFit(t *testing.T) {
 		{"map height=", mapBlock(harbour, kv("height", "180pt")), Room{W: 300, H: 600}, 180, "narrowed to its height= of 180 pt"},
 		// narrower would lose its legend's band: a frame of its width
 		// and the cap's height, never narrowed under its type
-		{"map framed", mapBlock(harbour), Room{W: 300, H: 160}, 160, "framed at the 160 pt its column holds, its width kept"},
-		{"map framed height=", mapBlock(harbour, kv("height", "160pt")), Room{W: 300, H: 600}, 160, "framed at its height= of 160 pt, its width kept"},
+		{"map framed", mapBlock(harbour), Room{W: 300, H: 140}, 140, "framed at the 140 pt its column holds, its width kept"},
+		{"map framed height=", mapBlock(harbour, kv("height", "140pt")), Room{W: 300, H: 600}, 140, "framed at its height= of 140 pt, its width kept"},
 	} {
 		d := Draw(ctx, c.b, Doc{Files: files}, c.room)
 		if d.Err != nil {
