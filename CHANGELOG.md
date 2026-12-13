@@ -5,6 +5,14 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+## [0.20.1] - 2026-12-13
+
+### Changed
+
+- InqWire 0.4.1: a diagram drawn at its own size that fits its room now gets its fit report and
+  `diagram.fit_floor` from InqWire, so InQuire's own floor check for that case is gone (one
+  judgement, one wording).
+
 ## [0.20.0] - 2026-12-13
 
 ### Added

@@ -2,7 +2,6 @@ package check
 
 import (
 	"errors"
-	"fmt"
 	"strings"
 
 	iwcheck "github.com/LaPingvino/inqwire/check"
@@ -53,11 +52,6 @@ func DiagramProblems(d *diagram.Drawn, addr string) []Problem {
 			msg, fitSaid = d.FitNote(), true
 		}
 		ps = append(ps, Problem{Severity: p.Severity, Code: DiagramPrefix + p.Code, Address: addr, Message: msg})
-	}
-	if d.Result.Fit == nil && d.Floor > 0 && d.Type < d.Floor-0.01 { // at its own size (InqWire judges no fit without a target)
-		ps = append(ps, Problem{Severity: Warning, Code: DiagramPrefix + iwcheck.CodeFitFloor, Address: addr,
-			Message: fmt.Sprintf("drawn at its own size, its type prints at %.2f pt, under the %.4g pt floor of its size class; "+
-				"fit=width, or larger type in its spec", d.Type, d.Floor)})
 	}
 	if !fitSaid {
 		ps = append(ps, Problem{Severity: Info, Code: CodeDiagramFit, Address: addr, Message: d.FitNote()})
