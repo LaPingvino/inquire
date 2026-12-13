@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/metafile"
 	"github.com/LaPingvino/inquire/model"
 )
@@ -53,5 +54,20 @@ func TestDrawFixtures(t *testing.T) {
 				t.Error("the spec file is not kept whole")
 			}
 		})
+	}
+}
+
+// A picture read from another file whose kept spec names a layer, or a
+// place outside the bundle, is left a picture.
+func TestRestoreRefusesLayers(t *testing.T) {
+	for _, name := range []string{"styles.toml", "../x.toml", "content.dj", "maps/ok.toml"} {
+		b := &model.Block{Kind: model.Diagram, Attr: model.Attr{KV: []model.KV{{Key: "spec", Value: name}}}}
+		svg := Embed([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"></svg>`), b, Source{File: name, Data: []byte("[map]\n")})
+		bd := &bundle.Bundle{Doc: &model.Doc{Blocks: []*model.Block{{Kind: model.Para, Inlines: []model.Inline{{Kind: model.Image, URL: "a.svg"}}}}},
+			Files: map[string][]byte{"a.svg": svg}}
+		n := Restore(bd)
+		if want := map[bool]int{true: 1, false: 0}[name == "maps/ok.toml"]; n != want {
+			t.Errorf("%s: %d restored, want %d", name, n, want)
+		}
 	}
 }

@@ -362,6 +362,9 @@ type pdfWriter struct {
 	d                        canvas.Drawer
 	tag                      *canvas.Doc // its structure: what a screen reader reads
 	f                        PDFFonts
+	// roomH is the height of the frame whose blocks are being laid out
+	// (0: the column's, from top to bottom): a drawing's room
+	roomH float64
 	doc                      *Doc
 	has                      map[string]func(rune) bool
 	pageW, pageH             float64
@@ -3059,9 +3062,12 @@ func (p *pdfWriter) picture(img *Image, spans []Span, left float64) {
 	if img.Make != nil { // drawn for its room: the column's width, its height under the caption
 		capH := 0.0
 		if caption != "" {
-			capH = float64(len(p.lines(p.pieces([]Span{{Text: caption}}, capSt), width)))*noteSize*leading + 4
+			capH = float64(len(p.lines(p.pieces([]Span{{Text: caption}}, capSt), width))) * noteSize * leading
 		}
-		most := max(0, p.bottom-p.top-p.footHeight(p.foot)-capH)
+		most := max(0, p.limit()-p.top-capH-4) // (what a picture is shrunk to below)
+		if p.roomH > 0 { // in a frame of a fixed height
+			most = max(0, p.roomH-capH-4)
+		}
 		img.Data, img.W, img.H = img.Make(p.svgFonts(), width, most)
 	}
 	pc := p.pic(img)

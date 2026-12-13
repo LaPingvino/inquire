@@ -3,6 +3,7 @@ package diagram
 import (
 	"bytes"
 	"encoding/xml"
+	"path"
 	"strings"
 
 	"github.com/LaPingvino/inquire/bundle"
@@ -146,6 +147,9 @@ func Restore(b *bundle.Bundle) int {
 				d.Attr.Classes = bl.Attr.Classes
 			}
 			d.Src = bl.Src
+			if file != "" && !safeSpec(file) { // a name an imported file gives: inside the bundle, no layer
+				continue
+			}
 			if file != "" {
 				if b.Files == nil {
 					b.Files = map[string][]byte{}
@@ -182,4 +186,17 @@ func lonePicture(b *model.Block) (string, bool) {
 		}
 	}
 	return url, url != ""
+}
+
+// safeSpec reports whether a spec file named in an imported SVG may go
+// into the bundle: inside it, and not its content or a layer.
+func safeSpec(name string) bool {
+	if !bundle.Inside(name) {
+		return false
+	}
+	switch strings.ToLower(path.Clean(name)) {
+	case bundle.ContentFile, bundle.ContentFileMD, bundle.InqsFile, bundle.StylesFile, bundle.LayoutFile, bundle.DataFile:
+		return false
+	}
+	return !strings.HasPrefix(strings.ToLower(path.Clean(name)), "passthrough/")
 }

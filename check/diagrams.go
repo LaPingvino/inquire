@@ -2,6 +2,7 @@ package check
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 
 	iwcheck "github.com/LaPingvino/inqwire/check"
@@ -50,6 +51,15 @@ func DiagramProblems(d *diagram.Drawn, addr string) []Problem {
 			msg, fitSaid = d.FitNote(), true
 		}
 		ps = append(ps, Problem{Severity: p.Severity, Code: DiagramPrefix + p.Code, Address: addr, Message: msg})
+	}
+	floorSaid := false
+	for _, p := range ps {
+		floorSaid = floorSaid || p.Code == DiagramPrefix+iwcheck.CodeFitFloor
+	}
+	if !floorSaid && d.Floor > 0 && d.Type < d.Floor-0.01 { // shrunk to its room after InqWire fitted it
+		ps = append(ps, Problem{Severity: Warning, Code: DiagramPrefix + iwcheck.CodeFitFloor, Address: addr,
+			Message: fmt.Sprintf("shrunk to its column, its type prints at %.2f pt, under the %.4g pt floor; a wider column, "+
+				"fit=width, or a smaller drawing", d.Type, d.Floor)})
 	}
 	if !fitSaid {
 		ps = append(ps, Problem{Severity: Info, Code: CodeDiagramFit, Address: addr, Message: d.FitNote()})

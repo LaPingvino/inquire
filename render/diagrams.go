@@ -13,6 +13,7 @@ import (
 	"github.com/LaPingvino/inquire/edit"
 	"github.com/LaPingvino/inquire/metafile"
 	"github.com/LaPingvino/inquire/model"
+	"github.com/LaPingvino/inquire/slides"
 	"github.com/LaPingvino/inquire/style"
 	"github.com/LaPingvino/inquire/typeset"
 )
@@ -136,12 +137,25 @@ func DiagramView(b *bundle.Bundle) (view *bundle.Bundle, notes []string) {
 		nb.Files[k] = v
 	}
 	fonts := docFonts(Options{})
-	df := diagram.Fonts{Fonts: fonts.SVGFonts(), Family: diagramFamily(b, fonts)}
+	family := diagramFamily(b, fonts)
+	if name := metafile.FaceFamily(fonts.Regular, 0); name != "" && !strings.Contains(family, ",") {
+		// an application shows the SVG in the face it names: the text
+		// face's own family before its kind
+		family = name + ", " + family
+	}
+	df := diagram.Fonts{Fonts: fonts.SVGFonts(), Family: family}
 	pw, ph := PageSize(b)
 	m := Margins(b)
 	room := diagram.Room{W: pw - m[1] - m[3], H: ph - m[0] - m[2]}
 	if cols := b.Layout.Page.Columns; cols > 1 {
 		room.W = (room.W - float64(cols-1)*b.Layout.Page.ColumnGap.Pt()) / float64(cols)
+	}
+	if b.Meta.Slides() { // a slide's body frame (its first master's)
+		lay := slides.Layout(b)
+		if f, ok := lay.Frame(slides.MasterOf(lay, ""), "body"); ok {
+			bf := frameOf(f)
+			room = diagram.Room{W: bf.W, H: bf.H}
+		}
 	}
 	n := 0
 	var lower func(bs []*model.Block) []*model.Block

@@ -101,6 +101,10 @@ type Drawn struct {
 	// size as printed (InqWire's, and smaller when the drawing had to be
 	// shrunk to the room after all).
 	W, H, Type float64
+	// Floor is the least type size it may print at: the fit's floor
+	// (min-type, else the size class's), or the class's for the size it
+	// prints at when it had no target.
+	Floor float64
 	// Target is the box InqWire was asked to fit (zero: fit=content).
 	Target scene.Target
 	// Room is the room the document gave it.
@@ -108,6 +112,8 @@ type Drawn struct {
 	// Frame says how the frame was settled, in order: the width asked
 	// and given, a redraw to the column's height.
 	Frame []string
+	// tall is its height before it was shrunk to the room
+	tall float64
 	// Err is why it could not be drawn: the spec is missing or does not
 	// read (InqWire's error).
 	Err error
@@ -254,7 +260,7 @@ func Draw(ctx context.Context, b *model.Block, files map[string][]byte, fonts Fo
 				"width= or fit=frame to fill it)", num(t.Width), num(w), num(sc)))
 		}
 	}
-	if room.H > 0 && d.H > room.H+0.5 && set.Fit != FitFrame {
+	if room.H > 0 && d.tall > room.H+0.5 && set.Fit != FitFrame {
 		// too tall for its column at that width: fitted to the column's
 		// height as well (a narrower drawing, its type kept)
 		t := d.Target
@@ -262,7 +268,7 @@ func Draw(ctx context.Context, b *model.Block, files map[string][]byte, fonts Fo
 			t.Width = w
 		}
 		t.Height = room.H
-		was := d.H
+		was := d.tall
 		if err := draw(t); err == nil {
 			d.Target = t
 			d.Frame = append(d.Frame, fmt.Sprintf("%s pt tall at %s pt wide, its column holds %s pt: fitted to %s × %s pt",
@@ -270,6 +276,15 @@ func Draw(ctx context.Context, b *model.Block, files map[string][]byte, fonts Fo
 		}
 	}
 	d.SVG = Embed(d.SVG, b, src)
+	switch {
+	case set.MinType > 0:
+		d.Floor = set.MinType
+	case d.Result.Fit != nil:
+		d.Floor = d.Result.Fit.MinType
+	default:
+		_, spec := scene.Target{Width: d.W, Class: set.Class}.Resolve()
+		d.Floor = spec.MinFont
+	}
 	return d
 }
 
@@ -322,6 +337,7 @@ func (d *Drawn) render(family string, room Room) {
 		scale = 1
 	}
 	d.W, d.H, d.Type = vw*scale, vh*scale, d.Result.Size.Font
+	d.tall = d.H
 	// the drawing's margin past the target, or a drawing at its own
 	// size: shrunk to the room, its type as printed said
 	// (the SVG's margin round a drawing scaled into its target may take
