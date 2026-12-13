@@ -27,14 +27,14 @@ func TestMissingAndIgnorable(t *testing.T) {
 	if w := r.GetStringWidth("a\uFE0Fb\u200D"); w != plain {
 		t.Errorf("ignorables take room: %v, want %v", w, plain)
 	}
-	r.Text(10, 20, "a💡b\uFE0F💡\u200D📌")
+	r.Text(10, 20, "a💡b\uFE0F💡\u200D📌\u180B\u17B4\u2065")
 	r.SetTextRenderingMode(3)
 	r.Text(10, 40, "ꙮ") // invisible: not said
 	r.SetTextRenderingMode(0)
 	if got := r.Missing(); !slices.Equal(got, []rune("💡📌")) {
 		t.Errorf("missing %q, want 💡📌", string(got))
 	}
-	if asked['\uFE0F'] || asked['\u200D'] {
+	if asked['\uFE0F'] || asked['\u200D'] || asked['\u180B'] || asked['\u17B4'] || asked['\u2065'] {
 		t.Error("an ignorable was asked of the fallback")
 	}
 }

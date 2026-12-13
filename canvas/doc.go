@@ -483,16 +483,16 @@ func (d *Doc) raw(f *cellFont, r rune) rawWidth {
 // text not shaped (a shaped script's joiners are the shaper's): a format
 // character (a joiner, ZWJ in an emoji sequence; a direction mark; a
 // soft hyphen), a variation selector (U+FE0F after ⚠ asks for its emoji
-// form), the combining grapheme joiner. Not the prepended concatenation
+// form; Mongolian's free variation selectors), the other default
+// ignorables (the combining grapheme joiner, Hangul fillers, Khmer's
+// inherent vowels). Not the prepended concatenation
 // marks (Arabic's number sign U+0600), format characters that are seen.
 func Ignorable(r rune) bool {
 	switch r {
 	case 0x0600, 0x0601, 0x0602, 0x0603, 0x0604, 0x0605, 0x06DD, 0x070F, 0x0890, 0x0891, 0x08E2, 0x110BD, 0x110CD:
 		return false
-	case 0x034F:
-		return true
 	}
-	return unicode.Is(unicode.Cf, r) || r >= 0xFE00 && r <= 0xFE0F || r >= 0xE0100 && r <= 0xE01EF
+	return unicode.In(r, unicode.Cf, unicode.Variation_Selector, unicode.Other_Default_Ignorable_Code_Point)
 }
 
 // Missing are the characters text was printed with that no font has,
