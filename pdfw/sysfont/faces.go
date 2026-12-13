@@ -13,6 +13,14 @@ type Found struct {
 	Weight  int
 	Italic  bool
 	StandIn bool
+	// Axes, for a variable font's face, are its coordinates (design
+	// units, by axis tag: wght, ital, slnt, opsz): the instance its
+	// reader makes of it (canvas.SystemFace); nil for a static face.
+	Axes map[string]float64
+	// Problem, when the face's reader could not use it, says why (a
+	// variable font it could not instance, a Type 1 font it could not
+	// read): the face is on the computer but its text prints in another.
+	Problem string
 }
 
 // FaceDesc is a face of a family as Face chooses among them.
@@ -22,6 +30,7 @@ type FaceDesc struct {
 	Sub    string
 	Weight int
 	Italic bool
+	Axes   map[string]float64 // a variable font's instance (Found.Axes)
 }
 
 // styleWords are the weights a face's name may end in ("Lato Light",

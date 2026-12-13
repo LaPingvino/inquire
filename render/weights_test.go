@@ -38,6 +38,8 @@ func TestFontWeights(t *testing.T) {
 				Weight: w}, true
 		case name == "Arial":
 			return typeset.FaceFound{Data: goregular.TTF, Family: "Liberation Sans", Sub: "Regular", Weight: 400, StandIn: true}, true
+		case name == "Broken Serif": // on the computer, but its file cannot be read
+			return typeset.FaceFound{Problem: "its Type 1 font broken.pfb cannot be read: no CharStrings"}, false
 		}
 		return typeset.FaceFound{}, false
 	}
@@ -53,6 +55,8 @@ weight = "thin"
 font = "Arial"
 [styles.paragraph.Missing]
 font = "Nonesuch Sans"
+[styles.paragraph.Broken]
+font = "Broken Serif"
 +++
 {.Plain}
 Plain with _italic_.
@@ -68,6 +72,9 @@ Arial.
 
 {.Missing}
 Missing.
+
+{.Broken}
+Broken.
 `)
 	if err != nil {
 		t.Fatal(err)
@@ -93,6 +100,8 @@ Missing.
 		"font_face: Lato at weight 100 is not on this computer: prints in Lato Light (weight 300)",
 		`font_stand_in: font "Arial" is not on this computer: it prints in Liberation Sans`,
 		`font_substituted: font "Nonesuch Sans" is not on this computer`,
+		`font_substituted: font "Broken Serif" is on this computer but cannot be printed (its Type 1 font broken.pfb ` +
+			`cannot be read: no CharStrings)`,
 	} {
 		if !strings.Contains(warned, want) {
 			t.Errorf("no %q in\n%s", want, warned)

@@ -40,7 +40,8 @@ var sys = struct {
 	found    map[sysKey]Glyph     // a character's glyph, the zero one if no font has it
 	walk     []string             // the faces of the font folders, once listed
 	regional map[[2]string]string // a face and language: the face of its collection taken for it (regional)
-}{files: map[string]*sysFile{}, found: map[sysKey]Glyph{}, regional: map[[2]string]string{}}
+	meta     map[string]faceMeta  // a face's names and style (metaOf)
+}{files: map[string]*sysFile{}, found: map[sysKey]Glyph{}, regional: map[[2]string]string{}, meta: map[string]faceMeta{}}
 
 // sysFile is a font file read: its collection (one font if not one) and
 // the faces of it opened, by index.
@@ -161,7 +162,7 @@ func glyphs(runes []rune, bold bool, l fallbackLang) map[rune]Glyph {
 		if sys.walk == nil {
 			sys.walk = folderFonts(fontDirs(runtime.GOOS, "", homeDir(), os.Getenv))
 		}
-		walk := slices.Clone(sys.walk)
+		walk := slices.DeleteFunc(slices.Clone(sys.walk), func(f string) bool { p, _ := SplitFace(f); return !fontFile(p) })
 		if len(l.regions) > 0 { // of faces that have as many, the language's region's
 			rank := map[string]int{}
 			for _, face := range walk {
@@ -559,14 +560,15 @@ func fontDirs(goos, root, home string, getenv func(string) string) []string {
 }
 
 // folderFonts are the faces ("path#index") of the font files in dirs and
-// their folders, each collection's by index.
+// their folders, each collection's by index: of the kinds glyphs are
+// taken from (fontFile) and Type 1 fonts, which are found by family.
 func folderFonts(dirs []string) []string {
 	var out []string
 	seen := map[string]bool{}
 	for _, d := range dirs {
 		//nolint:errcheck // a folder that cannot be read has no fonts
 		filepath.WalkDir(d, func(path string, e os.DirEntry, err error) error {
-			if err != nil || e.IsDir() || !fontFile(path) || seen[path] {
+			if err != nil || e.IsDir() || !fontFile(path) && !type1File(path) || seen[path] {
 				return nil
 			}
 			seen[path] = true

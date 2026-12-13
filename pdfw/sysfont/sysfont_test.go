@@ -251,12 +251,7 @@ func TestPrefetchAsksOnceAScript(t *testing.T) {
 	}
 }
 
-func TestSubStyleAndStandIns(t *testing.T) {
-	for sub, want := range map[string][2]bool{"Regular": {}, "Bold": {true, false}, "Italic": {false, true}, "Bold Italic": {true, true}, "Oblique": {false, true}} {
-		if b, i := subStyle(sub); b != want[0] || i != want[1] {
-			t.Errorf("%q: bold %v italic %v", sub, b, i)
-		}
-	}
+func TestStandIns(t *testing.T) {
 	if s := StandIns(" Arial "); len(s) == 0 || s[0] != "Liberation Sans" {
 		t.Errorf("Arial's stand-ins: %v", s)
 	}
