@@ -85,15 +85,26 @@ warning diagram.line_loops_back #harbour: blue: turns back 158° at Docks (Centr
 info diagram.fit #harbour: page, 451.28 × 338.46 pt, scale 1, type 8.5 pt: nothing had to give; prints 451.28 × 338.46 pt; frame: 451.28 pt wide, as given
 ```
 
-`diagram.fit` is said for **every** diagram, success included: the size
-class, the box it was fitted to, the scale, the ordinary type size, what
-gave way (`give`), every name left out by name, the size it prints at
-(and its type, if that came out smaller), and how the frame was settled:
-the column's width as given, a `width=` share of it, a width asked wider
-than the column, a drawing kept at its own size rather than grown, a
-drawing too tall for its column fitted to the column's height too.
+`diagram.fit` is said for **every** diagram, success included. Its
+first part is InqWire's fit report: the size class, the box it was
+fitted to, the scale, the ordinary type size, the size it prints at
+(its margin included), a reflow, a growth limit that held it ("held at
+its grow limit": a diagram kept at its own size rather than grown to
+its column), a shrink InQuire made to fit the room after all ("scaled
+0.8 by the host", the type then said as printed), what gave way
+(`give`) and every name left out by name. Then, after `frame:`, how the
+frame was settled: the column's width as given, a `width=` share of
+it, a width asked wider than the column, a drawing too tall for its
+column fitted to the column's height too. Then, after `placed:`, the
+negotiation (docs/DIAGRAMS.md): `fitted exactly` (with its page),
+`fitted to the N pt left on its page`, `moved to page N (M pt were left
+on page K)`, `moved to the next column of page N`, `frame grown from
+A × B to C × D pt within its page` (`as far as its page allows` when
+that is less than it needs), or `in the room given`; with what the
+diagram needs with nothing given when InqWire was asked.
 `diagram.fit_floor` (a warning) is a diagram that does not fit even with
-everything in its give order given, down to the type floor. An
+everything in its give order given, down to the type floor, or one
+shrunk to its room after all so that its type prints under the floor. An
 assertion written in the spec that does not hold is
 `diagram.assert_failed` (an error).
 
@@ -108,7 +119,7 @@ assertion written in the spec that does not hold is
 | `diagram.edge_touches_label` | info | a line's centre misses a label's letters, but its stroke touches them |
 | `diagram.expand_auto` | info | a schematic map without expand has its crowded centre enlarged, because that leaves fewer problems |
 | `diagram.expand_grown` | info | the map's enlarged centre was enlarged further, because that leaves fewer problems |
-| `diagram.fit` | info | a drawing with a target size says how it was fitted: size class, scale, type size, what gave way and every name left out (also when nothing had to give) |
+| `diagram.fit` | info | how a diagram was fitted and placed, said for every diagram (also when nothing had to give): size class, box, scale, type size, printed size, a reflow, a growth limit that held, a shrink to the room, what gave way and every name left out; the frame's changes; and how the document placed it (fitted exactly, fitted to what was left of the page, moved to page N, frame grown), with what it needs with nothing given when that was asked |
 | `diagram.fit_floor` | warning | even with everything in the give order given, down to the min-type floor, some names find no place |
 | `diagram.geo_swapped` | warning | a station lies far from the others, but with its two numbers swapped it would lie among them |
 | `diagram.junction_off_trunk` | warning | the lines reach a junction only by turning back from the trunk that leads to it |
@@ -130,6 +141,7 @@ assertion written in the spec that does not hold is
 | `diagram.node_clipped` | error | a node lies past the edge of a fixed canvas |
 | `diagram.node_overlap` | warning | two nodes overlap |
 | `diagram.not_laid_out` | error | the scene has nodes without positions; geometric checks were skipped |
+| `diagram.reflow` | info | a DOT diagram was laid out again for its frame (the other rank direction, wide ranks of leaves staggered) because that prints its type larger; `reflow=false` on the block keeps it as written |
 | `diagram.position_untangled` | warning | a line doubled back in the given positions; the schematic layout moved a stop on along the line (check the coordinates or the stop order) |
 | `diagram.ring_covers_stations` | warning | a water ring holds most of the stations: it is likely closed along the wrong shore |
 | `diagram.ring_degenerate` | error | an area's ring has fewer than three distinct points or encloses no area |

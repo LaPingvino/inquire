@@ -22,7 +22,6 @@ import (
 
 	"github.com/LaPingvino/inqwire"
 	"github.com/LaPingvino/inqwire/gv"
-	"github.com/LaPingvino/inqwire/label"
 	"github.com/LaPingvino/inqwire/scene"
 	"github.com/LaPingvino/inqwire/svg"
 	"github.com/LaPingvino/inqwire/text"
@@ -97,9 +96,10 @@ type Drawn struct {
 	// the spec kept in it (Embed): what the PDF prints and other
 	// formats keep.
 	SVG []byte
-	// W and H are its printed size in points, Type its ordinary label
-	// size as printed (InqWire's, and smaller when the drawing had to be
-	// shrunk to the room after all).
+	// W and H are its printed size in points (InqWire's print size,
+	// its margin included), Type its ordinary label size as printed
+	// (smaller when the drawing had to be shrunk to the room after all:
+	// Result.ShrinkTo, said in the fit report as the host's scale).
 	W, H, Type float64
 	// Floor is the least type size it may print at: the fit's floor
 	// (min-type, else the size class's), or the class's for the size it
@@ -112,8 +112,13 @@ type Drawn struct {
 	// Frame says how the frame was settled, in order: the width asked
 	// and given, a redraw to the column's height.
 	Frame []string
-	// tall is its height before it was shrunk to the room
-	tall float64
+	// Placed is how the document placed it (the negotiation: moved to
+	// another page, its frame grown, fitted as given); set on the copy a
+	// laying out keeps (Settle), never on a drawing shared between them.
+	Placed Placement
+	// wide and tall are its printed size before it was shrunk to the
+	// room (Result.ShrinkTo)
+	wide, tall float64
 	// Err is why it could not be drawn: the spec is missing or does not
 	// read (InqWire's error).
 	Err error
@@ -121,15 +126,20 @@ type Drawn struct {
 
 // Settings are a diagram block's attributes, read: width ("100%" of
 // the room, or a length), height (a length), fit (width, frame or
-// content), size (pocket, page, poster), give (steps, or none), and
-// min-type (points).
+// content), size (pocket, page, poster), give (steps, or none),
+// min-type (points), margin (the printed margin round the drawing,
+// inside its frame: InqWire's fit.margin) and reflow (false: a DOT
+// diagram is laid out as written, never turned or staggered for its
+// frame: fit.reflow = 0).
 type Settings struct {
-	Width   string
-	Height  float64
-	Fit     string
-	Class   scene.SizeClass
-	Give    []scene.GiveStep // nil: the spec's or InqWire's order
-	MinType float64
+	Width    string
+	Height   float64
+	Fit      string
+	Class    scene.SizeClass
+	Give     []scene.GiveStep // nil: the spec's or InqWire's order
+	MinType  float64
+	Margin   *float64 // nil: InqWire's (4 pt)
+	NoReflow bool
 }
 
 // Fit values.
@@ -186,7 +196,70 @@ func SettingsOf(b *model.Block) (Settings, error) {
 		}
 		s.MinType = v
 	}
+	if a.Has("margin") {
+		m := strings.TrimSpace(a.Get("margin"))
+		v, err := units.ParseLength(m)
+		if m == "0" {
+			v, err = 0, nil
+		}
+		if err != nil || v < 0 {
+			return s, fmt.Errorf("margin: not a length: %q", m)
+		}
+		s.Margin = &v
+	}
+	if a.Has("reflow") {
+		switch v := strings.TrimSpace(a.Get("reflow")); v {
+		case "false", "no", "off":
+			s.NoReflow = true
+		case "true", "yes", "on", "":
+		default:
+			return s, fmt.Errorf("reflow: %q is neither true nor false", v)
+		}
+	}
 	return s, nil
+}
+
+// knobs are the style properties a block's settings set in InqWire:
+// min-type, margin, reflow, and (own) a diagram scaled into its column
+// that grows no larger than its own size.
+func (s Settings) knobs(own bool) map[string]float64 {
+	k := map[string]float64{}
+	if s.MinType > 0 {
+		k[scene.KnobMinType] = s.MinType
+	}
+	if s.Margin != nil {
+		k[scene.KnobMargin] = *s.Margin
+	}
+	if s.NoReflow {
+		k[scene.KnobReflow] = 0
+	}
+	if own {
+		k[scene.KnobGrow] = 1
+	}
+	if len(k) == 0 {
+		return nil
+	}
+	return k
+}
+
+// own reports whether a diagram grows no larger than its own size: one
+// fitted to its column's width with neither width= nor height= asking
+// for more (fit.grow = 1, FitReport.Held "grow").
+func (s Settings) own() bool { return s.Fit == FitWidth && s.Width == "" && s.Height == 0 }
+
+// options are InqWire's options for a block: its format, the house
+// font, the measurer over the PDF's faces, the give order and knobs.
+func options(src Source, set Settings, fonts Fonts) inqwire.Options {
+	family := cmp(fonts.Family, "sans-serif")
+	opt := inqwire.Options{Measurer: &measurer{m: metafile.NewTextMeasurer(fonts.Fonts), family: family}, DOT: gv.Engine{},
+		Give: set.Give, Family: family, Knobs: set.knobs(set.own())}
+	switch src.Lang {
+	case model.DiagramDOT:
+		opt.Format = inqwire.DOT
+	case model.DiagramInqWire:
+		opt.Format = inqwire.Map
+	}
+	return opt
 }
 
 // widthOf is a width attribute in points: a share of room ("60%") or a
@@ -222,18 +295,7 @@ func Draw(ctx context.Context, b *model.Block, files map[string][]byte, fonts Fo
 		d.Err = err
 		return d
 	}
-	family := cmp(fonts.Family, "sans-serif")
-	m := &measurer{m: metafile.NewTextMeasurer(fonts.Fonts), family: family}
-	opt := inqwire.Options{Measurer: m, DOT: gv.Engine{}, Give: set.Give}
-	switch src.Lang {
-	case model.DiagramDOT:
-		opt.Format = inqwire.DOT
-	case model.DiagramInqWire:
-		opt.Format = inqwire.Map
-	}
-	if set.MinType > 0 {
-		opt.Knobs = map[string]float64{scene.KnobMinType: set.MinType}
-	}
+	opt := options(src, set, fonts)
 	w := d.target(set, room)
 	draw := func(t scene.Target) error {
 		opt.Target = t
@@ -242,25 +304,14 @@ func Draw(ctx context.Context, b *model.Block, files map[string][]byte, fonts Fo
 			return err
 		}
 		d.Result = r
-		d.render(family, room)
+		d.wide, d.tall = r.Size.PrintWidth, r.Size.PrintHeight
 		return nil
 	}
 	if err := draw(d.Target); err != nil {
 		d.Err = err
 		return d
 	}
-	if sc := d.Result.Size.Scale; sc > 1.001 && set.Fit == FitWidth && set.Width == "" && set.Height == 0 {
-		// a diagram scaled into its column (DOT) grows no larger than
-		// its own size unless asked (width=, fit=frame)
-		t := d.Target
-		t.Width = d.Target.Width / sc
-		if err := draw(t); err == nil {
-			d.Target = t
-			d.Frame = append(d.Frame, fmt.Sprintf("drawn at its own size, %s pt of its column's %s pt (it would grow %s times; "+
-				"width= or fit=frame to fill it)", num(t.Width), num(w), num(sc)))
-		}
-	}
-	if room.H > 0 && d.tall > room.H+0.5 && set.Fit != FitFrame {
+	if room.H > 0 && d.tall > room.H+0.5 && set.Fit == FitWidth {
 		// too tall for its column at that width: fitted to the column's
 		// height as well (a narrower drawing, its type kept)
 		t := d.Target
@@ -275,7 +326,16 @@ func Draw(ctx context.Context, b *model.Block, files map[string][]byte, fonts Fo
 				num(was), num(t.Width), num(room.H), num(t.Width), num(room.H)))
 		}
 	}
-	d.SVG = Embed(d.SVG, b, src)
+	if f := d.Result.Fit; f != nil && f.Held == "grow" && set.own() {
+		d.Frame = append(d.Frame, "its own size (width= or fit=frame to fill the column)")
+	}
+	// what is still past the room (a drawing at its own size, fit=
+	// content): shrunk to it, InqWire told (the report, the floor and
+	// text_too_small then speak of it as printed)
+	d.Result.ShrinkTo(room.W, room.H)
+	sz := d.Result.Size
+	d.W, d.H, d.Type = sz.PrintWidth, sz.PrintHeight, sz.Font
+	d.SVG = Embed(sized(svg.Bytes(d.Result.Scene, svg.Options{}), d.W, d.H), b, src)
 	switch {
 	case set.MinType > 0:
 		d.Floor = set.MinType
@@ -316,65 +376,14 @@ func (d *Drawn) target(set Settings, room Room) float64 {
 	return w
 }
 
-// render draws the result as an SVG at its printed size, no larger
-// than the room: the canvas scaled by the result's scale, in points;
-// the drawing's default font made family.
-func (d *Drawn) render(family string, room Room) {
-	s := d.Result.Scene
-	if s.Default.FontFamily == "" || s.Default.FontFamily == label.DefaultFamily {
-		s.Default.FontFamily = family
-	}
-	for k, st := range s.Styles {
-		if st.FontFamily == label.DefaultFamily {
-			st.FontFamily = family
-			s.Styles[k] = st
-		}
-	}
-	data := svg.Bytes(s, svg.Options{})
-	vw, vh := rootSize(data)
-	scale := d.Result.Size.Scale
-	if scale <= 0 {
-		scale = 1
-	}
-	d.W, d.H, d.Type = vw*scale, vh*scale, d.Result.Size.Font
-	d.tall = d.H
-	// the drawing's margin past the target, or a drawing at its own
-	// size: shrunk to the room, its type as printed said
-	// (the SVG's margin round a drawing scaled into its target may take
-	// it past the target: past the room only it shrinks)
-	maxW, maxH := room.W, room.H
-	if maxW > 0 && d.W > maxW+0.01 {
-		d.H *= maxW / d.W
-		d.Type *= maxW / d.W
-		d.W = maxW
-	}
-	if maxH > 0 && d.H > maxH+0.01 {
-		d.W *= maxH / d.H
-		d.Type *= maxH / d.H
-		d.H = maxH
-	}
-	d.SVG = sized(data, d.W, d.H)
-}
-
 var (
 	rootRE   = regexp.MustCompile(`<svg\b[^>]*>`)
 	widthRE  = regexp.MustCompile(`\swidth="([^"]*)"`)
 	heightRE = regexp.MustCompile(`\sheight="([^"]*)"`)
 )
 
-// rootSize is an SVG's root width and height (InqWire's: canvas points).
-func rootSize(data []byte) (w, h float64) {
-	root := rootRE.Find(data)
-	if m := widthRE.FindSubmatch(root); m != nil {
-		w, _ = strconv.ParseFloat(string(m[1]), 64)
-	}
-	if m := heightRE.FindSubmatch(root); m != nil {
-		h, _ = strconv.ParseFloat(string(m[1]), 64)
-	}
-	return w, h
-}
-
-// sized gives an SVG's root its printed width and height in points.
+// sized gives an SVG's root its printed width and height in points
+// (InqWire writes them unitless, which an SVG reader takes as pixels).
 func sized(data []byte, w, h float64) []byte {
 	loc := rootRE.FindIndex(data)
 	if loc == nil {
@@ -391,18 +400,16 @@ func sized(data []byte, w, h float64) []byte {
 func num(f float64) string { return strconv.FormatFloat(float64(int64(f*100+0.5))/100, 'f', -1, 64) }
 
 // measurer is InqWire's text.Measurer over the faces the PDF prints in:
-// a font-family list measured as the SVG reader measures it, InqWire's
-// default family as the document's.
+// a font-family list measured as the SVG reader measures it. InqWire
+// asks for the house font (Options.Family) by name; family is for text
+// that names none at all.
 type measurer struct {
 	m      *metafile.TextMeasurer
 	family string
 }
 
 func (m *measurer) Measure(s string, f text.Font) text.Extent {
-	family := f.Family
-	if family == "" || family == label.DefaultFamily {
-		family = m.family
-	}
+	family := cmp(f.Family, m.family)
 	weight := 400
 	if f.Bold {
 		weight = 700

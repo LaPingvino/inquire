@@ -209,11 +209,13 @@ func TestDiagramContentUnderFloor(t *testing.T) {
 	if d.W > 240.01 || d.Type >= d.Floor {
 		t.Errorf("printed %v wide, type %v, floor %v", d.W, d.Type, d.Floor)
 	}
-	floor := false
+	floors := 0
 	for _, p := range check.DiagramProblems(d, res.Diagrams[0].Address) {
-		floor = floor || p.Code == "diagram.fit_floor" && p.Severity == check.Warning
+		if p.Code == "diagram.fit_floor" && p.Severity == check.Warning {
+			floors++
+		}
 	}
-	if !floor {
-		t.Error("no diagram.fit_floor warning")
+	if floors != 1 {
+		t.Errorf("%d diagram.fit_floor warnings, want 1", floors)
 	}
 }

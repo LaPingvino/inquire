@@ -3,8 +3,11 @@ package diagram
 import (
 	"context"
 	"os"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/LaPingvino/inqwire/scene"
 
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/metafile"
@@ -69,5 +72,95 @@ func TestRestoreRefusesLayers(t *testing.T) {
 		if want := map[bool]int{true: 1, false: 0}[name == "maps/ok.toml"]; n != want {
 			t.Errorf("%s: %d restored, want %d", name, n, want)
 		}
+	}
+}
+
+func dotBlock(text string, kv ...model.KV) *model.Block {
+	return &model.Block{Kind: model.Diagram, Lang: "dot", Text: text, Attr: model.Attr{KV: kv}}
+}
+
+// The SVG's root is the printed size InqWire reports (its margin
+// included), not the canvas times the scale again.
+func TestDrawPrintSize(t *testing.T) {
+	b := dotBlock(string(fixture(t, "flow.dot")), model.KV{Key: "width", Value: "60%"})
+	d := Draw(context.Background(), b, nil, Fonts{}, Room{W: 300, H: 600})
+	if d.Err != nil {
+		t.Fatal(d.Err)
+	}
+	sz := d.Result.Size
+	if sz.Scale > 0.999 && sz.Scale < 1.001 {
+		t.Fatalf("scale %v: the test needs a scaled diagram", sz.Scale)
+	}
+	if d.W != sz.PrintWidth || d.H != sz.PrintHeight {
+		t.Errorf("printed %v × %v, InqWire's print size %v × %v", d.W, d.H, sz.PrintWidth, sz.PrintHeight)
+	}
+	v, err := metafile.DecodeSVG(d.SVG)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w, h := v.W, v.H; w < d.W-0.02 || w > d.W+0.02 || h < d.H-0.02 || h > d.H+0.02 {
+		t.Errorf("the SVG is %v × %v pt, printed %v × %v", w, h, d.W, d.H)
+	}
+}
+
+// margin= is InqWire's fit.margin (0 allowed), reflow=false its
+// fit.reflow = 0; a diagram kept at its own size has fit.grow = 1.
+func TestDrawAttributes(t *testing.T) {
+	chain := "digraph { rankdir=LR; a -> b -> c -> d -> e -> f -> g -> h -> i -> j -> k -> l }"
+	ctx := context.Background()
+	for _, c := range []struct {
+		kv     []model.KV
+		margin float64
+		reflow bool
+	}{
+		{nil, 4, true},
+		{[]model.KV{{Key: "margin", Value: "0"}}, 0, true},
+		{[]model.KV{{Key: "margin", Value: "10pt"}, {Key: "reflow", Value: "false"}}, 10, false},
+	} {
+		d := Draw(ctx, dotBlock(chain, c.kv...), nil, Fonts{}, Room{W: 200, H: 600})
+		if d.Err != nil {
+			t.Fatal(d.Err)
+		}
+		s := d.Result.Scene
+		if m := s.Knob(scene.KnobMargin); m != c.margin {
+			t.Errorf("%v: margin %v, want %v", c.kv, m, c.margin)
+		}
+		if got := d.Result.Fit.Reflow != ""; got != c.reflow {
+			t.Errorf("%v: reflowed %q, want %v", c.kv, d.Result.Fit.Reflow, c.reflow)
+		}
+		if g := s.Knob(scene.KnobGrow); g != 1 {
+			t.Errorf("%v: fit.grow %v, want 1 (its own size)", c.kv, g)
+		}
+	}
+	d := Draw(ctx, dotBlock(chain, model.KV{Key: "width", Value: "100%"}), nil, Fonts{}, Room{W: 200, H: 600})
+	if g := d.Result.Scene.Knob(scene.KnobGrow); g == 1 {
+		t.Error("width= asked for the column, yet it is kept at its own size")
+	}
+	if _, err := SettingsOf(dotBlock(chain, model.KV{Key: "reflow", Value: "maybe"})); err == nil {
+		t.Error("reflow=maybe read")
+	}
+	if _, err := SettingsOf(dotBlock(chain, model.KV{Key: "margin", Value: "-2pt"})); err == nil {
+		t.Error("margin=-2pt read")
+	}
+}
+
+// The fit note says InqWire's report once (its print size, its host
+// scale) and the frame; a drawing shrunk to its room says the shrink.
+func TestFitNote(t *testing.T) {
+	b := &model.Block{Kind: model.Diagram, Lang: "inqwire", Text: "[map]\nwidth = 900\nheight = 300\n[station.a]\nname = \"Alpha\"\n" +
+		"at = [9.70, 47.55]\n[station.b]\nname = \"Beta\"\nat = [9.80, 47.56]\n[line.r]\nname = \"Red\"\ncolour = \"#E2001A\"\n" +
+		"stations = [\"a\", \"b\"]\n", Attr: model.Attr{KV: []model.KV{{Key: "fit", Value: "content"}}}}
+	d := Draw(context.Background(), b, nil, Fonts{}, Room{W: 450, H: 600})
+	if d.Err != nil {
+		t.Fatal(d.Err)
+	}
+	note := d.FitNote()
+	for _, want := range []string{"scaled 0.5 by the host", "prints 450 × 150 pt", "frame: 450 pt wide, as given"} {
+		if !strings.Contains(note, want) {
+			t.Errorf("no %q in %q", want, note)
+		}
+	}
+	if n := strings.Count(note, "prints"); n != 1 {
+		t.Errorf("the print size said %d times: %q", n, note)
 	}
 }
