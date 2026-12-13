@@ -5,6 +5,8 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-13
+
 ### Added
 
 - **Area maps** (InqWire 0.12.0: regions from GeoJSON, groups, values and a scale, labelled
