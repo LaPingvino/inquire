@@ -39,6 +39,24 @@ func HouseSheetProblems(name string, files map[string][]byte) []Problem {
 		Message: "style " + sh.Name + ": every diagram it would style is drawn without it: " + diagram.SheetMessage(sh.Err)}}
 }
 
+// sheetProblem says a diagram's sheet that cannot be used: a file the
+// bundle lacks (missing_asset), else diagram_style for the block's own
+// and diagram.style_unresolved (InqWire's) for its spec's, with where in
+// the sheet it does not read.
+func sheetProblem(sh diagram.Sheet, addr string) Problem {
+	var missing *diagram.NoFileError
+	if errors.As(sh.Err, &missing) {
+		return Problem{Severity: Error, Code: "missing_asset", Address: addr,
+			Message: "diagram style sheet " + missing.Name + " is not in the bundle"}
+	}
+	code := CodeDiagramStyle
+	if sh.From == diagram.SheetSpec {
+		code = DiagramPrefix + iwcheck.CodeStyleUnresolved
+	}
+	return Problem{Severity: Error, Code: code, Address: addr,
+		Message: "style " + sh.Name + " (" + sh.From + "), drawn without it: " + diagram.SheetMessage(sh.Err)}
+}
+
 // DiagramProblems are what check says of a drawn diagram at address addr:
 // InqWire's problems and failed assertions under their codes (each
 // with what it is about), and the fit note, always: size class,
@@ -60,16 +78,14 @@ func DiagramProblems(d *diagram.Drawn, addr string) []Problem {
 	}
 	var ps []Problem
 	var missing *diagram.NoFileError
+	// a sheet file the bundle follows that it lacks is said by Run, as
+	// is the house sheet's error (once)
+	runSays := errors.As(d.Sheet.Err, &missing) && d.Sheet.Listed || d.Sheet.From == diagram.SheetDoc
 	switch sh := d.Sheet; {
-	case sh.Err == nil, sh.From == diagram.SheetDoc: // (the house sheet's is said once, by Run)
-	case errors.As(sh.Err, &missing):
-		if !sh.Listed { // (else Run says it, with the bundle's files)
-			ps = append(ps, Problem{Severity: Error, Code: "missing_asset", Address: addr,
-				Message: "diagram style sheet " + missing.Name + " is not in the bundle"})
-		}
+	case sh.Err == nil, runSays:
+	case sh.From == diagram.SheetSpec: // InqWire's style_unresolved, below
 	default:
-		ps = append(ps, Problem{Severity: Error, Code: CodeDiagramStyle, Address: addr,
-			Message: "style " + sh.Name + " (" + sh.From + "), drawn without it: " + diagram.SheetMessage(sh.Err)})
+		ps = append(ps, sheetProblem(sh, addr))
 	}
 	fitSaid := false
 	for _, p := range d.Result.Problems {
@@ -77,8 +93,16 @@ func DiagramProblems(d *diagram.Drawn, addr string) []Problem {
 		if p.Subject != "" {
 			msg = p.Subject + ": " + msg
 		}
-		if p.Code == iwcheck.CodeFit {
+		switch p.Code {
+		case iwcheck.CodeFit:
 			msg, fitSaid = d.FitNote(), true
+		case iwcheck.CodeStyleUnresolved: // the spec's own sheet, said with its place
+			if sh := d.Sheet; sh.Err != nil {
+				if !runSays {
+					ps = append(ps, sheetProblem(sh, addr))
+				}
+				continue
+			}
 		}
 		ps = append(ps, Problem{Severity: p.Severity, Code: DiagramPrefix + p.Code, Address: addr, Message: msg})
 	}

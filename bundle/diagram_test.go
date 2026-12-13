@@ -137,3 +137,30 @@ func TestDiagramSheetsTravel(t *testing.T) {
 		t.Errorf("read back from .md: %q %v", back.Meta.DiagramStyle, err)
 	}
 }
+
+// A sheet file's extends is relative to its folder, then from the top
+// (InqWire's rule): the files listed are those found, and one name, as
+// InqWire first tried it, for a file that is nowhere.
+func TestSheetFilesExtends(t *testing.T) {
+	files := map[string][]byte{
+		"styles/near.toml":  []byte("[style]\nextends = \"house.toml\"\n"),
+		"styles/house.toml": []byte("[style]\nname = \"house\"\n"),
+		"styles/top.toml":   []byte("[style]\nextends = \"common.toml\"\n"),
+		"common.toml":       []byte("[style]\nname = \"common\"\n"),
+		"styles/root.toml":  []byte("[style]\nextends = \"/common.toml\"\n"),
+		"styles/lost.toml":  []byte("[style]\nextends = \"gone.toml\"\n"),
+	}
+	read := func(n string) ([]byte, bool) { data, ok := files[n]; return data, ok }
+	for name, want := range map[string][]string{
+		"styles/near.toml": {"styles/near.toml", "styles/house.toml"},
+		"styles/top.toml":  {"styles/top.toml", "common.toml"},
+		"styles/root.toml": {"styles/root.toml", "common.toml"},
+		"styles/lost.toml": {"styles/lost.toml", "styles/gone.toml"},
+		"nowhere.toml":     {"nowhere.toml"},
+		"pocket-guide":     nil,
+	} {
+		if got := SheetFiles(name, read); !slices.Equal(got, want) {
+			t.Errorf("%s: %q, want %q", name, got, want)
+		}
+	}
+}

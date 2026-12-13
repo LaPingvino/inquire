@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LaPingvino/inqwire"
 	iwstyle "github.com/LaPingvino/inqwire/style"
 
 	"github.com/LaPingvino/inquire/bundle"
@@ -64,6 +65,9 @@ func TestSheetPrecedence(t *testing.T) {
 				if !slices.Contains(got, a) {
 					t.Errorf("no outcome for %q among %q", a, got)
 				}
+			}
+			if want := map[string]string{SheetBlock: inqwire.SheetHost, SheetSpec: inqwire.SheetSpec, SheetDoc: inqwire.SheetDefault}[c.from]; d.Result.Sheet.From != want {
+				t.Errorf("InqWire drew it in its %q sheet, want %q", d.Result.Sheet.From, want)
 			}
 			if c.sheet != "" && !strings.Contains(d.FitNote(), "style: "+c.sheet+" ("+c.from+")") {
 				t.Errorf("the fit note does not say the sheet: %s", d.FitNote())
@@ -206,8 +210,8 @@ func TestSheetErrors(t *testing.T) {
 		{"nowhere.toml", ErrNoFile, nil},
 		{"chained.toml", ErrNoFile, nil},
 		{"pocket", iwstyle.ErrUnknown, []string{"pocket-guide", "schematic"}},
-		{"bad.toml", nil, []string{"bad.toml, at rule.station.marker", "wants one of"}},
-		{"broken.toml", nil, []string{"broken.toml"}},
+		{"bad.toml", nil, []string{"bad.toml, line 4, column 1, at rule.station.marker: wants one of"}},
+		{"broken.toml", nil, []string{"broken.toml, line 1, column "}},
 	} {
 		d := Draw(ctx, mapBlock(string(fixture(t, "harbour.toml")), kv("style", c.style)), Doc{Files: files}, Room{W: 300, H: 600})
 		if d.Err != nil || d.Result == nil {
@@ -244,5 +248,33 @@ func TestSheetFont(t *testing.T) {
 	d = Draw(ctx, dotBlock("digraph { a -> b }", kv("style", "pocket-guide")), doc, Room{W: 300, H: 300})
 	if d.Err != nil || !strings.Contains(string(d.SVG), "House Face") {
 		t.Errorf("pocket-guide: not in the document's face (%v)", d.Err)
+	}
+}
+
+// A sheet the spec names that cannot be used is InqWire's to say
+// (style_unresolved): the diagram is drawn in none, never the house
+// sheet, and the place where the sheet does not read is said.
+func TestSpecSheetUnresolved(t *testing.T) {
+	ctx := context.Background()
+	harbour := strings.Replace(string(fixture(t, "harbour.toml")), "[map]\n", "[map]\nstyle = \"styles/odd.toml\"\n", 1)
+	files := map[string][]byte{"styles/odd.toml": []byte("[style]\nname = \"odd\"\n\n[rule.station]\nmarker = \"star\"\n")}
+	d := Draw(ctx, mapBlock(harbour), Doc{Files: files, Style: "pocket-guide"}, Room{W: 300, H: 600})
+	if d.Err != nil {
+		t.Fatal(d.Err)
+	}
+	if d.Sheet.From != SheetSpec || d.Sheet.Name != "styles/odd.toml" || d.Sheet.Err == nil || d.Result.Sheet.Sheet != nil {
+		t.Fatalf("sheet %+v, InqWire's %+v", d.Sheet, d.Result.Sheet)
+	}
+	if msg := SheetMessage(d.Sheet.Err); !strings.Contains(msg, "styles/odd.toml, line 5, column 1, at rule.station.marker") {
+		t.Errorf("said %q", msg)
+	}
+	n := 0
+	for _, p := range d.Result.Problems {
+		if p.Code == "style_unresolved" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("InqWire said style_unresolved %d times", n)
 	}
 }

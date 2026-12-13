@@ -3,13 +3,12 @@ package diagram
 import (
 	"context"
 	"fmt"
-	"strings"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/LaPingvino/inqwire"
-	"github.com/LaPingvino/inqwire/scene"
 
 	"github.com/LaPingvino/inquire/model"
 )
@@ -232,31 +231,55 @@ func (c *Cache) draw(ctx context.Context, key, b *model.Block, doc Doc, room Roo
 
 // Ask is what a diagram block needs of a column w points wide
 // (inqwire.Ask, the column's width as the target, its size class and
-// settings as Draw gives them), once a block and width.
+// settings as Draw gives them), once a block and width. A drawing of the
+// block for that width already made is InqWire's prior (it draws that
+// width no more); the search takes all of InqWire's workers, since the
+// laying out waits for it.
 func (c *Cache) Ask(ctx context.Context, b *model.Block, doc Doc, w float64) (*inqwire.Needs, error) {
 	if c == nil {
-		return Ask(ctx, b, doc, w)
+		return Ask(ctx, b, doc, w, inqwire.AskOptions{})
 	}
-	return c.ask(ctx, b, b, doc, w)
+	return c.ask(ctx, b, b, doc, w, 0)
 }
 
-// ask is Ask of b kept as key's.
-func (c *Cache) ask(ctx context.Context, key, b *model.Block, doc Doc, w float64) (*inqwire.Needs, error) {
+// ask is Ask of b kept as key's, on workers of InqWire's (0: all).
+func (c *Cache) ask(ctx context.Context, key, b *model.Block, doc Doc, w float64, workers int) (*inqwire.Needs, error) {
 	a := once(c, &c.needs, askKey{key, w}, func() asked {
-		n, err := Ask(ctx, b, doc, w)
+		n, err := Ask(ctx, b, doc, w, inqwire.AskOptions{Prior: c.prior(key, w), Workers: workers})
 		return asked{n, err}
 	})
 	return a.n, a.err
 }
 
+// prior is a drawing of key's made for a room w wide (any height: a
+// diagram fitted to its width is drawn for the width alone), nil for
+// none made yet.
+func (c *Cache) prior(key *model.Block, w float64) *inqwire.Result {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for k, e := range c.drawn {
+		if k.b != key || k.w != w {
+			continue
+		}
+		select {
+		case <-e.done:
+			if e.v.asked != nil {
+				return e.v.asked
+			}
+		default:
+		}
+	}
+	return nil
+}
+
 // Ahead starts, once a cache, what the laying out of a document's flow
-// will most likely ask of its maps (docs/DIAGRAMS.md, "Cost"): each map
-// block's drawing for a fresh column (room) and, with needs, for one
-// that gives way there, what it needs of the column's width; in the
-// document's order, on up to workers goroutines (0 or 1: none). Each is what Draw and Ask would make when asked, so
-// the outcome is the same, sooner. DOT diagrams are left to be drawn
-// when asked: Graphviz takes one at a time anyway. Stop ends what has
-// not begun.
+// will most likely ask of its diagrams (docs/DIAGRAMS.md, "Cost"): each
+// diagram block's drawing for a fresh column (room) and, with needs, for
+// one that gives way there, what it needs of the column's width; in the
+// document's order, on up to workers goroutines (0 or 1: none), each Ask
+// on one (aheadAskWorkers). Each is what Draw and Ask would make when
+// asked, so the outcome is the same, sooner (InqWire takes Graphviz one
+// call at a time itself). Stop ends what has not begun.
 func (c *Cache) Ahead(ctx context.Context, blocks []*model.Block, doc Doc, room Room, needs bool, workers int) {
 	if c == nil || workers < 2 {
 		return
@@ -278,7 +301,7 @@ func (c *Cache) Ahead(ctx context.Context, blocks []*model.Block, doc Doc, room 
 	type job struct{ key, b *model.Block }
 	var todo []job
 	for _, b := range blocks {
-		if isMap(b, doc.Files) {
+		if b.Kind == model.Diagram {
 			todo = append(todo, job{b, copyBlock(b)})
 		}
 	}
@@ -288,7 +311,7 @@ func (c *Cache) Ahead(ctx context.Context, blocks []*model.Block, doc Doc, room 
 		// there (Settle asks that of every diagram that gives)
 		jobs = append(jobs, func() {
 			if d := c.draw(ctx, m.key, m.b, doc, room); needs && d.Err == nil && !d.given() {
-				_, _ = c.ask(ctx, m.key, m.b, doc, room.W)
+				_, _ = c.ask(ctx, m.key, m.b, doc, room.W, aheadAskWorkers)
 			}
 		})
 	}
@@ -311,6 +334,10 @@ func (c *Cache) Ahead(ctx context.Context, blocks []*model.Block, doc Doc, room 
 		}()
 	}
 }
+
+// aheadAskWorkers is how many widths an Ask made ahead draws at once:
+// one, as Ahead's own goroutines are the pool (InqWire's Workers).
+var aheadAskWorkers = 1
 
 // Stop ends what Ahead has not begun (a drawing being made is
 // finished); a laying out that asks for one later makes it then.
@@ -337,36 +364,20 @@ func copyBlock(b *model.Block) *model.Block {
 		Classes: slices.Clone(b.Attr.Classes), KV: slices.Clone(b.Attr.KV)}}
 }
 
-// isMap reports whether a diagram block is in InqWire's map language
-// (drawn in Go, safe to draw beside others).
-func isMap(b *model.Block, files map[string][]byte) bool {
-	if b.Kind != model.Diagram {
-		return false
-	}
-	src, err := SourceOf(b, files)
-	return err == nil && src.Lang == model.DiagramInqWire
-}
-
 // Ask is what a diagram block needs of a column w points wide:
-// inqwire.Ask with the column's width as the target (its width= share
-// of it when it sets one), in its size class, with its settings and
-// sheet.
-func Ask(ctx context.Context, b *model.Block, doc Doc, w float64) (*inqwire.Needs, error) {
+// inqwire.Ask with the target Draw gives it in that column (its width=
+// share of it when it sets one; its size class), with its settings and
+// sheet; ao tunes the search (Prior: a Result of Draw for the same
+// target, which InqWire ignores when it is not; Workers).
+func Ask(ctx context.Context, b *model.Block, doc Doc, w float64, ao inqwire.AskOptions) (*inqwire.Needs, error) {
 	p, err := prepare(ctx, b, doc)
 	if err != nil {
 		return nil, err
 	}
-	if p.set.Width != "" {
-		if asked, err := widthOf(p.set.Width, w); err == nil && asked < w {
-			w = asked
-		}
-	}
+	var d Drawn
+	d.target(p.set, Room{W: w})
 	opt := p.opt
-	opt.Target = scene.Target{Width: w, Class: p.set.Class}
-	if opt.Format != inqwire.Map {
-		dotMu.Lock()
-		defer dotMu.Unlock()
-	}
+	opt.Target, opt.Ask = d.Target, ao
 	return inqwire.Ask(ctx, p.src.Data, opt)
 }
 
@@ -410,8 +421,8 @@ func settingsOf(ctx context.Context, b *model.Block, doc Doc) (Settings, error) 
 
 // settler is one negotiation.
 type settler struct {
-	ctx   context.Context
-	c     *Cache
+	ctx context.Context
+	c   *Cache
 	b   *model.Block
 	doc Doc
 	o   Offer

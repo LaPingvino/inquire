@@ -1,14 +1,20 @@
 package diagram
 
 import (
+	"bytes"
 	"context"
 	"os"
+	"reflect"
 	"regexp"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/LaPingvino/inqwire"
 	"github.com/LaPingvino/inqwire/scene"
+	"github.com/LaPingvino/inqwire/text"
 
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/metafile"
@@ -262,6 +268,136 @@ func TestDrawHouseFont(t *testing.T) {
 	for _, f := range fams {
 		if !strings.Contains(string(f[1]), "House Face") {
 			t.Errorf("text in %q", f[1])
+		}
+	}
+}
+
+// Graphviz is InqWire's to lock: DOT diagrams drawn from many goroutines
+// at once each draw as drawn alone.
+func TestDrawDOTConcurrent(t *testing.T) {
+	ctx := context.Background()
+	b := dotBlock(string(fixture(t, "flow.dot")))
+	want := Draw(ctx, b, Doc{}, Room{W: 300, H: 600})
+	if want.Err != nil {
+		t.Fatal(want.Err)
+	}
+	got := make([]*Drawn, 8)
+	var wg sync.WaitGroup
+	for i := range got {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			got[i] = Draw(ctx, b, Doc{}, Room{W: 300, H: 600})
+		}()
+	}
+	wg.Wait()
+	for i, d := range got {
+		if d.Err != nil || !bytes.Equal(d.SVG, want.SVG) {
+			t.Errorf("drawing %d: %v, drawn otherwise", i, d.Err)
+		}
+	}
+}
+
+// The measurer is measured from several goroutines at once (InqWire's
+// Ask draws widths side by side): each answer is the one alone.
+func TestMeasurerConcurrent(t *testing.T) {
+	m := newMeasurer(nil, "sans-serif")
+	f := text.Font{Family: "serif", Size: 9}
+	want := m.Measure("Cais do Sodré", f)
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range 50 {
+				if got := m.Measure("Cais do Sodré", f); got != want {
+					t.Errorf("measured %+v, alone %+v", got, want)
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
+}
+
+// countingMeasurer counts what it measures.
+type countingMeasurer struct {
+	text.Measurer
+	n *atomic.Int64
+}
+
+func (c countingMeasurer) Measure(s string, f text.Font) text.Extent {
+	c.n.Add(1)
+	return c.Measurer.Measure(s, f)
+}
+
+// Ask takes the drawing Draw made for the column's width as its prior
+// (a room of any height: fitted to its width, a map is drawn for the
+// width alone), measuring less than without it, and answers the same.
+func TestAskPrior(t *testing.T) {
+	ctx := context.Background()
+	var n atomic.Int64
+	was := newMeasurer
+	newMeasurer = func(fonts metafile.Fonts, family string) text.Measurer {
+		return countingMeasurer{was(fonts, family), &n}
+	}
+	defer func() { newMeasurer = was }()
+	b := mapBlock(string(fixture(t, "harbour.toml")), kv("size", "pocket"))
+	measured := func(c *Cache, draw bool) (*inqwire.Needs, int64) {
+		t.Helper()
+		if draw {
+			if d := c.Draw(ctx, b, Doc{}, Room{W: 160, H: 900}); d.Err != nil {
+				t.Fatal(d.Err)
+			}
+		}
+		n.Store(0)
+		needs, err := c.Ask(ctx, b, Doc{}, 160)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return needs, n.Load()
+	}
+	cold, coldN := measured(&Cache{}, false)
+	warm, warmN := measured(&Cache{}, true)
+	if warmN >= coldN {
+		t.Errorf("measured %d times with the drawing as prior, %d without: not used", warmN, coldN)
+	}
+	if !reflect.DeepEqual(cold.Steps, warm.Steps) {
+		t.Errorf("needs with a prior %+v, without %+v", warm.Steps, cold.Steps)
+	}
+}
+
+// The block's fit= is InqWire's (Options.Fit) and the sheet is handed
+// as it is: a map too tall for its column at its width is fitted to the
+// column's height as a frame, whether its width fit is the default, the
+// block's or its sheet's; height= is the most it may take.
+func TestDrawTallWidthFit(t *testing.T) {
+	ctx := context.Background()
+	files := map[string][]byte{"width.toml": []byte("[style]\nname = \"w\"\n[style.fit]\nfit = \"width\"\n")}
+	chain := "digraph { a -> b -> c -> d -> e -> f -> g -> h }"
+	for _, c := range []struct {
+		name string
+		b    *model.Block
+		room Room
+		most float64
+	}{
+		{"default", dotBlock(chain), Room{W: 200, H: 120}, 120},
+		{"block", dotBlock(chain, kv("fit", "width")), Room{W: 200, H: 120}, 120},
+		{"sheet", dotBlock(chain, kv("style", "width.toml")), Room{W: 200, H: 120}, 120},
+		{"height=", dotBlock(chain, kv("height", "90pt")), Room{W: 200, H: 600}, 90},
+	} {
+		d := Draw(ctx, c.b, Doc{Files: files}, c.room)
+		if d.Err != nil {
+			t.Fatalf("%s: %v", c.name, d.Err)
+		}
+		if d.Target.Height != c.most || d.H > c.most+0.5 || d.Result.Sheet.Fit != FitFrame {
+			t.Errorf("%s: target %+v, prints %v tall, fit %q: want fitted to %v pt", c.name, d.Target, d.H, d.Result.Sheet.Fit, c.most)
+		}
+		if !strings.Contains(d.FitNote(), "fitted to 200 × "+num(c.most)+" pt") {
+			t.Errorf("%s: %s", c.name, d.FitNote())
+		}
+		if sh := d.Sheet.Sheet; sh != nil && sh.Fit.Fit != FitWidth {
+			t.Errorf("%s: the sheet's fit changed to %q", c.name, sh.Fit.Fit)
 		}
 	}
 }

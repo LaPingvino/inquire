@@ -3,37 +3,43 @@ package diagram
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path"
 	"strings"
-	"sync"
 
-	"github.com/LaPingvino/inqwire/gv"
-	"github.com/LaPingvino/inqwire/maplang"
+	"github.com/LaPingvino/inqwire"
 	iwstyle "github.com/LaPingvino/inqwire/style"
 
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/model"
 )
 
-// Style sheets (InqWire's docs/STYLES.md; docs/DIAGRAMS.md): a diagram
-// is drawn in one sheet, the first of
+// Style sheets (InqWire's docs/STYLES.md, "Which sheet"; docs/
+// DIAGRAMS.md): a diagram is drawn in one sheet, the first of
 //
 //  1. the block's own, style= (a sheet InqWire ships by name, or a
-//     .toml file in the bundle);
-//  2. the one its spec names itself ([map] style, a DOT graph's style);
-//  3. the document's house sheet (meta's diagram-style).
+//     .toml file in the bundle): InqWire's host sheet (Options.Style);
+//  2. the one its spec names itself ([map] style, a DOT graph's style),
+//     which InqWire finds through the bundle's files (Options.Lookup);
+//  3. the document's house sheet (meta's diagram-style): InqWire's
+//     default (Options.DefaultStyle), used only when the spec names
+//     none.
 //
-// InQuire resolves it and hands it to InqWire (Options.Style), so the
-// order is InQuire's. A sheet's fit ([style.fit] fit) is the block's
-// when the block names none; InqWire is handed the sheet without it, so
-// the block's own fit= always wins.
+// InQuire resolves the names it gives (style=, the house sheet) and
+// InqWire chooses (inqwire.SheetFor), so InQuire reads no spec for its
+// sheet. A sheet's fit ([style.fit] fit) is the block's when the block
+// names none; the block's own fit= wins (Options.Fit).
 
-// Where a diagram's sheet comes from (Sheet.From).
+// Where a diagram's sheet comes from (Sheet.From), as the fit note says
+// it: InqWire's SheetHost, SheetSpec and SheetDefault.
 const (
 	SheetBlock = "style="         // the block's style=
 	SheetSpec  = "its spec's"     // the spec's own [map] style or graph style
 	SheetDoc   = "the document's" // meta's diagram-style
 )
+
+// fromLabel is the fit note's label for InqWire's SheetUse.From.
+var fromLabel = map[string]string{inqwire.SheetHost: SheetBlock, inqwire.SheetSpec: SheetSpec, inqwire.SheetDefault: SheetDoc}
 
 // Sheet is the style sheet a diagram is drawn in: its name as written,
 // where it came from (SheetBlock, SheetSpec, SheetDoc), the sheet, and
@@ -52,10 +58,53 @@ type Sheet struct {
 	files map[string][]byte
 }
 
-// dotMu keeps InqWire's DOT work (Graphviz, compiled to WebAssembly)
-// to one call at a time: Graphviz is not safe for concurrent use, and
-// InqWire does not lock for it.
-var dotMu sync.Mutex
+// none is the sheet InqWire is handed for a block whose style= cannot
+// be used: no rules, so the diagram is drawn without a sheet, never in
+// its spec's or the house sheet unsaid (as InqWire does with a sheet the
+// spec names that it cannot use).
+var none = &iwstyle.Sheet{}
+
+// chooseSheet sets opt's sheets for a block (Style, DefaultStyle,
+// Lookup) and says the sheet InqWire draws it in (inqwire.SheetFor),
+// with the fit it takes ("" none: the target as given). The error is
+// the spec's: it does not read.
+func chooseSheet(ctx context.Context, b *model.Block, src Source, doc Doc, opt *inqwire.Options) (Sheet, string, error) {
+	var host, house Sheet
+	if name := b.Attr.Get("style"); strings.TrimSpace(name) != "" {
+		host = ResolveSheet(name, SheetBlock, doc.Files)
+		opt.Style = host.Sheet
+		if host.Err != nil {
+			opt.Style = none
+		}
+	}
+	if opt.Style == nil {
+		house = ResolveSheet(doc.Style, SheetDoc, doc.Files)
+		opt.DefaultStyle = house.Sheet
+	}
+	read := map[string][]byte{}
+	opt.Lookup = lookup(doc.Files, read)
+	use, err := inqwire.SheetFor(ctx, src.Data, *opt)
+	// what InqWire reads later is read from more than one goroutine
+	// (Ask): not recorded
+	opt.Lookup = lookup(doc.Files, nil)
+	if err != nil {
+		return Sheet{}, "", err
+	}
+	var sh Sheet
+	switch {
+	case use.From == inqwire.SheetHost: // (none when style= cannot be used)
+		sh = host
+	case use.From == inqwire.SheetSpec || use.Err != nil:
+		sh = Sheet{Name: use.Named, Sheet: use.Sheet, Err: use.Err, Listed: src.Lang == model.DiagramInqWire, files: read}
+	default: // the house sheet; one that cannot be used is said all the same, the spec naming none
+		sh = house
+	}
+	sh.From = cmp(fromLabel[use.From], sh.From, SheetSpec)
+	if sh.Name == "" {
+		sh.From = ""
+	}
+	return sh, use.Fit, nil
+}
 
 // lookup is InqWire's sheet lookup over the bundle's files: a name from
 // the bundle's top (style.FSLookup's way), ErrNoFile for one it lacks;
@@ -81,17 +130,6 @@ type NoFileError struct{ Name string }
 func (e *NoFileError) Error() string { return e.Name + ": " + ErrNoFile.Error() }
 func (e *NoFileError) Unwrap() error { return ErrNoFile }
 
-// base is the sheet a diagram is drawn in when the one chosen for it
-// cannot be used: InqWire's own defaults (shipped "base"), handed to
-// InqWire so that it does not look for the spec's own instead.
-var base = func() *iwstyle.Sheet {
-	sh, err := iwstyle.Resolve("base", nil)
-	if err != nil {
-		panic("inqwire ships no base sheet: " + err.Error())
-	}
-	return sh
-}()
-
 // ResolveSheet resolves a sheet by its name among files: a shipped
 // sheet's name, or a .toml file and the files it extends. The files read
 // are kept for the drawing's SVG (Embed).
@@ -105,53 +143,6 @@ func ResolveSheet(name, from string, files map[string][]byte) Sheet {
 		s.Sheet = nil
 	}
 	return s
-}
-
-// sheetOf is the sheet a diagram is drawn in, in the order above.
-func sheetOf(ctx context.Context, b *model.Block, src Source, doc Doc) Sheet {
-	if name := b.Attr.Get("style"); strings.TrimSpace(name) != "" {
-		return ResolveSheet(name, SheetBlock, doc.Files)
-	}
-	if name := specSheet(ctx, src); name != "" {
-		s := ResolveSheet(name, SheetSpec, doc.Files)
-		s.Listed = src.Lang == model.DiagramInqWire
-		return s
-	}
-	return ResolveSheet(doc.Style, SheetDoc, doc.Files)
-}
-
-// specSheet is the sheet a spec names itself, "" for none (or a spec
-// that does not read: Draw says that).
-func specSheet(ctx context.Context, src Source) string {
-	switch src.Lang {
-	case model.DiagramDOT:
-		dotMu.Lock()
-		defer dotMu.Unlock()
-		if s, err := gv.Parse(ctx, src.Data); err == nil {
-			return s.StyleSheet
-		}
-	default:
-		if m, err := maplang.Read(src.Data); err == nil {
-			return m.Scene.StyleSheet
-		}
-	}
-	return ""
-}
-
-// forInqWire is the sheet as InqWire is handed it: without its fit,
-// which InQuire has read as the block's default (InqWire would apply it
-// over the block's own fit=); base for one that cannot be used; nil for
-// none.
-func (s Sheet) forInqWire() *iwstyle.Sheet {
-	if s.Name == "" {
-		return nil
-	}
-	if s.Sheet == nil {
-		return base
-	}
-	cp := *s.Sheet
-	cp.Fit.Fit = ""
-	return &cp
 }
 
 // setsFont reports whether the sheet names the drawing's face: a
@@ -188,15 +179,25 @@ func SheetMessage(err error) string {
 	var se *iwstyle.Error
 	switch {
 	case errors.As(err, &se):
-		where := se.Where
+		var where []string
 		if se.Sheet != "" {
-			where = se.Sheet + ", at " + se.Where
+			where = append(where, se.Sheet)
 		}
-		return "the sheet does not read: " + where + ": " + se.Msg
+		if se.Line > 0 {
+			where = append(where, fmt.Sprintf("line %d, column %d", se.Line, se.Col))
+		}
+		if se.Where != "" {
+			where = append(where, "at "+se.Where)
+		}
+		msg := "the sheet does not read: "
+		if len(where) > 0 {
+			msg += strings.Join(where, ", ") + ": "
+		}
+		return msg + se.Msg
 	case errors.Is(err, iwstyle.ErrUnknown):
-		return err.Error()
+		return strings.TrimPrefix(err.Error(), "inqwire: ")
 	}
-	return strings.Join(strings.Fields(err.Error()), " ")
+	return strings.Join(strings.Fields(strings.TrimPrefix(err.Error(), "inqwire: ")), " ")
 }
 
 // SheetFiles are the sheet files a drawing keeps in its SVG: those its

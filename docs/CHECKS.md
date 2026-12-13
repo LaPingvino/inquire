@@ -150,6 +150,7 @@ assertion written in the spec that does not hold is
 | `diagram.ring_self_touch` | warning | an area's ring has a point on one of its own edges: it comes back along itself and fills a slab or leaves a sliver |
 | `diagram.station_far_out` | warning | a station lies far from all the others (maplang.FarOutFactor times their median spread): a digit off, or another place of the same name |
 | `diagram.station_undefined` | warning | a map line names a station that has no table of its own (a typo?); it was placed between its neighbours |
+| `diagram.style_unresolved` | error | the style sheet the source names could not be used (not shipped, a file the host lacks, or one that does not read): the drawing is drawn without it |
 | `diagram.text_too_small` | warning | as printed, the drawing's text is smaller than its type floor (fit.min-type, else the size class's min-font) |
 | `diagram.water_over_label` | info | a station on land has its name mostly on the water |
 | `diagram.water_over_station` | warning | a station is drawn in the water although its position is on land |

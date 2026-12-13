@@ -65,11 +65,13 @@ func SourceOf(b *model.Block, files map[string][]byte) (Source, error) {
 	return Source{Lang: lang, Data: data, File: name}, nil
 }
 
-func cmp(a, b string) string {
-	if a != "" {
-		return a
+func cmp(vs ...string) string {
+	for _, v := range vs {
+		if v != "" {
+			return v
+		}
 	}
-	return b
+	return ""
 }
 
 // Doc is what the document gives each diagram it draws: its files (the
@@ -127,6 +129,9 @@ type Drawn struct {
 	// wide and tall are its printed size before it was shrunk to the
 	// room (Result.ShrinkTo)
 	wide, tall float64
+	// asked is InqWire's drawing for the target as Ask asks it (Result,
+	// unless it was redrawn to the column's height): Ask's prior
+	asked *inqwire.Result
 	// Sheet is the style sheet it was drawn in (none: the zero Sheet),
 	// with where it came from, or why it could not be used.
 	Sheet Sheet
@@ -269,9 +274,9 @@ type plan struct {
 }
 
 // prepare reads a diagram block for drawing in doc. The error is the
-// block's (its spec missing, an attribute that does not read); a sheet
-// that cannot be used is said in plan.sheet.Err, and the diagram is
-// drawn without it.
+// block's (its spec missing or unreadable, an attribute that does not
+// read); a sheet that cannot be used is said in plan.sheet.Err, and the
+// diagram is drawn without it.
 func prepare(ctx context.Context, b *model.Block, doc Doc) (*plan, error) {
 	src, err := SourceOf(b, doc.Files)
 	if err != nil {
@@ -281,33 +286,32 @@ func prepare(ctx context.Context, b *model.Block, doc Doc) (*plan, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &plan{src: src, set: set, sheet: sheetOf(ctx, b, src, doc)}
-	if p.set.Fit == "" {
-		p.set.Fit = FitWidth
-		if sh := p.sheet.Sheet; sh != nil {
-			switch sh.Fit.Fit {
-			case FitWidth, FitFrame, FitContent:
-				p.set.Fit = sh.Fit.Fit
-			}
-		}
+	p := &plan{src: src, set: set, opt: options(src, doc)}
+	p.opt.Give, p.opt.Fit = set.Give, set.Fit
+	sheet, fit, err := chooseSheet(ctx, b, src, doc, &p.opt)
+	if err != nil {
+		return nil, err
 	}
-	p.opt = options(p.src, p.set, doc)
-	p.opt.Style = p.sheet.forInqWire()
+	p.sheet = sheet
+	// the fit: the block's, else its sheet's (InqWire's choice), else
+	// the column's width; InqWire is told it, the block's winning
+	p.set.Fit = cmp(set.Fit, fit, FitWidth)
+	p.opt.Fit = p.set.Fit
+	p.opt.Knobs = p.set.knobs(p.set.own())
 	if p.sheet.setsFont() {
 		// the sheet names the face: it wins over the document's (still
 		// the measurer's for text that names none)
 		p.opt.Family = ""
 	}
-	p.opt.Lookup = lookup(doc.Files, nil)
 	return p, nil
 }
 
 // options are InqWire's options for a block: its format, the house
-// font, the measurer over the PDF's faces, the give order and knobs.
-func options(src Source, set Settings, doc Doc) inqwire.Options {
+// font, the measurer over the PDF's faces, the give order (knobs, fit
+// and sheets follow from its sheet: prepare).
+func options(src Source, doc Doc) inqwire.Options {
 	family := cmp(doc.Family, "sans-serif")
-	opt := inqwire.Options{Measurer: &measurer{m: metafile.NewTextMeasurer(doc.Fonts), family: family}, DOT: gv.Engine{},
-		Give: set.Give, Family: family, Knobs: set.knobs(set.own())}
+	opt := inqwire.Options{Measurer: newMeasurer(doc.Fonts, family), DOT: gv.Engine{}, Family: family}
 	switch src.Lang {
 	case model.DiagramDOT:
 		opt.Format = inqwire.DOT
@@ -350,7 +354,7 @@ func Draw(ctx context.Context, b *model.Block, doc Doc, room Room) *Drawn {
 	w := d.target(set, room)
 	draw := func(t scene.Target) error {
 		opt.Target = t
-		r, err := drawLocked(ctx, src, opt)
+		r, err := inqwire.Draw(ctx, src.Data, opt)
 		if err != nil {
 			return err
 		}
@@ -362,19 +366,22 @@ func Draw(ctx context.Context, b *model.Block, doc Doc, room Room) *Drawn {
 		d.Err = err
 		return d
 	}
-	if room.H > 0 && d.tall > room.H+0.5 && set.Fit == FitWidth {
-		// too tall for its column at that width: fitted to the column's
-		// height as well (a narrower drawing, its type kept)
-		t := d.Target
-		if t.Width <= 0 {
-			t.Width = w
-		}
-		t.Height = room.H
+	d.asked = d.Result
+	if most := tallest(set, room); most > 0 && d.tall > most+0.5 && set.Fit == FitWidth {
+		// too tall for its column (or its height=) at that width: fitted
+		// to that height as well, as a frame (a narrower drawing, its
+		// type kept)
+		t := scene.Target{Width: w, Height: most, Class: set.Class}
 		was := d.tall
+		opt.Fit = FitFrame
 		if err := draw(t); err == nil {
 			d.Target = t
-			d.Frame = append(d.Frame, fmt.Sprintf("%s pt tall at %s pt wide, its column holds %s pt: fitted to %s × %s pt",
-				num(was), num(t.Width), num(room.H), num(t.Width), num(room.H)))
+			holds := "its column holds"
+			if most < room.H || room.H <= 0 {
+				holds = "its height= is"
+			}
+			d.Frame = append(d.Frame, fmt.Sprintf("%s pt tall at %s pt wide, %s %s pt: fitted to %s × %s pt",
+				num(was), num(t.Width), holds, num(most), num(t.Width), num(most)))
 		}
 	}
 	if f := d.Result.Fit; f != nil && f.Held == "grow" && set.own() {
@@ -399,15 +406,6 @@ func Draw(ctx context.Context, b *model.Block, doc Doc, room Room) *Drawn {
 	return d
 }
 
-// drawLocked is inqwire.Draw, a DOT spec's one at a time (dotMu).
-func drawLocked(ctx context.Context, src Source, opt inqwire.Options) (*inqwire.Result, error) {
-	if opt.Format != inqwire.Map {
-		dotMu.Lock()
-		defer dotMu.Unlock()
-	}
-	return inqwire.Draw(ctx, src.Data, opt)
-}
-
 // target is the box InqWire is asked to fit (Drawn.Target) for the
 // settings and the room, the frame's changes said; and the width.
 func (d *Drawn) target(set Settings, room Room) float64 {
@@ -422,8 +420,8 @@ func (d *Drawn) target(set Settings, room Room) float64 {
 		}
 	}
 	switch set.Fit {
-	case FitWidth:
-		d.Target = scene.Target{Width: w, Height: set.Height, Class: set.Class}
+	case FitWidth: // (its height: tallest)
+		d.Target = scene.Target{Width: w, Class: set.Class}
 	case FitFrame:
 		h := set.Height
 		if h <= 0 {
@@ -434,6 +432,15 @@ func (d *Drawn) target(set Settings, room Room) float64 {
 		d.Target = scene.Target{Class: set.Class}
 	}
 	return w
+}
+
+// tallest is the most height a diagram fitted to its width may take:
+// its height=, else its column's (0: any).
+func tallest(set Settings, room Room) float64 {
+	if set.Height > 0 && (room.H <= 0 || set.Height < room.H) {
+		return set.Height
+	}
+	return room.H
 }
 
 var (
@@ -459,10 +466,17 @@ func sized(data []byte, w, h float64) []byte {
 // most.
 func num(f float64) string { return strconv.FormatFloat(float64(int64(f*100+0.5))/100, 'f', -1, 64) }
 
+// newMeasurer is the measurer a diagram is laid out with (a test counts
+// what it measures).
+var newMeasurer = func(fonts metafile.Fonts, family string) text.Measurer {
+	return &measurer{m: metafile.NewTextMeasurer(fonts), family: family}
+}
+
 // measurer is InqWire's text.Measurer over the faces the PDF prints in:
 // a font-family list measured as the SVG reader measures it. InqWire
 // asks for the house font (Options.Family) by name; family is for text
-// that names none at all.
+// that names none at all. It is safe for concurrent use, as InqWire's
+// Ask draws several widths at once (metafile.TextMeasurer is).
 type measurer struct {
 	m      *metafile.TextMeasurer
 	family string
