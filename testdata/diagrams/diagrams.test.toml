@@ -1,0 +1,47 @@
+# inquire test testdata/diagrams/diagrams.dj
+pages = "1-2"
+
+[check]
+fail-on = "error"
+
+[[diagram]]
+block = "#harbour"
+asserts = ["terminus:red:Docks", "on:blue:Depot"]
+labels-placed = "all"
+max-dropped = 0
+size = "page"
+legend = ["Red line", "Blue line", "Tram", "Ferry", "Night service"]
+no-problems = ["label_unplaced", "station_undefined"]
+
+  [[diagram.node]]
+  id = "docks"
+  name = "Docks"
+  placed = true
+  lines = ["red", "blue"]
+
+  [[diagram.line]]
+  id = "red"
+  stops = ["hill", "central", "market", "docks"]
+
+  [[diagram.group]]
+  id = "central"
+  contains = ["central", "tram-central"]
+
+[[diagram]]
+block = "#flow"
+labels-placed = "all"
+no-problems = ["label_overlap", "fit_floor"]
+
+  [[diagram.edge]]
+  from = "check"
+  to = "report"
+  label = "no"
+
+  [[diagram.group]]
+  id = "cluster_front"
+  title = "Front end"
+  contains = ["read", "parse"]
+
+  [[diagram.label]]
+  text = "Valid?"
+  placed = true

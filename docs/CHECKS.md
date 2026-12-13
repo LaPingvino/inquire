@@ -67,6 +67,79 @@ an error, `--ignore` drops it.
 | `unknown_check_code` | warning | a code in `--error`, `--ignore` or `[check]` that check does not have |
 | `unknown_profile` | warning | a check profile that does not exist |
 | `check_setting` | warning | a `[check]` setting that cannot be read |
+| `diagram_unreadable` | error | a diagram block whose spec does not read (TOML or DOT InqWire cannot read, an attribute such as `width` or `give` that does not read): nothing is drawn, a placeholder box prints. A spec file missing from the bundle is `missing_asset` |
+
+## Diagrams: what InqWire finds
+
+A diagram block (docs/DIAGRAMS.md) is laid out by InqWire for its
+frame when the document is laid out, and what InqWire finds in it is
+said here, at the block's address, beside every other problem. Its codes
+are InqWire's own behind `diagram.` (InqWire's `label_overlap` is
+`diagram.label_overlap`), with InqWire's severity and meaning, so they
+read the same in InqWire's tools and in `inquire check`; `--ignore` and
+`--error` take them as they are (`--ignore diagram.label_dropped`). The
+message starts with what it is about (a label, a node, a line):
+
+```
+warning diagram.line_loops_back #harbour: blue: turns back 158° at Docks (Central → Docks → Depot)
+info diagram.fit #harbour: page, 451.28 × 338.46 pt, scale 1, type 8.5 pt: nothing had to give; prints 451.28 × 338.46 pt; frame: 451.28 pt wide, as given
+```
+
+`diagram.fit` is said for **every** diagram, success included: the size
+class, the box it was fitted to, the scale, the ordinary type size, what
+gave way (`give`), every name left out by name, the size it prints at
+(and its type, if that came out smaller), and how the frame was settled:
+the column's width as given, a `width=` share of it, a width asked wider
+than the column, a drawing kept at its own size rather than grown, a
+drawing too tall for its column fitted to the column's height too.
+`diagram.fit_floor` (a warning) is a diagram that does not fit even with
+everything in its give order given, down to the type floor. An
+assertion written in the spec that does not hold is
+`diagram.assert_failed` (an error).
+
+| Code | Severity | Means |
+|---|---|---|
+| `diagram.area_label_off` | info | an area or feature's name lies mostly off it (a land feature's: on the water), and no area: or water: assertion asks for it; says what took its place |
+| `diagram.assert_failed` | error | an assertion written in the source does not hold |
+| `diagram.assert_invalid` | error | an assertion names something that does not exist or has the wrong arguments |
+| `diagram.assert_unknown` | error | an assertion of a kind InqWire does not know |
+| `diagram.edge_through_label` | warning | an edge or line's centre runs through a label's letters (the space above capitals and under letters without descenders does not count) |
+| `diagram.edge_through_node` | warning | an edge runs through a node that is not one of its ends |
+| `diagram.edge_touches_label` | info | a line's centre misses a label's letters, but its stroke touches them |
+| `diagram.expand_auto` | info | a schematic map without expand has its crowded centre enlarged, because that leaves fewer problems |
+| `diagram.expand_grown` | info | the map's enlarged centre was enlarged further, because that leaves fewer problems |
+| `diagram.fit` | info | a drawing with a target size says how it was fitted: size class, scale, type size, what gave way and every name left out (also when nothing had to give) |
+| `diagram.fit_floor` | warning | even with everything in the give order given, down to the min-type floor, some names find no place |
+| `diagram.geo_swapped` | warning | a station lies far from the others, but with its two numbers swapped it would lie among them |
+| `diagram.junction_off_trunk` | warning | the lines reach a junction only by turning back from the trunk that leads to it |
+| `diagram.label_ambiguous` | warning | a station's name lies as near another station as its own, so it reads as the other's |
+| `diagram.label_clipped` | error | a label runs past the edge of a fixed canvas |
+| `diagram.label_dropped` | info | a label of less than major importance was left out for want of room (a minor stop's name on a crowded map); says what took its place |
+| `diagram.label_far` | warning | a label is far from what it labels |
+| `diagram.label_gap` | warning | two labels are so close that they read as one (less than label.GapEm font sizes apart) |
+| `diagram.label_offset_moved` | info | a name with an offset was placed elsewhere, because at the offset it would collide |
+| `diagram.label_over_node` | warning | a label covers a node it does not belong in |
+| `diagram.label_overflow` | warning | a label is bigger than the node it is drawn inside |
+| `diagram.label_overlap` | error | two labels overlap |
+| `diagram.label_unplaced` | error | the label solver found no free position for a label |
+| `diagram.legend_over_line` | warning | a line or edge runs under the legend |
+| `diagram.legend_overlap` | error | the legend covers a station, a hub or a label |
+| `diagram.line_detour` | warning | a link between two stops is drawn far longer (1.5 times or more) than the straight way between them |
+| `diagram.line_loops_back` | warning | a drawn line turns back on itself at a stop (135° or more) |
+| `diagram.line_low_contrast` | info | a line's colour is hard to see on white (contrast under scene.LowContrast) and it has no casing |
+| `diagram.node_clipped` | error | a node lies past the edge of a fixed canvas |
+| `diagram.node_overlap` | warning | two nodes overlap |
+| `diagram.not_laid_out` | error | the scene has nodes without positions; geometric checks were skipped |
+| `diagram.position_untangled` | warning | a line doubled back in the given positions; the schematic layout moved a stop on along the line (check the coordinates or the stop order) |
+| `diagram.ring_covers_stations` | warning | a water ring holds most of the stations: it is likely closed along the wrong shore |
+| `diagram.ring_degenerate` | error | an area's ring has fewer than three distinct points or encloses no area |
+| `diagram.ring_self_cross` | warning | an area's ring crosses itself (a figure eight), so part of it is filled inside out |
+| `diagram.ring_self_touch` | warning | an area's ring has a point on one of its own edges: it comes back along itself and fills a slab or leaves a sliver |
+| `diagram.station_far_out` | warning | a station lies far from all the others (maplang.FarOutFactor times their median spread): a digit off, or another place of the same name |
+| `diagram.station_undefined` | warning | a map line names a station that has no table of its own (a typo?); it was placed between its neighbours |
+| `diagram.text_too_small` | warning | scaled into its target size, the drawing's text prints smaller than the size class allows (scene.ClassSpec.MinFont) |
+| `diagram.water_over_label` | info | a station on land has its name mostly on the water |
+| `diagram.water_over_station` | warning | a station is drawn in the water although its position is on land |
 
 ## Layout: what laying out did
 
@@ -270,3 +343,58 @@ line was laid out in: the page's margins (`mirror-margins` and `gutter`
 taken in), or a master's frames together; notes, floating frames and
 running heads, which stand outside it by design, are not held to it. A document's `[check]` (`ignore`, `error`, `min-fill`,
 `sparse-pages`) applies as in `check`.
+
+### Diagrams in `inquire test`
+
+A `[[diagram]]` table tests a diagram block as it was laid out in its
+frame, in the general terms of InqWire's result: nodes, edges, groups
+and labels, with a map's lines and stops as one case of them. Every
+assertion the diagram's own spec holds is an outcome too, by its source
+text (`ok   diagram #harbour: assert terminus:red:Docks`).
+
+```toml
+[[diagram]]
+block = "#harbour"            # the diagram: "#id", or its address as check gives it
+asserts = ["terminus:red:Docks", "not-via:red:Ferry Pier"]   # more, in InqWire's language,
+                              # run on the drawing as laid out (the spec is not edited)
+labels-placed = "all"         # every label has a place (none left out); or a number: at least
+max-dropped = 0               # names fitting may leave out, at most
+size = "page"                 # the size class it was drawn for: pocket, page, poster
+min-type = 6                  # its ordinary type prints at least this (points)
+legend = ["Red line", "Blue line"]          # the legend's entries, in order
+problems = ["line_loops_back"]              # codes it must have (diagram. may be left off)
+no-problems = ["label_unplaced", "fit_floor"]   # codes it must not have
+
+  [[diagram.node]]            # a node (a station, a box, a state) by its id
+  id = "docks"
+  name = "Docks"              # the text beside or in it
+  placed = true               # its label has a place
+  lines = ["red", "blue"]     # lines it is on (others may be too)
+  groups = ["central"]        # groups it is in
+
+  [[diagram.label]]           # a label by its text
+  text = "Halfway"
+  placed = true               # or dropped = true (left out for want of room)
+  side = "e"                  # the compass side of its anchor it sits on
+  leader = false              # set off with a leader line
+  owner = "node halfway"      # what it belongs to
+
+  [[diagram.edge]]            # an edge, by the ids of its ends
+  from = "check"
+  to = "report"
+  label = "no"                # its label's text
+  line = ""                   # the line it is a piece of
+
+  [[diagram.group]]           # a group (a cluster, a hub, a box) by its id
+  id = "cluster_front"
+  title = "Front end"
+  contains = ["read", "parse"]
+
+  [[diagram.line]]            # a line (a metro line, a DOT line= chain) by its id
+  id = "red"
+  stops = ["hill", "central", "market", "docks"]   # in drawn order, exactly
+  listed = true               # the legend lists it
+```
+
+testdata/diagrams/diagrams.dj and diagrams.test.toml beside it are a
+worked example: a map from a file and a DOT diagram.

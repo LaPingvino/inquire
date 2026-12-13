@@ -587,6 +587,9 @@ func (p *pdfWriter) pic(img *Image) *pic {
 	if img.Data != nil {
 		key = fmt.Sprintf("%p", img)
 	}
+	if img.Make != nil { // drawn anew for each room
+		key = fmt.Sprintf("%p %d %g %g", img, len(img.Data), img.W, img.H)
+	}
 	if pc, ok := p.pics[key]; ok {
 		return pc
 	}
@@ -3052,6 +3055,14 @@ func (p *pdfWriter) picture(img *Image, spans []Span, left float64) {
 		if s.Image == img {
 			href = s.Link
 		}
+	}
+	if img.Make != nil { // drawn for its room: the column's width, its height under the caption
+		capH := 0.0
+		if caption != "" {
+			capH = float64(len(p.lines(p.pieces([]Span{{Text: caption}}, capSt), width)))*noteSize*leading + 4
+		}
+		most := max(0, p.bottom-p.top-p.footHeight(p.foot)-capH)
+		img.Data, img.W, img.H = img.Make(p.svgFonts(), width, most)
 	}
 	pc := p.pic(img)
 	if pc.err != nil { // its alt text and where it is, a figure described

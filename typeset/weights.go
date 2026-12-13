@@ -159,17 +159,23 @@ func (p *pdfWriter) faceUsed(face, style string) {
 // face of that kind: its text's if the text's is of it
 // (metafile.FaceKind), its code's (Courier Badi) for monospace; else
 // metafile finds one of the computer's, embedded either way.
-func (p *pdfWriter) svgFonts() metafile.Fonts {
+func (p *pdfWriter) svgFonts() metafile.Fonts { return p.f.SVGFonts() }
+
+// SVGFonts finds an SVG's font families with these fonts, as the PDF
+// does (pdfWriter.svgFonts): what a drawing laid out for the PDF (an
+// InqWire diagram) measures its text with.
+func (f PDFFonts) SVGFonts() metafile.Fonts {
+	f = f.orGo()
 	own := func(weight int, italic bool) []byte {
 		switch {
 		case weight >= 600 && italic:
-			return p.f.BoldItalic
+			return f.BoldItalic
 		case weight >= 600:
-			return p.f.Bold
+			return f.Bold
 		case italic:
-			return p.f.Italic
+			return f.Italic
 		}
-		return p.f.Regular
+		return f.Regular
 	}
 	file := func(data []byte) *pdfw.FontFile {
 		if data == nil || canvas.ShaperOf(data) == nil {
@@ -181,7 +187,7 @@ func (p *pdfWriter) svgFonts() metafile.Fonts {
 		}
 		return ff
 	}
-	textKind, textFamily := metafile.FaceKind(p.f.Regular, 0), metafile.FaceFamily(p.f.Regular, 0)
+	textKind, textFamily := metafile.FaceKind(f.Regular, 0), metafile.FaceFamily(f.Regular, 0)
 	generic := func(kind string, weight int, italic bool) (metafile.Face, bool) {
 		var data []byte
 		family := ""
@@ -206,12 +212,12 @@ func (p *pdfWriter) svgFonts() metafile.Fonts {
 		return false
 	}
 	switch {
-	case p.f.Face != nil:
+	case f.Face != nil:
 		return func(name string, weight int, italic bool) (metafile.Face, bool) {
 			if isGeneric(name) {
 				return generic(name, weight, italic)
 			}
-			got, ok := p.f.Face(name, weight, italic)
+			got, ok := f.Face(name, weight, italic)
 			if !ok {
 				return metafile.Face{}, false
 			}
@@ -222,12 +228,12 @@ func (p *pdfWriter) svgFonts() metafile.Fonts {
 			return metafile.Face{File: ff, Family: got.Family, Sub: got.Sub, Weight: got.Weight, Italic: got.Italic,
 				StandIn: got.StandIn}, ff != nil
 		}
-	case p.f.Family != nil:
+	case f.Family != nil:
 		return func(name string, weight int, italic bool) (metafile.Face, bool) {
 			if isGeneric(name) {
 				return generic(name, weight, italic)
 			}
-			ff := file(p.f.Family(name, weight >= 600, italic))
+			ff := file(f.Family(name, weight >= 600, italic))
 			return metafile.Face{File: ff, Family: name, Weight: weight, Italic: italic}, ff != nil
 		}
 	}

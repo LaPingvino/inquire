@@ -18,6 +18,7 @@ import (
 	"strings"
 
 	"github.com/LaPingvino/inquire/images"
+	"github.com/LaPingvino/inquire/metafile"
 	"github.com/LaPingvino/inquire/pace"
 )
 
@@ -156,6 +157,13 @@ type Image struct {
 	Anchored bool
 	Through  bool
 	X, Y     float64
+	// Make, if set, draws the picture for the room it is laid out in (a
+	// diagram InqWire lays out for its column, docs/DIAGRAMS.md): w the
+	// column's (or frame's) width, h the most height it may take there
+	// under its caption, fonts the faces an SVG's text prints in. It
+	// gives the picture (an SVG) and its size in points, and is asked
+	// again for another room; Data is what it gave last.
+	Make func(fonts metafile.Fonts, w, h float64) (data []byte, pw, ph float64)
 }
 
 // Picture is the picture a paragraph is, when it holds one alone (and

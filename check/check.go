@@ -120,6 +120,11 @@ func Run(b *bundle.Bundle) []Problem {
 					add(Warning, "unknown_style", at, "no paragraph style %q", s)
 				}
 			}
+			if spec := bl.DiagramSpec(); spec != "" {
+				if _, ok := b.Files[spec]; !ok {
+					add(Error, "missing_asset", at, "diagram spec %s is not in the bundle", spec)
+				}
+			}
 			if bl.Kind == model.Footnote {
 				if notes[bl.Label] {
 					add(Error, "duplicate_note", at, "footnote [^%s] defined twice", bl.Label)

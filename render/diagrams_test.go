@@ -1,0 +1,121 @@
+package render
+
+import (
+	"bytes"
+	"image/png"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/canvas"
+	"github.com/LaPingvino/inquire/pdfparse"
+)
+
+// diagramBundle is a document with a map from a file and an inline DOT
+// diagram.
+func diagramBundle(t *testing.T) *bundle.Bundle {
+	t.Helper()
+	b, err := bundle.Parse("# Diagrams\n\nA map of the harbour.\n\n" +
+		"::: diagram {#harbour spec=maps/harbour.toml caption=\"The harbour\"}\n:::\n\n" +
+		"``` dot {#flow caption=\"How a request is handled\"}\n" +
+		"digraph { node [shape=box]; Parse -> Check -> Render; Check -> Report [label=\"no\"] }\n```\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile("../diagram/testdata/harbour.toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Files = map[string][]byte{"maps/harbour.toml": data}
+	return b
+}
+
+// Diagram blocks print as vectors drawn by InQuire: their labels as
+// text in embedded faces, measured with the faces that print them,
+// fitted to the column; render --png shows them too.
+func TestDiagramsInPDF(t *testing.T) {
+	var buf bytes.Buffer
+	res, err := PDF(diagramBundle(t), &buf, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Diagrams) != 2 {
+		t.Fatalf("%d diagrams drawn, want 2", len(res.Diagrams))
+	}
+	w, _ := PageSize(diagramBundle(t))
+	m := Margins(diagramBundle(t))
+	column := w - m[1] - m[3]
+	for _, d := range res.Diagrams {
+		if d.Drawn.Err != nil {
+			t.Fatalf("%s: %v", d.Block.ID(), d.Drawn.Err)
+		}
+		if d.Drawn.Room.W < column-1 || d.Drawn.Room.W > column+1 || d.Drawn.W > column+0.01 {
+			t.Errorf("%s: room %v, printed %v wide, column %v", d.Block.ID(), d.Drawn.Room, d.Drawn.W, column)
+		}
+	}
+	if f := res.Diagrams[0].Drawn.Result.Fit; f == nil || f.Width < column-1 {
+		t.Errorf("the map is not fitted to its column: %+v", f)
+	}
+	vectors := 0
+	for _, mk := range res.Drawing.Pages[0].Marks {
+		if im, ok := mk.(canvas.Image); ok && strings.HasPrefix(im.Name, "vector#") {
+			vectors++
+		}
+	}
+	if vectors < 1 {
+		t.Error("no diagram drawn as vectors on page 1")
+	}
+	r, err := pdfparse.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var text strings.Builder
+	for n := 1; n <= r.NumPage(); n++ {
+		s, _ := r.Page(n).GetPlainText(nil)
+		text.WriteString(s)
+	}
+	all := strings.Join(strings.Fields(text.String()), " ")
+	for _, want := range []string{"Market", "Docks", "Ferry Pier", "The harbour", "Parse", "Report", "How a request is handled"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("no %q in the PDF's text:\n%s", want, all)
+		}
+	}
+	pdf := buf.String()
+	if strings.Contains(pdf, "/BaseFont /Helvetica") || strings.Contains(pdf, "/BaseFont/Helvetica") {
+		t.Error("a diagram prints in a standard font")
+	}
+	for _, w := range res.Warnings {
+		if strings.HasPrefix(w.Message, "diagram") {
+			t.Errorf("warned: %s %s", w.Code, w.Message)
+		}
+	}
+	for _, l := range res.Lines { // measured as printed: no label prints over another
+		if l.Kind == "labels" {
+			t.Errorf("labels overlap as printed: %s", l.Note)
+		}
+	}
+	var pngBuf bytes.Buffer
+	if err := PNG(res, 1, 1, &pngBuf); err != nil {
+		t.Fatal(err)
+	}
+	img, err := png.Decode(&pngBuf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// the map's red line somewhere on the page
+	red := false
+	bd := img.Bounds()
+	for y := bd.Min.Y; y < bd.Max.Y && !red; y++ {
+		for x := bd.Min.X; x < bd.Max.X; x++ {
+			r, g, b, _ := img.At(x, y).RGBA()
+			if r>>8 > 180 && g>>8 < 80 && b>>8 < 80 {
+				red = true
+				break
+			}
+		}
+	}
+	if !red {
+		t.Error("the map's red line is not in the PNG")
+	}
+}
