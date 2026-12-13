@@ -156,13 +156,13 @@ func TestSheetFilesKept(t *testing.T) {
 
 // A spec's own sheet that cannot be used, and a block's that cannot be
 // used over a spec's that can, leave the diagram drawn in none (InqWire
-// does not look for the spec's own then); a DOT spec's own sheet file
-// that is missing is the block's to say (the bundle does not follow
-// it).
+// does not look for the spec's own then, Options.NoStyle).
 func TestSheetErrorsNoFallback(t *testing.T) {
 	ctx := context.Background()
 	harbour := string(fixture(t, "harbour.toml"))
-	withOwn := func(name string) string { return strings.Replace(harbour, "[map]\n", "[map]\nstyle = \""+name+"\"\n", 1) }
+	withOwn := func(name string) string {
+		return strings.Replace(harbour, "[map]\n", "[map]\nstyle = \""+name+"\"\n", 1)
+	}
 	for _, c := range []struct {
 		name string
 		b    *model.Block
@@ -184,9 +184,6 @@ func TestSheetErrorsNoFallback(t *testing.T) {
 			if strings.HasPrefix(src, "angles-in") {
 				t.Errorf("%s: drawn in the spec's sheet after all", c.name)
 			}
-		}
-		if want := c.name != "dot own missing"; d.Sheet.Listed != want {
-			t.Errorf("%s: listed %v", c.name, d.Sheet.Listed)
 		}
 	}
 }

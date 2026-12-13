@@ -43,7 +43,8 @@ digraph { parse -> check -> render }
   `margin` (the white round the drawing, inside its frame, a length; `0` for none; InqWire's
   `fit.margin`, default 4 pt); `reflow=false` (a DOT diagram laid out as written, never turned
   to the other rank direction or its leaves staggered for its frame: `fit.reflow = 0`);
-  `style` (the style sheet it is drawn in: a sheet InqWire ships, `style=pocket-guide`, or a
+  `reduce` (`never`, `needed`, `always`: whether a directed DOT diagram leaves out the edges a
+  longer path implies, InqWire's `graph.reduce`; below); `style` (the style sheet it is drawn in: a sheet InqWire ships, `style=pocket-guide`, or a
   `.toml` file in the bundle, `style=styles/guide.toml`; below).
   The spec file goes beside a single `.dj` (read and written with it) and in a bundle folder;
   so do the style sheet files.
@@ -71,13 +72,26 @@ InqWire lays the diagram out and returns a scene; InQuire draws it, as the PDF d
   family goes to InqWire as its house font (`Options.Family`), so nodes are sized and names
   measured in it. A drawing scaled into its target (DOT) grows no larger than its own size
   unless asked (`width=`, `fit=frame`): InqWire's `fit.grow = 1`, said as "held at its grow
-  limit"; one too tall for its column at full width is drawn again fitted to the column's
-  height too. The SVG is InqWire's at its printed size (`Size.PrintWidth`/`PrintHeight`, the
+  limit". Under a width fit the column's height (or `height=`) is the most it prints
+  (InqWire's height cap, `Target.Height` under `fit = "width"`): a map too tall at the
+  column's width is drawn narrower, its height still free, so it keeps its proportions, its
+  type and its legend band (`narrowed to the N pt its column holds`); a DOT diagram is scaled
+  into the width and that height (`scaled into …`). The SVG is InqWire's at its printed size (`Size.PrintWidth`/`PrintHeight`, the
   margin included); what is still past the room (a `fit=content` drawing) is shrunk to it with
   `Result.ShrinkTo`, so the report, the floor and `text_too_small` speak of it as printed. Each
-  diagram is drawn once a room in a render, and asked what it needs once a column width (a
+  diagram is drawn once a room in a render, and asked what it needs once a room (a
   crowded map takes seconds, and asking draws it at several widths), however many times the
   document is laid out.
+- **Implied edges.** A directed DOT diagram whose type, laid out every way InqWire tries,
+  still prints under its size class's size leaves out the edges a longer path implies (the
+  transitive reduction: what reaches what is unchanged; an edge with a name, a port or a look
+  of its own stays), when that prints it at least 10% larger: InqWire's default, `reduce =
+  "needed"`. Nothing is left out silently: `check` says `diagram.edges_omitted` (info) with
+  how many, why, a few by name and the switch that draws them, and the fit note's reflow says
+  "implied edges left out". `reduce=never` on the block draws every edge, `reduce=always`
+  reduces a dependency graph whatever its size (as the `dependencies` sheet does); a sheet's
+  `reduce` is the default, and `reduce=true|false` on the graph itself wins over both.
+  Diagrams that fit as written are unchanged.
 
 ## Style sheets
 
@@ -155,9 +169,9 @@ every name by name, "left out by giving way" or "still without a place"), the fr
 changes, and how the document placed it:
 
 ```
-info diagram.fit #flow: page, 451.28 × 285.64 pt, scale 0.86, type 12 pt, prints 151.65 × 285.64 pt, held at its max-type: nothing had to give; frame: 451.28 pt wide, as given; placed: fitted exactly (page 2)
-info diagram.fit #chain: pocket, 240 × 300.73 pt, scale 0.71, type 10 pt, prints 46.57 × 300.73 pt, held at its max-type: nothing had to give; frame: 240 pt wide, as given; placed: moved to page 2 (79.35 pt were left on page 1); it needs 35 × 212.91 pt with nothing given (7 pt type)
-info diagram.fit #grow: pocket, 150 × 138.61 pt, scale 0.5, type 7 pt, prints 35 × 138.61 pt: nothing had to give; frame: 194.59 pt tall at 150 pt wide, its column holds 138.61 pt: fitted to 150 × 138.61 pt; placed: frame grown from 150 × 46 to 150 × 138.61 pt within its page (page 1); it needs 35 × 138.61 pt with nothing given (7 pt type)
+info diagram.fit #flow: page, 451.28 × 177.54 pt, scale 0.86, type 12 pt, prints 129.77 × 177.54 pt, at most 680.84 pt tall, held at its max-type: nothing had to give; frame: 451.28 pt wide, as given; placed: fitted exactly (page 1)
+info diagram.fit #chain: pocket, 240 × 300.73 pt, scale 0.71, type 10 pt, prints 46.57 × 300.73 pt, at most 322.95 pt tall, held at its max-type: nothing had to give; frame: 240 pt wide, as given; placed: moved to page 2 (79.35 pt were left on page 1); it needs 35 × 212.91 pt with nothing given (7 pt type)
+info diagram.fit #grow: pocket, 150 × 138.61 pt, scale 0.5, type 7 pt, prints 35 × 138.61 pt, at most 138.61 pt tall: nothing had to give; frame: scaled into the 138.61 pt its column holds; placed: frame grown from 150 × 46 to 150 × 138.61 pt within its page (page 1); it needs 35 × 138.61 pt with nothing given (7 pt type)
 ```
 
 `diagram.fit_floor` is a warning: names that find no place even with everything given, or a
@@ -179,8 +193,9 @@ after each give step. Then, in this order:
 2. **Fitted to what is left.** In the flow, a drawing taller than what is left of the page whose
    nothing-given need still fits there is drawn for what is left (smaller, nothing given),
    so the page is not left half empty: `fitted to the N pt left on its page`. It is drawn for
-   what is left first, and InqWire asked what it needs only when that drawing gives nothing
-   and fits: a drawing costs one layout, an answer a search over several.
+   what is left first, and InqWire asked only when that drawing gives nothing and fits (the
+   answer is then the drawing's own). One that gives in a fresh column is not drawn for what
+   is left at all: narrower under the lower cap, it gives at least as much.
 3. **A frame grows within its page.** A frame of a fixed height (anchored to the page or to a
    paragraph) holding a diagram that would give way grows, right and down from where it is
    placed (as wide or tall as the area when aligned by `hpos`/`vpos`), toward what the diagram
@@ -197,10 +212,10 @@ after each give step. Then, in this order:
    InqWire's report says.
 
 Each placement that asked InqWire adds `it needs W × H pt with nothing given (T pt type)`:
-one fitted to what was left, a frame grown, a diagram that gives way where nothing more can
-be given (moved there or not), and a DOT diagram moved on (its Ask is two layouts). A map
-moved on that gives nothing where it lands is not asked (it needs nothing more than it got,
-and its Ask is a search of drawings), so its note ends with where it moved.
+a frame grown, a diagram that gives way where nothing more can be given (moved there or
+not). One moved on, or fitted to what was left, that gives nothing there adds `it gives
+nothing in W × H pt (T pt type)`: InqWire is asked not to search below the room it has
+(`AskOptions.NotBelow`) and answers from the drawing already made, at no cost.
 
 - **Pages counted as check counts them**: from 1, a title page not counted.
 - **Fixed boxes.** `fit=frame` is the author's box: it is never grown, and is moved on like a
@@ -208,7 +223,7 @@ and its Ask is a search of drawings), so its note ends with where it moved.
   size: a frame grows toward it, the flow moves it when it does not fit.
 - **Bounded.** One move at most (none from a column's top, where nothing more can be given),
   one growth of a frame (settled once, from its own size); each `Ask` is cached per block and
-  column width within a render, each drawing per room, and made only when its answer is
+  room within a render, each drawing per room, and made only when its answer is
   used (below, "Cost"). The PDF is laid out several times: each
   laying out settles afresh and keeps its own placement, never on a drawing shared between
   them, so the last laying out's placement is the one said.
@@ -279,25 +294,28 @@ a file and a DOT diagram.
 ## Cost: drawing ahead
 
 A crowded map takes a second to draw, and asking what it needs (`inqwire.Ask`) draws it at
-several widths: InqWire 0.7 searches a grid of widths around the column's, four at a time
-(InqWire's docs/DESIGN.md, "The asks round"). Each drawing and each answer is made once a
+several widths: InqWire searches a grid of widths around the column's, four at a time
+(InqWire's docs/DESIGN.md, "The asks round"), and a map narrowed under its height cap is a
+search of up to five drawings in itself ("The pocket round"). Each drawing and each answer is made once a
 render (above), and:
 
-- **Asked only when the answer is used.** In the flow, a diagram is drawn for what is left
-  before InqWire is asked (the answer only confirms a drawing that already fits); a diagram
-  moved on that gives nothing is not asked at all. A page of maps that fit asks nothing.
-  (Asking those maps too, to end their notes with "it needs …", was measured: on the A4
-  guide below it costs 6 s of 13, so they stay unasked; a DOT diagram moved on is asked.)
-- **The drawing is Ask's prior.** Ask is handed the drawing already made for the column's
-  width (`AskOptions.Prior`; a diagram fitted to its width is drawn for the width alone, so
-  any room of that width will do), and draws that width no more.
+- **Asked only when the answer is used, or free.** In the flow, a diagram is drawn for what
+  is left before InqWire is asked (the answer only confirms a drawing that already fits), and
+  one that gives in a fresh column is not drawn for what is left at all (a map narrowed to a
+  lower cap costs a search of up to five drawings, and gives at least as much). A diagram
+  moved on, or fitted to what was left, that gives nothing is asked with
+  `AskOptions.NotBelow`: InqWire answers from the drawing, drawing nothing.
+- **The drawing is Ask's prior.** Ask is handed the drawing already made for its room
+  (`AskOptions.Prior`; capped and narrowed alike, so the cap's search is not made twice), else
+  one made for a room as wide whose cap did not bind (that is the drawing a free height
+  makes, which InqWire takes under any cap it fits), and draws that width no more.
 - **Drawn ahead, side by side.** When the laying out meets its first diagram in the text's
   flow, the diagram blocks of the document are drawn for that column (its width and a fresh
   column's height) and, those that give way there, asked what they need of its width (as the
   laying out will ask), in the document's order, on all cores but one (`diagram.Cache.Ahead`),
-  each Ask on one of them (`AskOptions.Workers = 1`: the pool is InQuire's), while the laying
-  out goes on; it waits for one only when it reaches it. An Ask the laying out makes itself
-  takes InqWire's workers (it waits for it). Each is exactly what the laying out would have
+  each Ask on InqWire's own workers (four), while the laying out goes on; it waits for one
+  only when it reaches it, and an Ask is what it waits for longest (one worker an Ask, the
+  pool being InQuire's, measured 14.6 s on the pocket guide below, four 11.8 s). Each is exactly what the laying out would have
   made when it got there (the same block, room and width, nothing shared between them), so
   the PDF and `check` are the same as drawn in turn (a test holds that, byte for byte). A
   drawing being made is waited for, never made twice. What was started ahead and not asked
@@ -310,23 +328,29 @@ render (above), and:
 
 On the guide's nine maps (InqWire's `mts`, `lisbon-metro`, `porto`, `cp`, `interurban`,
 `lisbon-suburban`, `aml`, `amp`, `cp-porto`) with `diagram-style = "pocket-guide"`, `check`,
-median of three on 8 cores (shared, load 3 to 5), InQuire 0.21.0 on InqWire 0.5.0 / InqWire
-0.7.0 under 0.21.0's code / now: on A4, 19.2 s / 13.3 s / 12.9 s; on a pocket page (105 ×
-148 mm), 27.0 s / 18.3 s / 18.9 s. The gain is InqWire's (its Ask drawn side by side, cheaper
-searches); the prior saves one width an Ask, within the noise here, and one worker per Ask
-inside Ahead or InqWire's four measured the same. Width-fitted maps are taller on the pocket
-page now (a legend band where the legend covers a station, so more are fitted to the column's
-height as frames; the last map lands on page 17, not 15), and the sheet's assertions fail 12
-times, not 31. Those left are `legend-clear` on maps redrawn to the column's height: InqWire
-gives a legend its band only on a width fit, and the redraw is a frame (interurban passes on a
-page tall enough to keep its width fit).
+median of three on 8 cores (shared), InQuire 0.22.0 on InqWire 0.7.0 / InqWire 0.9.0's height
+cap as first drafted / now: on A4, 12.9 s / 7.8 s / 7.3 s; on a pocket page (105 × 148 mm),
+19.0 s / 25.9 s / 13.5 s. The draft lost its gain to the cap's searches: each map in the flow
+that did not fit what was left was drawn for it too, a search of up to five drawings each, on
+the laying out's own path; now only one that gives nothing in a fresh column is (on the guide:
+interurban on the pocket page). A4 gained by `NotBelow` (maps moved on are answered from their
+drawings) and the pocket page by Asks made ahead on InqWire's four workers.
+
+What the cap changed on the guide: on the pocket page the maps too tall for a column are
+narrowed with their legend band kept (cp to 155.92 pt, interurban 157.57, porto 151.87,
+lisbon-suburban 164.5, cp-porto 175.48), so `legend_overlap` 7 → 0, `legend_over_line` 11 → 0,
+the `legend-clear` assertion 3 → 0 and `node_clipped` 2 → 0; errors 40 → 36. The trade is
+the narrower maps' names: `label_unplaced` 15 → 18, `label_clipped` 1 → 3, `terminus`
+assertions 3 → 6 (porto's names float off their ends), `node_overlap` 11 → 21 (warnings). The
+last map still lands on page 17 (15 before the legend band). On A4 errors 1 → 0, warnings 21 →
+23 (label gaps on lisbon-suburban).
 
 ## Fitting, shared by text frames and diagrams **(design)**
 
 One fitting vocabulary is to serve both: copy-fitting for text frames (as InDesign and Scribus
 users expect), and fitting for diagrams. The words are InqWire's (docs/STYLES.md, "Fitting"):
 `fit`, `shrink`/`grow`, `min-type`/`max-type`, `aspect`, `reflow`, and `give`. Diagrams take
-them today, from a block's attributes (`fit`, `give`, `min-type`, `margin`, `reflow`) and from
+them today, from a block's attributes (`fit`, `give`, `min-type`, `margin`, `reflow`, `reduce`) and from
 a style sheet's `[style.fit]` (above).
 
 Where text frames stand: InQuire has **no copy-fitting** of text. A frame takes its text as

@@ -78,9 +78,10 @@ func DiagramProblems(d *diagram.Drawn, addr string) []Problem {
 	}
 	var ps []Problem
 	var missing *diagram.NoFileError
-	// a sheet file the bundle follows that it lacks is said by Run, as
-	// is the house sheet's error (once)
-	runSays := errors.As(d.Sheet.Err, &missing) && d.Sheet.Listed || d.Sheet.From == diagram.SheetDoc
+	// a sheet file it lacks is said by Run (the bundle follows every
+	// sheet file a diagram names: bundle.DiagramFiles), as is the house
+	// sheet's error (once)
+	runSays := errors.As(d.Sheet.Err, &missing) || d.Sheet.From == diagram.SheetDoc
 	switch sh := d.Sheet; {
 	case sh.Err == nil, runSays:
 	case sh.From == diagram.SheetSpec: // InqWire's style_unresolved, below

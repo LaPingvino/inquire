@@ -49,20 +49,10 @@ type Sheet struct {
 	Name, From string
 	Sheet      *iwstyle.Sheet
 	Err        error
-	// Listed: the bundle follows its files (bundle.DiagramFiles), so
-	// check.Run says one that is missing; false for a DOT spec's own
-	// sheet, whose name takes Graphviz to read
-	Listed bool
 	// files are the sheet files read for it (the file and those it
 	// extends), by name
 	files map[string][]byte
 }
-
-// none is the sheet InqWire is handed for a block whose style= cannot
-// be used: no rules, so the diagram is drawn without a sheet, never in
-// its spec's or the house sheet unsaid (as InqWire does with a sheet the
-// spec names that it cannot use).
-var none = &iwstyle.Sheet{}
 
 // chooseSheet sets opt's sheets for a block (Style, DefaultStyle,
 // Lookup) and says the sheet InqWire draws it in (inqwire.SheetFor),
@@ -73,11 +63,9 @@ func chooseSheet(ctx context.Context, b *model.Block, src Source, doc Doc, opt *
 	if name := b.Attr.Get("style"); strings.TrimSpace(name) != "" {
 		host = ResolveSheet(name, SheetBlock, doc.Files)
 		opt.Style = host.Sheet
-		if host.Err != nil {
-			opt.Style = none
-		}
+		opt.NoStyle = host.Err != nil
 	}
-	if opt.Style == nil {
+	if opt.Style == nil && !opt.NoStyle {
 		house = ResolveSheet(doc.Style, SheetDoc, doc.Files)
 		opt.DefaultStyle = house.Sheet
 	}
@@ -92,10 +80,10 @@ func chooseSheet(ctx context.Context, b *model.Block, src Source, doc Doc, opt *
 	}
 	var sh Sheet
 	switch {
-	case use.From == inqwire.SheetHost: // (none when style= cannot be used)
+	case use.From == inqwire.SheetHost || use.From == inqwire.SheetNone: // (none when style= cannot be used)
 		sh = host
 	case use.From == inqwire.SheetSpec || use.Err != nil:
-		sh = Sheet{Name: use.Named, Sheet: use.Sheet, Err: use.Err, Listed: src.Lang == model.DiagramInqWire, files: read}
+		sh = Sheet{Name: use.Named, Sheet: use.Sheet, Err: use.Err, files: read}
 	default: // the house sheet; one that cannot be used is said all the same, the spec naming none
 		sh = house
 	}
@@ -134,7 +122,7 @@ func (e *NoFileError) Unwrap() error { return ErrNoFile }
 // sheet's name, or a .toml file and the files it extends. The files read
 // are kept for the drawing's SVG (Embed).
 func ResolveSheet(name, from string, files map[string][]byte) Sheet {
-	s := Sheet{Name: strings.TrimSpace(name), From: from, Listed: true, files: map[string][]byte{}}
+	s := Sheet{Name: strings.TrimSpace(name), From: from, files: map[string][]byte{}}
 	if s.Name == "" {
 		return Sheet{}
 	}

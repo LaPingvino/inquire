@@ -40,8 +40,8 @@ func (b *Bundle) DiagramFiles(read func(name string) ([]byte, bool)) []string {
 
 // DiagramBlockFiles are the files a diagram block names (none for
 // another block): its spec, the style sheet its style= names, the sheet
-// its map spec names itself ([map] style), and the files those sheets
-// extend (SheetFiles).
+// its spec names itself (a map's [map] style, a DOT graph's style), and
+// the files those sheets extend (SheetFiles).
 func DiagramBlockFiles(bl *model.Block, read func(name string) ([]byte, bool)) []string {
 	if bl.Kind != model.Diagram {
 		return nil
@@ -57,7 +57,7 @@ func DiagramBlockFiles(bl *model.Block, read func(name string) ([]byte, bool)) [
 		}
 	}
 	out = append(out, SheetFiles(bl.Attr.Get("style"), read)...)
-	return append(out, SheetFiles(mapSheet(bl, src), read)...)
+	return append(out, SheetFiles(specSheet(bl, src), read)...)
 }
 
 // SheetFiles are the files a diagram style sheet's name stands for:
@@ -96,15 +96,30 @@ func (noFile) Error() string { return "no such file in the bundle" }
 
 var errNoFile error = noFile{}
 
-// mapSheet is the sheet a map spec names itself ([map] style), "" for
-// none, or for a spec that is not InqWire's map language (DOT names its
-// sheet in its graph's style, which takes Graphviz to read: not
-// followed here).
-func mapSheet(bl *model.Block, src []byte) string {
-	if bl.Lang == model.DiagramDOT || src == nil {
+// specSheet is the sheet a spec names itself, as InqWire reads it
+// (inqwire.SheetFor, no Graphviz: a map's [map] style, a DOT graph's
+// style); "" for none. The spec's language is the block's, else its
+// file's extension (as diagram.SourceOf has it), else InqWire tells it
+// by the first word.
+func specSheet(bl *model.Block, src []byte) string {
+	if src == nil {
 		return ""
 	}
-	use, err := inqwire.SheetFor(context.Background(), src, inqwire.Options{Format: inqwire.Map})
+	var f inqwire.Format
+	switch bl.Lang {
+	case model.DiagramDOT:
+		f = inqwire.DOT
+	case model.DiagramInqWire:
+		f = inqwire.Map
+	default:
+		switch strings.ToLower(path.Ext(bl.DiagramSpec())) {
+		case ".dot", ".gv":
+			f = inqwire.DOT
+		case ".toml":
+			f = inqwire.Map
+		}
+	}
+	use, err := inqwire.SheetFor(context.Background(), src, inqwire.Options{Format: f})
 	if err != nil {
 		return ""
 	}

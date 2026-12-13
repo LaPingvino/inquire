@@ -188,8 +188,8 @@ func TestSettle(t *testing.T) {
 		t.Fatalf("room enough: %+v", s)
 	}
 	// too little left: moves; asked again there, it says so, and what
-	// it needs (a DOT diagram's Ask is cheap; a map giving nothing
-	// there is not asked: its Ask is a search of drawings)
+	// it needs (a map giving nothing there, that it gives nothing in
+	// the frame it has: TestSettleMovedMap)
 	if s = settle(b, Offer{Room: Room{W: 240, H: 40}, Fresh: 600, Page: 3}); !s.Next {
 		t.Fatalf("40 pt left: %+v", s)
 	}
@@ -199,7 +199,7 @@ func TestSettle(t *testing.T) {
 	}
 	m := mapBlock(string(fixture(t, "harbour.toml")))
 	s = settle(m, Offer{Room: Room{W: 300, H: 600}, Page: 4, From: 3, Left: 40})
-	if s.Drawn == nil || !s.Drawn.given() || !strings.HasSuffix(s.Drawn.FitNote(), "placed: moved to page 4 (40 pt were left on page 3)") {
+	if s.Drawn == nil || !s.Drawn.given() || !strings.HasSuffix(s.Drawn.FitNote(), "placed: moved to page 4 (40 pt were left on page 3); it gives nothing in 300 × 225 pt (7 pt type)") {
 		t.Fatalf("moved map: %+v", s.Drawn.FitNote())
 	}
 	// in a frame that may grow: it asks for what it needs
@@ -224,8 +224,90 @@ func TestSettle(t *testing.T) {
 	if s = settle(fixed, Offer{Room: Room{W: 240, H: 40}, Grow: Room{W: 240, H: 600}, Page: 1}); s.Drawn == nil || s.Grow != (Room{}) {
 		t.Errorf("fit=frame grown: %+v", s)
 	}
-	if len(c.needs) != 1 {
-		t.Errorf("asked %d times for one block and width (the map not at all), want once", len(c.needs))
+	if len(c.needs) != 3 {
+		// the chain moved (its room), the chain in frames (its width
+		// alone, once for both frames and their growth), the map moved
+		t.Errorf("asked %d times, want 3", len(c.needs))
+	}
+}
+
+// In the flow, a map that gives in a fresh column is not drawn for the
+// less that is left (narrower under its cap, it gives at least as
+// much): it moves on, drawn once.
+func TestFlowGivingMovesOn(t *testing.T) {
+	ctx := context.Background()
+	c := &Cache{}
+	m := mapBlock(string(fixture(t, "harbour.toml")), kv("size", "pocket"))
+	fresh := Room{W: 90, H: 600}
+	d := c.Draw(ctx, m, Doc{}, fresh)
+	if d.Err != nil || d.given() {
+		t.Fatalf("drawn: %v; gives nothing at %v pt wide: %s", d.Err, fresh.W, d.FitNote())
+	}
+	s := Settle(ctx, c, m, Doc{}, Offer{Room: Room{W: fresh.W, H: d.H / 2}, Fresh: fresh.H, Page: 1})
+	if !s.Next {
+		t.Errorf("not moved on: %+v", s)
+	}
+	if len(c.drawn) != 1 {
+		t.Errorf("drawn for %d rooms, want the fresh column's alone", len(c.drawn))
+	}
+}
+
+// A map moved on that gives nothing where it lands is asked what it
+// needs at no cost: InqWire answers from the drawing (NotBelow, the
+// drawing as its prior), measuring nothing more.
+func TestSettleMovedMap(t *testing.T) {
+	ctx := context.Background()
+	var n atomic.Int64
+	was := newMeasurer
+	newMeasurer = func(fonts metafile.Fonts, family string) text.Measurer {
+		return countingMeasurer{was(fonts, family), &n}
+	}
+	defer func() { newMeasurer = was }()
+	c := &Cache{}
+	m := mapBlock(string(fixture(t, "harbour.toml")))
+	room := Room{W: 300, H: 600}
+	if d := c.Draw(ctx, m, Doc{}, room); d.Err != nil || !d.given() {
+		t.Fatalf("drawn: %v, gives", d.Err)
+	}
+	n.Store(0)
+	s := Settle(ctx, c, m, Doc{}, Offer{Room: room, Page: 4, From: 3, Left: 40})
+	if s.Drawn == nil || s.Drawn.Placed.Need == nil || !s.Drawn.Placed.Need.AtTarget {
+		t.Fatalf("moved map: %+v", s.Drawn.Placed)
+	}
+	if got := n.Load(); got != 0 {
+		t.Errorf("measured %d times asking what it needs, want none", got)
+	}
+}
+
+// reduce= is InqWire's graph.reduce: always leaves out the edge a
+// longer path implies (said: edges_omitted), never keeps it, over its
+// sheet's; a word that is neither does not read.
+func TestDrawReduce(t *testing.T) {
+	src := "digraph { a -> b -> c; a -> c }"
+	omitted := func(mode string) int {
+		d := Draw(context.Background(), dotBlock(src, kv("reduce", mode)), Doc{}, Room{W: 300, H: 300})
+		if d.Err != nil {
+			t.Fatal(d.Err)
+		}
+		said := false
+		for _, p := range d.Result.Problems {
+			said = said || p.Code == "edges_omitted"
+		}
+		if said != (len(d.Result.Scene.Omitted) > 0) {
+			t.Errorf("%s: %d omitted, said %v", mode, len(d.Result.Scene.Omitted), said)
+		}
+		return len(d.Result.Scene.Omitted)
+	}
+	if a, n := omitted("always"), omitted("never"); a != 1 || n != 0 {
+		t.Errorf("omitted %d always, %d never: want 1, 0", a, n)
+	}
+	// the block's wins over its sheet's (dependencies: always)
+	d := Draw(context.Background(), dotBlock(src, kv("reduce", "never"), kv("style", "dependencies")), Doc{}, Room{W: 300, H: 300})
+	if d.Err != nil || d.Sheet.Name != "dependencies" || len(d.Result.Scene.Omitted) != 0 {
+		t.Errorf("reduce=never in dependencies: %v, sheet %q, %d omitted", d.Err, d.Sheet.Name, len(d.Result.Scene.Omitted))
+	}
+	if _, err := SettingsOf(dotBlock(src, kv("reduce", "sometimes"))); err == nil || !strings.Contains(err.Error(), "reduce") {
+		t.Errorf("reduce=sometimes: %v", err)
 	}
 }
 
@@ -243,17 +325,17 @@ func TestDrawOwnSize(t *testing.T) {
 	}
 }
 
-// margin= and reflow= are kept in the SVG with the spec (Principle 7):
+// margin=, reflow= and reduce= are kept in the SVG with the spec (Principle 7):
 // read back, the block has them.
 func TestEmbedKeepsFitAttributes(t *testing.T) {
-	b := dotBlock("digraph { a -> b }", model.KV{Key: "margin", Value: "0"}, model.KV{Key: "reflow", Value: "false"})
+	b := dotBlock("digraph { a -> b }", model.KV{Key: "margin", Value: "0"}, model.KV{Key: "reflow", Value: "false"}, kv("reduce", "never"))
 	d := Draw(context.Background(), b, Doc{}, Room{W: 300, H: 300})
 	if d.Err != nil {
 		t.Fatal(d.Err)
 	}
 	k, ok := Extract(d.SVG)
 	got := k.Block
-	if !ok || got.Attr.Get("margin") != "0" || got.Attr.Get("reflow") != "false" {
+	if !ok || got.Attr.Get("margin") != "0" || got.Attr.Get("reflow") != "false" || got.Attr.Get("reduce") != "never" {
 		t.Errorf("read back %+v", got)
 	}
 }
@@ -336,9 +418,10 @@ func (c countingMeasurer) Measure(s string, f text.Font) text.Extent {
 	return c.Measurer.Measure(s, f)
 }
 
-// Ask takes the drawing Draw made for the column's width as its prior
-// (a room of any height: fitted to its width, a map is drawn for the
-// width alone), measuring less than without it, and answers the same.
+// Ask takes a drawing Draw made as its prior, measuring less than
+// without it, and answers the same: the one made for its room (capped
+// and narrowed to the room's height too), or one made for a room as wide
+// whose cap did not bind (a free height draws the same).
 func TestAskPrior(t *testing.T) {
 	ctx := context.Background()
 	var n atomic.Int64
@@ -348,58 +431,80 @@ func TestAskPrior(t *testing.T) {
 	}
 	defer func() { newMeasurer = was }()
 	b := mapBlock(string(fixture(t, "harbour.toml")), kv("size", "pocket"))
-	measured := func(c *Cache, draw bool) (*inqwire.Needs, int64) {
+	measured := func(c *Cache, drawn *Room, asked Room) (*inqwire.Needs, int64) {
 		t.Helper()
-		if draw {
-			if d := c.Draw(ctx, b, Doc{}, Room{W: 160, H: 900}); d.Err != nil {
+		if drawn != nil {
+			if d := c.Draw(ctx, b, Doc{}, *drawn); d.Err != nil {
 				t.Fatal(d.Err)
 			}
 		}
 		n.Store(0)
-		needs, err := c.Ask(ctx, b, Doc{}, 160)
+		needs, err := c.Ask(ctx, b, Doc{}, asked, false)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return needs, n.Load()
 	}
-	cold, coldN := measured(&Cache{}, false)
-	warm, warmN := measured(&Cache{}, true)
-	if warmN >= coldN {
-		t.Errorf("measured %d times with the drawing as prior, %d without: not used", warmN, coldN)
-	}
-	if !reflect.DeepEqual(cold.Steps, warm.Steps) {
-		t.Errorf("needs with a prior %+v, without %+v", warm.Steps, cold.Steps)
+	for _, c := range []struct {
+		name         string
+		drawn, asked Room
+		narrowed     bool
+	}{
+		{"free, asked of another height", Room{W: 160, H: 900}, Room{W: 160}, false},
+		{"narrowed, asked of its room", Room{W: 160, H: 90}, Room{W: 160, H: 90}, true},
+	} {
+		if d := Draw(ctx, b, Doc{}, c.drawn); (d.Result.Fit.Narrowed > 0) != c.narrowed {
+			t.Fatalf("%s: narrowed from %v pt", c.name, d.Result.Fit.Narrowed)
+		}
+		cold, coldN := measured(&Cache{}, nil, c.asked)
+		warm, warmN := measured(&Cache{}, &c.drawn, c.asked)
+		if warmN >= coldN {
+			t.Errorf("%s: measured %d times with the drawing as prior, %d without: not used", c.name, warmN, coldN)
+		}
+		if !reflect.DeepEqual(cold.Steps, warm.Steps) {
+			t.Errorf("%s: needs with a prior %+v, without %+v", c.name, warm.Steps, cold.Steps)
+		}
 	}
 }
 
 // The block's fit= is InqWire's (Options.Fit) and the sheet is handed
-// as it is: a map too tall for its column at its width is fitted to the
-// column's height as a frame, whether its width fit is the default, the
-// block's or its sheet's; height= is the most it may take.
+// as it is: a diagram too tall for its column at its width is kept to
+// the column's height, whether its width fit is the default, the
+// block's or its sheet's (InqWire's height cap: a DOT diagram scaled
+// into the width and that height, a map drawn narrower, its band kept);
+// height= is the most it may take. Its fit stays a width fit.
 func TestDrawTallWidthFit(t *testing.T) {
 	ctx := context.Background()
 	files := map[string][]byte{"width.toml": []byte("[style]\nname = \"w\"\n[style.fit]\nfit = \"width\"\n")}
 	chain := "digraph { a -> b -> c -> d -> e -> f -> g -> h }"
+	plain := kv("reflow", "false") // (laid out across, it would not be too tall)
+	harbour := string(fixture(t, "harbour.toml"))
 	for _, c := range []struct {
 		name string
 		b    *model.Block
 		room Room
 		most float64
+		note string
 	}{
-		{"default", dotBlock(chain), Room{W: 200, H: 120}, 120},
-		{"block", dotBlock(chain, kv("fit", "width")), Room{W: 200, H: 120}, 120},
-		{"sheet", dotBlock(chain, kv("style", "width.toml")), Room{W: 200, H: 120}, 120},
-		{"height=", dotBlock(chain, kv("height", "90pt")), Room{W: 200, H: 600}, 90},
+		{"default", dotBlock(chain, plain), Room{W: 200, H: 120}, 120, "scaled into the 120 pt its column holds"},
+		{"block", dotBlock(chain, plain, kv("fit", "width")), Room{W: 200, H: 120}, 120, "scaled into the 120 pt its column holds"},
+		{"sheet", dotBlock(chain, plain, kv("style", "width.toml")), Room{W: 200, H: 120}, 120, "scaled into the 120 pt its column holds"},
+		{"height=", dotBlock(chain, plain, kv("height", "90pt")), Room{W: 200, H: 600}, 90, "scaled into its height= of 90 pt"},
+		{"map", mapBlock(harbour), Room{W: 300, H: 160}, 160, "narrowed to the 160 pt its column holds"},
+		{"map height=", mapBlock(harbour, kv("height", "160pt")), Room{W: 300, H: 600}, 160, "narrowed to its height= of 160 pt"},
 	} {
 		d := Draw(ctx, c.b, Doc{Files: files}, c.room)
 		if d.Err != nil {
 			t.Fatalf("%s: %v", c.name, d.Err)
 		}
-		if d.Target.Height != c.most || d.H > c.most+0.5 || d.Result.Sheet.Fit != FitFrame {
-			t.Errorf("%s: target %+v, prints %v tall, fit %q: want fitted to %v pt", c.name, d.Target, d.H, d.Result.Sheet.Fit, c.most)
+		if d.Target.Height != c.most || d.H > c.most+0.5 || d.Result.Sheet.Fit != FitWidth {
+			t.Errorf("%s: target %+v, prints %v tall, fit %q: want at most %v pt, a width fit", c.name, d.Target, d.H, d.Result.Sheet.Fit, c.most)
 		}
-		if !strings.Contains(d.FitNote(), "fitted to 200 × "+num(c.most)+" pt") {
+		if !strings.Contains(d.FitNote(), "frame: "+c.note) {
 			t.Errorf("%s: %s", c.name, d.FitNote())
+		}
+		if f := d.Result.Fit; c.b.Lang == model.DiagramInqWire && (f.Narrowed != 300 || d.W >= 300 || f.HostScale != 0 && f.HostScale != 1) {
+			t.Errorf("%s: narrowed from %v to %v pt wide, shrunk %v: want narrowed, not shrunk", c.name, f.Narrowed, d.W, f.HostScale)
 		}
 		if sh := d.Sheet.Sheet; sh != nil && sh.Fit.Fit != FitWidth {
 			t.Errorf("%s: the sheet's fit changed to %q", c.name, sh.Fit.Fit)
@@ -420,7 +525,7 @@ func TestAheadStopRedraws(t *testing.T) {
 		if d := c.Draw(ctx, b, Doc{}, room); d.Err != nil || d.Result == nil {
 			t.Fatalf("drawn after Stop: %v", d.Err)
 		}
-		if _, err := c.Ask(ctx, b, Doc{}, room.W); err != nil {
+		if _, err := c.Ask(ctx, b, Doc{}, room, false); err != nil {
 			t.Fatalf("asked after Stop: %v", err)
 		}
 	}
@@ -443,5 +548,18 @@ func TestDrawContentClass(t *testing.T) {
 		if p, q := font("pocket"), font("poster"); p >= q {
 			t.Errorf("%s: type %v pt at pocket, %v pt at poster", b().Lang, p, q)
 		}
+	}
+	// a map is drawn at its own size in its class (InqWire's content fit
+	// keeps the class), not at the class's width
+	m := func(kv ...model.KV) *Drawn {
+		d := Draw(context.Background(), mapBlock(string(fixture(t, "harbour.toml")), kv...), Doc{}, Room{W: 2000, H: 3000})
+		if d.Err != nil {
+			t.Fatal(d.Err)
+		}
+		return d
+	}
+	own, pocket := m(kv("fit", "content")), m(kv("fit", "content"), kv("size", "pocket"))
+	if f := pocket.Result.Fit; f == nil || f.Class != "pocket" || pocket.W < own.W-0.5 || pocket.W > own.W+0.5 {
+		t.Errorf("pocket at its own size: %v pt wide (own %v pt): %s", pocket.W, own.W, pocket.FitNote())
 	}
 }
