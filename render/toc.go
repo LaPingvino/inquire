@@ -25,7 +25,8 @@ import (
 // pages are known: the document is laid out with its entries' page
 // numbers as the last laying out found them, until they no longer change
 // (settle). Its entries are paragraphs in TOC1–TOC6, the heading's text
-// linked to it, a right tab at the column's edge with the leader asked,
+// (without its character styling: headingEntryText) linked to it, a
+// right tab at the column's edge with the leader asked,
 // and the page's number as printed (a part's number form, roman in the
 // front matter); the leader and the number in the character styles
 // TOCLeader and TOCPage (by level: TOCPage1…) when the sheet has them,
@@ -69,7 +70,7 @@ func (r *renderer) toc(b *model.Block, def string) []*typeset.Block {
 		if !ok {
 			label = placeholder
 		}
-		ins := append(entryText(r.labelled(h)), styledText("\t", leader), styledText(label, page))
+		ins := append(headingEntryText(r.labelled(h)), styledText("\t", leader), styledText(label, page))
 		spans := r.spans(ins)
 		for i := range spans {
 			spans[i].Link, spans[i].PlainLink = "#"+id, true // (as a word processor shows its entries)
@@ -153,6 +154,27 @@ func entryText(ins []model.Inline) []model.Inline {
 		}
 		in.Children = entryText(in.Children)
 		out = append(out, in)
+	}
+	return out
+}
+
+// headingEntryText is a heading's text as its entry shows it
+// (entryText), without the heading's character styling: a span's style
+// (a pill heading's size, background and padding) is the heading's
+// dress, not the entry's — the entry prints in its TOC paragraph
+// style. Semantic marks (emphasis, strong, code…) stay; a link's text
+// stays, the entry itself being the link.
+func headingEntryText(ins []model.Inline) []model.Inline {
+	var out []model.Inline
+	for _, in := range entryText(ins) {
+		switch in.Kind {
+		case model.Span, model.Link:
+			out = append(out, headingEntryText(in.Children)...)
+		default:
+			in.Attr = model.Attr{}
+			in.Children = headingEntryText(in.Children)
+			out = append(out, in)
+		}
 	}
 	return out
 }
@@ -254,7 +276,7 @@ func TOCEntries(b *bundle.Bundle, toc *model.Block, pages map[string]string, fro
 		if l := b.Styles.Resolve(style.Paragraph, st).IndentLeft; l != nil {
 			indent = l.Pt()
 		}
-		text := entryText(h.Inlines)
+		text := headingEntryText(h.Inlines)
 		if l := nums.Labels[h]; l != "" {
 			text = append([]model.Inline{model.T(l + " ")}, text...)
 		}

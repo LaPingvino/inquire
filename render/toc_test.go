@@ -161,3 +161,39 @@ func TestTOCStyled(t *testing.T) {
 		t.Errorf("the page number: %+v", page)
 	}
 }
+
+// An entry drops its heading's character styling: a pill heading (big,
+// white on a coloured background, padded) lists as plain TOC1 text, or
+// the entries overlap at heading size. Semantic marks stay.
+func TestTOCEntryDropsHeadingStyle(t *testing.T) {
+	src := "+++\n[styles.character.Pill]\nsize = \"20pt\"\ncolor = \"#ffffff\"\nbackground = \"#1a4478\"\n" +
+		"padding = \"6pt 12pt\"\nradius = \"7pt\"\n[styles.paragraph.TOC1]\nsize = \"10pt\"\n+++\n" +
+		"::: toc {levels=\"1\" title=\"Contents\"}\n:::\n\n# [  Lisbon _tram_  ]{.Pill}\n\nText.\n\n# [  Porto  ]{.Pill}\n\nText.\n"
+	b, err := bundle.Parse(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := PDF(b, &bytes.Buffer{}, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := texts(res.Drawing.Pages[0])
+	for _, name := range []string{"Lisbon", "Porto"} {
+		x := find(ts, name)
+		if x == nil {
+			t.Fatalf("no entry for %s: %q", name, pageText(res, 0))
+		}
+		if x.Size != 10 || x.Color != (color.RGBA{0, 0, 0, 0xff}) {
+			t.Errorf("entry %s at %gpt in %v, want TOC1's 10pt black", name, x.Size, x.Color)
+		}
+	}
+	if got := pageText(res, 0); !strings.Contains(got, "Lisbon tram") {
+		t.Errorf("emphasised word lost: %q", got)
+	}
+	// the word-processor entries too: no Pill span survives
+	for _, e := range TOCEntries(b, b.Doc.Blocks[0], map[string]string{}, true) {
+		if s := fmt.Sprint(e.Inlines); strings.Contains(s, "Pill") {
+			t.Errorf("TOCEntries keeps the heading style: %s", s)
+		}
+	}
+}
