@@ -5,6 +5,35 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+### Added
+
+- **Area maps** (InqWire 0.12.0: regions from GeoJSON, groups, values and a scale, labelled
+  connections, shaping points, sectors). A map's GeoJSON is read from the bundle (InqWire's
+  `Options.Lookup`, the same to `Ask`): beside the spec's file, else from the bundle's top. Data
+  files travel like specs and sheets: read beside a single `.dj`/`.md` and written with it,
+  handed out by `convert`, kept in the drawing's SVG (`<inquire:data>`) and restored from it
+  (ODT, DOCX, HTML…); a missing one is `missing_asset` ("diagram data file …"), not
+  `diagram_unreadable` (docs/DIAGRAMS.md).
+- `inquire test`: `[[diagram.area]]` (name, kind, group, members, value or range, name placed,
+  leader) and `[[diagram.connection]]` (ends, label, placed); `legend` lists a value scale's
+  heading and swatches, a failed one marking the heading (docs/CHECKS.md).
+- The PDF and `render --png` draw SVG pattern fills (tiled, clipped to the shape): InqWire's
+  striped value ranges print.
+- Worked example: a zone map of the Lisbon metropolitan area from InqWire's OpenStreetMap
+  fixture (ODbL; README, "Licence") in testdata/diagrams.
+
+### Changed
+
+- InqWire 0.12.0.
+- `diagram.Cache` takes a drawing or an answer of Ask (and an Ask prior) only while the files it
+  read are unchanged (a content hash of each, found or not, with the spec's text and
+  attributes): an edited GeoJSON is drawn again.
+
+### Fixed
+
+- A map spec that reads a data file still has its own `[map] style` file listed, read and
+  written with the document (it was read without a lookup).
+
 ## [0.24.2] - 2026-12-13
 
 ### Fixed
