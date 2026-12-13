@@ -27,11 +27,15 @@ releases before it are described by their tags' messages.)
 ### Changed
 
 - InqWire 0.5.0: style sheets, min-type a hard floor on fitted maps, `Ask` refined by bisection.
-- Maps are drawn ahead, side by side, while the document is laid out (each drawing and Ask the
-  laying out would make, on all cores but one; the same PDF and `check`), and other formats draw
-  their pictures side by side. A drawing being made is waited for, never made twice. DOT is
-  drawn one at a time (Graphviz is not safe for concurrent use). A nine-map guide: `check` 49 s
-  → 21 s on A4, 56 s → 24 s on a pocket page (8 cores).
+- `inqwire.Ask` (a ladder of drawings) only when its answer is used: in the flow a diagram is
+  drawn for what is left before it is asked; a diagram moved on that gives nothing is not asked,
+  and its fit note no longer ends with "it needs …".
+- Maps are drawn ahead, side by side, while the document is laid out (each drawing, and Ask for
+  one that gives way, as the laying out would make them, on all cores but one; the same PDF and
+  `check`), and other formats draw their pictures side by side. A drawing being made is waited
+  for, never made twice. DOT is drawn one at a time (Graphviz is not safe for concurrent use;
+  InqWire does not lock). A nine-map guide on InqWire 0.5: `check` 49 s → 10 s on A4, 56 s →
+  about 25 s on a pocket page (8 cores; 44 s on 2).
 - docs/CHECKS.md's table of `diagram.` codes is InqWire's code list row for row (a test; the
   fit note's meaning is InQuire's): `diagram.reflow` and `diagram.text_too_small` read as
   InqWire 0.5 has them.

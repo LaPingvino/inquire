@@ -273,9 +273,13 @@ A crowded map takes a second to draw, and asking what it needs (`inqwire.Ask`) d
 ladder of widths, refined by bisection: on InqWire 0.5 that is 1 to 19 s a map, nearly all
 of a guide's time. Each drawing and each answer is made once a render (above), and:
 
+- **Asked only when the answer is used.** In the flow, a diagram is drawn for what is left
+  before InqWire is asked (the answer only confirms a drawing that already fits); a diagram
+  moved on that gives nothing is not asked at all. A page of maps that fit asks nothing.
 - **Drawn ahead, side by side.** When the laying out meets its first diagram in the text's
   flow, the map blocks of the document are drawn for that column (its width and a fresh
-  column's height) and asked what they need of its width, in the document's order, on all
+  column's height) and, those that give way there, asked what they need of its width (as the
+  laying out will ask), in the document's order, on all
   cores but one (`diagram.Cache.Ahead`), while the laying out goes on; it waits for one only
   when it reaches it. Each is exactly what the laying out would have made when it got there
   (the same block, room and width, nothing shared between them), so the PDF and `check` are
@@ -290,11 +294,12 @@ of a guide's time. Each drawing and each answer is made once a render (above), a
   order.
 
 On the guide's nine maps (InqWire's `mts`, `lisbon-metro`, `porto`, `cp`, `interurban`,
-`lisbon-suburban`, `aml`, `amp`, `cp-porto`), on 8 cores: `check` on A4 49 s → 21 s, on a
-pocket page (105 × 148 mm) 56 s → 24 s; `render` the same (InqWire 0.4.1: 22 s and 17 s, as
-its Ask drew no bisection). What is left is the slowest single map's Ask (`lisbon-metro`,
-19 s); it is InqWire's to make cheaper (its ladder drawn side by side, or the target's own
-width shared with the Draw that drew it).
+`lisbon-suburban`, `aml`, `amp`, `cp-porto`), `check` (render alike), InQuire 0.20.1 with
+InqWire 0.4.1 / with 0.5.0 unchanged / now: on A4, 22 s / 49 s / 10 s (the same on 2 cores:
+no map gives way, so nothing is asked); on a pocket page (105 × 148 mm), 17 s / 56 s / about
+25 s on 8 cores, 44 s on 2. What is left on the pocket page is the Asks of the four maps that
+give way, the slowest `lisbon-metro`'s (19 s); it is InqWire's to make cheaper (its ladder
+drawn side by side, the target's own width shared with the Draw that drew it).
 
 ## Fitting, shared by text frames and diagrams **(design)**
 
