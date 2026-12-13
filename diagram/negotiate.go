@@ -106,7 +106,7 @@ func (p Placement) String(d *Drawn) string {
 		parts = append(parts, g)
 	case p.FittedLeft:
 		parts = append(parts, fmt.Sprintf("fitted to the %s pt left on its page", num(d.Room.H)))
-	case d.exact():
+	case d.exact() && d.given():
 		parts = append(parts, "fitted exactly")
 	case p.Page > 0:
 		parts = append(parts, "in the room given")
@@ -264,15 +264,16 @@ func Settle(ctx context.Context, c *Cache, b *model.Block, files map[string][]by
 	// at the top of its column, moved there, grown, or fixed: drawn for
 	// the room it has
 	p := Placement{}
+	d := st.draw(o.Room)
 	switch {
 	case set.Fit == FitFrame:
 	case o.Grown != (Room{}):
 		p.Need = st.need(o.Grown.W) // (asked of the frame's width before it grew)
 		p.Limit = p.Need != nil && !fits(*p.Need, o.Room)
-	case o.From > 0:
+	case o.From > 0 || d.Err == nil && !d.given(): // moved, or giving where nothing more can be given
 		p.Need = st.need(o.Room.W)
 	}
-	return st.place(st.draw(o.Room), p)
+	return st.place(d, p)
 }
 
 // settler is one negotiation.
@@ -318,13 +319,24 @@ func (st settler) place(d *Drawn, p Placement) Settled {
 // what is left); else it moves on.
 func (st settler) flow(set Settings) Settled {
 	o := st.o
+	if o.Room.H < 1 { // nothing left here (a room of no height is any height)
+		return Settled{Next: true}
+	}
 	d := st.draw(Room{W: o.Room.W, H: o.Fresh})
-	if d.Err != nil || o.Room.H <= 0 || d.H <= o.Room.H+0.5 {
-		return st.place(d, Placement{})
+	if d.Err != nil || d.H <= o.Room.H+0.01 { // (the typesetter's own tolerance)
+		p := Placement{}
+		if d.Err == nil && set.Fit != FitFrame && !d.given() { // gives as a fresh column would: say what it needs
+			p.Need = st.need(o.Room.W)
+		}
+		return st.place(d, p)
 	}
 	if set.Fit == FitWidth {
 		if n := st.need(o.Room.W); n != nil && fits(*n, o.Room) {
-			return st.place(st.draw(o.Room), Placement{Need: n, FittedLeft: true})
+			// what InqWire promised, held to: drawn there it must give
+			// nothing and fit, else the document gives more room
+			if l := st.draw(o.Room); l.Err == nil && l.given() && l.H <= o.Room.H+0.01 {
+				return st.place(l, Placement{Need: n, FittedLeft: true})
+			}
 		}
 	}
 	return Settled{Next: true}

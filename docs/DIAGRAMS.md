@@ -130,6 +130,7 @@ after each give step. Then, in this order:
 
 Each placement that asked InqWire adds `it needs W × H pt with nothing given (T pt type)`.
 
+- **Pages counted as check counts them**: from 1, a title page not counted.
 - **Fixed boxes.** `fit=frame` is the author's box: it is never grown, and is moved on like a
   picture when it does not fit what is left (said as above). `fit=content` asks for its own
   size: a frame grows toward it, the flow moves it when it does not fit.
@@ -143,9 +144,12 @@ Each placement that asked InqWire adds `it needs W × H pt with nothing given (T
   page across all columns, a turned page) is not offered: the typesetter has no such page.
   A frame does not move to another page, and grows over nothing but the text, which goes
   round it; two frames are not kept apart.
-- **Other formats.** Formats that get each diagram as a picture (ODT, DOCX, HTML, EPUB…) and
-  slides have no pages to negotiate: the diagram is drawn for the column's width and the page's
-  (or slide body's) height and fitted there, as before.
+- **Slides.** A slide's body is the text's flow: a diagram that does not fit what is left of it
+  moves on as any block does (the slide's next frame, or the next slide), now said; a slide's
+  frames are not grown.
+- **Other formats.** Formats that get each diagram as a picture (ODT, DOCX, HTML, EPUB…) have
+  no pages to negotiate: the diagram is drawn for the column's width and the page's (or slide
+  body's) height and fitted there, as before.
 
 ## In other formats
 

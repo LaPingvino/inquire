@@ -2,6 +2,7 @@ package render
 
 import (
 	"bytes"
+	"fmt"
 	"image/png"
 	"os"
 	"strings"
@@ -225,7 +226,14 @@ func TestDiagramContentUnderFloor(t *testing.T) {
 // vector marks by page, and their fit notes.
 func negotiated(t *testing.T, fill int, body string) (*Result, map[int][]canvas.Image) {
 	t.Helper()
-	src := "+++\n[layout.page]\npaper = \"300pt×400pt\"\nmargins = \"30pt\"\npage-numbers = false\n+++\n"
+	return negotiatedIn(t, "", fill, body)
+}
+
+// negotiatedIn is negotiated with more [layout.page] keys (page holds
+// them) and [meta]; marks are by the PDF's page.
+func negotiatedIn(t *testing.T, page string, fill int, body string) (*Result, map[int][]canvas.Image) {
+	t.Helper()
+	src := "+++\n[meta]\ntitle = \"Negotiated\"\n[layout.page]\npaper = \"300pt×400pt\"\nmargins = \"30pt\"\npage-numbers = false\n" + page + "+++\n"
 	for range fill {
 		src += "A line of text that fills the page.\n\n"
 	}
@@ -346,5 +354,45 @@ func TestDiagramGrowsFrame(t *testing.T) {
 	}
 	if !d.Result.Fit.Fits || len(d.Result.Fit.Gave) > 0 || d.H > d.Room.H+0.01 {
 		t.Errorf("in its grown frame it still gives: %q", note)
+	}
+}
+
+// Wherever a diagram falls on its page, the fit note names the page it
+// prints on, and says the same in every rendering: never moved on
+// unsaid (nothing left on the page, a sliver short). Pages as check
+// counts them: a title page not counted.
+func TestDiagramPlacementSweep(t *testing.T) {
+	for _, title := range []bool{false, true} {
+		page, skip := "", 0
+		if title {
+			page, skip = "title-page = true\n", 1
+		}
+		moved, fitted := 0, 0
+		for fill := 0; fill <= 17; fill++ {
+			res, marks := negotiatedIn(t, page, fill, chain)
+			note := res.Diagrams[0].Drawn.FitNote()
+			again, _ := negotiatedIn(t, page, fill, chain)
+			if n := again.Diagrams[0].Drawn.FitNote(); n != note {
+				t.Errorf("fill %d: two renderings say\n%s\n%s", fill, note, n)
+			}
+			on := 0
+			for pg, ms := range marks {
+				if len(ms) > 0 {
+					on = pg - skip
+				}
+			}
+			if !strings.Contains(note, fmt.Sprintf("page %d", on)) || strings.Contains(note, "moved") && !strings.Contains(note, fmt.Sprintf("moved to page %d", on)) {
+				t.Errorf("title page %v, fill %d: prints on page %d, the note says %q", title, fill, on, note)
+			}
+			if strings.Contains(note, "moved to page") {
+				moved++
+			}
+			if strings.Contains(note, "fitted to the") {
+				fitted++
+			}
+		}
+		if moved == 0 || fitted == 0 {
+			t.Errorf("title page %v: %d moved, %d fitted to what was left: the sweep does not reach both", title, moved, fitted)
+		}
 	}
 }

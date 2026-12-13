@@ -3,6 +3,7 @@ package diagram
 import (
 	"context"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -211,5 +212,52 @@ func TestSettle(t *testing.T) {
 	}
 	if len(c.needs) != 1 {
 		t.Errorf("asked %d times for one block and width, want once", len(c.needs))
+	}
+}
+
+// A diagram smaller than its column at its own size stays so: scale 1,
+// held at its grow limit (fit.grow = 1), said in the note.
+func TestDrawOwnSize(t *testing.T) {
+	b := dotBlock("digraph { node [fontsize=8]; a -> b -> c }")
+	d := Draw(context.Background(), b, nil, Fonts{}, Room{W: 450, H: 600})
+	if d.Err != nil {
+		t.Fatal(d.Err)
+	}
+	f := d.Result.Fit
+	if f.Scale < 0.999 || f.Scale > 1.001 || f.Held != "grow" || !strings.Contains(d.FitNote(), "held at its grow limit") {
+		t.Errorf("scale %v, held %q: %s", f.Scale, f.Held, d.FitNote())
+	}
+}
+
+// margin= and reflow= are kept in the SVG with the spec (Principle 7):
+// read back, the block has them.
+func TestEmbedKeepsFitAttributes(t *testing.T) {
+	b := dotBlock("digraph { a -> b }", model.KV{Key: "margin", Value: "0"}, model.KV{Key: "reflow", Value: "false"})
+	d := Draw(context.Background(), b, nil, Fonts{}, Room{W: 300, H: 300})
+	if d.Err != nil {
+		t.Fatal(d.Err)
+	}
+	got, _, _, ok := Extract(d.SVG)
+	if !ok || got.Attr.Get("margin") != "0" || got.Attr.Get("reflow") != "false" {
+		t.Errorf("read back %+v", got)
+	}
+}
+
+// The house font reaches every text of a drawing that names none: node
+// names, edge labels, group titles.
+func TestDrawHouseFont(t *testing.T) {
+	b := dotBlock(`digraph { subgraph cluster_x { label="Group"; a -> b [label="edge"] } b -> c }`)
+	d := Draw(context.Background(), b, nil, Fonts{Family: "House Face, serif"}, Room{W: 300, H: 300})
+	if d.Err != nil {
+		t.Fatal(d.Err)
+	}
+	fams := regexp.MustCompile(`font-family="([^"]*)"`).FindAllSubmatch(d.SVG, -1)
+	if len(fams) == 0 {
+		t.Fatal("no font-family in the SVG")
+	}
+	for _, f := range fams {
+		if !strings.Contains(string(f[1]), "House Face") {
+			t.Errorf("text in %q", f[1])
+		}
 	}
 }

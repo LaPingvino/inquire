@@ -183,7 +183,8 @@ type Room struct {
 	// GrowW and GrowH are the most room it may take in a frame that
 	// may grow within its page (0: it cannot).
 	GrowW, GrowH float64
-	// Page is the PDF's page it is laid out on; From the page it was
+	// Page is the page it is laid out on, counted as check counts them
+	// (from 1, a title page not counted); From the page it was
 	// moved from (Made.Next; 0: not moved) and Left the height that was
 	// left there.
 	Page, From int

@@ -3173,7 +3173,7 @@ func (p *pdfWriter) made(img *Image, caption string, capSt style, left, width fl
 		return float64(len(p.lines(p.pieces([]Span{{Text: caption}}, capSt), width))) * noteSize * leading
 	}
 	ch := capH(width)
-	room := Room{W: width, H: max(0, p.limit()-p.top-ch-4), Page: p.d.PageNo()} // (what a picture is shrunk to below)
+	room := Room{W: width, H: max(0, p.limit()-p.top-ch-4), Page: p.textPage()} // (what a picture is shrunk to below)
 	switch {
 	case p.roomH > 0: // in a frame of a fixed height
 		room.H = max(0, p.roomH-ch-4)
@@ -3182,7 +3182,7 @@ func (p *pdfWriter) made(img *Image, caption string, capSt style, left, width fl
 		}
 		room.GrownW, room.GrownH = p.roomFrom[0], p.roomFrom[1]
 	case p.collect == nil && !p.fixed && !p.measuring && !p.atTop:
-		if here := max(0, p.limit()-p.y-ch-4); here < room.H-0.5 {
+		if here := max(0, p.limit()-p.y-ch-4); here < room.H-0.01 {
 			room.H, room.Fresh = here, room.H
 		}
 	}
@@ -3194,11 +3194,14 @@ func (p *pdfWriter) made(img *Image, caption string, capSt style, left, width fl
 		left = p.left + indent
 		width = p.right - left
 		ch = capH(width)
-		room = Room{W: width, H: max(0, p.limit()-p.top-ch-4), Page: p.d.PageNo(), From: room.Page, Left: room.H}
+		room = Room{W: width, H: max(0, p.limit()-p.top-ch-4), Page: p.textPage(), From: room.Page, Left: room.H}
 		m = img.Make(p.svgFonts(), room)
 	case (m.GrowW > room.W+0.5 || m.GrowH > room.H+0.5) && (room.GrowW > 0 || room.GrowH > 0):
 		gw, gh := min(max(m.GrowW, room.W), room.GrowW), min(max(m.GrowH, room.H), room.GrowH)
-		p.grewBy, p.grewFrom = [2]float64{gw - room.W, gh - room.H}, [2]float64{room.W, room.H}
+		if gw-room.W > p.grewBy[0] || gh-room.H > p.grewBy[1] { // (the most any drawing in the frame asks)
+			p.grewBy = [2]float64{max(p.grewBy[0], gw-room.W), max(p.grewBy[1], gh-room.H)}
+			p.grewFrom = [2]float64{room.W, room.H}
+		}
 		m = img.Make(p.svgFonts(), Room{W: gw, H: gh, Page: room.Page, GrownW: room.W, GrownH: room.H})
 	}
 	img.Data, img.W, img.H = m.Data, m.W, m.H
