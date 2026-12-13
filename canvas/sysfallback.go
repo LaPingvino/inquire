@@ -126,3 +126,7 @@ func faceData(found sysfont.Found) ([]byte, error) {
 func FaceFile(data []byte) (*pdfw.FontFile, error) {
 	return pdfw.CachedFont(glyphCoded(data).data, 0)
 }
+
+// SystemColourFonts are, of runes, those only a colour font of the
+// computer's has (sysfont.ColourFonts): their pictures are not drawn.
+func SystemColourFonts(runes []rune) map[rune]sysfont.ColourFont { return sysfont.ColourFonts(runes) }

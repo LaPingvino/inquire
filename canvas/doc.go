@@ -8,8 +8,10 @@ import (
 	"image/jpeg"
 	"io"
 	"math"
+	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"golang.org/x/text/encoding/charmap"
@@ -92,6 +94,9 @@ type Doc struct {
 	drawing Drawing
 	dests   map[int]Link
 	fbKeys  map[*pdfw.FontFile]string // fallback fonts' keys in the drawing
+
+	missing []rune        // characters printed that no font has (Missing)
+	missed  map[rune]bool // of them
 }
 
 // contentState is what a page's content has set: its colours and line width.
@@ -118,9 +123,11 @@ type cellFont struct {
 // rawWidth is a character's width as gofpdf's tables had it: 0 for one
 // the font has not got, 65535 for one of no width.
 type rawWidth struct {
-	w    int
-	file *pdfw.FontFile // the font that prints it (a fallback's)
-	gid  uint16
+	w       int
+	file    *pdfw.FontFile // the font that prints it (a fallback's)
+	gid     uint16
+	missing bool // no font has it: it prints as the font's .notdef
+	skip    bool // an ignorable (a variation selector, a joiner): printed as nothing, in invisible text as its glyph
 }
 
 // producer is the PDFs' Producer, and their Creator until SetCreator.
@@ -442,6 +449,14 @@ func (d *Doc) raw(f *cellFont, r rune) rawWidth {
 		return w
 	}
 	var out rawWidth
+	if Ignorable(r) { // nothing to see, not a font's glyph of it: Noto Sans draws ZWJ as a mark, Unifont as a box
+		out = rawWidth{w: 65535, file: f.file, skip: true}
+		if gid, ok := f.file.GlyphIndex(r); ok {
+			out.gid = gid // printed invisible (a shaped script's text read: carrierCode)
+		}
+		f.cw[r] = out
+		return out
+	}
 	if gid, ok := f.file.GlyphIndex(r); ok {
 		out = rawWidth{file: f.file, gid: gid}
 	} else if d.Fallback != nil && !isSpaceOrControl(r) {
@@ -458,10 +473,32 @@ func (d *Doc) raw(f *cellFont, r rune) rawWidth {
 		}
 	} else {
 		out.file = f.file
+		out.missing = !isSpaceOrControl(r) && !unicode.IsSpace(r)
 	}
 	f.cw[r] = out
 	return out
 }
+
+// Ignorable tells whether a character prints as nothing of its own in
+// text not shaped (a shaped script's joiners are the shaper's): a format
+// character (a joiner, ZWJ in an emoji sequence; a direction mark; a
+// soft hyphen), a variation selector (U+FE0F after ⚠ asks for its emoji
+// form), the combining grapheme joiner. Not the prepended concatenation
+// marks (Arabic's number sign U+0600), format characters that are seen.
+func Ignorable(r rune) bool {
+	switch r {
+	case 0x0600, 0x0601, 0x0602, 0x0603, 0x0604, 0x0605, 0x06DD, 0x070F, 0x0890, 0x0891, 0x08E2, 0x110BD, 0x110CD:
+		return false
+	case 0x034F:
+		return true
+	}
+	return unicode.Is(unicode.Cf, r) || r >= 0xFE00 && r <= 0xFE0F || r >= 0xE0100 && r <= 0xE01EF
+}
+
+// Missing are the characters text was printed with that no font has,
+// neither its own nor a fallback (the computer's), in the order first
+// printed: each printed as its font's .notdef.
+func (d *Doc) Missing() []rune { return slices.Clone(d.missing) }
 
 func isSpaceOrControl(r rune) bool {
 	return r < 0x20 || r == 0x7F || r >= 0x80 && r < 0xA0
@@ -811,8 +848,25 @@ func (d *Doc) runs(text string) []textRun {
 	var out []textRun
 	var cur *textRun
 	start := 0
+	visible := d.render != 3 && d.render != 7
+	pending := "" // ignorables before the first glyph
 	for i, r := range text {
 		rw := d.raw(f, r)
+		if rw.missing && visible && !d.missed[r] {
+			if d.missed == nil {
+				d.missed = map[rune]bool{}
+			}
+			d.missed[r] = true
+			d.missing = append(d.missing, r)
+		}
+		if rw.skip && (visible || rw.gid == 0) { // nothing printed: its text read with the glyph before it
+			if cur != nil && len(cur.glyphs) > 0 {
+				cur.glyphs[len(cur.glyphs)-1].Text += string(r)
+			} else {
+				pending += string(r)
+			}
+			continue
+		}
 		file := rw.file
 		if cur == nil || cur.file != file {
 			if cur != nil {
@@ -821,7 +875,8 @@ func (d *Doc) runs(text string) []textRun {
 			}
 			cur, start = &textRun{file: file}, i
 		}
-		g := pdfw.Glyph{ID: rw.gid, Text: string(r)}
+		g := pdfw.Glyph{ID: rw.gid, Text: pending + string(r)}
+		pending = ""
 		switch {
 		case rw.w == 65535:
 		case rw.w > 0:

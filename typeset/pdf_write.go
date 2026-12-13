@@ -344,6 +344,9 @@ func (d *Doc) WritePDF(w io.Writer, f PDFFonts) (canvas.Drawing, error) {
 		p.pageLabels()
 	}
 	p.overPages()
+	for _, w := range missingWarnings(rec.Missing(), canvas.SystemColourFonts) {
+		d.warn("glyph_missing", w) // (check.CodeGlyphMissing)
+	}
 	var b bytes.Buffer
 	if err := rec.Output(&b); err != nil {
 		return canvas.Drawing{}, err

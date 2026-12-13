@@ -33,6 +33,7 @@ type faceMeta struct {
 	axes      []varAxis
 	instances []varInstance
 	type1     bool
+	colour    string // its colour glyphs' table (sbix, CBDT, COLR, SVG), "" for none
 }
 
 // varAxis is a variable font's axis: its tag and range (design units).
@@ -103,11 +104,18 @@ func readMeta(face string) faceMeta {
 	ls := strings.ToLower(m.sub)
 	m.italic = m.italic || strings.Contains(ls, "italic") || strings.Contains(ls, "oblique")
 	m.axes, m.instances = readFvar(tables["fvar"], names)
+	for _, tag := range []string{"sbix", "CBDT", "COLR", "SVG "} {
+		if _, ok := tables[tag]; ok {
+			m.colour = strings.TrimSpace(tag)
+			break
+		}
+	}
 	return m
 }
 
 // tableDir are the tables tags of a font file's face (index: of a
-// collection), read; nil if it is no font file.
+// collection), read, and its other tables, empty (there, not read); nil
+// if it is no font file.
 func tableDir(r io.ReaderAt, index int, tags ...string) map[string][]byte {
 	be := binary.BigEndian
 	read := func(off int64, n int) []byte {
@@ -151,6 +159,7 @@ func tableDir(r io.ReaderAt, index int, tags ...string) map[string][]byte {
 	for i := range n {
 		rec := dir[16*i:]
 		if !slices.Contains(tags, string(rec[:4])) {
+			out[string(rec[:4])] = []byte{}
 			continue
 		}
 		at, length := be.Uint32(rec[8:]), be.Uint32(rec[12:])

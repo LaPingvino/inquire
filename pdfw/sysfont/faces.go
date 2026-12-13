@@ -23,6 +23,12 @@ type Found struct {
 	Problem string
 }
 
+// ColourFont is a colour font that has a character (ColourFonts): its
+// family and the table of its pictures (sbix, CBDT, COLR, SVG).
+type ColourFont struct {
+	Family, Table string
+}
+
 // FaceDesc is a face of a family as Face chooses among them.
 type FaceDesc struct {
 	Face   string

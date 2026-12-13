@@ -13,6 +13,7 @@ import (
 	"sync"
 	"unicode"
 
+	gofont "github.com/go-text/typesetting/font"
 	"golang.org/x/image/font/sfnt"
 )
 
@@ -36,12 +37,14 @@ import (
 
 var sys = struct {
 	mu       sync.Mutex
-	files    map[string]*sysFile  // a font file's path: it read, nil if unreadable
-	found    map[sysKey]Glyph     // a character's glyph, the zero one if no font has it
-	walk     []string             // the faces of the font folders, once listed
-	regional map[[2]string]string // a face and language: the face of its collection taken for it (regional)
-	meta     map[string]faceMeta  // a face's names and style (metaOf)
-}{files: map[string]*sysFile{}, found: map[sysKey]Glyph{}, regional: map[[2]string]string{}, meta: map[string]faceMeta{}}
+	files    map[string]*sysFile    // a font file's path: it read, nil if unreadable
+	found    map[sysKey]Glyph       // a character's glyph, the zero one if no font has it
+	walk     []string               // the faces of the font folders, once listed
+	regional map[[2]string]string   // a face and language: the face of its collection taken for it (regional)
+	meta     map[string]faceMeta    // a face's names and style (metaOf)
+	cmaps    map[string]gofont.Cmap // a colour face's character map (cmapOf)
+}{files: map[string]*sysFile{}, found: map[sysKey]Glyph{}, regional: map[[2]string]string{}, meta: map[string]faceMeta{},
+	cmaps: map[string]gofont.Cmap{}}
 
 // sysFile is a font file read: its collection (one font if not one) and
 // the faces of it opened, by index.
@@ -209,7 +212,7 @@ func lookRanked(rank map[rune][]string, runes []rune, bold bool, l fallbackLang,
 				continue
 			}
 			g, err := f.GlyphIndex(&buf, r)
-			if err != nil || g == 0 || !outlined(f, g) {
+			if err != nil || g == 0 || !outlined(f, g, r) {
 				continue
 			}
 			out[r] = Glyph{Font: f, GID: g, Face: face}
@@ -334,7 +337,7 @@ func lookIn(faces []string, runes []rune, bold bool, l fallbackLang, out map[run
 				continue
 			}
 			g, gerr := fonts[i].f.GlyphIndex(&buf, r)
-			if gerr != nil || !outlined(fonts[i].f, g) {
+			if gerr != nil || !outlined(fonts[i].f, g, r) {
 				fonts[i].bad[r] = true // asked of the others next round
 				left = append(left, r)
 				continue
@@ -404,12 +407,24 @@ func cover(fonts []func(rune) bool, runes []rune) map[rune]int {
 	}
 }
 
-// outlined tells whether a glyph is drawn by an outline (not a colour
-// emoji's picture).
-func outlined(f *sfnt.Font, g sfnt.GlyphIndex) bool {
+// outlined tells whether a glyph is drawn by an outline: not a colour
+// emoji's picture (CBDT, sbix: no outline), nor a colour font's empty
+// base glyph (COLR's, its layers drawn in colour over it). A blank
+// character's glyph is empty (a space's, U+2800's).
+func outlined(f *sfnt.Font, g sfnt.GlyphIndex, r rune) bool {
 	var buf sfnt.Buffer
-	_, err := f.LoadGlyph(&buf, g, 64*64, nil)
-	return err == nil
+	segs, err := f.LoadGlyph(&buf, g, 64*64, nil)
+	return err == nil && (len(segs) > 0 || blank(r))
+}
+
+// blank tells whether a character prints as nothing but its width: a
+// space, the Braille blank, the Hangul fillers.
+func blank(r rune) bool {
+	switch r {
+	case 0x2800, 0x115F, 0x1160, 0x3164, 0xFFA0, 0x200B:
+		return true
+	}
+	return unicode.IsSpace(r) || unicode.Is(unicode.Zs, r)
 }
 
 // systemHas tells whether a font on the computer has a glyph for r.

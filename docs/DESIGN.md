@@ -934,6 +934,52 @@ weight or slant the family lacks `font_face` naming the face used
 ("Lato at weight 100 is not on this computer: prints in Lato Light
 (weight 300)") — said when text is first drawn in it.
 
+A family the computer has as a **variable font** (Source Serif 4,
+Cantarell, Inter: one file for every weight, CFF2 or TrueType with
+gvar) prints each weight as a static TrueType font made of it
+(`canvas.InstanceFont`): every glyph's outline and advance at the
+instance's coordinates, read by go-text (gvar, CFF2 blends, HVAR, MVAR,
+avar), the glyphs keeping their numbers so the cmap and the layout
+tables stay right. Its faces are its named instances (fvar), each at
+the weight asked where its wght axis reaches (Cantarell at 600 is wght
+600); italic is the italic file's instance, or the ital or slnt axis
+(ital 1, slnt at its minimum) when the font has no italic instance; a
+family with neither prints roman and warns `font_face`. Not instanced:
+GPOS's deltas (kerning, which InQuire does not apply to Latin text
+anyway), GSUB's feature variations (a glyph swapped at heavy weights
+keeps its default form), hinting. A **Type 1 font** (`.pfb`, `.pfa`:
+Bitstream Charter) is converted to TrueType (`canvas.Type1Font`): its
+charstrings decrypted and run (flex, hint replacement, seac's accented
+letters; the hints are not kept), its curves made quadratic to within
+1/2048 em, its glyphs mapped to characters by their names (the Adobe
+Glyph List), its widths its charstrings' (no `.afm` needed). The PDF
+embeds it subset as any TrueType font, not the Type 1 program as
+`FontFile`: one text path for every font. A face the computer has but
+that cannot be read so warns `font_substituted` with the reason ("is on
+this computer but cannot be printed (its Type 1 font x.pfb cannot be
+read: …)"), never "not on this computer". sysfont finds such families
+by their own name, OS/2 and fvar tables (x/image opens neither CFF2
+nor Type 1), and a family named without its foundry (Charter: Bitstream
+Charter; also URW, Adobe, ITC).
+
+A character the text's face lacks prints from the computer's fonts
+(pdfw/sysfont: the system's fallback, then every font folder), and
+only from an **outline**: a colour emoji font's pictures (Noto Color
+Emoji's CBDT, Apple Color Emoji's sbix) and a COLR font's empty base
+glyph (its colour layers over it) are not drawn — a COLR base used to be
+taken and printed as a blank, unsaid. So 💡 prints from an outline font
+that has it (Noto Emoji, Symbola, Unifont Upper), monochrome in the
+text's colour, and ⚠ from Noto Sans Symbols 2 or DejaVu. A character no
+font has warns `glyph_missing` with its code point ("no font has 💡
+(U+1F4A1), neither the text's nor any on this computer"); one only a
+colour font has is said apart, naming it ("💡 (U+1F4A1): only in Noto
+Color Emoji, a colour font (CBDT pictures), which the PDF does not
+draw"). It prints as its font's .notdef. Ignorable characters print as
+nothing in text not shaped, whether or not a font has them: a variation
+selector (U+FE0F after ⚠), ZWJ and the other format characters (Noto
+Sans draws ZWJ as a visible mark, Unifont as a dashed box); an emoji
+sequence prints as its parts.
+
 A key a style does not have (a typo, CSS's `colour`, `break-before`,
 `padding`) is not read, and never silently: `check` and `render` warn
 `unknown_property` for each, with the property meant
@@ -1683,8 +1729,7 @@ drawn, and named in `svg_unsupported`: a position list for each
 character (it is drawn from its first value), `rotate`, `textPath`,
 `tref`. Also not drawn: `word-spacing`, `baseline-shift`,
 `dominant-baseline`, `textLength`, kerning (the body text has none
-either), and a variable font's other instances (its default one
-prints, as in the body).
+either). A variable font prints at the instance asked, as in the body.
 
 A writer that turns an SVG with text into a PNG (the PNG PowerPoint
 gets beside the SVG, RTF, Word 97 `.doc`) draws it through the same
@@ -2171,7 +2216,8 @@ Exit status: 0 ok, 1 problems found (`check`) or failure, 2 usage.
   could add hyphenation patterns, chosen by the block's language.
 * **Arbitrary fonts.** PDF uses the embedded Noto Sans (and canvas's
   script fallbacks), and the computer's faces for the families styles
-  and SVG text name. Rare scripts take a system font at runtime, never a
+  and SVG text name (TrueType, OpenType CFF, variable fonts instanced,
+  Type 1 converted). No colour emoji: the PDF prints outlines. Rare scripts take a system font at runtime, never a
   bundled one; so does Arabic in proportional text (the computer's
   sans-serif Arabic face, Courier Badi's monospaced Arabic where there is
   none, as in the browser).
