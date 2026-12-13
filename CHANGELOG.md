@@ -5,6 +5,8 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-13
+
 ### Added
 
 - Diagram blocks, drawn by InQuire with InqWire (docs/DIAGRAMS.md):
