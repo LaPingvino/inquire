@@ -87,6 +87,18 @@ func unknownKeys(md toml.MetaData, own *Sheet) []tomlkeys.Key {
 // padding and radius (a pill).
 func TableOnly(fam string, p *Props) []string {
 	var out []string
+	if fam == Table { // its cells' box: background, border, padding
+		for k, v := range map[string]bool{"border-top": p.BorderTop != nil, "border-right": p.BorderRight != nil,
+			"border-bottom": p.BorderBottom != nil, "border-left": p.BorderLeft != nil, "padding-top": p.PaddingTop != nil,
+			"padding-right": p.PaddingRight != nil, "padding-bottom": p.PaddingBottom != nil, "padding-left": p.PaddingLeft != nil,
+			"radius": p.Radius != nil, "badge": p.Badge != nil, "badge-image": p.BadgeImage != nil} {
+			if v {
+				out = append(out, k)
+			}
+		}
+		slices.Sort(out)
+		return out
+	}
 	if fam == Character {
 		for k, v := range map[string]bool{"border": p.Border != nil, "border-top": p.BorderTop != nil,
 			"border-right": p.BorderRight != nil, "border-bottom": p.BorderBottom != nil, "border-left": p.BorderLeft != nil,

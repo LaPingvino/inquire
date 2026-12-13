@@ -136,8 +136,8 @@ func CalloutLosses(b *bundle.Bundle, format string) []string {
 	})
 	if divs > 0 {
 		out = append(out, fmt.Sprintf("%d callout(s) (a div drawing a box) written as their paragraphs carrying the box, which %s "+
-			"joins into one box; a list or table in one is outside it, and the div itself reads back as its paragraphs "+
-			"(drawn as one box again)", divs, format))
+			"joins into one box; a list or table in one is outside it, two callouts of one box in a row join into one, "+
+			"and the div itself reads back as its paragraphs (drawn as one box again)", divs, format))
 	}
 	return out
 }

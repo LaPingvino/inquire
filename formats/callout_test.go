@@ -1,6 +1,7 @@
 package formats
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -50,8 +51,8 @@ A second paragraph.
 			t.Errorf("%s: no Tip style read back", ext)
 			continue
 		}
-		got := style.BoxMarkText(*p)
-		for _, want := range []string{"border-left=4pt #007", "padding=6pt 8pt", "radius=4pt", "badge=💡"} {
+		got := style.BoxMarkText(*p) + fmt.Sprintf("\nborder-left=%s\npadding=%v", deref(p.BorderLeft), style.BoxPadding(*p))
+		for _, want := range []string{"border-left=4pt #007", "padding=[6 8 6 8]", "radius=4pt", "badge=💡"} {
 			if !strings.Contains(strings.ToLower(got), strings.ToLower(want)) {
 				t.Errorf("%s: the Tip's box read back as %q: no %q", ext, got, want)
 			}
@@ -66,4 +67,11 @@ A second paragraph.
 			t.Errorf("%s: nothing of style Tip read back", ext)
 		}
 	}
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }

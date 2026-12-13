@@ -21,11 +21,39 @@ var boxKeys = []string{"background", "border", "border-top", "border-right", "bo
 func BoxKeys() []string { return boxKeys }
 
 // HasBox reports whether p draws a box round its lines: a background, a
-// border, padding, a badge (a radius alone rounds nothing).
+// border, padding, a badge (a radius alone rounds nothing; a border of
+// none, padding of 0 and a transparent background draw nothing: a
+// style sheet's reset makes no box).
 func HasBox(p Props) bool {
-	return p.Background != nil || p.Border != nil || p.BorderTop != nil || p.BorderRight != nil || p.BorderBottom != nil ||
-		p.BorderLeft != nil || p.Padding != nil || p.PaddingTop != nil || p.PaddingRight != nil || p.PaddingBottom != nil ||
-		p.PaddingLeft != nil || p.Badge != nil || p.BadgeImage != nil
+	if p.Badge != nil && *p.Badge != "" || p.BadgeImage != nil && *p.BadgeImage != "" {
+		return true
+	}
+	if p.Background != nil {
+		if v := strings.ToLower(strings.TrimSpace(*p.Background)); v != "" && v != "none" && v != "transparent" {
+			return true
+		}
+	}
+	for _, b := range BoxBorders(p) {
+		if b != "" && b != "none" && !zeroWidth(b) {
+			return true
+		}
+	}
+	for _, v := range BoxPadding(p) {
+		if v > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// zeroWidth reports whether a border says a width of 0.
+func zeroWidth(b string) bool {
+	for _, f := range strings.Fields(b) {
+		if l, err := units.ParseLength(f); err == nil && l == 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // BoxOnly is p's box: its properties of a box alone.
@@ -50,15 +78,22 @@ func Unboxed(p Props) Props {
 	return p
 }
 
-// BoxMarkText is a paragraph style's box as a custom property keeps it
-// in an office file, which has no radius or badge and pads only what it
-// borders: its properties a line each ("radius=4pt"); "" for none.
+// BoxMarkText is what of a paragraph style's box an office file cannot
+// say, as a custom property keeps it: its radius, its badge and padding
+// past Word's 31 pt, a line each ("radius=4pt"); "" for none. Its
+// borders, fill and padding are the file's own (read back from it, an
+// edit made there kept).
 func BoxMarkText(p Props) string {
 	var lines []string
 	for _, k := range boxKeys {
-		if v := directValue(p, k); v != "" && k != "background" {
-			lines = append(lines, k+"="+strings.ReplaceAll(v, "\n", " "))
+		v := directValue(p, k)
+		if v == "" || !strings.HasPrefix(k, "badge") && k != "radius" && !strings.HasPrefix(k, "padding") {
+			continue
 		}
+		if strings.HasPrefix(k, "padding") && max(BoxPadding(p)[0], BoxPadding(p)[1], BoxPadding(p)[2], BoxPadding(p)[3]) <= 31 {
+			continue
+		}
+		lines = append(lines, k+"="+strings.ReplaceAll(v, "\n", " "))
 	}
 	return strings.Join(lines, "\n")
 }

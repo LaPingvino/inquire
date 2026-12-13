@@ -346,6 +346,9 @@ func (d *Doc) text() string {
 			}
 			walk(bl.Children)
 			walk(cellBlocks(bl))
+			if bl.Look != nil && bl.Look.Box != nil && bl.Look.Box.Badge != nil { // a badge's glyph
+				spans(bl.Look.Box.Badge.Text)
+			}
 			if bl.Float != nil {
 				walk(bl.Float.Blocks)
 			}
