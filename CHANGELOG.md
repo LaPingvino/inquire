@@ -5,6 +5,8 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-13
+
 ### Added
 
 - **Boxes and callouts** (handover 112; docs/DESIGN.md §4.4). Paragraph styles take `border`
