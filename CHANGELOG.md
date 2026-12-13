@@ -5,6 +5,8 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-13
+
 ### Added
 
 - The negotiation's other half (docs/DIAGRAMS.md, "The negotiation"):
