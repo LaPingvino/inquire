@@ -1,0 +1,47 @@
++++
+[meta]
+title="c"
+kind="document"
+[layout.page]
+paper="360pt×576pt"
+margins="30pt 22pt 40pt 28pt"
+[styles.paragraph.Normal]
+font="PT Serif"
+size="9.3pt"
+leading=1.30
+align="justify"
+space-after="4.5pt"
+[styles.paragraph.TipA]
+based-on="Normal"
+background="#EEF6F3"
+indent-left="7pt"
+indent-right="7pt"
+leading=1.30
+space-before="4pt"
+space-after="7pt"
+[styles.paragraph.TipLabel]
+font="Jost"
+size="8.5pt"
+weight=700
+color="#007A33"
+letter-spacing="1pt"
+space-after="2pt"
++++
+Normal paragraph before. Colour is the fare — read it before you board, and check the last bus before you plan the evening around it.
+
+{.TipA}
+*TIP* — Leading matched to background: Lisbon and Porto each have one card system covering almost everything; everywhere else, find the regional and city networks and you can figure out almost any journey in the country.
+
+:::: {.TipA}
+{.TipLabel}
+TIP · DIV
+
+Div version: Lisbon and Porto each have one card system covering almost everything; everywhere else, find the regional and city networks.
+
+Second paragraph inside the div, to see whether the background is one solid block.
+::::
+
+| [TIP · TABLE — single-cell version: Lisbon and Porto each have one card system covering almost everything; everywhere else, find the regional and city networks and you can figure out almost any journey.]{.Normal} |
+|---|
+
+Normal paragraph after.

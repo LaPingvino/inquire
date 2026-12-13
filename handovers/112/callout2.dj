@@ -1,0 +1,40 @@
++++
+[meta]
+title="c"
+kind="document"
+[layout.page]
+paper="360pt×576pt"
+margins="30pt 22pt 40pt 28pt"
+[styles.paragraph.Normal]
+font="PT Serif"
+size="9.3pt"
+leading=1.30
+align="justify"
+space-after="4.5pt"
+[styles.paragraph.TipB]
+based-on="Normal"
+background="#EEF6F3"
+border-left="4pt solid #007A33"
+padding="6pt 8pt"
+indent-left="0pt"
+leading=1.30
+space-before="6pt"
+space-after="8pt"
+[styles.paragraph.WarnB]
+based-on="Normal"
+background="#FDF0E6"
+border-left="4pt solid #C75109"
+padding="6pt 8pt"
+leading=1.30
+space-before="6pt"
+space-after="8pt"
++++
+Normal paragraph before.
+
+{.TipB}
+*💡 TIP* — Solid block attempt with border-left and padding: Lisbon and Porto each have one card system covering almost everything; everywhere else, find the regional and city networks and you can figure out almost any journey in the country.
+
+{.WarnB}
+*⚠ REMEMBER* — Warning variant: always confirm a price that matters on the operator's site on the day, and check the last bus before planning the evening around it.
+
+Normal paragraph after.

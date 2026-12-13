@@ -4,6 +4,7 @@ Newest first. Each entry is a directory in this folder, identical to
 the `inquire-findings-<version>.zip` given to Joop at the time.
 
 - `111/` — 2026-12-13. Pill images in table cell panic
+- `112/` — 2026-12-13. No flow callout box (Dummies blocks); emoji tofu; variable-font bold
   (0.23.0): many inline SVG pills, space-separated, nil
   pointer in pieces/naturalColumns. Repro included.
 - `110/` — 2026-12-13. Curvy-map finding: InqWire flowline
