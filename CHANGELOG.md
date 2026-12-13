@@ -5,6 +5,8 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-13
+
 ### Changed
 
 - InqWire 0.7.0 (its CHANGELOG; docs/DESIGN.md "The asks round"). InqWire chooses a diagram's
