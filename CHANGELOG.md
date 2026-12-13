@@ -5,6 +5,8 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-13
+
 ### Changed
 
 - InqWire 0.9.0 (its CHANGELOG 0.8.0 and 0.9.0; docs/DESIGN.md "The dense round", "The pocket
