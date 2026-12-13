@@ -3,6 +3,16 @@
 Newest first. Each entry is a directory in this folder, identical to
 the `inquire-findings-<version>.zip` given to Joop at the time.
 
+- `106/` — 2026-12-13. InQuire 0.19.0+0.20.0 probe: diagram
+  blocks (spec file + inline DOT) draw as vectors, fit always
+  reported, `[[diagram]]` tests pass, dj↔md byte-identical,
+  DOCX/HTML SVG keeps spec and reads back; margin/reflow
+  attrs exact. Real MTS spec at pocket size moved to page 2
+  instead of shrinking (105's ask). Findings: min-type=7 yet
+  smallest label 5.95pt with "nothing had to give" and no
+  fit_floor; "needs 319pt" in a 306pt column unexplained.
+  Planner 76pp / Iqán 164pp / guide EN 50pp text-identical,
+  nothing rebuilt.
 - `105/` — 2026-12-13. Opinions on the STYLES.md (InqWire)
   + DIAGRAMS.md (InQuire) designs, read as pushed: pocket-
   guide min-type as hard floor; `give` order labels →

@@ -1,0 +1,21 @@
++++
+[layout.page]
+paper = "360pt×576pt"
+margins = "36pt 24pt 36pt 30pt"
+[styles.paragraph.Body]
+size = 9.5
++++
+# MTS probe
+
+Filler to push the map toward the page bottom. Filler to push the map toward the page bottom. Filler to push the map toward the page bottom. Filler to push the map toward the page bottom.
+
+Filler to push the map toward the page bottom. Filler to push the map toward the page bottom. Filler to push the map toward the page bottom. Filler to push the map toward the page bottom.
+
+Filler to push the map toward the page bottom. Filler to push the map toward the page bottom. Filler to push the map toward the page bottom. Filler to push the map toward the page bottom.
+
+Filler to push the map toward the page bottom. Filler to push the map toward the page bottom. Filler to push the map toward the page bottom. Filler to push the map toward the page bottom.
+
+::: diagram {#mts spec=maps/mts.toml caption="MTS light metro" size=pocket give="minor-labels,detail,spacing,type" min-type=7}
+:::
+
+After the map.
