@@ -53,10 +53,14 @@ func TestGlyphMissingInBadge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	glyph, badge := false, false
 	for _, w := range res.Warnings {
-		if w.Code == "glyph_missing" && strings.Contains(w.Message, "(U+2FFFD)") {
-			return
-		}
+		glyph = glyph || w.Code == "glyph_missing" && strings.Contains(w.Message, "(U+2FFFD)") &&
+			strings.Contains(w.Message, "prints as a box")
+		badge = badge || w.Code == "box_property" && strings.Contains(w.Message, "badge = \"\U0002FFFD\"") &&
+			strings.Contains(w.Message, "badge-image")
 	}
-	t.Errorf("a badge's missing glyph unsaid: %+v", res.Warnings)
+	if !glyph || !badge {
+		t.Errorf("a badge's missing glyph unsaid (glyph_missing %v, box_property naming the badge %v): %+v", glyph, badge, res.Warnings)
+	}
 }

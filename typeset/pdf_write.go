@@ -359,6 +359,8 @@ func (d *Doc) WritePDF(w io.Writer, f PDFFonts) (canvas.Drawing, error) {
 
 // pdfWriter lays a document out on pages.
 type pdfWriter struct {
+	// badgeSaid are the badge texts whose missing characters are said
+	badgeSaid map[string]bool
 	// drawn are the page floats drawn so far: one on every page (a
 	// header) is the document's text on the first, an artifact after
 	drawn                    map[*Float]bool
