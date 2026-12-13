@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"path"
+	"slices"
 	"strings"
+	"sync"
 
 	"github.com/LaPingvino/inqwire"
 	iwstyle "github.com/LaPingvino/inqwire/style"
@@ -58,32 +61,32 @@ type Sheet struct {
 // Lookup) and says the sheet InqWire draws it in (inqwire.SheetFor),
 // with the fit it takes ("" none: the target as given). The error is
 // the spec's: it does not read.
-func chooseSheet(ctx context.Context, b *model.Block, src Source, doc Doc, opt *inqwire.Options) (Sheet, string, error) {
+func chooseSheet(ctx context.Context, b *model.Block, src Source, doc Doc, opt *inqwire.Options, rec *reads) (Sheet, string, error) {
 	var host, house Sheet
 	if name := b.Attr.Get("style"); strings.TrimSpace(name) != "" {
-		host = ResolveSheet(name, SheetBlock, doc.Files)
+		host = resolveSheet(name, SheetBlock, doc.Files, rec)
 		opt.Style = host.Sheet
 		opt.NoStyle = host.Err != nil
 	}
 	if opt.Style == nil && !opt.NoStyle {
-		house = ResolveSheet(doc.Style, SheetDoc, doc.Files)
+		house = resolveSheet(doc.Style, SheetDoc, doc.Files, rec)
 		opt.DefaultStyle = house.Sheet
 	}
-	read := map[string][]byte{}
-	opt.Lookup = lookup(doc.Files, read)
+	spec := &reads{}
+	opt.Lookup = lookup(doc.Files, src.dir(), spec, rec)
 	use, err := inqwire.SheetFor(ctx, src.Data, *opt)
-	// what InqWire reads later is read from more than one goroutine
-	// (Ask): not recorded
-	opt.Lookup = lookup(doc.Files, nil)
+	// what InqWire reads later (Draw; Ask, from more than one goroutine)
+	// is recorded in rec alone
+	opt.Lookup = lookup(doc.Files, src.dir(), nil, rec)
 	if err != nil {
-		return Sheet{}, "", err
+		return Sheet{}, "", spec.noFile(err)
 	}
 	var sh Sheet
 	switch {
 	case use.From == inqwire.SheetHost || use.From == inqwire.SheetNone: // (none when style= cannot be used)
 		sh = host
 	case use.From == inqwire.SheetSpec || use.Err != nil:
-		sh = Sheet{Name: use.Named, Sheet: use.Sheet, Err: use.Err, files: read}
+		sh = Sheet{Name: use.Named, Sheet: use.Sheet, Err: use.Err, files: spec.sheets}
 	default: // the house sheet; one that cannot be used is said all the same, the spec naming none
 		sh = house
 	}
@@ -94,21 +97,132 @@ func chooseSheet(ctx context.Context, b *model.Block, src Source, doc Doc, opt *
 	return sh, use.Fit, nil
 }
 
-// lookup is InqWire's sheet lookup over the bundle's files: a name from
-// the bundle's top (style.FSLookup's way), ErrNoFile for one it lacks;
-// each file read is kept in got.
-func lookup(files map[string][]byte, got map[string][]byte) iwstyle.Lookup {
+// lookup is InqWire's lookup over the bundle's files (Options.Lookup):
+// a sheet (a name ending in .toml) from the bundle's top (style.
+// FSLookup's way), a data file (a map's [areas] geojson) beside the
+// spec's file (dir), else from the top (bundle.FindData); ErrNoFile
+// (NoFileError) for one it lacks. Each name looked for is recorded in
+// the recorders given (nil: not).
+func lookup(files map[string][]byte, dir string, recs ...*reads) iwstyle.Lookup {
 	return func(name string) ([]byte, error) {
+		if bundle.DataName(name) {
+			found, data, ok, tried := bundle.FindData(name, dir, func(n string) ([]byte, bool) { d, ok := files[n]; return d, ok })
+			for _, r := range recs {
+				r.data(found, data, ok, tried)
+			}
+			if !ok {
+				return nil, &NoFileError{found}
+			}
+			return data, nil
+		}
 		name = path.Clean(name)
 		data, ok := files[name]
+		for _, r := range recs {
+			r.sheet(name, data, ok)
+		}
 		if !ok {
 			return nil, &NoFileError{name}
 		}
-		if got != nil {
-			got[name] = data
-		}
 		return data, nil
 	}
+}
+
+// reads records the bundle's files a diagram looked for: each by name,
+// found or not (for the cache: Cache, stamp), the sheet files and data
+// files found, and the data files not found. It is safe for concurrent
+// use (Ask reads from several goroutines); a nil *reads records
+// nothing.
+type reads struct {
+	mu     sync.Mutex
+	looked map[string]looked
+	sheets map[string][]byte
+	datas  map[string][]byte
+	missed []string // data files not found, as first tried
+}
+
+// looked is a file looked for: its bytes, and whether it was there.
+type looked struct {
+	data []byte
+	ok   bool
+}
+
+func (r *reads) saw(name string, data []byte, ok bool) {
+	if r.looked == nil {
+		r.looked = map[string]looked{}
+	}
+	r.looked[name] = looked{data, ok}
+}
+
+// sheet records a sheet file looked for.
+func (r *reads) sheet(name string, data []byte, ok bool) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.saw(name, data, ok)
+	if ok {
+		if r.sheets == nil {
+			r.sheets = map[string][]byte{}
+		}
+		r.sheets[name] = data
+	}
+}
+
+// data records a data file looked for: the names tried before it
+// (absent), and it, found or not.
+func (r *reads) data(name string, data []byte, ok bool, tried []string) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, n := range tried {
+		r.saw(n, nil, false)
+	}
+	r.saw(name, data, ok)
+	if !ok {
+		if !slices.Contains(r.missed, name) {
+			r.missed = append(r.missed, name)
+		}
+		return
+	}
+	if r.datas == nil {
+		r.datas = map[string][]byte{}
+	}
+	r.datas[name] = data
+}
+
+// spec records the spec's own file looked for.
+func (r *reads) spec(name string, data []byte, ok bool) {
+	if r == nil || name == "" {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.saw(name, data, ok)
+}
+
+// dataFiles are the data files found, by name (a copy).
+func (r *reads) dataFiles() map[string][]byte {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return maps.Clone(r.datas)
+}
+
+// noFile is err, a spec that does not read, as the data file it lacks
+// when it lacks one (NoFileError: InqWire says only its name in the
+// spec's error, maplang.Error): check says that as missing_asset.
+func (r *reads) noFile(err error) error {
+	if err == nil || errors.Is(err, ErrNoFile) {
+		return err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.missed) > 0 {
+		return &NoFileError{r.missed[0]}
+	}
+	return err
 }
 
 // NoFileError is a file a diagram names that the bundle lacks; it is
@@ -122,16 +236,24 @@ func (e *NoFileError) Unwrap() error { return ErrNoFile }
 // sheet's name, or a .toml file and the files it extends. The files read
 // are kept for the drawing's SVG (Embed).
 func ResolveSheet(name, from string, files map[string][]byte) Sheet {
-	s := Sheet{Name: strings.TrimSpace(name), From: from, files: map[string][]byte{}}
+	return resolveSheet(name, from, files, nil)
+}
+
+// resolveSheet is ResolveSheet, what it looks for recorded in rec.
+func resolveSheet(name, from string, files map[string][]byte, rec *reads) Sheet {
+	s := Sheet{Name: strings.TrimSpace(name), From: from}
 	if s.Name == "" {
 		return Sheet{}
 	}
-	s.Sheet, s.Err = iwstyle.Resolve(s.Name, lookup(files, s.files))
+	own := &reads{}
+	s.Sheet, s.Err = iwstyle.Resolve(s.Name, lookup(files, "", own, rec))
+	s.files = own.sheets
 	if s.Err != nil {
 		s.Sheet = nil
 	}
 	return s
 }
+
 
 // setsFont reports whether the sheet names the drawing's face: a
 // font-family for every element ("*") or the drawing.

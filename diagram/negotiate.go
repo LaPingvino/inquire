@@ -196,8 +196,9 @@ type askKey struct {
 }
 
 type asked struct {
-	n   *inqwire.Needs
-	err error
+	n     *inqwire.Needs
+	err   error
+	stamp stamp
 }
 
 // cached is a value being made or made: done is closed when v is set.
@@ -208,8 +209,10 @@ type cached[T any] struct {
 
 // once is m[k]'s value, made by make if no one has made or is making
 // it (the others wait for that one). A value made by a call that was
-// cancelled (Stop) is not kept: whoever waited for it makes it again.
-func once[K comparable, T any](c *Cache, m *map[K]*cached[T], k K, make func() T, cancelled func(T) bool) T {
+// cancelled (Stop) is not kept: whoever waited for it makes it again;
+// one made of other files than the caller's (fresh false: a spec, sheet
+// or data file changed since) is made again and replaces it.
+func once[K comparable, T any](c *Cache, m *map[K]*cached[T], k K, make func() T, cancelled, fresh func(T) bool) T {
 	for {
 		c.mu.Lock()
 		if *m == nil {
@@ -224,6 +227,14 @@ func once[K comparable, T any](c *Cache, m *map[K]*cached[T], k K, make func() T
 		if ok {
 			<-e.done
 			if cancelled(e.v) {
+				continue
+			}
+			if !fresh(e.v) {
+				c.mu.Lock()
+				if (*m)[k] == e {
+					delete(*m, k)
+				}
+				c.mu.Unlock()
 				continue
 			}
 			return e.v
@@ -252,7 +263,8 @@ func (c *Cache) Draw(ctx context.Context, b *model.Block, doc Doc, room Room) *D
 // draw is Draw of b kept as key's (Ahead draws a copy of the block).
 func (c *Cache) draw(ctx context.Context, key, b *model.Block, doc Doc, room Room) *Drawn {
 	return once(c, &c.drawn, drawKey{key, room.W, room.H}, func() *Drawn { return Draw(ctx, b, doc, room) },
-		func(d *Drawn) bool { return errors.Is(d.Err, context.Canceled) })
+		func(d *Drawn) bool { return errors.Is(d.Err, context.Canceled) },
+		func(d *Drawn) bool { return d.stamp.fresh(b, doc) })
 }
 
 // Ask is what a diagram block needs of a column room (inqwire.Ask, the
@@ -272,9 +284,9 @@ func (c *Cache) Ask(ctx context.Context, b *model.Block, doc Doc, room Room, not
 // ask is Ask of b kept as key's.
 func (c *Cache) ask(ctx context.Context, key, b *model.Block, doc Doc, room Room, notBelow bool) (*inqwire.Needs, error) {
 	a := once(c, &c.needs, askKey{key, room.W, room.H, notBelow}, func() asked {
-		n, err := Ask(ctx, b, doc, room, inqwire.AskOptions{Prior: c.prior(key, room), NotBelow: notBelow})
-		return asked{n, err}
-	}, func(a asked) bool { return errors.Is(a.err, context.Canceled) })
+		return ask(ctx, b, doc, room, inqwire.AskOptions{Prior: c.prior(b, key, doc, room), NotBelow: notBelow})
+	}, func(a asked) bool { return errors.Is(a.err, context.Canceled) },
+		func(a asked) bool { return a.stamp.fresh(b, doc) })
 	return a.n, a.err
 }
 
@@ -284,14 +296,15 @@ func (c *Cache) ask(ctx context.Context, key, b *model.Block, doc Doc, room Room
 // within room's height: the drawing a free height makes, which InqWire
 // takes under any cap it fits); nil for none made yet. Drawings of
 // that kind at one width are the same drawing, so which is taken does
-// not change the answer.
-func (c *Cache) prior(key *model.Block, room Room) *inqwire.Result {
+// not change the answer. Only a drawing of b's files as doc has them is
+// taken (InqWire's Prior knows the spec's bytes, not the files it read).
+func (c *Cache) prior(b, key *model.Block, doc Doc, room Room) *inqwire.Result {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	made := func(e *cached[*Drawn]) *Drawn {
 		select {
 		case <-e.done:
-			if e.v.Err == nil && e.v.Result != nil {
+			if e.v.Err == nil && e.v.Result != nil && e.v.stamp.fresh(b, doc) {
 				return e.v
 			}
 		default:
@@ -421,22 +434,31 @@ func copyBlock(b *model.Block) *model.Block {
 // tunes the search (Prior: a Result of Draw for the same target, which
 // InqWire ignores when it is not; NotBelow).
 func Ask(ctx context.Context, b *model.Block, doc Doc, room Room, ao inqwire.AskOptions) (*inqwire.Needs, error) {
-	p, err := prepare(ctx, b, doc)
+	a := ask(ctx, b, doc, room, ao)
+	return a.n, a.err
+}
+
+// ask is Ask, with the stamp of what it read.
+func ask(ctx context.Context, b *model.Block, doc Doc, room Room, ao inqwire.AskOptions) (a asked) {
+	rec := &reads{}
+	defer func() { a.stamp = rec.stamp(b, doc) }()
+	p, err := prepare(ctx, b, doc, rec)
 	if err != nil {
-		return nil, err
+		return asked{err: err}
 	}
 	var d Drawn
 	d.target(p.set, room)
 	opt := p.opt
 	opt.Target, opt.Ask = d.Target, ao
-	return inqwire.Ask(ctx, p.src.Data, opt)
+	n, err := inqwire.Ask(ctx, p.src.Data, opt)
+	return asked{n: n, err: rec.noFile(err)}
 }
 
 // Settle negotiates a diagram's room with the document (the order is
 // above) and draws it, through c.
 func Settle(ctx context.Context, c *Cache, b *model.Block, doc Doc, o Offer) Settled {
 	st := settler{ctx: ctx, c: c, b: b, doc: doc, o: o}
-	pl, err := prepare(ctx, b, doc)
+	pl, err := prepare(ctx, b, doc, nil)
 	var set Settings
 	if pl != nil {
 		set = pl.set

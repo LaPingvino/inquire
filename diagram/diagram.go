@@ -65,6 +65,15 @@ func SourceOf(b *model.Block, files map[string][]byte) (Source, error) {
 	return Source{Lang: lang, Data: data, File: name}, nil
 }
 
+// dir is the folder of the spec's file, where the data files it names
+// are looked for first (bundle.FindData); "" for a spec written inline.
+func (s Source) dir() string {
+	if s.File == "" {
+		return ""
+	}
+	return path.Dir(path.Clean(s.File))
+}
+
 func cmp(vs ...string) string {
 	for _, v := range vs {
 		if v != "" {
@@ -132,6 +141,12 @@ type Drawn struct {
 	// Sheet is the style sheet it was drawn in (none: the zero Sheet),
 	// with where it came from, or why it could not be used.
 	Sheet Sheet
+	// Data are the data files its spec read (a map's [areas] geojson),
+	// by their names in the bundle; kept in its SVG (Embed).
+	Data map[string][]byte
+	// stamp is what it was drawn from (Cache: a drawing of other files
+	// is not taken)
+	stamp stamp
 	// Err is why it could not be drawn: the spec is missing or does not
 	// read (InqWire's error).
 	Err error
@@ -289,8 +304,12 @@ type plan struct {
 // block's (its spec missing or unreadable, an attribute that does not
 // read); a sheet that cannot be used is said in plan.sheet.Err, and the
 // diagram is drawn without it.
-func prepare(ctx context.Context, b *model.Block, doc Doc) (*plan, error) {
+// Every file of the bundle it looks for is recorded in rec (nil: not).
+func prepare(ctx context.Context, b *model.Block, doc Doc, rec *reads) (*plan, error) {
 	src, err := SourceOf(b, doc.Files)
+	if name := b.DiagramSpec(); name != "" {
+		rec.spec(name, src.Data, err == nil)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -300,7 +319,7 @@ func prepare(ctx context.Context, b *model.Block, doc Doc) (*plan, error) {
 	}
 	p := &plan{src: src, set: set, opt: options(src, doc)}
 	p.opt.Give, p.opt.Fit = set.Give, set.Fit
-	sheet, fit, err := chooseSheet(ctx, b, src, doc, &p.opt)
+	sheet, fit, err := chooseSheet(ctx, b, src, doc, &p.opt, rec)
 	if err != nil {
 		return nil, err
 	}
@@ -356,7 +375,9 @@ func widthOf(v string, room float64) (float64, error) {
 // InqWire finds is in Result.Problems.
 func Draw(ctx context.Context, b *model.Block, doc Doc, room Room) *Drawn {
 	d := &Drawn{Room: room}
-	p, err := prepare(ctx, b, doc)
+	rec := &reads{}
+	defer func() { d.stamp = rec.stamp(b, doc) }()
+	p, err := prepare(ctx, b, doc, rec)
 	if err != nil {
 		d.Err = err
 		return d
@@ -367,9 +388,10 @@ func Draw(ctx context.Context, b *model.Block, doc Doc, room Room) *Drawn {
 	opt.Target = d.Target
 	r, err := inqwire.Draw(ctx, src.Data, opt)
 	if err != nil {
-		d.Err = err
+		d.Err = rec.noFile(err)
 		return d
 	}
+	d.Data = rec.dataFiles()
 	d.Result = r
 	d.wide, d.tall = r.Size.PrintWidth, r.Size.PrintHeight
 	if f := d.Result.Fit; f != nil && d.capBound() {
@@ -400,7 +422,7 @@ func Draw(ctx context.Context, b *model.Block, doc Doc, room Room) *Drawn {
 	d.Result.ShrinkTo(room.W, room.H)
 	sz := d.Result.Size
 	d.W, d.H, d.Type = sz.PrintWidth, sz.PrintHeight, sz.Font
-	d.SVG = Embed(sized(svg.Bytes(d.Result.Scene, svg.Options{}), d.W, d.H), b, src, doc.Style, d.sheetFiles(doc))
+	d.SVG = Embed(sized(svg.Bytes(d.Result.Scene, svg.Options{}), d.W, d.H), b, src, doc.Style, d.sheetFiles(doc), d.Data)
 	switch {
 	case set.MinType > 0:
 		d.Floor = set.MinType

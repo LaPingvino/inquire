@@ -30,6 +30,11 @@ import (
 //
 //	<inquire:sheet xmlns:inquire="…" name="styles/guide.toml">the sheet's text</inquire:sheet>
 //
+// and so does each data file its spec read (a map's [areas] geojson),
+// by its name in the bundle:
+//
+//	<inquire:data xmlns:inquire="…" name="maps/zones.geojson">the file's text</inquire:data>
+//
 // An SVG reader ignores metadata; InQuire's own reads it (Extract).
 
 // Namespace is the metadata element's XML namespace.
@@ -44,16 +49,17 @@ type metaElem struct {
 	Text    string   `xml:",chardata"`
 }
 
-type sheetElem struct {
-	XMLName xml.Name `xml:"https://github.com/LaPingvino/inquire/diagram sheet"`
-	Name    string   `xml:"name,attr"`
-	Text    string   `xml:",chardata"`
+type fileElem struct {
+	XMLName xml.Name
+	Name    string `xml:"name,attr"`
+	Text    string `xml:",chardata"`
 }
 
 // Embed puts the block's spec into an SVG's metadata, right after the
-// root's start tag, with the document's house sheet (house) and the
-// style sheet files it was drawn with (sheets, by name).
-func Embed(data []byte, b *model.Block, src Source, house string, sheets map[string][]byte) []byte {
+// root's start tag, with the document's house sheet (house), the style
+// sheet files it was drawn with (sheets, by name) and the data files
+// its spec read (datas, by name).
+func Embed(data []byte, b *model.Block, src Source, house string, sheets, datas map[string][]byte) []byte {
 	loc := rootRE.FindIndex(data)
 	if loc == nil {
 		return data
@@ -79,18 +85,22 @@ func Embed(data []byte, b *model.Block, src Source, house string, sheets map[str
 	buf.WriteString(">")
 	_ = xml.EscapeText(&buf, []byte(e.Text))
 	buf.WriteString("</inquire:diagram>")
-	names := make([]string, 0, len(sheets))
-	for n := range sheets {
-		names = append(names, n)
+	files := func(elem string, m map[string][]byte) {
+		names := make([]string, 0, len(m))
+		for n := range m {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		for _, n := range names {
+			buf.WriteString(`<inquire:` + elem + ` xmlns:inquire="` + Namespace + `"`)
+			attr("name", n)
+			buf.WriteString(">")
+			_ = xml.EscapeText(&buf, m[n])
+			buf.WriteString("</inquire:" + elem + ">")
+		}
 	}
-	sort.Strings(names)
-	for _, n := range names {
-		buf.WriteString(`<inquire:sheet xmlns:inquire="` + Namespace + `"`)
-		attr("name", n)
-		buf.WriteString(">")
-		_ = xml.EscapeText(&buf, sheets[n])
-		buf.WriteString("</inquire:sheet>")
-	}
+	files("sheet", sheets)
+	files("data", datas)
 	buf.WriteString("</metadata>\n")
 	out := make([]byte, 0, len(data)+buf.Len())
 	out = append(out, data[:loc[1]]...)
@@ -101,14 +111,15 @@ func Embed(data []byte, b *model.Block, src Source, house string, sheets map[str
 
 // Kept is what an SVG drawing keeps of its diagram block (Embed): the
 // block (its spec= naming the file for one from a file), the spec
-// file's name and bytes ("" inline), the document's house sheet, and the
-// style sheet files, by name.
+// file's name and bytes ("" inline), the document's house sheet, the
+// style sheet files and the data files, by name.
 type Kept struct {
 	Block  *model.Block
 	File   string
 	Spec   []byte
 	House  string
 	Sheets map[string][]byte
+	Data   map[string][]byte
 }
 
 // Extract reads the diagram block an SVG drawing keeps (Embed). ok
@@ -129,7 +140,8 @@ func Extract(data []byte) (k Kept, ok bool) {
 	if err := xml.Unmarshal(data[start:end], &e); err != nil {
 		return Kept{}, false
 	}
-	k.House, k.Sheets = e.House, extractSheets(data[end:])
+	k.House = e.House
+	k.Sheets, k.Data = extractFiles(data[end:], "sheet"), extractFiles(data[end:], "data")
 	b := &model.Block{Kind: model.Diagram, Lang: e.Lang}
 	k.Block = b
 	if e.Attr != "" {
@@ -154,31 +166,33 @@ func Extract(data []byte) (k Kept, ok bool) {
 	return k, true
 }
 
-// extractSheets are the sheet elements that follow a diagram element in
-// its metadata (data: what follows it), by name.
-func extractSheets(data []byte) map[string][]byte {
+// extractFiles are the file elements (<inquire:sheet>, <inquire:data>)
+// that follow a diagram element in its metadata (data: what follows
+// it), by name.
+func extractFiles(data []byte, elem string) map[string][]byte {
 	if stop := bytes.Index(data, []byte("</metadata>")); stop >= 0 {
 		data = data[:stop]
 	}
+	open, end := []byte("<inquire:"+elem+" "), []byte("</inquire:"+elem+">")
 	var out map[string][]byte
 	for {
-		start := bytes.Index(data, []byte("<inquire:sheet"))
+		start := bytes.Index(data, open)
 		if start < 0 {
 			return out
 		}
-		end := bytes.Index(data[start:], []byte("</inquire:sheet>"))
-		if end < 0 {
+		stop := bytes.Index(data[start:], end)
+		if stop < 0 {
 			return out
 		}
-		end += start + len("</inquire:sheet>")
-		var e sheetElem
-		if err := xml.Unmarshal(data[start:end], &e); err == nil && e.Name != "" {
+		stop += start + len(end)
+		var e fileElem
+		if err := xml.Unmarshal(data[start:stop], &e); err == nil && e.Name != "" && e.XMLName.Space == Namespace {
 			if out == nil {
 				out = map[string][]byte{}
 			}
 			out[e.Name] = []byte(e.Text)
 		}
-		data = data[end:]
+		data = data[stop:]
 	}
 }
 
@@ -236,6 +250,11 @@ func Restore(b *bundle.Bundle) int {
 			}
 			for name, data := range k.Sheets { // its style sheets, where they may go
 				if _, have := b.Files[name]; !have && safeSpec(name) && bundle.SheetFile(name) {
+					b.Files[name] = data
+				}
+			}
+			for name, data := range k.Data { // its data files, where they may go
+				if _, have := b.Files[name]; !have && safeSpec(name) && bundle.DataName(name) {
 					b.Files[name] = data
 				}
 			}

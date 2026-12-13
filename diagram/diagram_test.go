@@ -73,7 +73,7 @@ func TestDrawFixtures(t *testing.T) {
 func TestRestoreRefusesLayers(t *testing.T) {
 	for _, name := range []string{"styles.toml", "../x.toml", "content.dj", "maps/ok.toml"} {
 		b := &model.Block{Kind: model.Diagram, Attr: model.Attr{KV: []model.KV{{Key: "spec", Value: name}}}}
-		svg := Embed([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"></svg>`), b, Source{File: name, Data: []byte("[map]\n")}, "", nil)
+		svg := Embed([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"></svg>`), b, Source{File: name, Data: []byte("[map]\n")}, "", nil, nil)
 		bd := &bundle.Bundle{Doc: &model.Doc{Blocks: []*model.Block{{Kind: model.Para, Inlines: []model.Inline{{Kind: model.Image, URL: "a.svg"}}}}},
 			Files: map[string][]byte{"a.svg": svg}}
 		n := Restore(bd)

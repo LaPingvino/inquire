@@ -28,3 +28,14 @@ digraph flow {
 	report [label="Report", shape=ellipse];
 }
 ```
+
+## A zone map from GeoJSON
+
+The municipalities are read from a GeoJSON file beside the map's spec,
+grouped into zones, coloured by a value with its scale in the legend,
+with labelled connections and one zone split into sectors. The borders
+are OpenStreetMap data (© OpenStreetMap contributors, ODbL 1.0); the
+zones are illustrative.
+
+::: diagram {#zones spec=maps/aml-zones.toml caption="Zones from Lisboa (illustrative)"}
+:::

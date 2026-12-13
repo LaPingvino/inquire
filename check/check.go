@@ -131,8 +131,11 @@ func Run(b *bundle.Bundle) []Problem {
 			for _, name := range bundle.DiagramBlockFiles(bl, have) {
 				if _, ok := b.Files[name]; !ok {
 					what := "diagram style sheet"
-					if name == path.Clean(bl.DiagramSpec()) {
+					switch {
+					case name == path.Clean(bl.DiagramSpec()):
 						what = "diagram spec"
+					case bundle.DataName(name):
+						what = "diagram data file"
 					}
 					add(Error, "missing_asset", at, "%s %s is not in the bundle", what, name)
 				}
