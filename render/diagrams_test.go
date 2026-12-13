@@ -119,3 +119,25 @@ func TestDiagramsInPDF(t *testing.T) {
 		t.Error("the map's red line is not in the PNG")
 	}
 }
+
+// On a slide a diagram is fitted to the body frame: its width, and its
+// height under the title.
+func TestDiagramOnSlide(t *testing.T) {
+	b, err := bundle.Parse("+++\n[meta]\nkind = \"slides\"\n+++\n# Flow\n\n``` dot {#flow}\n" +
+		"digraph { rankdir=TB; a -> b -> c -> d -> e -> f -> g -> h }\n```\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	res, err := PDF(b, &buf, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Diagrams) != 1 || res.Diagrams[0].Drawn.Err != nil {
+		t.Fatalf("diagrams %+v", res.Diagrams)
+	}
+	d := res.Diagrams[0].Drawn
+	if d.Room.H <= 0 || d.H > d.Room.H+0.01 || len(res.Overflow) > 0 {
+		t.Errorf("room %+v, printed %v × %v, overflow %v; frame %v", d.Room, d.W, d.H, res.Overflow, d.Frame)
+	}
+}

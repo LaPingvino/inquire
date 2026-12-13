@@ -74,11 +74,13 @@ func slidesPDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
 	doc.Layout.Cut = func(n int) { res.Cut = append(res.Cut, n) }
 	doc.Layout.Under = func(n int) []typeset.Placed { return r.under(masterOfPage[n], pw, ph) }
 	doc.Layout.Over = func(n, pages int) []typeset.Placed { return r.over(masterOfPage[n], n, pages) }
-	d, err := doc.WritePDF(w, notosans.Fonts())
+	r.fonts = notosans.Fonts()
+	d, err := doc.WritePDF(w, r.fonts)
 	if err != nil {
 		return nil, err
 	}
 	res.Drawing = d
+	res.Diagrams = r.diagrams()
 	return res, nil
 }
 

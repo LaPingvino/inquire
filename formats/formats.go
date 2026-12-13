@@ -110,6 +110,17 @@ var registry []Format
 // first. Extensions and MIME types go to the first format that names
 // them, so a later one may add a name only.
 func Register(f Format) {
+	if !nativeDiagrams[f.Name] { // diagram blocks as pictures of them, read back from the pictures
+		if f.Write != nil {
+			f.Write = drawnDiagrams(f.Name, f.Write)
+			if !keepsDiagrams[f.Name] {
+				f.Lossy = append(slices.Clip(f.Lossy), diagramLoss)
+			}
+		}
+		if f.Read != nil {
+			f.Read = restoredDiagrams(f.Read)
+		}
+	}
 	for i := range registry {
 		if registry[i].Name == f.Name {
 			registry[i] = f

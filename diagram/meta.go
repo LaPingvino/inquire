@@ -5,7 +5,9 @@ import (
 	"encoding/xml"
 	"strings"
 
+	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/djot"
+	"github.com/LaPingvino/inquire/metafile"
 	"github.com/LaPingvino/inquire/model"
 )
 
@@ -102,4 +104,82 @@ func Extract(data []byte) (b *model.Block, file string, spec []byte, ok bool) {
 		b.Lang = model.DiagramInqWire
 	}
 	return b, "", nil, true
+}
+
+// Restore makes each picture of a diagram (a paragraph holding only an
+// SVG that keeps its spec, as DiagramView wrote it) the diagram block
+// again, in place: the paragraph's id and style its own if the kept
+// attributes have none, a spec file back in the bundle, the SVG asset
+// gone when nothing else names it. A reader of a format that keeps the
+// SVG calls it; it reports how many it restored.
+func Restore(b *bundle.Bundle) int {
+	if b == nil || b.Doc == nil {
+		return 0
+	}
+	n := 0
+	used := map[string]int{}
+	model.WalkInlines(b.Doc.Blocks, func(in *model.Inline) {
+		if in.Kind == model.Image {
+			used[in.URL]++
+		}
+	})
+	var walk func(bs []*model.Block)
+	walk = func(bs []*model.Block) {
+		for i, bl := range bs {
+			walk(bl.Children)
+			url, ok := lonePicture(bl)
+			if !ok {
+				continue
+			}
+			data := b.Files[url]
+			if !metafile.IsSVG(data) {
+				continue
+			}
+			d, file, spec, ok := Extract(data)
+			if !ok {
+				continue
+			}
+			if d.Attr.ID == "" {
+				d.Attr.ID = bl.Attr.ID
+			}
+			if len(d.Attr.Classes) == 0 {
+				d.Attr.Classes = bl.Attr.Classes
+			}
+			d.Src = bl.Src
+			if file != "" {
+				if b.Files == nil {
+					b.Files = map[string][]byte{}
+				}
+				if _, have := b.Files[file]; !have {
+					b.Files[file] = spec
+				}
+			}
+			if used[url]--; used[url] == 0 {
+				delete(b.Files, url)
+			}
+			bs[i] = d
+			n++
+		}
+	}
+	walk(b.Doc.Blocks)
+	return n
+}
+
+// lonePicture is the address of the one picture a paragraph holds (and
+// nothing but spaces).
+func lonePicture(b *model.Block) (string, bool) {
+	if b.Kind != model.Para {
+		return "", false
+	}
+	url := ""
+	for _, in := range b.Inlines {
+		switch {
+		case in.Kind == model.Image && url == "":
+			url = in.URL
+		case (in.Kind == model.Text || in.Kind == model.SoftBreak) && strings.TrimSpace(in.Text) == "":
+		default:
+			return "", false
+		}
+	}
+	return url, url != ""
 }

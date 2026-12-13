@@ -220,6 +220,22 @@ func PDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
 	return r.once(doc, w)
 }
 
+// docFonts are the faces a document prints in: Options' (Noto Sans,
+// the PDF's own, if none), a family's from the computer (Face, Family).
+func docFonts(o Options) typeset.PDFFonts {
+	fonts := notosans.Fonts()
+	if o.Fonts != nil {
+		fonts = *o.Fonts
+	}
+	if fonts.Face == nil && fonts.Family == nil {
+		fonts.Face = Face
+	}
+	if fonts.Family == nil {
+		fonts.Family = Family
+	}
+	return fonts
+}
+
 // once lays a document out once, with what earlier layings out found
 // (Options' pages, prev, toc).
 func once(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
@@ -269,16 +285,7 @@ func (r *renderer) once(doc *typeset.Doc, w io.Writer) (*Result, error) {
 			res.fits[k] = fit{n, natural, width, size}
 		}
 	}
-	fonts := notosans.Fonts()
-	if o.Fonts != nil {
-		fonts = *o.Fonts
-	}
-	if fonts.Face == nil && fonts.Family == nil {
-		fonts.Face = Face
-	}
-	if fonts.Family == nil {
-		fonts.Family = Family
-	}
+	fonts := docFonts(o)
 	r.fonts = fonts
 	d, err := doc.WritePDF(w, fonts)
 	if err != nil {
