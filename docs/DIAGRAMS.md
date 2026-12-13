@@ -65,7 +65,10 @@ things give way).
   grows it to fill a poster panel, within the limits. When it can't fit, `overflow` says so, as
   it does today.
 - **Diagrams in frames:** the diagram states what it needs, and the document either gives it room
-  or the diagram gives way in its `give` order. The outcome is always reported: what shrank, what
-  was dropped, and why.
+  or the diagram gives way in its `give` order (default: minor labels, then detail, then spacing,
+  then type, and type never below its `min-type` floor). The outcome is **always** reported,
+  success included: final size class, scale and type size, labels and stops dropped by name, and
+  frame changes (grown, moved to its own page, fitted exactly). It appears in `check`, not only in
+  `inquire test`.
 - **Styles carry fits:** a paragraph or frame style, or an InqWire style sheet, can carry default
   fit rules, so a "pocket guide" style brings its minimum type size with it.
