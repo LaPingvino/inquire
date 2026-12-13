@@ -167,7 +167,7 @@ func TestDiagramInFrame(t *testing.T) {
 		t.Errorf("in the frame: room %+v, want the frame's 120 × 120", r)
 	}
 	tall := res.Diagrams[1].Drawn
-	if len(tall.Frame) == 0 || !strings.Contains(strings.Join(tall.Frame, " "), "its column holds") {
+	if len(tall.Frame) == 0 || !strings.Contains(strings.Join(tall.Frame, " "), "scaled into the ") {
 		t.Errorf("the tall diagram was not fitted to the column's height: %v (room %+v, %v × %v)", tall.Frame, tall.Room, tall.W, tall.H)
 	}
 	found := false

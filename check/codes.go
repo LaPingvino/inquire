@@ -142,7 +142,8 @@ var Codes = func() map[string]CodeInfo {
 		"a growth limit that held, a shrink to the room, what gave way, every name left out by giving way " +
 		"and every one still without a place; the frame's changes; " +
 		"how the document placed it (fitted exactly, fitted to what was left of the page, moved to page N, frame grown), " +
-		"with what it needs with nothing given when that was asked; and the style sheet it was drawn in"}
+		"with what it needs with nothing given when that was asked (or, moved or fitted to what was left giving nothing, " +
+		"that it gives nothing in the frame it has); and the style sheet it was drawn in"}
 	return m
 }()
 

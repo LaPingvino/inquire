@@ -57,6 +57,18 @@ func TestDiagramSheets(t *testing.T) {
 	if strings.Contains(out, "diagram_style #gone") || strings.Contains(out, "meta diagram-style") {
 		t.Errorf("a missing sheet said twice, or the house sheet's said:\n%s", out)
 	}
+	// a DOT spec's own sheet file the bundle follows (dot.NamedSheet, no
+	// Graphviz): said once, by the bundle's check (its fit note names
+	// the sheet it was not drawn in)
+	said := 0
+	for _, l := range strings.Split(out, "\n") {
+		if strings.Contains(l, "#dotown") && strings.Contains(l, "gone.toml") && !strings.Contains(l, "diagram.fit") {
+			said++
+		}
+	}
+	if said != 1 {
+		t.Errorf("the DOT spec's missing sheet said %d times:\n%s", said, out)
+	}
 
 	spec := filepath.Join(dir, "s.toml")
 	write("s.toml", "[[diagram]]\nblock = \"#flow\"\nstyle = \"technical\"\n\n[[diagram]]\nblock = \"#harbour\"\nstyle = \"house\"\n")

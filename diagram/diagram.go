@@ -120,7 +120,7 @@ type Drawn struct {
 	// Room is the room the document gave it.
 	Room Room
 	// Frame says how the frame was settled, in order: the width asked
-	// and given, a redraw to the column's height.
+	// and given, a drawing narrowed (or scaled) to the column's height.
 	Frame []string
 	// Placed is how the document placed it (the negotiation: moved to
 	// another page, its frame grown, fitted as given); set on the copy a
@@ -129,9 +129,6 @@ type Drawn struct {
 	// wide and tall are its printed size before it was shrunk to the
 	// room (Result.ShrinkTo)
 	wide, tall float64
-	// asked is InqWire's drawing for the target as Ask asks it (Result,
-	// unless it was redrawn to the column's height): Ask's prior
-	asked *inqwire.Result
 	// Sheet is the style sheet it was drawn in (none: the zero Sheet),
 	// with where it came from, or why it could not be used.
 	Sheet Sheet
@@ -144,9 +141,11 @@ type Drawn struct {
 // the room, or a length), height (a length: a frame's, the most a width fit takes), fit (width, frame or
 // content; "" when the block names none: its sheet's, else width), size (pocket, page, poster), give (steps, or none),
 // min-type (points), margin (the printed margin round the drawing,
-// inside its frame: InqWire's fit.margin) and reflow (false: a DOT
+// inside its frame: InqWire's fit.margin), reflow (false: a DOT
 // diagram is laid out as written, never turned or staggered for its
-// frame: fit.reflow = 0).
+// frame: fit.reflow = 0) and reduce (never, needed, always: whether a
+// directed DOT diagram leaves out the edges a longer path implies,
+// InqWire's graph.reduce).
 type Settings struct {
 	Width    string
 	Height   float64
@@ -156,7 +155,11 @@ type Settings struct {
 	MinType  float64
 	Margin   *float64 // nil: InqWire's (4 pt)
 	NoReflow bool
+	Reduce   string // "": the sheet's or InqWire's (needed)
 }
+
+// reduceModes are reduce='s words, as InqWire's graph.reduce.
+var reduceModes = map[string]float64{"never": scene.ReduceNever, "needed": scene.ReduceNeeded, "always": scene.ReduceAlways}
 
 // Fit values.
 const (
@@ -232,11 +235,17 @@ func SettingsOf(b *model.Block) (Settings, error) {
 			return s, fmt.Errorf("reflow: %q is neither true nor false", v)
 		}
 	}
+	if a.Has("reduce") {
+		s.Reduce = strings.TrimSpace(a.Get("reduce"))
+		if _, ok := reduceModes[s.Reduce]; !ok {
+			return s, fmt.Errorf("reduce: %q is none of never, needed, always", s.Reduce)
+		}
+	}
 	return s, nil
 }
 
 // knobs are the style properties a block's settings set in InqWire:
-// min-type, margin, reflow, and (own) a diagram scaled into its column
+// min-type, margin, reflow, reduce, and (own) a diagram scaled into its column
 // that grows no larger than its own size.
 func (s Settings) knobs(own bool) map[string]float64 {
 	k := map[string]float64{}
@@ -248,6 +257,9 @@ func (s Settings) knobs(own bool) map[string]float64 {
 	}
 	if s.NoReflow {
 		k[scene.KnobReflow] = 0
+	}
+	if s.Reduce != "" {
+		k[scene.KnobReduce] = reduceModes[s.Reduce]
 	}
 	if own {
 		k[scene.KnobGrow] = 1
@@ -297,12 +309,6 @@ func prepare(ctx context.Context, b *model.Block, doc Doc) (*plan, error) {
 	// the column's width; InqWire is told it, the block's winning
 	p.set.Fit = cmp(set.Fit, fit, FitWidth)
 	p.opt.Fit = p.set.Fit
-	if p.set.Fit == FitContent && p.set.Class != "" {
-		// InqWire 0.7's content fit drops the target's size class with
-		// its box; its own size in its class is the zero box (Target:
-		// the class alone) taken as given
-		p.opt.Fit = FitFrame
-	}
 	p.opt.Knobs = p.set.knobs(p.set.own())
 	if p.sheet.setsFont() {
 		// the sheet names the face: it wins over the document's (still
@@ -357,43 +363,28 @@ func Draw(ctx context.Context, b *model.Block, doc Doc, room Room) *Drawn {
 	}
 	src, set, opt := p.src, p.set, p.opt
 	d.Sheet = p.sheet
-	w := d.target(set, room)
-	draw := func(t scene.Target) error {
-		opt.Target = t
-		r, err := inqwire.Draw(ctx, src.Data, opt)
-		if err != nil {
-			return err
-		}
-		d.Result = r
-		d.wide, d.tall = r.Size.PrintWidth, r.Size.PrintHeight
-		return nil
-	}
-	if err := draw(d.Target); err != nil {
+	d.target(set, room)
+	opt.Target = d.Target
+	r, err := inqwire.Draw(ctx, src.Data, opt)
+	if err != nil {
 		d.Err = err
 		return d
 	}
-	d.asked = d.Result
-	if most := tallest(set, room); most > 0 && d.tall > most+0.5 && set.Fit == FitWidth {
-		// too tall for its column (or its height=) at that width: fitted
-		// to that height as well, as a frame (a narrower drawing, its
-		// type kept)
-		t := scene.Target{Width: w, Height: most, Class: set.Class}
-		was := d.tall
-		opt.Fit = FitFrame
-		err := draw(t)
-		if err != nil && ctx.Err() != nil { // (cancelled: not this drawing)
-			d.Err = err
-			return d
+	d.Result = r
+	d.wide, d.tall = r.Size.PrintWidth, r.Size.PrintHeight
+	if f := d.Result.Fit; f != nil && d.capBound() {
+		// too tall for its column (or its height=) at its width: InqWire
+		// drew a map narrower, its height free (its band kept), or scaled
+		// a DOT diagram into the width and that height
+		most := fmt.Sprintf("the %s pt its column holds", num(f.MaxHeight))
+		if set.Height > 0 && (room.H <= 0 || set.Height < room.H) {
+			most = fmt.Sprintf("its height= of %s pt", num(f.MaxHeight))
 		}
-		if err == nil {
-			d.Target = t
-			holds := "its column holds"
-			if most < room.H || room.H <= 0 {
-				holds = "its height= is"
-			}
-			d.Frame = append(d.Frame, fmt.Sprintf("%s pt tall at %s pt wide, %s %s pt: fitted to %s × %s pt",
-				num(was), num(t.Width), holds, num(most), num(t.Width), num(most)))
+		how := "scaled into "
+		if f.Narrowed > 0 {
+			how = "narrowed to "
 		}
+		d.Frame = append(d.Frame, how+most)
 	}
 	if f := d.Result.Fit; f != nil && f.Held == "grow" && set.own() {
 		d.Frame = append(d.Frame, "its own size (width= or fit=frame to fill the column)")
@@ -417,9 +408,22 @@ func Draw(ctx context.Context, b *model.Block, doc Doc, room Room) *Drawn {
 	return d
 }
 
+// capBound reports whether a width fit's height cap bound the drawing:
+// a map drawn narrower under it, a DOT diagram scaled into it (printing
+// narrower than its width and as tall as the cap, not held at its own
+// size).
+func (d *Drawn) capBound() bool {
+	f := d.Result.Fit
+	if f == nil || f.MaxHeight <= 0 {
+		return false
+	}
+	return f.Narrowed > 0 || f.Held == "" && d.wide < d.Target.Width-0.5 && d.tall >= f.MaxHeight-0.5
+}
+
 // target is the box InqWire is asked to fit (Drawn.Target) for the
-// settings and the room, the frame's changes said; and the width.
-func (d *Drawn) target(set Settings, room Room) float64 {
+// settings and the room, the frame's changes said: under a width fit
+// the height is the most it may print (InqWire's height cap).
+func (d *Drawn) target(set Settings, room Room) {
 	w := room.W
 	if set.Width != "" && room.W > 0 {
 		asked, _ := widthOf(set.Width, room.W)
@@ -431,8 +435,8 @@ func (d *Drawn) target(set Settings, room Room) float64 {
 		}
 	}
 	switch set.Fit {
-	case FitWidth: // (its height: tallest)
-		d.Target = scene.Target{Width: w, Class: set.Class}
+	case FitWidth: // its height its own, at most tallest
+		d.Target = scene.Target{Width: w, Height: tallest(set, room), Class: set.Class}
 	case FitFrame:
 		h := set.Height
 		if h <= 0 {
@@ -442,7 +446,6 @@ func (d *Drawn) target(set Settings, room Room) float64 {
 	case FitContent:
 		d.Target = scene.Target{Class: set.Class}
 	}
-	return w
 }
 
 // tallest is the most height a diagram fitted to its width may take:

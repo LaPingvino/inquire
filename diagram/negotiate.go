@@ -117,9 +117,12 @@ func (p Placement) String(d *Drawn) string {
 		parts[len(parts)-1] += fmt.Sprintf(" (page %d)", p.Page)
 	}
 	if n := p.Need; n != nil {
-		if n.Found {
+		switch {
+		case n.AtTarget: // (InqWire's NotBelow: a frame it fits in, not the smallest)
+			parts = append(parts, fmt.Sprintf("it gives nothing in %s × %s pt (%s pt type)", num(n.Width), num(n.Height), num(n.Font)))
+		case n.Found:
 			parts = append(parts, fmt.Sprintf("it needs %s × %s pt with nothing given (%s pt type)", num(n.Width), num(n.Height), num(n.Font)))
-		} else {
+		default:
 			parts = append(parts, "it finds no frame that holds it with nothing given")
 		}
 	}
@@ -134,6 +137,14 @@ func (d *Drawn) exact() bool {
 		return true
 	}
 	return f.Fits && len(f.Gave) == 0 && (f.HostScale <= 0 || f.HostScale >= 0.9999)
+}
+
+// free reports whether a drawing fitted to its width is the one a free
+// height makes: its height cap did not bind (capBound), and neither
+// InqWire nor the document shrank it.
+func (d *Drawn) free() bool {
+	f := d.Result.Fit
+	return f == nil || !d.capBound() && (f.HostScale <= 0 || f.HostScale >= 0.9999)
 }
 
 // given reports whether the drawing took nothing from its give order in
@@ -179,8 +190,9 @@ type drawKey struct {
 }
 
 type askKey struct {
-	b *model.Block
-	w float64
+	b        *model.Block
+	w, h     float64
+	notBelow bool
 }
 
 type asked struct {
@@ -243,44 +255,60 @@ func (c *Cache) draw(ctx context.Context, key, b *model.Block, doc Doc, room Roo
 		func(d *Drawn) bool { return errors.Is(d.Err, context.Canceled) })
 }
 
-// Ask is what a diagram block needs of a column w points wide
-// (inqwire.Ask, the column's width as the target, its size class and
-// settings as Draw gives them), once a block and width. A drawing of the
-// block for that width already made is InqWire's prior (it draws that
-// width no more); the search takes all of InqWire's workers, since the
-// laying out waits for it.
-func (c *Cache) Ask(ctx context.Context, b *model.Block, doc Doc, w float64) (*inqwire.Needs, error) {
+// Ask is what a diagram block needs of a column room (inqwire.Ask, the
+// target Draw gives it there: the column's width, its height the most a
+// width fit prints, its size class and settings), once a block, room
+// and notBelow (InqWire's AskOptions.NotBelow: a step that fits there
+// is answered with that drawing, not searched below it). A drawing of
+// the block already made that InqWire can take is its prior (prior: it
+// draws that width no more); the search takes InqWire's workers.
+func (c *Cache) Ask(ctx context.Context, b *model.Block, doc Doc, room Room, notBelow bool) (*inqwire.Needs, error) {
 	if c == nil {
-		return Ask(ctx, b, doc, w, inqwire.AskOptions{})
+		return Ask(ctx, b, doc, room, inqwire.AskOptions{NotBelow: notBelow})
 	}
-	return c.ask(ctx, b, b, doc, w, 0)
+	return c.ask(ctx, b, b, doc, room, notBelow)
 }
 
-// ask is Ask of b kept as key's, on workers of InqWire's (0: all).
-func (c *Cache) ask(ctx context.Context, key, b *model.Block, doc Doc, w float64, workers int) (*inqwire.Needs, error) {
-	a := once(c, &c.needs, askKey{key, w}, func() asked {
-		n, err := Ask(ctx, b, doc, w, inqwire.AskOptions{Prior: c.prior(key, w), Workers: workers})
+// ask is Ask of b kept as key's.
+func (c *Cache) ask(ctx context.Context, key, b *model.Block, doc Doc, room Room, notBelow bool) (*inqwire.Needs, error) {
+	a := once(c, &c.needs, askKey{key, room.W, room.H, notBelow}, func() asked {
+		n, err := Ask(ctx, b, doc, room, inqwire.AskOptions{Prior: c.prior(key, room), NotBelow: notBelow})
 		return asked{n, err}
 	}, func(a asked) bool { return errors.Is(a.err, context.Canceled) })
 	return a.n, a.err
 }
 
-// prior is a drawing of key's made for a room w wide (any height: a
-// diagram fitted to its width is drawn for the width alone), nil for
-// none made yet.
-func (c *Cache) prior(key *model.Block, w float64) *inqwire.Result {
+// prior is a drawing of key's that InqWire can take as Ask's prior for
+// room: the one made for that room, else one made for a room as wide
+// whose height cap did not bind (not narrowed, not shrunk, printing
+// within room's height: the drawing a free height makes, which InqWire
+// takes under any cap it fits); nil for none made yet. Drawings of
+// that kind at one width are the same drawing, so which is taken does
+// not change the answer.
+func (c *Cache) prior(key *model.Block, room Room) *inqwire.Result {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	for k, e := range c.drawn {
-		if k.b != key || k.w != w {
-			continue
-		}
+	made := func(e *cached[*Drawn]) *Drawn {
 		select {
 		case <-e.done:
-			if e.v.asked != nil {
-				return e.v.asked
+			if e.v.Err == nil && e.v.Result != nil {
+				return e.v
 			}
 		default:
+		}
+		return nil
+	}
+	if e, ok := c.drawn[drawKey{key, room.W, room.H}]; ok {
+		if d := made(e); d != nil {
+			return d.Result
+		}
+	}
+	for k, e := range c.drawn {
+		if k.b != key || k.w != room.W {
+			continue
+		}
+		if d := made(e); d != nil && d.free() && (room.H <= 0 || d.tall <= room.H+0.01) {
+			return d.Result
 		}
 	}
 	return nil
@@ -291,7 +319,8 @@ func (c *Cache) prior(key *model.Block, w float64) *inqwire.Result {
 // diagram block's drawing for a fresh column (room) and, with needs, for
 // one that gives way there, what it needs of the column's width; in the
 // document's order, on up to workers goroutines (0 or 1: none), each Ask
-// on one (aheadAskWorkers). Each is what Draw and Ask would make when
+// on InqWire's own workers, as one the laying out makes (the laying out
+// waits longest for an Ask). Each is what Draw and Ask would make when
 // asked, so the outcome is the same, sooner (InqWire takes Graphviz one
 // call at a time itself). Stop ends what has not begun and
 // cancels what it is making.
@@ -332,7 +361,7 @@ func (c *Cache) Ahead(ctx context.Context, blocks []*model.Block, doc Doc, room 
 		// there (Settle asks that of every diagram that gives)
 		jobs = append(jobs, func() {
 			if d := c.draw(ctx, m.key, m.b, doc, room); needs && d.Err == nil && !d.given() {
-				_, _ = c.ask(ctx, m.key, m.b, doc, room.W, aheadAskWorkers)
+				_, _ = c.ask(ctx, m.key, m.b, doc, room, false)
 			}
 		})
 	}
@@ -355,10 +384,6 @@ func (c *Cache) Ahead(ctx context.Context, blocks []*model.Block, doc Doc, room 
 		}()
 	}
 }
-
-// aheadAskWorkers is how many widths an Ask made ahead draws at once:
-// one, as Ahead's own goroutines are the pool (InqWire's Workers).
-var aheadAskWorkers = 1
 
 // Stop ends what Ahead has not begun and cancels what it is making
 // (InqWire stops a drawing or an Ask with its context); a laying out
@@ -389,18 +414,19 @@ func copyBlock(b *model.Block) *model.Block {
 		Classes: slices.Clone(b.Attr.Classes), KV: slices.Clone(b.Attr.KV)}}
 }
 
-// Ask is what a diagram block needs of a column w points wide:
-// inqwire.Ask with the target Draw gives it in that column (its width=
-// share of it when it sets one; its size class), with its settings and
-// sheet; ao tunes the search (Prior: a Result of Draw for the same
-// target, which InqWire ignores when it is not; Workers).
-func Ask(ctx context.Context, b *model.Block, doc Doc, w float64, ao inqwire.AskOptions) (*inqwire.Needs, error) {
+// Ask is what a diagram block needs of a column room: inqwire.Ask with
+// the target Draw gives it there (its width= share of the column's
+// width when it sets one; under a width fit the room's height as the
+// most it prints; its size class), with its settings and sheet; ao
+// tunes the search (Prior: a Result of Draw for the same target, which
+// InqWire ignores when it is not; NotBelow).
+func Ask(ctx context.Context, b *model.Block, doc Doc, room Room, ao inqwire.AskOptions) (*inqwire.Needs, error) {
 	p, err := prepare(ctx, b, doc)
 	if err != nil {
 		return nil, err
 	}
 	var d Drawn
-	d.target(p.set, Room{W: w})
+	d.target(p.set, room)
 	opt := p.opt
 	opt.Target, opt.Ask = d.Target, ao
 	return inqwire.Ask(ctx, p.src.Data, opt)
@@ -430,15 +456,14 @@ func Settle(ctx context.Context, c *Cache, b *model.Block, doc Doc, o Offer) Set
 	switch {
 	case set.Fit == FitFrame:
 	case o.Grown != (Room{}):
-		p.Need = st.need(o.Grown.W) // (asked of the frame's width before it grew)
+		p.Need = st.need(Room{W: o.Grown.W}, false) // (asked as the frame was before it grew: frame)
 		p.Limit = p.Need != nil && !fits(*p.Need, o.Room)
 	case d.Err == nil && !d.given(): // giving where nothing more can be given (moved here or not)
-		p.Need = st.need(o.Room.W)
-	case d.Err == nil && o.From > 0 && pl.opt.Format == inqwire.DOT:
-		// moved, giving nothing: what it needs is said when it is cheap
-		// to ask (a DOT diagram's Ask is two layouts; a map's a search,
-		// seconds on a guide)
-		p.Need = st.need(o.Room.W)
+		p.Need = st.need(o.Room, false)
+	case d.Err == nil && o.From > 0:
+		// moved, giving nothing: what it needs is said at no cost (a map
+		// is answered from its drawing, InqWire's NotBelow)
+		p.Need = st.need(o.Room, true)
 	}
 	return st.place(d, p)
 }
@@ -454,10 +479,11 @@ type settler struct {
 
 func (st settler) draw(r Room) *Drawn { return st.c.Draw(st.ctx, st.b, st.doc, r) }
 
-// need is what the diagram needs of a column w wide with nothing given;
+// need is what the diagram needs of a column r with nothing given (with
+// notBelow, a frame it fits in when its drawing there gives nothing);
 // nil when InqWire cannot say.
-func (st settler) need(w float64) *inqwire.Need {
-	n, err := st.c.Ask(st.ctx, st.b, st.doc, w)
+func (st settler) need(r Room, notBelow bool) *inqwire.Need {
+	n, err := st.c.Ask(st.ctx, st.b, st.doc, r, notBelow)
 	if err != nil || len(n.Steps) == 0 {
 		return nil
 	}
@@ -488,21 +514,25 @@ func (st settler) flow(set Settings) Settled {
 	if o.Room.H < 1 { // nothing left here (a room of no height is any height)
 		return Settled{Next: true}
 	}
-	d := st.draw(Room{W: o.Room.W, H: o.Fresh})
+	fresh := Room{W: o.Room.W, H: o.Fresh}
+	d := st.draw(fresh)
 	if d.Err != nil || d.H <= o.Room.H+0.01 { // (the typesetter's own tolerance)
 		p := Placement{}
-		if d.Err == nil && set.Fit != FitFrame && !d.given() { // gives as a fresh column would: say what it needs
-			p.Need = st.need(o.Room.W)
+		if d.Err == nil && set.Fit != FitFrame && !d.given() { // gives as a fresh column would: say what it needs there
+			p.Need = st.need(fresh, false)
 		}
 		return st.place(d, p)
 	}
-	if set.Fit == FitWidth {
+	if set.Fit == FitWidth && d.given() {
 		// drawn there it must give nothing and fit, and InqWire must say
-		// it needs no more than that with nothing given; the drawing is
-		// asked first, as it costs a drawing and the answer several
-		// (InqWire takes the drawing as its prior)
+		// it needs no more than that; the drawing is made first, as it
+		// costs a drawing (a search of a few under its cap) and the
+		// answer more (InqWire takes the drawing as its prior, and
+		// NotBelow answers one that fits from it). One that gives in a
+		// fresh column is not tried: in less height it is narrower, and
+		// gives at least as much.
 		if l := st.draw(o.Room); l.Err == nil && l.given() && l.H <= o.Room.H+0.01 {
-			if n := st.need(o.Room.W); n != nil && fits(*n, o.Room) {
+			if n := st.need(o.Room, true); n != nil && fits(*n, o.Room) {
 				return st.place(l, Placement{Need: n, FittedLeft: true})
 			}
 		}
@@ -524,7 +554,10 @@ func (st settler) frame(set Settings) Settled {
 	var steps []inqwire.Need
 	if set.Fit == FitContent { // its own size is what it needs
 		steps = []inqwire.Need{{Width: d.wide, Height: d.tall, Font: d.Result.Size.Font, Found: true}}
-	} else if n, err := st.c.Ask(st.ctx, st.b, st.doc, o.Room.W); err == nil {
+	} else if n, err := st.c.Ask(st.ctx, st.b, st.doc, Room{W: o.Room.W}, false); err == nil {
+		// asked of its width alone: the frame's height is what is
+		// negotiated, and capped by it InqWire would answer for the
+		// frame's shape (a diagram laid out across to fit 40 pt)
 		steps = n.Steps
 	}
 	if len(steps) == 0 {

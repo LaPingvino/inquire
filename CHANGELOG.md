@@ -5,6 +5,48 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+### Changed
+
+- InqWire 0.9.0 (its CHANGELOG 0.8.0 and 0.9.0; docs/DESIGN.md "The dense round", "The pocket
+  round").
+- A width-fitted diagram too tall for its column (or its `height=`) is kept to that height by
+  InqWire's height cap, no longer redrawn as a frame: a map is drawn narrower, its height free,
+  so it keeps its type and its legend band; a DOT diagram is scaled into the width and that
+  height. The fit note's frame says `narrowed to the N pt its column holds` (or `its height=
+  of N pt`, `scaled into …`), InqWire's report `at most N pt tall (narrowed from W pt)`.
+- `fit=content` with a size class is InqWire's own now (a map at its `[map]` size, else its
+  canvas, typeset in the class; a DOT diagram as laid out, its type at the class's size): the
+  frame workaround, which drew a pocket map at the class's 400 pt, is gone.
+- A directed DOT diagram whose type prints under its class's size every way it is laid out
+  may leave out the edges a longer path implies (InqWire's default `reduce = "needed"`), said
+  as `diagram.edges_omitted` (info). docs/CHECKS.md lists InqWire 0.8's new codes.
+- A map moved on (or fitted to what was left) that gives nothing there ends its note with `it
+  gives nothing in W × H pt (T pt type)`: InqWire answers from the drawing (`NotBelow`), at no
+  cost. A frame that may grow asks what it needs of its width alone (the frame's height is
+  what is negotiated).
+- A style sheet a DOT spec names itself (`style` on the graph) is followed by the bundle
+  (`dot.NamedSheet`, no Graphviz): read and written with the document, and a missing one is
+  `missing_asset`, said once. A `style=` that cannot be used draws the diagram in no sheet
+  through `Options.NoStyle` (an empty sheet before); `Sheet.Listed` is gone (always true).
+- `diagram.Ask` and `Cache.Ask` take a `Room` (its height is the cap) and `notBelow`.
+
+### Added
+
+- `reduce=` on a diagram block (`never`, `needed`, `always`): InqWire's `graph.reduce`, over the
+  sheet's; kept in the SVG with the spec.
+
+### Fixed
+
+- The cost of the height cap. A map narrowed to its column costs InqWire a search of a few
+  drawings for every height it is drawn for. In the flow a map that gives in a fresh column is
+  no longer drawn for the less that is left (narrower, it gives at least as much); Ask's prior
+  is the drawing made for its own room (else one whose cap did not bind), never one InqWire
+  must refuse; an Ask made ahead draws on InqWire's workers, not one (the laying out waits
+  for it longest). On the guide's nine maps in `pocket-guide`, `check`, median of three:
+  A4 12.9 s (0.22.0) → 7.3 s, a pocket page 19.0 s → 13.5 s (the cap drafted without this:
+  7.8 s and 25.9 s). Same problems either way; on the pocket page `legend_overlap` 7 → 0,
+  `legend_over_line` 11 → 0, `legend-clear` 3 → 0, errors 40 → 36, the last map on page 17.
+
 ## [0.22.0] - 2026-12-13
 
 ### Changed

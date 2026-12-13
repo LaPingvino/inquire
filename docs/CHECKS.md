@@ -98,13 +98,20 @@ names given up) and "N still without a place: …" (names that found
 none even then). Then, after `frame:`, how the frame was settled: the
 column's width as given, a `width=` share of it, a width asked wider
 than the column, a drawing too tall for its column (or its `height=`)
-fitted to that height as a frame. Then, after `placed:`, the
+kept to that height (`narrowed to the N pt its column holds`: a map
+drawn narrower, its height free, its legend band kept; `scaled into
+…`: a DOT diagram scaled into the width and that height; InqWire's
+report says `at most N pt tall (narrowed from W pt)`). Then, after `placed:`, the
 negotiation (docs/DIAGRAMS.md): `fitted exactly` (with its page),
 `fitted to the N pt left on its page`, `moved to page N (M pt were left
 on page K)`, `moved to the next column of page N`, `frame grown from
 A × B to C × D pt within its page` (`as far as its page allows` when
 that is less than it needs), or `in the room given`; with what the
-diagram needs with nothing given when InqWire was asked.
+diagram needs with nothing given when InqWire was asked (`it needs W ×
+H pt with nothing given (T pt type)`), or, for one moved or fitted to
+what was left that gives nothing there, `it gives nothing in W × H pt
+(T pt type)`: InqWire answers that from the drawing (`NotBelow`), not
+searching how much smaller it could go.
 `diagram.fit_floor` (a warning) is a diagram that does not fit even with
 everything in its give order given, down to the type floor, or one
 shrunk to its room after all so that its type prints under the floor. An
@@ -120,9 +127,10 @@ assertion written in the spec that does not hold is
 | `diagram.edge_through_label` | warning | an edge or line's centre runs through a label's letters (the space above capitals and under letters without descenders does not count) |
 | `diagram.edge_through_node` | warning | an edge runs through a node that is not one of its ends |
 | `diagram.edge_touches_label` | info | a line's centre misses a label's letters, but its stroke touches them |
+| `diagram.edges_omitted` | info | edges are left out of the drawing, with why and how many (an edge implied by a longer path, graph.reduce): what they said is still read from the drawing, and the property that draws them is named |
 | `diagram.expand_auto` | info | a schematic map without expand has its crowded centre enlarged, because that leaves fewer problems |
 | `diagram.expand_grown` | info | the map's enlarged centre was enlarged further, because that leaves fewer problems |
-| `diagram.fit` | info | how a diagram was fitted and placed, said for every diagram (also when nothing had to give): size class, box, scale, type size, printed size, a reflow, a growth limit that held, a shrink to the room, what gave way, every name left out by giving way and every one still without a place; the frame's changes; how the document placed it (fitted exactly, fitted to what was left of the page, moved to page N, frame grown), with what it needs with nothing given when that was asked; and the style sheet it was drawn in |
+| `diagram.fit` | info | how a diagram was fitted and placed, said for every diagram (also when nothing had to give): size class, box, scale, type size, printed size, a reflow, a growth limit that held, a shrink to the room, what gave way, every name left out by giving way and every one still without a place; the frame's changes; how the document placed it (fitted exactly, fitted to what was left of the page, moved to page N, frame grown), with what it needs with nothing given when that was asked (or, moved or fitted to what was left giving nothing, that it gives nothing in the frame it has); and the style sheet it was drawn in |
 | `diagram.fit_floor` | warning | even with everything in the give order given, down to the min-type floor, some names find no place |
 | `diagram.geo_swapped` | warning | a station lies far from the others, but with its two numbers swapped it would lie among them |
 | `diagram.junction_off_trunk` | warning | the lines reach a junction only by turning back from the trunk that leads to it |
