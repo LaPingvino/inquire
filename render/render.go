@@ -206,7 +206,7 @@ func PDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
 	b = biblio.View(b, biblio.Resolve, false) // citations, sources, lang (a copy, if any)
 	if o.diagrams == nil {
 		o.diagrams = &diagram.Cache{}
-		defer o.diagrams.Stop() // what it drew ahead and no laying out asked for is not begun
+		defer o.diagrams.Stop() // what it drew ahead and no laying out asked for is not begun, or cancelled
 	}
 	if b.Meta.Slides() && Slides != nil {
 		return Slides(b, w, o)

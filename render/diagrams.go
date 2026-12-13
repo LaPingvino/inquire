@@ -172,8 +172,8 @@ func DiagramView(b *bundle.Bundle) (view *bundle.Bundle, notes []string) {
 			room = diagram.Room{W: bf.W, H: bf.H}
 		}
 	}
-	// the maps drawn side by side first (each on its own, as it would be
-	// drawn in turn; DOT one at a time, when its turn comes)
+	// the diagrams drawn side by side first (each on its own, as it would
+	// be drawn in turn)
 	var blocks []*model.Block
 	model.Walk(b.Doc.Blocks, func(bl, _ *model.Block) bool {
 		if bl.Kind == model.Diagram {

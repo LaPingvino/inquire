@@ -139,7 +139,8 @@ var Codes = func() map[string]CodeInfo {
 	// placement
 	m[CodeDiagramFit] = CodeInfo{Code: CodeDiagramFit, Severity: Info, Means: "how a diagram was fitted and placed, said " +
 		"for every diagram (also when nothing had to give): size class, box, scale, type size, printed size, a reflow, " +
-		"a growth limit that held, a shrink to the room, what gave way and every name left out; the frame's changes; " +
+		"a growth limit that held, a shrink to the room, what gave way, every name left out by giving way " +
+		"and every one still without a place; the frame's changes; " +
 		"how the document placed it (fitted exactly, fitted to what was left of the page, moved to page N, frame grown), " +
 		"with what it needs with nothing given when that was asked; and the style sheet it was drawn in"}
 	return m

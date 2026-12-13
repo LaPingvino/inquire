@@ -80,4 +80,26 @@ func TestDiagramSheets(t *testing.T) {
 	if n := strings.Count(out, "diagram_style meta diagram-style: "); n != 1 || !strings.Contains(out, "rule.station.marker") {
 		t.Errorf("the broken house sheet said %d times:\n%s", n, out)
 	}
+
+	// a map spec's own sheet that does not read: InqWire's
+	// style_unresolved, said once with its place; [[diagram]] style
+	// counts the sheet's own outcomes (Origin), not the spec's of the
+	// same text
+	own := strings.Replace(string(harbour), "[map]\n", "[map]\nstyle = \"styles/odd.toml\"\n", 1)
+	write("maps/own.toml", own)
+	write("styles/odd.toml", "[style]\nname = \"odd\"\n\n[rule.station]\nmarker = \"star\"\n")
+	write("maps/twice.toml", strings.Replace(string(harbour), "assert = [\n", "assert = [\"labels:horizontal\",\n", 1))
+	write("styles/twice.toml", "[style]\nname = \"twice\"\n[style.asserts]\nall = [\"labels:horizontal\", \"legend-clear\"]\n")
+	write("guide2.dj", "::: diagram {#own spec=maps/own.toml}\n:::\n\n::: diagram {#twice spec=maps/twice.toml style=styles/twice.toml}\n:::\n")
+	doc2 := filepath.Join(dir, "guide2.dj")
+	out, _, _ = run(t, "", "check", doc2)
+	want := "error diagram.style_unresolved #own: style styles/odd.toml (its spec's), drawn without it: the sheet does not read: styles/odd.toml, line 5, column 1, at rule.station.marker: "
+	if strings.Count(out, "#own: style styles/odd.toml") != 1 || !strings.Contains(out, want) || strings.Contains(out, "diagram_style #own") {
+		t.Errorf("the spec's broken sheet not said once as %q:\n%s", want, out)
+	}
+	write("s.toml", "[[diagram]]\nblock = \"#twice\"\nstyle = \"twice\"\n")
+	out, _, code = run(t, "", "test", "--spec", spec, doc2)
+	if !strings.Contains(out, "ok   diagram #twice: style twice: 2 of its assertions held") {
+		t.Errorf("code %d:\n%s", code, out)
+	}
 }

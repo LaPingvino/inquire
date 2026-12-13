@@ -8,6 +8,7 @@ import (
 
 	"github.com/LaPingvino/inqwire"
 	iwcheck "github.com/LaPingvino/inqwire/check"
+	"github.com/LaPingvino/inqwire/scene"
 
 	"github.com/LaPingvino/inquire/check"
 	"github.com/LaPingvino/inquire/render"
@@ -246,17 +247,21 @@ func styleOutcome(d *render.Diagram, name string) (bool, string) {
 		return false, "drawn in " + sh.String()
 	}
 	var failed []string
-	held := 0
-	for _, a := range sh.Sheet.Asserts {
-		i := slices.IndexFunc(d.Drawn.Result.Assertions, func(o iwcheck.Outcome) bool { return o.Source == a })
+	held, checked := 0, 0
+	for _, o := range d.Drawn.Result.Assertions {
 		switch {
-		case i < 0:
-			failed = append(failed, a+": not checked")
-		case d.Drawn.Result.Assertions[i].OK:
+		case o.Origin != scene.OriginSheet:
+		case o.OK:
 			held++
 		default:
-			failed = append(failed, a+": "+outcomeDetail(false, d.Drawn.Result.Assertions[i].Problems))
+			failed = append(failed, o.Source+": "+outcomeDetail(false, o.Problems))
 		}
+		if o.Origin == scene.OriginSheet {
+			checked++
+		}
+	}
+	if n := len(sh.Sheet.Asserts); checked < n {
+		failed = append(failed, fmt.Sprintf("%d of its %d assertions not checked", n-checked, n))
 	}
 	if len(failed) > 0 {
 		return false, strings.Join(failed, "; ")

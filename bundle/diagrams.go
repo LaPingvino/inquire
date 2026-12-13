@@ -1,11 +1,11 @@
 package bundle
 
 import (
-	"bytes"
+	"context"
 	"path"
 	"strings"
 
-	"github.com/BurntSushi/toml"
+	"github.com/LaPingvino/inqwire"
 	iwstyle "github.com/LaPingvino/inqwire/style"
 
 	"github.com/LaPingvino/inquire/model"
@@ -57,27 +57,32 @@ func DiagramBlockFiles(bl *model.Block, read func(name string) ([]byte, bool)) [
 		}
 	}
 	out = append(out, SheetFiles(bl.Attr.Get("style"), read)...)
-	return append(out, SheetFiles(mapSheet(src), read)...)
+	return append(out, SheetFiles(mapSheet(bl, src), read)...)
 }
 
 // SheetFiles are the files a diagram style sheet's name stands for:
 // none for a sheet InqWire ships, else the file and every file its
-// extends chain names, as InqWire follows it (each name from the
-// bundle's top, as style.FSLookup reads it). A file read does not find
-// is named, and the chain past it is not followed.
+// extends chain names, as InqWire follows it (style.Resolve: the name
+// from the bundle's top; an extends relative to its sheet's folder,
+// else from the top). A file read does not find is named (as InqWire
+// first tried it), and the chain past it is not followed.
 func SheetFiles(name string, read func(name string) ([]byte, bool)) []string {
 	if !SheetFile(name) {
 		return nil
 	}
-	var out []string
-	_, _ = iwstyle.Resolve(strings.TrimSpace(name), func(n string) ([]byte, error) {
+	var out, missed []string
+	_, err := iwstyle.Resolve(strings.TrimSpace(name), func(n string) ([]byte, error) {
 		n = path.Clean(n)
-		out = append(out, n)
 		if data, ok := read(n); ok {
+			out, missed = append(out, n), nil
 			return data, nil
 		}
+		missed = append(missed, n)
 		return nil, errNoFile
 	})
+	if err != nil && len(missed) > 0 {
+		out = append(out, missed[0])
+	}
 	return out
 }
 
@@ -95,19 +100,15 @@ var errNoFile error = noFile{}
 // none, or for a spec that is not InqWire's map language (DOT names its
 // sheet in its graph's style, which takes Graphviz to read: not
 // followed here).
-func mapSheet(src []byte) string {
-	if !bytes.Contains(src, []byte("[map]")) {
+func mapSheet(bl *model.Block, src []byte) string {
+	if bl.Lang == model.DiagramDOT || src == nil {
 		return ""
 	}
-	var m struct {
-		Map struct {
-			Style string `toml:"style"`
-		} `toml:"map"`
-	}
-	if _, err := toml.Decode(string(src), &m); err != nil {
+	use, err := inqwire.SheetFor(context.Background(), src, inqwire.Options{Format: inqwire.Map})
+	if err != nil {
 		return ""
 	}
-	return m.Map.Style
+	return use.Named
 }
 
 // readDiagramFiles puts the files the diagrams name (DiagramFiles) into

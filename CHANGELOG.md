@@ -5,6 +5,49 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+### Changed
+
+- InqWire 0.7.0 (its CHANGELOG; docs/DESIGN.md "The asks round"). InqWire chooses a diagram's
+  sheet (`inqwire.SheetFor`): `style=` is its host sheet, `diagram-style` its default (used only
+  when the spec names none), the block's `fit=` (else the sheet's, else `width`) its
+  `Options.Fit`; InQuire no longer reads a spec (DOT through Graphviz) for the sheet it names,
+  nor hands InqWire a sheet with its fit cut out.
+- A spec's own sheet that cannot be used is InqWire's `diagram.style_unresolved` (error), said
+  once at the block in InQuire's words; a broken `style=` stays `diagram_style`. Either way the
+  diagram is drawn in no sheet, as before.
+- Where a sheet does not read is said by line and column: `styles/guide.toml, line 4, column
+  1, at rule.station.marker: …` (a TOML syntax error said `at :` before).
+- A sheet file's `extends` is relative to its folder, then from the bundle's top (InqWire's
+  rule): the files a document names follow it, with no phantom `styles/styles/…` missing.
+- A map too tall for its column at its width is redrawn to the column's height as a frame
+  (InqWire drops a width fit's height); `height=` on a width-fitted diagram is the most it may
+  take, said in its fit note (it was the box: a map shorter than it was drawn that tall). A
+  map redrawn so loses InqWire's legend band (a band is a width fit's).
+- `fit=content` keeps its size class (InqWire 0.7's content fit drops it; InQuire hands it the
+  class alone as the box).
+- `[[diagram]] style` in `inquire test` counts the outcomes InqWire marks as the sheet's
+  (`Origin`), not the outcomes whose text matches.
+- Fit notes read as InqWire 0.7 has them: "N left out by giving way: …", "N still without a
+  place: …"; maps whose min-type is above their class's type are laid out at it; some needs
+  moved (InqWire's search is deterministic, not the smallest lucky width); a width-fitted map
+  whose legend covers a station wherever it goes gets a band of its own below it (a taller
+  picture).
+
+- `Ask` is handed the drawing already made for the column's width as its prior, and inside
+  Ahead draws on one worker (Ahead's goroutines are the pool). `diagram.Ask` takes
+  `inqwire.AskOptions`. `Cache.Stop` cancels what Ahead is drawing (InqWire stops with its
+  context); a drawing cancelled so is made again when asked for.
+- The nine-map guide with `pocket-guide`, `check`, median of three on 8 shared cores: A4 19.2 s
+  → 12.9 s, pocket page 27.0 s → 18.9 s (InqWire 0.7 under the old code: 13.3 s / 18.3 s).
+  "It needs …" is back on a DOT diagram moved on that gave nothing (its Ask is two layouts); on
+  such a map it stays out: asking costs 6 s on the A4 guide.
+
+### Removed
+
+- InQuire's Graphviz lock (`dotMu`): InqWire locks Graphviz itself, so DOT diagrams are drawn
+  ahead too. InQuire's spec reading for the sheet (Graphviz for DOT, TOML for maps) and its
+  `base` sheet fallback.
+
 ## [0.21.0] - 2026-12-13
 
 ### Added

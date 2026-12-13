@@ -93,10 +93,12 @@ fitted to, the scale, the ordinary type size, the size it prints at
 its grow limit": a diagram kept at its own size rather than grown to
 its column), a shrink InQuire made to fit the room after all ("scaled
 0.8 by the host", the type then said as printed), what gave way
-(`give`) and every name left out by name. Then, after `frame:`, how the
-frame was settled: the column's width as given, a `width=` share of
-it, a width asked wider than the column, a drawing too tall for its
-column fitted to the column's height too. Then, after `placed:`, the
+(`give`), every name by name: "N left out by giving way: …" (minor
+names given up) and "N still without a place: …" (names that found
+none even then). Then, after `frame:`, how the frame was settled: the
+column's width as given, a `width=` share of it, a width asked wider
+than the column, a drawing too tall for its column (or its `height=`)
+fitted to that height as a frame. Then, after `placed:`, the
 negotiation (docs/DIAGRAMS.md): `fitted exactly` (with its page),
 `fitted to the N pt left on its page`, `moved to page N (M pt were left
 on page K)`, `moved to the next column of page N`, `frame grown from
@@ -120,7 +122,7 @@ assertion written in the spec that does not hold is
 | `diagram.edge_touches_label` | info | a line's centre misses a label's letters, but its stroke touches them |
 | `diagram.expand_auto` | info | a schematic map without expand has its crowded centre enlarged, because that leaves fewer problems |
 | `diagram.expand_grown` | info | the map's enlarged centre was enlarged further, because that leaves fewer problems |
-| `diagram.fit` | info | how a diagram was fitted and placed, said for every diagram (also when nothing had to give): size class, box, scale, type size, printed size, a reflow, a growth limit that held, a shrink to the room, what gave way and every name left out; the frame's changes; how the document placed it (fitted exactly, fitted to what was left of the page, moved to page N, frame grown), with what it needs with nothing given when that was asked; and the style sheet it was drawn in |
+| `diagram.fit` | info | how a diagram was fitted and placed, said for every diagram (also when nothing had to give): size class, box, scale, type size, printed size, a reflow, a growth limit that held, a shrink to the room, what gave way, every name left out by giving way and every one still without a place; the frame's changes; how the document placed it (fitted exactly, fitted to what was left of the page, moved to page N, frame grown), with what it needs with nothing given when that was asked; and the style sheet it was drawn in |
 | `diagram.fit_floor` | warning | even with everything in the give order given, down to the min-type floor, some names find no place |
 | `diagram.geo_swapped` | warning | a station lies far from the others, but with its two numbers swapped it would lie among them |
 | `diagram.junction_off_trunk` | warning | the lines reach a junction only by turning back from the trunk that leads to it |
@@ -150,6 +152,7 @@ assertion written in the spec that does not hold is
 | `diagram.ring_self_touch` | warning | an area's ring has a point on one of its own edges: it comes back along itself and fills a slab or leaves a sliver |
 | `diagram.station_far_out` | warning | a station lies far from all the others (maplang.FarOutFactor times their median spread): a digit off, or another place of the same name |
 | `diagram.station_undefined` | warning | a map line names a station that has no table of its own (a typo?); it was placed between its neighbours |
+| `diagram.style_unresolved` | error | the style sheet the source names could not be used (not shipped, a file the host lacks, or one that does not read): the drawing is drawn without it |
 | `diagram.text_too_small` | warning | as printed, the drawing's text is smaller than its type floor (fit.min-type, else the size class's min-font) |
 | `diagram.water_over_label` | info | a station on land has its name mostly on the water |
 | `diagram.water_over_station` | warning | a station is drawn in the water although its position is on land |
