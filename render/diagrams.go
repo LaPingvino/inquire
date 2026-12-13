@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"sync"
 
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/diagram"
@@ -29,18 +28,6 @@ type Diagram struct {
 	Drawn   *diagram.Drawn
 }
 
-// diagramCache keeps each diagram drawn for a room, across the layings
-// out of one render (a crowded map takes seconds to lay out).
-type diagramCache struct {
-	mu    sync.Mutex
-	drawn map[diagramKey]*diagram.Drawn
-}
-
-type diagramKey struct {
-	b    *model.Block
-	w, h float64
-}
-
 // diagram is a diagram block as a picture drawn for the room it is laid
 // out in, its caption under it; the blocks a diagram div holds after it.
 func (r *renderer) diagram(b *model.Block, def string) []*typeset.Block {
@@ -53,43 +40,45 @@ func (r *renderer) diagram(b *model.Block, def string) []*typeset.Block {
 	if img.Alt == "" {
 		img.Alt = "Diagram"
 	}
-	img.Make = func(fonts metafile.Fonts, w, h float64) ([]byte, float64, float64) {
-		d := r.drawDiagram(b, diagram.Fonts{Fonts: fonts, Family: r.diagramFamily()}, diagram.Room{W: w, H: h})
-		if d.Err != nil || len(d.SVG) == 0 {
-			return nil, 0, 0 // the placeholder box, saying why (check says it too)
+	img.Make = func(fonts metafile.Fonts, room typeset.Room) typeset.Made {
+		s := r.settleDiagram(b, diagram.Fonts{Fonts: fonts, Family: r.diagramFamily()}, room)
+		switch {
+		case s.Next:
+			return typeset.Made{Next: true}
+		case s.Grow != diagram.Room{}:
+			return typeset.Made{GrowW: s.Grow.W, GrowH: s.Grow.H}
 		}
-		return d.SVG, d.W, d.H
+		d := s.Drawn
+		if d.Err != nil || len(d.SVG) == 0 {
+			return typeset.Made{} // the placeholder box, saying why (check says it too)
+		}
+		return typeset.Made{Data: d.SVG, W: d.W, H: d.H}
 	}
 	out := []*typeset.Block{{Kind: typeset.Para, Spans: []typeset.Span{{Text: caption, Image: img}}, Look: r.look(b, def)}}
 	return append(out, r.blocks(b.Children, def)...)
 }
 
-// drawDiagram draws b for a room, once a room in a render; the
-// renderer keeps the last drawing of each block (Result.Diagrams).
-func (r *renderer) drawDiagram(b *model.Block, fonts diagram.Fonts, room diagram.Room) *diagram.Drawn {
+// settleDiagram negotiates b's room with the layout (diagram.Settle:
+// as given, a frame grown, the next column or page, then its give
+// order), drawing it once a room in a render; the renderer keeps the
+// last drawing of each block, with how it was placed
+// (Result.Diagrams).
+func (r *renderer) settleDiagram(b *model.Block, fonts diagram.Fonts, room typeset.Room) diagram.Settled {
 	c := r.o.diagrams
 	if c == nil { // (PDF makes one for all its layings out)
-		c = &diagramCache{}
+		c = &diagram.Cache{}
 		r.o.diagrams = c
 	}
-	k := diagramKey{b, room.W, room.H}
-	c.mu.Lock()
-	d, ok := c.drawn[k]
-	c.mu.Unlock()
-	if !ok {
-		d = diagram.Draw(context.Background(), b, r.b.Files, fonts, room)
-		c.mu.Lock()
-		if c.drawn == nil {
-			c.drawn = map[diagramKey]*diagram.Drawn{}
+	s := diagram.Settle(context.Background(), c, b, r.b.Files, fonts, diagram.Offer{
+		Room: diagram.Room{W: room.W, H: room.H}, Fresh: room.Fresh, Grow: diagram.Room{W: room.GrowW, H: room.GrowH},
+		Page: room.Page, From: room.From, Left: room.Left, Grown: diagram.Room{W: room.GrownW, H: room.GrownH}})
+	if s.Drawn != nil {
+		if r.drawn == nil {
+			r.drawn = map[*model.Block]*diagram.Drawn{}
 		}
-		c.drawn[k] = d
-		c.mu.Unlock()
+		r.drawn[b] = s.Drawn
 	}
-	if r.drawn == nil {
-		r.drawn = map[*model.Block]*diagram.Drawn{}
-	}
-	r.drawn[b] = d
-	return d
+	return s
 }
 
 // diagramFamily is the family a diagram that names no font prints in:

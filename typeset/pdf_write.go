@@ -363,8 +363,18 @@ type pdfWriter struct {
 	tag                      *canvas.Doc // its structure: what a screen reader reads
 	f                        PDFFonts
 	// roomH is the height of the frame whose blocks are being laid out
-	// (0: the column's, from top to bottom): a drawing's room
-	roomH float64
+	// (0: the column's, from top to bottom): a drawing's room. roomGrow
+	// is how much wider and taller that frame may grow within its page
+	// (growFloat), grewBy how much a drawing asked it to, and roomFrom
+	// the drawing's room before its frame grew.
+	roomH                      float64
+	roomGrow, grewBy, grewFrom [2]float64
+	roomFrom                   [2]float64
+	// grown are frames grown for the drawings in them (their width and
+	// height), grownFrom their drawings' rooms before, growTried the
+	// frames whose growth was settled
+	grown, grownFrom map[*Float][2]float64
+	growTried        map[*Float]bool
 	doc                      *Doc
 	has                      map[string]func(rune) bool
 	pageW, pageH             float64
@@ -3060,15 +3070,7 @@ func (p *pdfWriter) picture(img *Image, spans []Span, left float64) {
 		}
 	}
 	if img.Make != nil { // drawn for its room: the column's width, its height under the caption
-		capH := 0.0
-		if caption != "" {
-			capH = float64(len(p.lines(p.pieces([]Span{{Text: caption}}, capSt), width))) * noteSize * leading
-		}
-		most := max(0, p.limit()-p.top-capH-4) // (what a picture is shrunk to below)
-		if p.roomH > 0 { // in a frame of a fixed height
-			most = max(0, p.roomH-capH-4)
-		}
-		img.Data, img.W, img.H = img.Make(p.svgFonts(), width, most)
+		left, width = p.made(img, caption, capSt, left, width)
 	}
 	pc := p.pic(img)
 	if pc.err != nil { // its alt text and where it is, a figure described
@@ -3154,6 +3156,114 @@ func (p *pdfWriter) picture(img *Image, spans []Span, left float64) {
 		p.flow([]Span{{Text: caption}}, capSt, left, p.right, alignCenter, nil)
 		p.captioning = false
 	}
+}
+
+// made has a picture drawn for its room (Image.Make) give its drawing,
+// offering it the room where it stands and what the layout can give
+// instead: in the text's flow, below the top of its column, the next
+// column or page (it moves there, caption and all, when it asks); in a
+// frame that may grow (growFloat), room up to its page's edge (the
+// frame grows by what it asks, laid out again). The left edge and
+// width it is then laid out in.
+func (p *pdfWriter) made(img *Image, caption string, capSt style, left, width float64) (float64, float64) {
+	capH := func(width float64) float64 {
+		if caption == "" {
+			return 0
+		}
+		return float64(len(p.lines(p.pieces([]Span{{Text: caption}}, capSt), width))) * noteSize * leading
+	}
+	ch := capH(width)
+	room := Room{W: width, H: max(0, p.limit()-p.top-ch-4), Page: p.d.PageNo()} // (what a picture is shrunk to below)
+	switch {
+	case p.roomH > 0: // in a frame of a fixed height
+		room.H = max(0, p.roomH-ch-4)
+		if p.roomGrow[0] > 0.5 || p.roomGrow[1] > 0.5 {
+			room.GrowW, room.GrowH = room.W+p.roomGrow[0], room.H+p.roomGrow[1]
+		}
+		room.GrownW, room.GrownH = p.roomFrom[0], p.roomFrom[1]
+	case p.collect == nil && !p.fixed && !p.measuring && !p.atTop:
+		if here := max(0, p.limit()-p.y-ch-4); here < room.H-0.5 {
+			room.H, room.Fresh = here, room.H
+		}
+	}
+	m := img.Make(p.svgFonts(), room)
+	switch {
+	case m.Next && room.Fresh > 0:
+		indent := left - p.left
+		p.advance(false)
+		left = p.left + indent
+		width = p.right - left
+		ch = capH(width)
+		room = Room{W: width, H: max(0, p.limit()-p.top-ch-4), Page: p.d.PageNo(), From: room.Page, Left: room.H}
+		m = img.Make(p.svgFonts(), room)
+	case (m.GrowW > room.W+0.5 || m.GrowH > room.H+0.5) && (room.GrowW > 0 || room.GrowH > 0):
+		gw, gh := min(max(m.GrowW, room.W), room.GrowW), min(max(m.GrowH, room.H), room.GrowH)
+		p.grewBy, p.grewFrom = [2]float64{gw - room.W, gh - room.H}, [2]float64{room.W, room.H}
+		m = img.Make(p.svgFonts(), Room{W: gw, H: gh, Page: room.Page, GrownW: room.W, GrownH: room.H})
+	}
+	img.Data, img.W, img.H = m.Data, m.W, m.H
+	return left, width
+}
+
+// growFloat lets a frame of a fixed height grow within bound (its page's
+// text area, its own box included) for a drawing in it laid out for its
+// room (Image.Make) that asks for more: x and y are where it is placed
+// at its own size. The frame grows right and down from there (as wide
+// or tall as bound when it is aligned by HPos or VPos), once.
+func (p *pdfWriter) growFloat(f *Float, x, y float64, bound Frame) {
+	if f.Grow || f.H <= 0 || math.Mod(f.Rotate, 360) != 0 || p.growTried[f] || !makesPicture(f.Blocks) {
+		return
+	}
+	if p.growTried == nil {
+		p.growTried = map[*Float]bool{}
+	}
+	p.growTried[f] = true
+	w, h := p.floatWidth(f), f.H
+	bound = bound.union(Frame{X: x, Y: y, W: w, H: h})
+	slack := [2]float64{bound.X + bound.W - x - w, bound.Y + bound.H - y - h}
+	if f.HPos != "" {
+		slack[0] = bound.W - w
+	}
+	if f.VPos != "" {
+		slack[1] = bound.H - h
+	}
+	slack = [2]float64{max(0, slack[0]), max(0, slack[1])}
+	if slack[0] < 0.5 && slack[1] < 0.5 {
+		return
+	}
+	p.roomGrow, p.grewBy = slack, [2]float64{}
+	delete(p.floatLaid, f)
+	p.floatLines(f)
+	by, from := p.grewBy, p.grewFrom
+	p.roomGrow, p.grewBy = [2]float64{}, [2]float64{}
+	if by[0] < 0.5 && by[1] < 0.5 {
+		return
+	}
+	if p.grown == nil {
+		p.grown, p.grownFrom = map[*Float][2]float64{}, map[*Float][2]float64{}
+	}
+	p.grown[f] = [2]float64{w + by[0], h + by[1]}
+	p.grownFrom[f] = from
+	delete(p.floatLaid, f) // laid out again in its new size
+}
+
+// makesPicture reports whether blocks hold a picture drawn for its room.
+func makesPicture(bs []*Block) bool {
+	for _, b := range bs {
+		if img := b.Picture(); img != nil && img.Make != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// union is the frame that holds both.
+func (f Frame) union(g Frame) Frame {
+	if f.W <= 0 || f.H <= 0 {
+		return g
+	}
+	x, y := min(f.X, g.X), min(f.Y, g.Y)
+	return Frame{X: x, Y: y, W: max(f.X+f.W, g.X+g.W) - x, H: max(f.Y+f.H, g.Y+g.H) - y}
 }
 
 // headingPlace is told where a heading's first line is: the place its

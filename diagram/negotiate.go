@@ -251,83 +251,117 @@ func Ask(ctx context.Context, b *model.Block, files map[string][]byte, fonts Fon
 // Settle negotiates a diagram's room with the document (the order is
 // above) and draws it, through c.
 func Settle(ctx context.Context, c *Cache, b *model.Block, files map[string][]byte, fonts Fonts, o Offer) Settled {
-	place := func(d *Drawn, p Placement) Settled {
-		cp := *d
-		p.Page = o.Page
-		if p.From == 0 {
-			p.From, p.Left = o.From, o.Left
-		}
-		if p.Grown == (Room{}) {
-			p.Grown = o.Grown
-		}
-		cp.Placed = p
-		return Settled{Drawn: &cp}
-	}
+	st := settler{ctx: ctx, c: c, b: b, files: files, fonts: fonts, o: o}
 	set, err := SettingsOf(b)
-	if err != nil {
-		return place(c.Draw(ctx, b, files, fonts, o.Room), Placement{})
-	}
-	need := func() *inqwire.Need {
-		if set.Fit == FitFrame {
-			return nil
-		}
-		n, err := c.Ask(ctx, b, files, fonts, o.Room.W)
-		if err != nil || len(n.Steps) == 0 {
-			return nil
-		}
-		s := n.Steps[0]
-		return &s
-	}
 	switch {
+	case err != nil:
+		return st.place(st.draw(o.Room), Placement{})
 	case o.Fresh > 0: // the text's flow, below the top of its column
-		full := Room{W: o.Room.W, H: o.Fresh}
-		d := c.Draw(ctx, b, files, fonts, full)
-		if d.Err != nil || o.Room.H <= 0 || d.H <= o.Room.H+0.5 {
-			return place(d, Placement{}) // what is left holds it as a fresh column would draw it
-		}
-		if set.Fit == FitWidth {
-			if n := need(); n != nil && fits(*n, o.Room) {
-				return place(c.Draw(ctx, b, files, fonts, o.Room), Placement{Need: n, FittedLeft: true})
-			}
-		}
-		return Settled{Next: true}
+		return st.flow(set)
 	case o.Grow != Room{} && set.Fit != FitFrame: // a frame that may grow
-		d := c.Draw(ctx, b, files, fonts, o.Room)
-		if d.Err != nil || d.given() && d.wide <= o.Room.W+0.5 && (o.Room.H <= 0 || d.tall <= o.Room.H+0.5) {
-			return place(d, Placement{})
-		}
-		var steps []inqwire.Need
-		if set.Fit == FitContent {
-			steps = []inqwire.Need{{Width: d.wide, Height: d.tall, Font: d.Result.Size.Font, Found: true}}
-		} else if n, err := c.Ask(ctx, b, files, fonts, o.Room.W); err == nil {
-			steps = n.Steps
-		}
-		if len(steps) == 0 {
-			return place(d, Placement{})
-		}
-		here, there := reach(steps, o.Room), reach(steps, o.Grow)
-		if there < here || there == len(steps) && here == there {
-			s := steps[0]
-			if there < len(steps) {
-				s = steps[there]
-			}
-			g := Room{W: min(max(o.Room.W, s.Width), o.Grow.W), H: min(max(o.Room.H, s.Height), o.Grow.H)}
-			if g.W > o.Room.W+0.5 || g.H > o.Room.H+0.5 {
-				return Settled{Grow: g}
-			}
-		}
-		return place(d, Placement{Need: &steps[0]})
+		return st.frame(set)
 	}
 	// at the top of its column, moved there, grown, or fixed: drawn for
 	// the room it has
 	p := Placement{}
-	if o.From > 0 || o.Grown != (Room{}) {
-		p.Need = need()
-		if o.Grown != (Room{}) && p.Need != nil && !fits(*p.Need, o.Room) {
-			p.Limit = true
+	switch {
+	case set.Fit == FitFrame:
+	case o.Grown != (Room{}):
+		p.Need = st.need(o.Grown.W) // (asked of the frame's width before it grew)
+		p.Limit = p.Need != nil && !fits(*p.Need, o.Room)
+	case o.From > 0:
+		p.Need = st.need(o.Room.W)
+	}
+	return st.place(st.draw(o.Room), p)
+}
+
+// settler is one negotiation.
+type settler struct {
+	ctx   context.Context
+	c     *Cache
+	b     *model.Block
+	files map[string][]byte
+	fonts Fonts
+	o     Offer
+}
+
+func (st settler) draw(r Room) *Drawn { return st.c.Draw(st.ctx, st.b, st.files, st.fonts, r) }
+
+// need is what the diagram needs of a column w wide with nothing given;
+// nil when InqWire cannot say.
+func (st settler) need(w float64) *inqwire.Need {
+	n, err := st.c.Ask(st.ctx, st.b, st.files, st.fonts, w)
+	if err != nil || len(n.Steps) == 0 {
+		return nil
+	}
+	s := n.Steps[0]
+	return &s
+}
+
+// place is the drawing to print, a copy carrying its placement.
+func (st settler) place(d *Drawn, p Placement) Settled {
+	cp := *d
+	p.Page = st.o.Page
+	if p.From == 0 {
+		p.From, p.Left = st.o.From, st.o.Left
+	}
+	if p.Grown == (Room{}) {
+		p.Grown = st.o.Grown
+	}
+	cp.Placed = p
+	return Settled{Drawn: &cp}
+}
+
+// flow settles a diagram in the text's flow below the top of its
+// column: it stays when what is left holds it as a fresh column draws
+// it, or holds what it needs with nothing given (it is then fitted to
+// what is left); else it moves on.
+func (st settler) flow(set Settings) Settled {
+	o := st.o
+	d := st.draw(Room{W: o.Room.W, H: o.Fresh})
+	if d.Err != nil || o.Room.H <= 0 || d.H <= o.Room.H+0.5 {
+		return st.place(d, Placement{})
+	}
+	if set.Fit == FitWidth {
+		if n := st.need(o.Room.W); n != nil && fits(*n, o.Room) {
+			return st.place(st.draw(o.Room), Placement{Need: n, FittedLeft: true})
 		}
 	}
-	return place(c.Draw(ctx, b, files, fonts, o.Room), p)
+	return Settled{Next: true}
+}
+
+// frame settles a diagram in a frame that may grow: as it is when it
+// gives nothing there, else grown toward the first give step its page
+// allows it to reach with fewer steps given (toward what it needs with
+// nothing given, as far as the page allows, when no step fits even
+// there).
+func (st settler) frame(set Settings) Settled {
+	o := st.o
+	d := st.draw(o.Room)
+	if d.Err != nil || d.given() && d.wide <= o.Room.W+0.5 && (o.Room.H <= 0 || d.tall <= o.Room.H+0.5) {
+		return st.place(d, Placement{})
+	}
+	var steps []inqwire.Need
+	if set.Fit == FitContent { // its own size is what it needs
+		steps = []inqwire.Need{{Width: d.wide, Height: d.tall, Font: d.Result.Size.Font, Found: true}}
+	} else if n, err := st.c.Ask(st.ctx, st.b, st.files, st.fonts, o.Room.W); err == nil {
+		steps = n.Steps
+	}
+	if len(steps) == 0 {
+		return st.place(d, Placement{})
+	}
+	here, there := reach(steps, o.Room), reach(steps, o.Grow)
+	if there < here || there == len(steps) && here == there {
+		s := steps[0]
+		if there < len(steps) {
+			s = steps[there]
+		}
+		g := Room{W: min(max(o.Room.W, s.Width), o.Grow.W), H: min(max(o.Room.H, s.Height), o.Grow.H)}
+		if g.W > o.Room.W+0.5 || g.H > o.Room.H+0.5 {
+			return Settled{Grow: g}
+		}
+	}
+	return st.place(d, Placement{Need: &steps[0]})
 }
 
 // fits reports whether a need fits a room (a room of no height holds

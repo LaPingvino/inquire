@@ -164,3 +164,52 @@ func TestFitNote(t *testing.T) {
 		t.Errorf("the print size said %d times: %q", n, note)
 	}
 }
+
+// Settle gives room in its order: what is left where it stands, a
+// frame grown, the next column or page; a box fixed by fit=frame takes
+// what it is given. The outcome is in the note, success included.
+func TestSettle(t *testing.T) {
+	ctx := context.Background()
+	chain := "digraph { a -> b -> c -> d -> e -> f }"
+	c := &Cache{}
+	b := dotBlock(chain)
+	settle := func(b *model.Block, o Offer) Settled { return Settle(ctx, c, b, nil, Fonts{}, o) }
+	// room enough where it stands
+	s := settle(b, Offer{Room: Room{W: 240, H: 500}, Fresh: 600, Page: 3})
+	if s.Drawn == nil || !strings.Contains(s.Drawn.FitNote(), "placed: fitted exactly (page 3)") {
+		t.Fatalf("room enough: %+v", s)
+	}
+	// too little left: moves; asked again there, it says so
+	if s = settle(b, Offer{Room: Room{W: 240, H: 40}, Fresh: 600, Page: 3}); !s.Next {
+		t.Fatalf("40 pt left: %+v", s)
+	}
+	s = settle(b, Offer{Room: Room{W: 240, H: 600}, Page: 4, From: 3, Left: 40})
+	if s.Drawn == nil || !strings.Contains(s.Drawn.FitNote(), "placed: moved to page 4 (40 pt were left on page 3); it needs ") {
+		t.Fatalf("moved: %+v", s.Drawn.FitNote())
+	}
+	// in a frame that may grow: it asks for what it needs
+	s = settle(b, Offer{Room: Room{W: 240, H: 40}, Grow: Room{W: 240, H: 600}, Page: 1})
+	if s.Grow.H <= 40 || s.Grow.H > 600 {
+		t.Fatalf("frame: %+v", s)
+	}
+	g := settle(b, Offer{Room: s.Grow, Page: 1, Grown: Room{W: 240, H: 40}})
+	if n := g.Drawn.FitNote(); !strings.Contains(n, "placed: frame grown from 240 × 40 to 240 × ") || strings.Contains(n, "as far as") {
+		t.Errorf("grown: %s", n)
+	}
+	// a page with less room than it needs: grown as far as it allows
+	s = settle(b, Offer{Room: Room{W: 240, H: 40}, Grow: Room{W: 240, H: 80}, Page: 1})
+	if s.Grow.H != 80 {
+		t.Fatalf("limited frame: %+v", s)
+	}
+	if n := settle(b, Offer{Room: s.Grow, Page: 1, Grown: Room{W: 240, H: 40}}).Drawn.FitNote(); !strings.Contains(n, "as far as its page allows") {
+		t.Errorf("limited: %s", n)
+	}
+	// fit=frame: its box, never grown
+	fixed := dotBlock(chain, model.KV{Key: "fit", Value: "frame"})
+	if s = settle(fixed, Offer{Room: Room{W: 240, H: 40}, Grow: Room{W: 240, H: 600}, Page: 1}); s.Drawn == nil || s.Grow != (Room{}) {
+		t.Errorf("fit=frame grown: %+v", s)
+	}
+	if len(c.needs) != 1 {
+		t.Errorf("asked %d times for one block and width, want once", len(c.needs))
+	}
+}
