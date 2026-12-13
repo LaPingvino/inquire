@@ -473,6 +473,11 @@ func (p *pdfWriter) floatLines(f *Float) ([]footLine, float64) {
 	if l, ok := p.floatLaid[f]; ok {
 		return l.lines, l.h
 	}
+	defer func(was float64) { p.roomH = was }(p.roomH)
+	p.roomH = 0
+	if f.H > 0 && !f.Grow { // a drawing laid out for its room takes the frame's height (Image.Make)
+		p.roomH = f.H - f.Padding[0] - f.Padding[2] - 2*f.Border
+	}
 	lines, h := p.laidIn(f.Blocks, p.floatWidth(f)-f.Padding[1]-f.Padding[3]-2*f.Border)
 	if p.floatLaid == nil {
 		p.floatLaid = map[*Float]laidLines{}

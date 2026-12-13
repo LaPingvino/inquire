@@ -237,6 +237,7 @@ func (c *conv) block(n ast.Node) []*model.Block {
 		if n.Info != nil {
 			b.Lang, b.Attr = codeInfo(string(n.Info.Segment.Value(c.src)))
 		}
+		model.LiftDiagram(b)
 		return []*model.Block{b}
 	case *ast.CodeBlock:
 		return []*model.Block{{Kind: model.Code, Text: c.lines(n)}}
@@ -280,6 +281,9 @@ func codeInfo(info string) (string, model.Attr) {
 			a.Classes = a.Unstyled()
 			return lang, a
 		}
+	}
+	if lang, a, ok := djot.DiagramInfo(info); ok { // ```dot {#deps}
+		return lang, a
 	}
 	return info, model.Attr{}
 }

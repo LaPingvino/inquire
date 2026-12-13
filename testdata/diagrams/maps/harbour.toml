@@ -1,0 +1,118 @@
+[map]
+title = "Harbour"
+subtitle = "Lines and ferries"
+margin = 20
+grid = 24
+simplify = 6
+expand = { at = [4.0, 52.0], factor = 2, radius = 2 }
+legend = { title = "Lines", corner = "nw" }
+assert = [
+  "legend:red", "water:Harbour", "water:North Basin",
+  "area:Long Spit", "exists:Ferry Pier",
+]
+
+[style.night]
+colour = "#334"
+dash = [1, 2]
+legend = "Night service"
+
+[station.central]
+at = [4.0, 52.0]
+modes = ["bus"]
+assert = ["only:red,blue,bus"]
+
+[station.market]
+name = "Market"
+at = [4.03, 52.01]
+label = { prefer = ["ne", "e"], sublabel = "covered" }
+
+[station.docks]
+name = "Docks"
+at = [4.05, 51.99]
+pin = true
+
+[station.hill]
+name = "Hill"
+at = [3.96, 52.03]
+
+[station.depot]
+name = "Depot"
+pos = [440, 320]
+
+[station.pier]
+name = "Ferry Pier"
+at = [4.04, 51.975]
+
+[station.far-side]
+name = "Far Side"
+at = [4.06, 51.95]
+
+[station.halfway]
+name = "Halfway"
+at = [4.015, 52.005]
+
+[station.tram-central]
+at = [4.002, 52.001]
+
+[line.red]
+name = "Red line"
+colour = "#d22"
+stations = ["hill", "central", "market", "docks"]
+assert = ["terminus:Docks", "not-via:Ferry Pier"]
+
+[line.blue]
+name = "Blue line"
+colour = "#25c"
+stations = ["central", "docks", "depot"]
+
+[line.tram]
+name = "Tram"
+mode = "tram"
+colour = "#2a4"
+stations = ["tram-central", "halfway", "market"]
+
+[line.owl]
+legend = false
+context = "corridor"
+class = "night"
+stations = ["hill", "market"]
+
+[ferry.harbour]
+name = "Ferry"
+stations = ["pier", "far-side"]
+
+[hub.central]
+name = "Central"
+sublabel = "change here"
+label = { prefer = ["s"] }
+capsule = "vertical"
+stations = ["central", "tram-central"]
+assert = ["connects"]
+
+[water.harbour]
+name = "Harbour"
+at = [4.03, 51.96]
+ring = [
+  [3.9, 51.98], [4.02, 51.985], [4.08, 51.97], [4.1, 51.9], [3.9, 51.9],
+]
+
+[water.harbour.feature.north-basin]
+name = "North Basin"
+at = [4.0, 51.975]
+
+[water.harbour.feature.spit]
+kind = "land"
+name = "Long Spit"
+at = [4.07, 51.985]
+
+[area.park]
+kind = "park"
+name = "Hill Park"
+rings = [
+  [
+    [3.95, 52.04], [3.98, 52.04], [3.98, 52.02], [3.95, 52.02],
+  ],
+  [
+    [3.96, 52.035], [3.97, 52.035], [3.97, 52.025],
+  ],
+]

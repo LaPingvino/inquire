@@ -236,6 +236,9 @@ func parseBlocks(ls []line, top, item bool) []*model.Block {
 		if hasPending {
 			b.Attr = mergeAttr(pending, b.Attr)
 		}
+		if b.Kind == model.Code || b.Kind == model.Div {
+			model.LiftDiagram(b)
+		}
 		if b.Kind == model.List && b.Ordered && b.Attr.Has("number") {
 			numberAs(b, b.Attr.Get("number"))
 		}
@@ -306,6 +309,9 @@ func parseBlocks(ls []line, top, item bool) []*model.Block {
 			m := fenceRE.FindStringSubmatch(t)
 			fence := m[2]
 			b := &model.Block{Kind: model.Code, Lang: m[3]}
+			if lang, a, ok := DiagramInfo(m[3]); ok { // ``` dot {#id caption="…"}: a diagram's attributes
+				b.Lang, b.Attr = lang, a
+			}
 			j := i + 1
 			var body []string
 			for j < len(ls) {
@@ -609,4 +615,19 @@ func isAttrLine(s string) bool {
 	}
 	_, _, n, ok := ParseAttr(t)
 	return ok && n == len(t)
+}
+
+// DiagramInfo reads a fence's info string in a diagram language with
+// attributes after it ("dot {#deps}"): the language and attributes.
+func DiagramInfo(info string) (string, model.Attr, bool) {
+	lang, rest, _ := strings.Cut(info, " ")
+	rest = strings.TrimSpace(rest)
+	if !model.IsDiagramLang(lang) || rest == "" {
+		return "", model.Attr{}, false
+	}
+	a, format, n, ok := ParseAttr(rest)
+	if !ok || format != "" || n != len(rest) {
+		return "", model.Attr{}, false
+	}
+	return lang, a, true
 }

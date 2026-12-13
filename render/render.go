@@ -24,6 +24,7 @@ import (
 
 	"github.com/LaPingvino/inquire/biblio"
 	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/diagram"
 	"github.com/LaPingvino/inquire/djot"
 	"github.com/LaPingvino/inquire/edit"
 	"github.com/LaPingvino/inquire/layout"
@@ -50,6 +51,8 @@ type Options struct {
 	// toc are the headings' pages a laying out found, as printed, by id
 	// (a table of contents' numbers; nil: none known yet)
 	toc map[string]string
+	// diagrams keeps the diagrams drawn, across layings out
+	diagrams *diagramCache
 }
 
 // Result is a rendered document: its PDF's drawing, and what laying it
@@ -89,6 +92,9 @@ type Result struct {
 	run   *running
 	toc   map[string]string // the headings' pages, as printed, by id
 	fits  map[int]fit       // the writing lines fitted to their line, by place (writingline.go)
+	// Diagrams are the diagram blocks as drawn, in the document's order
+	// (InqWire's results: problems, assertions, the fit; diagrams.go)
+	Diagrams []Diagram
 }
 
 // Warning is something drawn otherwise than the document asks: its
@@ -201,6 +207,9 @@ func PDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
 	if b.Meta.Slides() && Slides != nil {
 		return Slides(b, w, o)
 	}
+	if o.diagrams == nil {
+		o.diagrams = &diagramCache{}
+	}
 	r := &renderer{b: b, o: o}
 	doc := r.document()
 	// a page's frame shows {{pages}}, a table of contents the headings'
@@ -209,6 +218,22 @@ func PDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
 		return settled(b, w, o, r.hasTOC)
 	}
 	return r.once(doc, w)
+}
+
+// docFonts are the faces a document prints in: Options' (Noto Sans,
+// the PDF's own, if none), a family's from the computer (Face, Family).
+func docFonts(o Options) typeset.PDFFonts {
+	fonts := notosans.Fonts()
+	if o.Fonts != nil {
+		fonts = *o.Fonts
+	}
+	if fonts.Face == nil && fonts.Family == nil {
+		fonts.Face = Face
+	}
+	if fonts.Family == nil {
+		fonts.Family = Family
+	}
+	return fonts
 }
 
 // once lays a document out once, with what earlier layings out found
@@ -260,21 +285,14 @@ func (r *renderer) once(doc *typeset.Doc, w io.Writer) (*Result, error) {
 			res.fits[k] = fit{n, natural, width, size}
 		}
 	}
-	fonts := notosans.Fonts()
-	if o.Fonts != nil {
-		fonts = *o.Fonts
-	}
-	if fonts.Face == nil && fonts.Family == nil {
-		fonts.Face = Face
-	}
-	if fonts.Family == nil {
-		fonts.Family = Family
-	}
+	fonts := docFonts(o)
+	r.fonts = fonts
 	d, err := doc.WritePDF(w, fonts)
 	if err != nil {
 		return nil, err
 	}
 	res.Drawing = d
+	res.Diagrams = r.diagrams()
 	res.Boxes = placed.rounded()
 	res.Lines = traced.list
 	r.blankFrames(warned.warn)
@@ -356,6 +374,10 @@ func (e *PageError) Error() string {
 // renderer lowers a bundle into the typesetter's boxes.
 type renderer struct {
 	b *bundle.Bundle
+	// fonts are the faces the PDF prints in (once: before laying out);
+	// drawn the diagrams drawn, by block (diagrams.go)
+	fonts typeset.PDFFonts
+	drawn map[*model.Block]*diagram.Drawn
 	// writing are the writing lines' blocks lowered, each with its
 	// place among the document's (writingline.go)
 	writing map[*typeset.Block]int
@@ -965,6 +987,8 @@ func (r *renderer) lowered(b *model.Block, def string) []*typeset.Block {
 			last.Look = &lk
 		}
 		return inner
+	case model.Diagram:
+		return r.diagram(b, def)
 	case model.Code:
 		if strings.HasPrefix(b.Lang, "=") {
 			return nil // raw content for another format

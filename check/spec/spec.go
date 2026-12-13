@@ -38,6 +38,8 @@ type Spec struct {
 	Text []Text `toml:"text,omitempty"`
 	// Check is which of check's problems fail the test
 	Check Check `toml:"check,omitempty"`
+	// Diagram tests diagram blocks as laid out (diagram.go)
+	Diagram []Diagram `toml:"diagram,omitempty"`
 }
 
 // Text asks for strings on a page (or a range of them, on one of them),
@@ -92,6 +94,11 @@ func Parse(src string) (Spec, error) {
 			return s, fmt.Errorf("text %d: page: %w", i+1, err)
 		}
 	}
+	for i, d := range s.Diagram {
+		if err := checkDiagram(d); err != nil {
+			return s, fmt.Errorf("diagram %d: %w", i+1, err)
+		}
+	}
 	return s, nil
 }
 
@@ -135,6 +142,9 @@ func Run(d Doc, s Spec) []Outcome {
 		out = append(out, margins(d, s.Slack.Pt()))
 	}
 	out = append(out, problems(d.Problems, s.Check))
+	for _, q := range s.Diagram {
+		out = append(out, diagramOutcomes(d.Res, q)...)
+	}
 	return out
 }
 

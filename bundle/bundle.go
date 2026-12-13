@@ -370,6 +370,14 @@ func (b *Bundle) loadSiblingAssets(dir string) error {
 			b.Files[in.URL] = data
 		}
 	})
+	model.Walk(b.Doc.Blocks, func(bl, _ *model.Block) bool { // diagrams' specs
+		if name := bl.DiagramSpec(); name != "" && Inside(name) && b.Files[name] == nil {
+			if data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(name))); err == nil {
+				b.Files[name] = data
+			}
+		}
+		return true
+	})
 	for _, name := range []string{b.Meta.Bibliography, b.Meta.CSL} { // files the meta names
 		if name == "" || !Inside(name) {
 			continue
@@ -840,16 +848,23 @@ func (b *Bundle) SaveAs(path string, form Form) error {
 	return nil
 }
 
-// saveSingle writes a single .dj or .md file, its assets and
-// bibliography beside it.
+// saveSingle writes a single .dj or .md file, its assets, bibliography
+// and diagrams' specs beside it.
 func (b *Bundle) saveSingle(path string) error {
 	b.SetDialect(DialectOf(path)) // the extension says the spelling
 	if err := os.WriteFile(path, []byte(b.Text()), 0o644); err != nil {
 		return err
 	}
 	dir := filepath.Dir(path)
-	for name, data := range b.Files { // assets beside it, and the bibliography
-		if !strings.HasPrefix(name, "assets/") && (name != b.Meta.Bibliography && name != b.Meta.CSL || !Inside(name)) {
+	specs := map[string]bool{} // the diagrams' specs
+	model.Walk(b.Doc.Blocks, func(bl, _ *model.Block) bool {
+		if name := bl.DiagramSpec(); name != "" {
+			specs[name] = true
+		}
+		return true
+	})
+	for name, data := range b.Files { // assets beside it, the bibliography, the diagrams' specs
+		if !strings.HasPrefix(name, "assets/") && (name != b.Meta.Bibliography && name != b.Meta.CSL && !specs[name] || !Inside(name)) {
 			continue
 		}
 		if err := writeFile(filepath.Join(dir, filepath.FromSlash(name)), data); err != nil {

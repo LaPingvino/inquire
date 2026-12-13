@@ -1,0 +1,30 @@
+# Diagrams in a document
+
+InQuire draws diagram blocks itself: InqWire lays each one out for the
+column it is in, measured in the document's own faces, and the PDF
+prints it as vectors.
+
+## A map from a file
+
+::: diagram {#harbour spec=maps/harbour.toml caption="The harbour: lines and ferries"}
+:::
+
+## A DOT diagram, inline
+
+``` dot {#flow caption="How a request is handled"}
+digraph flow {
+	node [shape=box];
+	subgraph cluster_front {
+		label="Front end";
+		read [label="Read"];
+		parse [label="Parse"];
+		read -> parse;
+	}
+	check [label="Valid?", shape=diamond];
+	parse -> check;
+	check -> render [label="yes"];
+	check -> report [label="no", style=dashed];
+	render [label="Render"];
+	report [label="Report", shape=ellipse];
+}
+```

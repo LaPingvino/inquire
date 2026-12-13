@@ -41,7 +41,7 @@ func writeBlocks(b *strings.Builder, bs []*model.Block, indent, first string, ti
 		if bl.Kind == model.List && listAmbiguous(bl) {
 			a.KV = append(append([]model.KV{}, a.KV...), model.KV{Key: "number", Value: bl.Number})
 		}
-		if bl.Kind != model.Heading && bl.Kind != model.Raw && !a.Empty() && bl.Kind != model.Div {
+		if bl.Kind != model.Heading && bl.Kind != model.Raw && !a.Empty() && bl.Kind != model.Div && bl.Kind != model.Diagram {
 			b.WriteString(lead + a.String() + "\n")
 			lead = indent
 		} else if bl.Kind == model.List && i > 0 && bs[i-1].Kind == model.List && listsJoin(bs[i-1], bl) {
@@ -118,6 +118,33 @@ func writeBlock(b *strings.Builder, bl *model.Block, indent, lead string) {
 				line(indent)
 			} else {
 				b.WriteString(indent + l + "\n") // code keeps its spaces
+			}
+		}
+		line(indent + fence)
+	case model.Diagram:
+		if bl.DiagramFromFile() { // ::: diagram {spec="…"}
+			div := *bl
+			div.Kind = model.Div
+			div.Attr.Classes = append([]string{model.DiagramClass}, bl.Attr.Classes...)
+			writeBlock(b, &div, indent, lead)
+			return
+		}
+		fence := "```"
+		for strings.Contains(bl.Text, fence) {
+			fence += "`"
+		}
+		h := lead + fence + " " + bl.Lang
+		if !bl.Attr.Empty() {
+			h += " " + bl.Attr.String()
+		}
+		line(h)
+		if bl.Text != "" {
+			for _, l := range strings.Split(strings.TrimSuffix(bl.Text, "\n"), "\n") {
+				if l == "" {
+					line(indent)
+				} else {
+					b.WriteString(indent + l + "\n")
+				}
 			}
 		}
 		line(indent + fence)

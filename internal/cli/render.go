@@ -30,7 +30,17 @@ func init() {
 
 // renderedProblems are what check finds in a document as laid out (res).
 func renderedProblems(b *bundle.Bundle, res *render.Result, s check.Settings) []check.Problem {
-	return slices.Concat(layoutProblems(res), layoutcheck.Run(res, s), printcheck.Run(b, res, s))
+	return slices.Concat(layoutProblems(res), diagramProblems(res), layoutcheck.Run(res, s), printcheck.Run(b, res, s))
+}
+
+// diagramProblems are what InqWire found in each diagram block as it
+// was laid out, and how each was fitted (docs/DIAGRAMS.md).
+func diagramProblems(res *render.Result) []check.Problem {
+	var ps []check.Problem
+	for _, d := range res.Diagrams {
+		ps = append(ps, check.DiagramProblems(d.Drawn, d.Address)...)
+	}
+	return ps
 }
 
 // renderWarnings are the problems render says on its own: the styles'

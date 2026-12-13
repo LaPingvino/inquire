@@ -1,6 +1,15 @@
 package check
 
-import "sort"
+import (
+	"sort"
+
+	iwcheck "github.com/LaPingvino/inqwire/check"
+)
+
+// DiagramPrefix starts the code of what InqWire finds in a diagram
+// block: InqWire's own code behind it (diagram.label_overlap), with
+// InqWire's severity and meaning (docs/CHECKS.md, "Diagrams").
+const DiagramPrefix = "diagram."
 
 // The codes of the problems this batch of checks added (the others are
 // written where they are found); every code is in Codes, and
@@ -115,8 +124,13 @@ var Codes = func() map[string]CodeInfo {
 		{CodeFontNotEmbedded, Error, "print", "a font the PDF uses without embedding it (a standard font: Helvetica, Times…), " +
 			"which a press, KDP among them, turns down"},
 		{CodeRGBColor, Warning, "print", "colours a press PDF paints in RGB: the document's (no color-space = \"cmyk\"), its RGB pictures"},
+		{"diagram_unreadable", Error, "", "a diagram block whose spec does not read (TOML or DOT InqWire cannot read, an attribute " +
+			"that does not read): nothing is drawn"},
 	} {
 		m[c.Code] = c
+	}
+	for _, c := range iwcheck.Codes { // InqWire's, behind diagram.
+		m[DiagramPrefix+c.Code] = CodeInfo{Code: DiagramPrefix + c.Code, Severity: c.Severity, Means: c.Means}
 	}
 	return m
 }()

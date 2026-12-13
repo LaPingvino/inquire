@@ -30,7 +30,7 @@ var inlineNames = [...]string{"text", "emph", "strong", "code-span", "link", "im
 var inlineKinds = map[string]model.InlineKind{}
 
 func init() {
-	for k := model.Para; k <= model.Pause; k++ {
+	for k := model.Para; k <= model.LastKind; k++ {
 		blockKinds[k.String()] = k
 	}
 	for i, n := range inlineNames {
