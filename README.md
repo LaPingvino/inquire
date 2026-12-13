@@ -492,3 +492,9 @@ open it.
 ## Licence
 
 MIT (see LICENSE).
+
+Some test fixtures are built from OpenStreetMap data (the municipalities in
+`testdata/diagrams/maps/aml-municipalities.geojson`, with `aml-zones.toml` taken from InqWire's
+`maplang/testdata/areas`; the files' headers say so). That data is © OpenStreetMap contributors,
+available under the Open Database Licence (ODbL 1.0,
+<https://opendatacommons.org/licenses/odbl/>), not under MIT.

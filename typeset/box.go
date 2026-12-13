@@ -3,7 +3,9 @@
 package typeset
 
 import (
+	"fmt"
 	"math"
+	"strings"
 
 	"github.com/LaPingvino/inquire/canvas"
 )
@@ -396,5 +398,34 @@ func (r *boxRun) badge(p *pdfWriter, d canvas.Drawer, x, y, h float64) {
 			lh := st.size * 1.2
 			p.drawLine(line, cx-lineWidth(line)/2, cy-lh/2+st.size*0.05, lh)
 		}
+		p.badgeLacks(d, g.Text)
 	}
+}
+
+// badgeLacks says, once a badge text, the characters of a badge no font
+// has (box_property: glyph_missing alone does not say it is the badge's):
+// each prints as a box in its circle.
+func (p *pdfWriter) badgeLacks(d canvas.Drawer, text []Span) {
+	l, ok := d.(interface{ Lacks(string) []rune })
+	if !ok {
+		return
+	}
+	var all strings.Builder
+	for _, s := range text {
+		all.WriteString(s.Text)
+	}
+	t := all.String()
+	if p.badgeSaid[t] {
+		return
+	}
+	lacks := l.Lacks(t)
+	if len(lacks) == 0 {
+		return
+	}
+	if p.badgeSaid == nil {
+		p.badgeSaid = map[string]bool{}
+	}
+	p.badgeSaid[t] = true
+	p.doc.warn("box_property", fmt.Sprintf("badge = \"%s\": no font has %s, neither the text's nor any on this computer: "+
+		"its circle shows a box; write a character a font has, or give a picture (badge-image)", t, named(lacks)))
 }

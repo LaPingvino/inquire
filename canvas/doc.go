@@ -501,6 +501,22 @@ func Ignorable(r rune) bool {
 // printed: each printed as its font's .notdef.
 func (d *Doc) Missing() []rune { return slices.Clone(d.missing) }
 
+// Lacks are the characters of s that no font has, the current font's
+// nor a fallback's (each prints as a box: showMissing), in order, each
+// once.
+func (d *Doc) Lacks(s string) []rune {
+	if d.err != nil || d.font == nil || d.font.std != nil {
+		return nil
+	}
+	var out []rune
+	for _, r := range s {
+		if d.raw(d.font, r).missing && !slices.Contains(out, r) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
 func isSpaceOrControl(r rune) bool {
 	return r < 0x20 || r == 0x7F || r >= 0x80 && r < 0xA0
 }
@@ -795,6 +811,10 @@ func (d *Doc) show(x, y float64, text string, width float64) {
 	}
 	at := x
 	for _, run := range d.runs(text) {
+		if len(run.missing) > 0 && d.render != 3 && d.render != 7 {
+			at = d.showMissing(p, at, y, run)
+			continue
+		}
 		pf := d.pdf.AddFont(run.file)
 		d.content(true, func() { p.ShowGlyphs(pf, d.sizePt, at*d.k, y*d.k, run.glyphs, d.textOptions()) })
 		if d.record && d.render != 3 && d.render != 7 {
@@ -808,6 +828,84 @@ func (d *Doc) show(x, y float64, text string, width float64) {
 		}
 		at += run.width*d.size/1000 + d.cs*float64(len(run.glyphs))
 	}
+}
+
+// showMissing prints a run holding characters no font has: the text
+// around them as ever, each of them as a box (tofu) drawn in the text's
+// colour, so a proof shows it whatever the font's .notdef looks like
+// (an empty one prints nothing), its character kept in the text
+// (shown invisibly, so the PDF's text still has it). It returns the
+// pen after the run.
+func (d *Doc) showMissing(p *pdfw.Page, at, y float64, run textRun) float64 {
+	f := d.font
+	pf := d.pdf.AddFont(run.file)
+	key := f.key
+	if run.file != f.file {
+		key = d.fallbackKey(run.file)
+	}
+	adv := func(gs []pdfw.Glyph) float64 {
+		w := 0.0
+		for _, g := range gs {
+			w += g.Advance
+		}
+		return w*d.size/1000 + d.cs*float64(len(gs))
+	}
+	show := func(gs []pdfw.Glyph, o pdfw.TextOptions) {
+		x := at
+		d.content(true, func() { p.ShowGlyphs(pf, d.sizePt, x*d.k, y*d.k, gs, o) })
+	}
+	missing := map[int]bool{}
+	for _, i := range run.missing {
+		missing[i] = true
+	}
+	start := 0
+	flush := func(end int) { // the glyphs start..end, as ever
+		if end <= start {
+			return
+		}
+		gs := run.glyphs[start:end]
+		show(gs, d.textOptions())
+		if d.record {
+			var t strings.Builder
+			for _, g := range gs {
+				t.WriteString(g.Text)
+			}
+			d.add(Text{X: at * d.k, Y: y * d.k, Font: key, Size: d.sizePt, Width: adv(gs) * d.k,
+				Color: d.txt.rgba(), Paint: d.paint(), Text: t.String()})
+		}
+		at += adv(gs)
+	}
+	for i := range run.glyphs {
+		if !missing[i] {
+			continue
+		}
+		flush(i)
+		gs := run.glyphs[i : i+1]
+		o := d.textOptions()
+		o.Render = 3
+		show(gs, o)
+		w := adv(gs)
+		bx, bw := at+w*0.1, w*0.8
+		bh := d.size * 0.7
+		lw := d.size * 0.06
+		c := d.txt.rgba()
+		d.content(false, func() {
+			p.Save()
+			p.SetStrokeRGB(c.R, c.G, c.B)
+			p.SetLineWidth(lw * d.k)
+			p.Rect(bx*d.k, (y-bh)*d.k, bw*d.k, bh*d.k, pdfw.Stroke)
+			p.Restore()
+		})
+		if d.record {
+			k := d.k
+			d.add(Box{X: bx * k, Y: (y - bh) * k, W: bw * k, H: bh * k, Stroke: true, StrokeColor: c,
+				LineWidth: lw * k, Paint: d.paint()})
+		}
+		at += w
+		start = i + 1
+	}
+	flush(len(run.glyphs))
+	return at
 }
 
 // fallbackKey is a fallback font's key in the drawing (its file in its
@@ -841,6 +939,8 @@ type textRun struct {
 	glyphs []pdfw.Glyph
 	text   string
 	width  float64 // in thousandths of the size
+	// missing are the indexes of glyphs no font has (each a .notdef)
+	missing []int
 }
 
 // runs are text's runs of fonts: the current font's, a fallback's.
@@ -878,6 +978,9 @@ func (d *Doc) runs(text string) []textRun {
 		}
 		g := pdfw.Glyph{ID: rw.gid, Text: pending + string(r)}
 		pending = ""
+		if rw.missing {
+			cur.missing = append(cur.missing, len(cur.glyphs))
+		}
 		switch {
 		case rw.w == 65535:
 		case rw.w > 0:

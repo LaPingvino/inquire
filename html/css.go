@@ -66,8 +66,11 @@ func CSS(sheet *style.Sheet) string {
 		rule(&b, "table", []string{"border-collapse: collapse"})
 		rule(&b, "th, td", []string{"border: " + border(*tbl.Border), "padding: 0.2em 0.4em"})
 	}
-	if tbl.HeaderBold != nil && *tbl.HeaderBold {
+	switch {
+	case tbl.HeaderBold != nil && *tbl.HeaderBold:
 		rule(&b, "th", []string{"font-weight: bold"})
+	case !tbl.HeaderIsBold(): // (a browser draws th bold by itself)
+		rule(&b, "th", []string{"font-weight: normal"})
 	}
 	for _, name := range sheet.Names(style.Paragraph) {
 		if name == "Normal" {

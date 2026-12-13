@@ -145,7 +145,7 @@ func (w *writer) table(bl *model.Block, c ctx) {
 			if ci < len(r) {
 				ins = r[ci]
 			}
-			if head && tp.HeaderBold != nil && *tp.HeaderBold {
+			if head && tp.HeaderIsBold() {
 				ins = []model.Inline{{Kind: model.Strong, Children: ins}}
 			}
 			cells = append(cells, func() { w.para(0, g, ins, in) })

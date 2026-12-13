@@ -94,7 +94,7 @@ func TestSheetFit(t *testing.T) {
 		{[]model.KV{kv("style", "content.toml"), kv("fit", "width")}, FitWidth},
 		{nil, FitWidth},
 	} {
-		p, err := prepare(ctx, dotBlock("digraph { a -> b }", c.kv...), doc)
+		p, err := prepare(ctx, dotBlock("digraph { a -> b }", c.kv...), doc, nil)
 		if err != nil || p.set.Fit != c.want {
 			t.Errorf("%v: fit %+v (%v), want %q", c.kv, p, err, c.want)
 		}

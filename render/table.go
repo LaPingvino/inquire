@@ -36,9 +36,10 @@ func (r *renderer) tableLook(b *model.Block, def string) *typeset.TableLook {
 		ts = r.b.Styles.Resolve(style.Table, name)
 	}
 	cell := style.Over(text, textOnly(ts))
-	// the header row bold as its table style says (as DOCX and ODT have
-	// it), with none bold
-	tl := &typeset.TableLook{Cell: LookOf(cell), HeaderPlain: name != "" && (ts.HeaderBold == nil || !*ts.HeaderBold)}
+	// the header row bold unless its table style says otherwise
+	// (style.Props.HeaderIsBold: header-bold = false, or a weight of its
+	// cells' own), as DOCX and ODT write it
+	tl := &typeset.TableLook{Cell: LookOf(cell), HeaderPlain: name != "" && !ts.HeaderIsBold()}
 	if ts.Padding != nil {
 		box := ts.Padding.Box()
 		tl.Padding = (*[4]float64)(&box)

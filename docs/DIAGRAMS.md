@@ -47,7 +47,19 @@ digraph { parse -> check -> render }
   longer path implies, InqWire's `graph.reduce`; below); `style` (the style sheet it is drawn in: a sheet InqWire ships, `style=pocket-guide`, or a
   `.toml` file in the bundle, `style=styles/guide.toml`; below).
   The spec file goes beside a single `.dj` (read and written with it) and in a bundle folder;
-  so do the style sheet files.
+  so do the style sheet files and the data files a spec reads (below).
+- **Data files.** A map's regions may come from a GeoJSON file (InqWire's `[areas.ID] geojson =
+  "zones.geojson"`, docs/MAPS.md "Regions, groups and values" in InqWire): InQuire hands InqWire a
+  lookup over the bundle (`Options.Lookup`, the same to `Ask`) that finds a data file beside the
+  spec's file (`maps/zones.toml` naming `zones.geojson` reads `maps/zones.geojson`, as the
+  `inqwire` command does), else from the bundle's top; an inline spec's from the top; `/name`
+  from the top only. (Style sheets a spec names are still found from the top: one lookup serves
+  both, and a name ending in `.toml` is a sheet.) Data files travel like specs: read beside a
+  single `.dj` or `.md` and written with it, in a bundle folder, handed out as assets by
+  `convert`, and kept in the drawing's SVG (below). One the bundle lacks is `missing_asset`
+  (`diagram data file maps/zones.geojson is not in the bundle`, by the name first looked for),
+  not `diagram_unreadable`. When a data file is missing, the files a spec names after it are
+  still named (it is read as empty while they are listed).
 - Mermaid and draw.io follow when InqWire reads them **(design)**.
 
 ## Drawn by InQuire
@@ -250,8 +262,9 @@ as the PDF draws it (the document's faces, its column), its SVG an asset
 keeps the spec (an `<inquire:diagram>` element in its `<metadata>`: the language, the
 attributes, the text or the file's name and text; the document's house sheet; each style sheet
 file the drawing was drawn with, and the house sheet's, in an `<inquire:sheet name="…">` element
-beside it), so the formats that keep an SVG as it is and read it back read the picture back as
-the diagram block, the spec and sheet files back in the bundle and `diagram-style` back in the
+beside it; each data file its spec read, a map's GeoJSON, in an `<inquire:data name="…">`
+element), so the formats that keep an SVG as it is and read it back read the picture back as
+the diagram block, the spec, sheet and data files back in the bundle and `diagram-style` back in the
 metadata when the format lost it (a drawing from before sheets keeps neither, and reads back as
 before): ODT,
 DOCX, HTML, EPUB, FB2, ODP, PPTX, SILE, Scribus, XLIFF and Beamer. RTF and Word 97 (a PNG
@@ -281,7 +294,12 @@ nodes, edges, groups and labels, with a map's lines and stops as one case:
 - the style sheet it was drawn in (`style`), every one of the sheet's assertions holding;
 - nodes (their name, label placed, lines, groups), labels (placed, dropped, side, leader,
   owner), edges (their ends, label, line), groups (title, members), lines (stops in drawn order,
-  listed).
+  listed);
+- a map's areas (`[[diagram.area]]`: name, kind, the group a region is drawn in, a group's
+  members, the value or range, the name placed or on a leader) and connections
+  (`[[diagram.connection]]`: ends by area, group or station, label, label placed). The legend's
+  rows include a value scale's heading and swatches (`legend = ["Zones", "Z1", "Z2", "Z1–Z2"]`);
+  a failed `legend` marks the heading.
 
 ```toml
 [[diagram]]
@@ -292,7 +310,14 @@ max-dropped = 0
 ```
 
 testdata/diagrams/diagrams.dj with diagrams.test.toml beside it is a worked example: a map from
-a file and a DOT diagram.
+a file, a DOT diagram, and a zone map (`maps/aml-zones.toml`, InqWire's fixture: the Lisbon
+metropolitan area's municipalities read from `maps/aml-municipalities.geojson` beside it, which is
+OpenStreetMap data under the ODbL, grouped into illustrative zones with values, ranges, a scale,
+labelled connections and sectors).
+
+**Printing value ranges.** InqWire draws a range of values (`value = [2, 3]`) in stripes, an SVG
+`<pattern>`; the PDF and `render --png` print it as far as metafile draws pattern fills (docs/
+DESIGN.md: tiled, clipped to the shape; else named in `svg_unsupported`).
 
 ## Cost: drawing ahead
 
@@ -324,6 +349,12 @@ render (above), and:
   drawing being made is waited for, never made twice. What was started ahead and not asked
   for by the end of the render is not begun, and what is being made is cancelled (InqWire
   stops with its context); one cancelled is made again if it is asked for after all.
+- **Stamped by what it read.** The cache keeps a drawing (and an answer of Ask) by its block
+  and room, with a stamp of what it was made from: the spec's text and attributes, the house
+  sheet and family, and a content hash of every bundle file it looked for, found or not (its
+  spec file, its sheets and what they extend, its data files, and the names tried before
+  them). It is taken only while the stamp holds, and so is a drawing offered to Ask as its
+  prior: an edited GeoJSON, or one added that was missing, is drawn again.
 - **Graphviz is InqWire's to lock.** InqWire holds its own lock around every call into
   Graphviz (WebAssembly), so DOT diagrams are drawn ahead too; they take milliseconds.
 - **Other formats** draw every diagram side by side the same way before writing the pictures

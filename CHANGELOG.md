@@ -5,6 +5,42 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+### Added
+
+- **Area maps** (InqWire 0.12.0: regions from GeoJSON, groups, values and a scale, labelled
+  connections, shaping points, sectors). A map's GeoJSON is read from the bundle (InqWire's
+  `Options.Lookup`, the same to `Ask`): beside the spec's file, else from the bundle's top. Data
+  files travel like specs and sheets: read beside a single `.dj`/`.md` and written with it,
+  handed out by `convert`, kept in the drawing's SVG (`<inquire:data>`) and restored from it
+  (ODT, DOCX, HTML…); a missing one is `missing_asset` ("diagram data file …"), not
+  `diagram_unreadable` (docs/DIAGRAMS.md).
+- `inquire test`: `[[diagram.area]]` (name, kind, group, members, value or range, name placed,
+  leader) and `[[diagram.connection]]` (ends, label, placed); `legend` lists a value scale's
+  heading and swatches, a failed one marking the heading (docs/CHECKS.md).
+- Worked example: a zone map of the Lisbon metropolitan area from InqWire's OpenStreetMap
+  fixture (ODbL; README, "Licence") in testdata/diagrams.
+
+### Changed
+
+- InqWire 0.12.0.
+- `diagram.Cache` takes a drawing or an answer of Ask (and an Ask prior) only while the files it
+  read are unchanged (a content hash of each, found or not, with the spec's text and
+  attributes): an edited GeoJSON is drawn again.
+
+### Fixed
+
+- A map spec that reads a data file still has its own `[map] style` file listed, read and
+  written with the document (it was read without a lookup).
+- A table style keeps the header row's default bold unless it sets a weight (`header-bold =
+  false`, or `weight`/`bold = false` for its cells): a style that only tints the table no longer
+  makes its header plain. DOCX, ODT, HTML and Word 97 write the same; a DOCX table style that
+  does not bold its first row reads as `header-bold = false` (handover 114).
+- A character no font has prints as a visible box (tofu) in the text's colour, in the PDF and
+  `render --png` alike, its character kept in the PDF's text; `glyph_missing` says so (it said
+  `.notdef`, which many fonts draw as nothing, and the PNG misplaced the text after it).
+- A badge holding a character no font has is said as `box_property`, naming the badge and the
+  character (write one a font has, or a `badge-image`); its circle shows the box.
+
 ## [0.24.2] - 2026-12-13
 
 ### Fixed

@@ -36,7 +36,7 @@ func missingWarnings(missing []rune, colour func([]rune) map[rune]sysfont.Colour
 		}
 		byFont[cf] = append(byFont[cf], r)
 	}
-	const prints = "prints as its font's missing-glyph mark (.notdef)"
+	const prints = "prints as a box (tofu), its character kept in the PDF's text"
 	var out []string
 	if len(none) > 0 {
 		out = append(out, fmt.Sprintf("no font has %s, neither the text's nor any on this computer: each %s",

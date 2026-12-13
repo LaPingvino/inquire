@@ -977,7 +977,12 @@ font has warns `glyph_missing` with its code point ("no font has 💡
 (U+1F4A1), neither the text's nor any on this computer"); one only a
 colour font has is said apart, naming it ("💡 (U+1F4A1): only in Noto
 Color Emoji, a colour font (CBDT pictures), which the PDF does not
-draw"). It prints as its font's .notdef. Ignorable characters print as
+draw"). It prints as a box (tofu) drawn in the text's colour, whatever
+the font's .notdef looks like (Noto Sans's is a box; many fonts' is
+empty and printed nothing), its character kept in the PDF's text (shown
+invisibly over the box, so a search or a copy still finds it); a badge
+that holds one is said too, as `box_property` naming the badge (write a
+character a font has, or a `badge-image`). Ignorable characters print as
 nothing in text not shaped, whether or not a font has them: a variation
 selector (U+FE0F after ⚠), ZWJ and the other format characters (Noto
 Sans draws ZWJ as a visible mark, Unifont as a dashed box); an emoji

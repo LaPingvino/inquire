@@ -43,14 +43,49 @@ type Diagram struct {
 	Style string `toml:"style,omitempty"`
 	// MinType is the least ordinary type size it may print at, in points
 	MinType float64 `toml:"min-type,omitempty"`
-	// Legend are its legend's entries, in order
+	// Legend are its legend's rows' text, in order: a scale's heading
+	// and its swatches among them
 	Legend []string `toml:"legend,omitempty"`
-	// Node, Label, Edge, Group and Line ask about one each
-	Node  []NodeQuery  `toml:"node,omitempty"`
-	Label []LabelQuery `toml:"label,omitempty"`
-	Edge  []EdgeQuery  `toml:"edge,omitempty"`
-	Group []GroupQuery `toml:"group,omitempty"`
-	Line  []LineQuery  `toml:"line,omitempty"`
+	// Node, Label, Edge, Group, Line, Area and Connection ask about one
+	// each
+	Node       []NodeQuery       `toml:"node,omitempty"`
+	Label      []LabelQuery      `toml:"label,omitempty"`
+	Edge       []EdgeQuery       `toml:"edge,omitempty"`
+	Group      []GroupQuery      `toml:"group,omitempty"`
+	Line       []LineQuery       `toml:"line,omitempty"`
+	Area       []AreaQuery       `toml:"area,omitempty"`
+	Connection []ConnectionQuery `toml:"connection,omitempty"`
+}
+
+// AreaQuery asks about an area of a map (a region, a group of regions,
+// a sector, water, a park) by its id or name.
+type AreaQuery struct {
+	ID string `toml:"id"`
+	// Name is its name; Kind its kind ("region", "group", "sector",
+	// "water", …)
+	Name string `toml:"name,omitempty"`
+	Kind string `toml:"kind,omitempty"`
+	// Group is the group a region is drawn in (its id or name)
+	Group string `toml:"group,omitempty"`
+	// Members are regions a group must hold (others may be too)
+	Members []string `toml:"members,omitempty"`
+	// Value is its value: a number, or a range [lo, hi]
+	Value any `toml:"value,omitempty"`
+	// Placed asks its name placed (true) or not (false); Leader on a
+	// leader line from inside it
+	Placed *bool `toml:"placed,omitempty"`
+	Leader *bool `toml:"leader,omitempty"`
+}
+
+// ConnectionQuery asks about a map's connection (InqWire's
+// [connection.ID]) by its id: its ends (an area's or group's id or name,
+// or a station's id), its label, the label placed.
+type ConnectionQuery struct {
+	ID     string `toml:"id"`
+	From   string `toml:"from,omitempty"`
+	To     string `toml:"to,omitempty"`
+	Label  string `toml:"label,omitempty"`
+	Placed *bool  `toml:"placed,omitempty"`
 }
 
 // NodeQuery asks about a node (a station, a box, a state) by its id.
@@ -116,6 +151,19 @@ func checkDiagram(d Diagram) error {
 	default:
 		return fmt.Errorf("labels-placed: %v is neither \"all\" nor a number", v)
 	}
+	for _, a := range d.Area {
+		if a.ID == "" {
+			return fmt.Errorf("area: which area (id = \"…\", its id or name)")
+		}
+		if _, _, err := valueOf(a.Value); err != nil {
+			return fmt.Errorf("area %s: value: %w", a.ID, err)
+		}
+	}
+	for _, c := range d.Connection {
+		if c.ID == "" {
+			return fmt.Errorf("connection: which connection (id = \"…\")")
+		}
+	}
 	return nil
 }
 
@@ -162,6 +210,12 @@ func diagramOutcomes(res *render.Result, q Diagram) []Outcome {
 	}
 	for _, lq := range q.Line {
 		out = append(out, lineOutcome(name, r, lq))
+	}
+	for _, aq := range q.Area {
+		out = append(out, areaOutcome(name, r, aq))
+	}
+	for _, cq := range q.Connection {
+		out = append(out, connectionOutcome(name, r, cq))
 	}
 	return out
 }
@@ -224,11 +278,16 @@ func diagramCounts(name string, d *render.Diagram, q Diagram) []Outcome {
 			"prints at %s pt", strconv.FormatFloat(d.Drawn.Type, 'f', 2, 64))
 	}
 	if q.Legend != nil {
-		var got []string
+		var got, shown []string
 		for _, e := range r.Legend {
 			got = append(got, e.Text)
+			if e.Kind == "heading" { // (a scale's title: said as one)
+				shown = append(shown, e.Text+" (heading)")
+			} else {
+				shown = append(shown, e.Text)
+			}
 		}
-		say("legend "+strings.Join(q.Legend, ", "), slices.Equal(got, q.Legend), "legend: %s", strings.Join(got, ", "))
+		say("legend "+strings.Join(q.Legend, ", "), slices.Equal(got, q.Legend), "legend: %s", strings.Join(shown, ", "))
 	}
 	return out
 }
@@ -416,6 +475,205 @@ func lineOutcome(name string, r *inqwire.Result, q LineQuery) Outcome {
 	}
 	if q.Listed != nil && l.Listed != *q.Listed {
 		bad = append(bad, map[bool]string{true: "listed in the legend", false: "not in the legend"}[l.Listed])
+	}
+	o.OK, o.Detail = len(bad) == 0, strings.Join(bad, "; ")
+	return o
+}
+
+// valueOf reads an area query's value: a number, or a range [lo, hi];
+// ok false for none.
+func valueOf(v any) (lo, hi float64, err error) {
+	num := func(x any) (float64, bool) {
+		switch n := x.(type) {
+		case int64:
+			return float64(n), true
+		case float64:
+			return n, true
+		}
+		return 0, false
+	}
+	switch x := v.(type) {
+	case nil:
+		return 0, 0, nil
+	case []any:
+		if len(x) == 2 {
+			a, ok1 := num(x[0])
+			b, ok2 := num(x[1])
+			if ok1 && ok2 {
+				return a, b, nil
+			}
+		}
+	default:
+		if n, ok := num(x); ok {
+			return n, n, nil
+		}
+	}
+	return 0, 0, fmt.Errorf("%v is neither a number nor a range [lo, hi]", v)
+}
+
+// area finds a map's area by id, else by name.
+func area(r *inqwire.Result, key string) *inqwire.Area {
+	for i := range r.Areas {
+		if r.Areas[i].ID == key {
+			return &r.Areas[i]
+		}
+	}
+	for i := range r.Areas {
+		if r.Areas[i].Name == key {
+			return &r.Areas[i]
+		}
+	}
+	return nil
+}
+
+// isArea reports whether key names the area (or station) id: its id,
+// or the area's name.
+func isArea(r *inqwire.Result, id, key string) bool {
+	if id == key {
+		return true
+	}
+	for _, a := range r.Areas {
+		if a.ID == id {
+			return a.Name == key
+		}
+	}
+	return false
+}
+
+func num(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
+
+func areaOutcome(name string, r *inqwire.Result, q AreaQuery) Outcome {
+	o := Outcome{Name: name + ": area " + q.ID}
+	a := area(r, q.ID)
+	if a == nil {
+		o.Detail = "no such area"
+		return o
+	}
+	sa := r.Scene.Area(a.ID) // (the group, the value: the scene's)
+	var bad []string
+	if q.Name != "" && a.Name != q.Name {
+		bad = append(bad, fmt.Sprintf("named %q", a.Name))
+	}
+	if q.Kind != "" && a.Kind != q.Kind {
+		bad = append(bad, fmt.Sprintf("of kind %q", a.Kind))
+	}
+	bad = append(bad, areaMembership(r, sa, q)...)
+	if q.Value != nil {
+		bad = append(bad, areaValue(sa, q.Value)...)
+	}
+	bad = append(bad, nameFlags(a.Label, q.Placed, q.Leader)...)
+	o.OK, o.Detail = len(bad) == 0, strings.Join(bad, "; ")
+	return o
+}
+
+// areaMembership is what is wrong with an area's group (a region's) and
+// members (a group's) for q.
+func areaMembership(r *inqwire.Result, sa *scene.Area, q AreaQuery) []string {
+	var bad []string
+	if q.Group != "" && (sa == nil || !isArea(r, sa.In, q.Group)) {
+		in := "no group"
+		if sa != nil && sa.In != "" {
+			in = "group " + sa.In
+		}
+		bad = append(bad, "in "+in)
+	}
+	for _, m := range q.Members {
+		found := false
+		if sa != nil {
+			for _, id := range sa.Members {
+				found = found || isArea(r, id, m)
+			}
+		}
+		if !found {
+			held := "nothing"
+			if sa != nil && len(sa.Members) > 0 {
+				held = strings.Join(sa.Members, ", ")
+			}
+			bad = append(bad, "without "+m+" (holds "+held+")")
+		}
+	}
+	return bad
+}
+
+// areaValue is what is wrong with an area's value for want (a number or
+// a range).
+func areaValue(sa *scene.Area, want any) []string {
+	lo, hi, _ := valueOf(want)
+	switch {
+	case sa == nil || !sa.HasValue:
+		return []string{"without a value"}
+	case sa.Value != lo || sa.ValueMax != hi:
+		v := num(sa.Value)
+		if sa.ValueMax != sa.Value {
+			v = "[" + v + ", " + num(sa.ValueMax) + "]"
+		}
+		return []string{"of value " + v}
+	}
+	return nil
+}
+
+// nameFlags is what is wrong with an area's name for placed and leader.
+func nameFlags(l *inqwire.Label, placed, leader *bool) []string {
+	var bad []string
+	if placed != nil {
+		got := l != nil && l.Placed && !l.Dropped
+		if got != *placed {
+			bad = append(bad, map[bool]string{true: "its name placed", false: "its name not placed"}[got])
+		}
+	}
+	if leader != nil {
+		got := l != nil && l.Leader
+		if got != *leader {
+			bad = append(bad, map[bool]string{true: "its name on a leader line", false: "its name without a leader line"}[got])
+		}
+	}
+	return bad
+}
+
+func connectionOutcome(name string, r *inqwire.Result, q ConnectionQuery) Outcome {
+	o := Outcome{Name: name + ": connection " + q.ID}
+	l := r.Line(q.ID)
+	if l == nil || l.Mode != "connection" {
+		o.Detail = "no such connection"
+		return o
+	}
+	// its ends are hidden anchors: "@ID" for an area's or group's, the
+	// station itself for a station's
+	end := func(i int) string {
+		if len(l.Stops) == 0 {
+			return ""
+		}
+		if i < 0 {
+			i = len(l.Stops) - 1
+		}
+		return strings.TrimPrefix(l.Stops[i], "@")
+	}
+	var bad []string
+	if q.From != "" && !isArea(r, end(0), q.From) {
+		bad = append(bad, "from "+end(0))
+	}
+	if q.To != "" && !isArea(r, end(-1), q.To) {
+		bad = append(bad, "to "+end(-1))
+	}
+	var lab *inqwire.Label
+	for _, e := range r.Edges {
+		if e.Line == q.ID && e.Label != nil {
+			lab = e.Label
+			break
+		}
+	}
+	if q.Label != "" && (lab == nil || lab.Text != q.Label) {
+		got := "no label"
+		if lab != nil {
+			got = "label " + strconv.Quote(lab.Text)
+		}
+		bad = append(bad, got)
+	}
+	if q.Placed != nil {
+		placed := lab != nil && lab.Placed && !lab.Dropped
+		if placed != *q.Placed {
+			bad = append(bad, map[bool]string{true: "its label placed", false: "its label not placed"}[placed])
+		}
 	}
 	o.OK, o.Detail = len(bad) == 0, strings.Join(bad, "; ")
 	return o

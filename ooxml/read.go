@@ -328,6 +328,12 @@ func (r *reader) styleProps(si *styleInfo, fam string) style.Props {
 				p.HeaderBold = onOff(c.Path(W, "rPr", "b"))
 			}
 		}
+		if p.HeaderBold == nil && !si.isDefault {
+			// Word draws a header row bold only when its style says so;
+			// InQuire's default is bold (style.Props.HeaderIsBold)
+			plain := false
+			p.HeaderBold = &plain
+		}
 	}
 	return p
 }

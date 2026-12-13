@@ -38,3 +38,36 @@ func TestMissingAndIgnorable(t *testing.T) {
 		t.Error("an ignorable was asked of the fallback")
 	}
 }
+
+// A character no font has prints as a box (tofu) in the text's colour,
+// not as the font's .notdef (empty in many fonts): the drawing has the
+// box and the text around it, its character not drawn as a glyph; the
+// PDF keeps it in its text; Lacks names it.
+func TestMissingPrintsAsBox(t *testing.T) {
+	r := canvas.NewRecorder(canvas.NewDoc("P", "pt", "A4"))
+	canvas.AddFont(r, "Go", "", goregular.TTF)
+	r.Fallback = func(rune, string) *pdfw.FontFile { return nil }
+	r.AddPage()
+	r.SetFont("Go", "", 10)
+	r.SetTextColor(200, 0, 0)
+	if got := r.Lacks("a💡b💡"); !slices.Equal(got, []rune("💡")) {
+		t.Errorf("lacks %q, want 💡", string(got))
+	}
+	r.Text(10, 20, "a💡b")
+	d := r.Drawing()
+	var texts []string
+	boxes := 0
+	for _, m := range d.Pages[0].Marks {
+		switch v := m.(type) {
+		case canvas.Text:
+			texts = append(texts, v.Text)
+		case canvas.Box:
+			if v.Stroke && !v.Fill && v.StrokeColor.R == 200 && v.W > 0 && v.H > 0 {
+				boxes++
+			}
+		}
+	}
+	if !slices.Equal(texts, []string{"a", "b"}) || boxes != 1 {
+		t.Errorf("drawn texts %q and %d boxes, want a, b and one box", texts, boxes)
+	}
+}

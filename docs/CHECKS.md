@@ -399,7 +399,8 @@ size = "page"                 # the size class it was drawn for: pocket, page, p
 min-type = 6                  # its ordinary type prints at least this (points)
 style = "pocket-guide"        # drawn in this style sheet (the name the document gives it, or the
                               # sheet's own [style] name), and every assertion of the sheet held
-legend = ["Red line", "Blue line"]          # the legend's entries, in order
+legend = ["Red line", "Blue line"]          # the legend's rows' text, in order: a value scale's
+                              # heading and swatches among them (["Zones", "Z1", "Z2", "Z1–Z2"])
 problems = ["line_loops_back"]              # codes it must have (diagram. may be left off)
 no-problems = ["label_unplaced", "fit_floor"]   # codes it must not have
 
@@ -432,7 +433,28 @@ no-problems = ["label_unplaced", "fit_floor"]   # codes it must not have
   id = "red"
   stops = ["hill", "central", "market", "docks"]   # in drawn order, exactly
   listed = true               # the legend lists it
+
+  [[diagram.area]]            # a map's area (a region, a group, a sector, water) by its id or name
+  id = "south"
+  name = "South bank"
+  kind = "group"              # region, group, sector, water, …
+  group = "South bank"        # (a region) the group it is drawn in, by id or name
+  members = ["Almada", "Seixal"]   # (a group) regions it holds (others may be too)
+  value = [2, 3]              # its value: a number, or a range [lo, hi]
+  placed = true               # its name has a place
+  leader = false              # its name on a leader line from inside it
+
+  [[diagram.connection]]      # a map's [connection.ID] by its id
+  id = "ferry"
+  from = "Lisboa"             # its ends: an area's or group's id or name, or a station's id
+  to = "south"
+  label = "ferry · Z2"        # its label's text
+  placed = true               # its label has a place
 ```
 
+A failed `legend` says the rows it found, a scale's heading marked
+(`legend: Zones (heading), Z1, Z2`).
+
 testdata/diagrams/diagrams.dj and diagrams.test.toml beside it are a
-worked example: a map from a file and a DOT diagram.
+worked example: a map from a file, a DOT diagram, and a zone map whose
+regions come from a GeoJSON file beside its spec.
