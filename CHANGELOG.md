@@ -5,6 +5,14 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+## [0.24.2] - 2026-12-13
+
+### Fixed
+
+- A table of contents entry drops its heading's character styling: a pill heading (large, white
+  on colour, padded) lists in its TOC1–TOC6 style instead of overlapping at heading size; emphasis
+  and other semantic marks stay. Word-processor entries too. (Muĉjo)
+
 ## [0.24.1] - 2026-12-13
 
 ### Changed
