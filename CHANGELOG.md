@@ -5,6 +5,8 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-13
+
 ### Added
 
 - Diagram style sheets (InqWire 0.5, docs/DIAGRAMS.md "Style sheets"): `style=` on a diagram
