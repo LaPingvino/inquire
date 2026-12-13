@@ -21,7 +21,10 @@ releases before it are described by their tags' messages.)
   rule): the files a document names follow it, with no phantom `styles/styles/…` missing.
 - A map too tall for its column at its width is redrawn to the column's height as a frame
   (InqWire drops a width fit's height); `height=` on a width-fitted diagram is the most it may
-  take, said in its fit note.
+  take, said in its fit note (it was the box: a map shorter than it was drawn that tall). A
+  map redrawn so loses InqWire's legend band (a band is a width fit's).
+- `fit=content` keeps its size class (InqWire 0.7's content fit drops it; InQuire hands it the
+  class alone as the box).
 - `[[diagram]] style` in `inquire test` counts the outcomes InqWire marks as the sheet's
   (`Origin`), not the outcomes whose text matches.
 - Fit notes read as InqWire 0.7 has them: "N left out by giving way: …", "N still without a
@@ -36,7 +39,8 @@ releases before it are described by their tags' messages.)
   context); a drawing cancelled so is made again when asked for.
 - The nine-map guide with `pocket-guide`, `check`, median of three on 8 shared cores: A4 19.2 s
   → 12.9 s, pocket page 27.0 s → 18.9 s (InqWire 0.7 under the old code: 13.3 s / 18.3 s).
-  "It needs …" on a moved diagram that gave nothing stays out: asking costs 6 s on A4.
+  "It needs …" is back on a DOT diagram moved on that gave nothing (its Ask is two layouts); on
+  such a map it stays out: asking costs 6 s on the A4 guide.
 
 ### Removed
 

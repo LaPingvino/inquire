@@ -410,7 +410,11 @@ func Ask(ctx context.Context, b *model.Block, doc Doc, w float64, ao inqwire.Ask
 // above) and draws it, through c.
 func Settle(ctx context.Context, c *Cache, b *model.Block, doc Doc, o Offer) Settled {
 	st := settler{ctx: ctx, c: c, b: b, doc: doc, o: o}
-	set, err := settingsOf(ctx, b, doc)
+	pl, err := prepare(ctx, b, doc)
+	var set Settings
+	if pl != nil {
+		set = pl.set
+	}
 	switch {
 	case err != nil:
 		return st.place(st.draw(o.Room), Placement{})
@@ -430,18 +434,13 @@ func Settle(ctx context.Context, c *Cache, b *model.Block, doc Doc, o Offer) Set
 		p.Limit = p.Need != nil && !fits(*p.Need, o.Room)
 	case d.Err == nil && !d.given(): // giving where nothing more can be given (moved here or not)
 		p.Need = st.need(o.Room.W)
+	case d.Err == nil && o.From > 0 && pl.opt.Format == inqwire.DOT:
+		// moved, giving nothing: what it needs is said when it is cheap
+		// to ask (a DOT diagram's Ask is two layouts; a map's a search,
+		// seconds on a guide)
+		p.Need = st.need(o.Room.W)
 	}
 	return st.place(d, p)
-}
-
-// settingsOf are a block's settings as Draw reads them: its sheet's fit
-// when it names none.
-func settingsOf(ctx context.Context, b *model.Block, doc Doc) (Settings, error) {
-	p, err := prepare(ctx, b, doc)
-	if err != nil {
-		return Settings{}, err
-	}
-	return p.set, nil
 }
 
 // settler is one negotiation.

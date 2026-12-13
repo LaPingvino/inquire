@@ -156,7 +156,7 @@ changes, and how the document placed it:
 
 ```
 info diagram.fit #flow: page, 451.28 × 285.64 pt, scale 0.86, type 12 pt, prints 151.65 × 285.64 pt, held at its max-type: nothing had to give; frame: 451.28 pt wide, as given; placed: fitted exactly (page 2)
-info diagram.fit #chain: pocket, 240 × 300.73 pt, scale 0.71, type 10 pt, prints 46.57 × 300.73 pt, held at its max-type: nothing had to give; frame: 240 pt wide, as given; placed: moved to page 2 (79.35 pt were left on page 1)
+info diagram.fit #chain: pocket, 240 × 300.73 pt, scale 0.71, type 10 pt, prints 46.57 × 300.73 pt, held at its max-type: nothing had to give; frame: 240 pt wide, as given; placed: moved to page 2 (79.35 pt were left on page 1); it needs 35 × 212.91 pt with nothing given (7 pt type)
 info diagram.fit #grow: pocket, 150 × 138.61 pt, scale 0.5, type 7 pt, prints 35 × 138.61 pt: nothing had to give; frame: 194.59 pt tall at 150 pt wide, its column holds 138.61 pt: fitted to 150 × 138.61 pt; placed: frame grown from 150 × 46 to 150 × 138.61 pt within its page (page 1); it needs 35 × 138.61 pt with nothing given (7 pt type)
 ```
 
@@ -197,9 +197,10 @@ after each give step. Then, in this order:
    InqWire's report says.
 
 Each placement that asked InqWire adds `it needs W × H pt with nothing given (T pt type)`:
-one fitted to what was left, a frame grown, and a diagram that gives way where nothing more can
-be given (moved there or not). A diagram moved on that gives nothing where it lands is not
-asked (it needs nothing more than it got), so its note ends with where it moved.
+one fitted to what was left, a frame grown, a diagram that gives way where nothing more can
+be given (moved there or not), and a DOT diagram moved on (its Ask is two layouts). A map
+moved on that gives nothing where it lands is not asked (it needs nothing more than it got,
+and its Ask is a search of drawings), so its note ends with where it moved.
 
 - **Pages counted as check counts them**: from 1, a title page not counted.
 - **Fixed boxes.** `fit=frame` is the author's box: it is never grown, and is moved on like a
@@ -285,8 +286,8 @@ render (above), and:
 - **Asked only when the answer is used.** In the flow, a diagram is drawn for what is left
   before InqWire is asked (the answer only confirms a drawing that already fits); a diagram
   moved on that gives nothing is not asked at all. A page of maps that fit asks nothing.
-  (Asking those too, to end their notes with "it needs …", was measured: on the A4 guide
-  below it costs 6 s of 13, so it stays unasked.)
+  (Asking those maps too, to end their notes with "it needs …", was measured: on the A4
+  guide below it costs 6 s of 13, so they stay unasked; a DOT diagram moved on is asked.)
 - **The drawing is Ask's prior.** Ask is handed the drawing already made for the column's
   width (`AskOptions.Prior`; a diagram fitted to its width is drawn for the width alone, so
   any room of that width will do), and draws that width no more.
@@ -316,7 +317,9 @@ searches); the prior saves one width an Ask, within the noise here, and one work
 inside Ahead or InqWire's four measured the same. Width-fitted maps are taller on the pocket
 page now (a legend band where the legend covers a station, so more are fitted to the column's
 height as frames; the last map lands on page 17, not 15), and the sheet's assertions fail 12
-times, not 31.
+times, not 31. Those left are `legend-clear` on maps redrawn to the column's height: InqWire
+gives a legend its band only on a width fit, and the redraw is a frame (interurban passes on a
+page tall enough to keep its width fit).
 
 ## Fitting, shared by text frames and diagrams **(design)**
 

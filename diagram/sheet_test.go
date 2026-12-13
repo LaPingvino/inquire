@@ -94,9 +94,9 @@ func TestSheetFit(t *testing.T) {
 		{[]model.KV{kv("style", "content.toml"), kv("fit", "width")}, FitWidth},
 		{nil, FitWidth},
 	} {
-		set, err := settingsOf(ctx, dotBlock("digraph { a -> b }", c.kv...), doc)
-		if err != nil || set.Fit != c.want {
-			t.Errorf("%v: fit %q (%v), want %q", c.kv, set.Fit, err, c.want)
+		p, err := prepare(ctx, dotBlock("digraph { a -> b }", c.kv...), doc)
+		if err != nil || p.set.Fit != c.want {
+			t.Errorf("%v: fit %+v (%v), want %q", c.kv, p, err, c.want)
 		}
 	}
 	// fit=frame with a sheet saying content: the box it asks for is the

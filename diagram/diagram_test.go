@@ -187,15 +187,20 @@ func TestSettle(t *testing.T) {
 	if s.Drawn == nil || !strings.Contains(s.Drawn.FitNote(), "placed: fitted exactly (page 3)") {
 		t.Fatalf("room enough: %+v", s)
 	}
-	// too little left: moves; asked again there, it says so (and,
-	// giving nothing there, is not asked what it needs: an Ask is a
-	// search of drawings)
+	// too little left: moves; asked again there, it says so, and what
+	// it needs (a DOT diagram's Ask is cheap; a map giving nothing
+	// there is not asked: its Ask is a search of drawings)
 	if s = settle(b, Offer{Room: Room{W: 240, H: 40}, Fresh: 600, Page: 3}); !s.Next {
 		t.Fatalf("40 pt left: %+v", s)
 	}
 	s = settle(b, Offer{Room: Room{W: 240, H: 600}, Page: 4, From: 3, Left: 40})
-	if s.Drawn == nil || !strings.HasSuffix(s.Drawn.FitNote(), "placed: moved to page 4 (40 pt were left on page 3)") {
+	if s.Drawn == nil || !strings.Contains(s.Drawn.FitNote(), "placed: moved to page 4 (40 pt were left on page 3); it needs ") {
 		t.Fatalf("moved: %+v", s.Drawn.FitNote())
+	}
+	m := mapBlock(string(fixture(t, "harbour.toml")))
+	s = settle(m, Offer{Room: Room{W: 300, H: 600}, Page: 4, From: 3, Left: 40})
+	if s.Drawn == nil || !s.Drawn.given() || !strings.HasSuffix(s.Drawn.FitNote(), "placed: moved to page 4 (40 pt were left on page 3)") {
+		t.Fatalf("moved map: %+v", s.Drawn.FitNote())
 	}
 	// in a frame that may grow: it asks for what it needs
 	s = settle(b, Offer{Room: Room{W: 240, H: 40}, Grow: Room{W: 240, H: 600}, Page: 1})
@@ -220,7 +225,7 @@ func TestSettle(t *testing.T) {
 		t.Errorf("fit=frame grown: %+v", s)
 	}
 	if len(c.needs) != 1 {
-		t.Errorf("asked %d times for one block and width, want once", len(c.needs))
+		t.Errorf("asked %d times for one block and width (the map not at all), want once", len(c.needs))
 	}
 }
 
@@ -424,14 +429,19 @@ func TestAheadStopRedraws(t *testing.T) {
 // fit=content keeps its size class: a pocket drawing at its own size
 // prints smaller type than a poster one.
 func TestDrawContentClass(t *testing.T) {
-	font := func(class string) float64 {
-		d := Draw(context.Background(), dotBlock("digraph { a -> b }", kv("fit", "content"), kv("size", class)), Doc{}, Room{W: 2000, H: 3000})
-		if d.Err != nil {
-			t.Fatal(d.Err)
+	for _, b := range []func(...model.KV) *model.Block{
+		func(kv ...model.KV) *model.Block { return dotBlock("digraph { a -> b }", kv...) },
+		func(kv ...model.KV) *model.Block { return mapBlock(string(fixture(t, "harbour.toml")), kv...) },
+	} {
+		font := func(class string) float64 {
+			d := Draw(context.Background(), b(kv("fit", "content"), kv("size", class)), Doc{}, Room{W: 2000, H: 3000})
+			if d.Err != nil {
+				t.Fatal(d.Err)
+			}
+			return d.Result.Size.Font
 		}
-		return d.Result.Size.Font
-	}
-	if p, q := font("pocket"), font("poster"); p >= q {
-		t.Errorf("type %v pt at pocket, %v pt at poster", p, q)
+		if p, q := font("pocket"), font("poster"); p >= q {
+			t.Errorf("%s: type %v pt at pocket, %v pt at poster", b().Lang, p, q)
+		}
 	}
 }
