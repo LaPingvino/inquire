@@ -17,8 +17,6 @@ releases before it are described by their tags' messages.)
 - `inquire test`: `[[diagram.area]]` (name, kind, group, members, value or range, name placed,
   leader) and `[[diagram.connection]]` (ends, label, placed); `legend` lists a value scale's
   heading and swatches, a failed one marking the heading (docs/CHECKS.md).
-- The PDF and `render --png` draw SVG pattern fills (tiled, clipped to the shape): InqWire's
-  striped value ranges print.
 - Worked example: a zone map of the Lisbon metropolitan area from InqWire's OpenStreetMap
   fixture (ODbL; README, "Licence") in testdata/diagrams.
 

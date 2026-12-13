@@ -316,8 +316,8 @@ OpenStreetMap data under the ODbL, grouped into illustrative zones with values, 
 labelled connections and sectors).
 
 **Printing value ranges.** InqWire draws a range of values (`value = [2, 3]`) in stripes, an SVG
-`<pattern>`; the PDF and `render --png` draw a pattern fill as its tiles over the shape, clipped
-to it (metafile), so the stripes print.
+`<pattern>`; the PDF and `render --png` print it as far as metafile draws pattern fills (docs/
+DESIGN.md: tiled, clipped to the shape; else named in `svg_unsupported`).
 
 ## Cost: drawing ahead
 
