@@ -5,6 +5,8 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+## [0.23.2] - 2026-12-13
+
 ### Changed
 
 - InqWire 0.10.0 (its CHANGELOG 0.9.1 and 0.10.0): a height cap never collapses a map. When narrowing it
