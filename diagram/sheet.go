@@ -214,7 +214,7 @@ func (r *reads) dataFiles() map[string][]byte {
 // when it lacks one (NoFileError: InqWire says only its name in the
 // spec's error, maplang.Error): check says that as missing_asset.
 func (r *reads) noFile(err error) error {
-	if err == nil || errors.Is(err, ErrNoFile) {
+	if err == nil || errors.Is(err, ErrNoFile) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return err
 	}
 	r.mu.Lock()
