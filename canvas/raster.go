@@ -4,6 +4,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"slices"
 	"strings"
 	"sync"
 	"unicode"
@@ -323,7 +324,7 @@ func (r *Rasterizer) text(img *image.RGBA, t Text, scale float64) {
 	if face == nil {
 		return
 	}
-	runes := []rune(t.Text)
+	runes := slices.DeleteFunc([]rune(t.Text), Ignorable) // printed as nothing (Doc.runs)
 	natural := 0.0
 	for _, c := range runes {
 		if adv, ok := face.GlyphAdvance(c); ok {

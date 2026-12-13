@@ -12,6 +12,7 @@ import (
 	"unsafe"
 
 	gofont "github.com/go-text/typesetting/font"
+	ot "github.com/go-text/typesetting/font/opentype"
 	"golang.org/x/image/font/sfnt"
 	"golang.org/x/image/math/fixed"
 
@@ -314,18 +315,10 @@ func mergeGlyphs(base []byte, runes []rune, found map[rune]sysGlyph) []byte {
 	return withTables(base, replace, map[string]bool{"hdmx": true, "LTSH": true, "VORG": true})
 }
 
-// glyphBox is a glyph's bounds and size in points and contours.
-type glyphBox struct {
-	xMin, yMin, xMax, yMax int16
-	points, contours       uint16
-}
-
 // outline is glyph g of f as a TrueType simple glyph in a font of upem
 // units an em, adv wide: f's size kept, narrowed to fit adv if wider,
 // centred (a mark, adv 0: as its font places it on the letter before);
 // its cubic curves made quadratic. nil if it has no outline.
-//
-//nolint:gocyclo,funlen // one case a kind of contour point
 func outline(f *sfnt.Font, g sfnt.GlyphIndex, upem, adv float64) ([]byte, glyphBox) {
 	var buf sfnt.Buffer
 	src := float64(f.UnitsPerEm())
@@ -348,115 +341,17 @@ func outline(f *sfnt.Font, g sfnt.GlyphIndex, upem, adv float64) ([]byte, glyphB
 	if adv == 0 { // a mark: where its font draws it, on the letter before (its advance ending there)
 		dx = -w
 	}
-	type pt struct {
-		x, y float64
-		on   bool
+	at := func(p fixed.Point26_6) ot.SegmentPoint {
+		return ot.SegmentPoint{X: float32(float64(p.X)/64*k*sx + dx), Y: float32(-float64(p.Y) / 64 * k)}
 	}
-	at := func(p fixed.Point26_6) pt {
-		return pt{float64(p.X)/64*k*sx + dx, -float64(p.Y) / 64 * k, true}
-	}
-	var contours [][]pt
-	var cur []pt
-	var last pt
-	flush := func() {
-		if len(cur) > 1 && cur[len(cur)-1].on && cur[0].on &&
-			math.Round(cur[len(cur)-1].x) == math.Round(cur[0].x) && math.Round(cur[len(cur)-1].y) == math.Round(cur[0].y) {
-			cur = cur[:len(cur)-1] // closed by returning to its start
-		}
-		if len(cur) > 1 {
-			contours = append(contours, cur)
-		}
-		cur = nil
-	}
-	for _, s := range segs {
-		switch s.Op {
-		case sfnt.SegmentOpMoveTo:
-			flush()
-			last = at(s.Args[0])
-			cur = append(cur, last)
-		case sfnt.SegmentOpLineTo:
-			last = at(s.Args[0])
-			cur = append(cur, last)
-		case sfnt.SegmentOpQuadTo:
-			c := at(s.Args[0])
-			c.on = false
-			last = at(s.Args[1])
-			cur = append(cur, c, last)
-		case sfnt.SegmentOpCubeTo:
-			p0, p1, p2, p3 := last, at(s.Args[0]), at(s.Args[1]), at(s.Args[2])
-			// four quadratic pieces, each of a quarter of the cubic
-			const pieces = 4
-			bez := func(t float64) (float64, float64) {
-				u := 1 - t
-				return u*u*u*p0.x + 3*u*u*t*p1.x + 3*u*t*t*p2.x + t*t*t*p3.x,
-					u*u*u*p0.y + 3*u*u*t*p1.y + 3*u*t*t*p2.y + t*t*t*p3.y
-			}
-			deriv := func(t float64) (float64, float64) {
-				u := 1 - t
-				return 3 * (u*u*(p1.x-p0.x) + 2*u*t*(p2.x-p1.x) + t*t*(p3.x-p2.x)),
-					3 * (u*u*(p1.y-p0.y) + 2*u*t*(p2.y-p1.y) + t*t*(p3.y-p2.y))
-			}
-			for i := 0; i < pieces; i++ {
-				t0, t1 := float64(i)/pieces, float64(i+1)/pieces
-				ax, ay := bez(t0)
-				bx, by := bez(t1)
-				d0x, d0y := deriv(t0)
-				d1x, d1y := deriv(t1)
-				h := t1 - t0
-				// the quadratic's control: where the tangents at both ends
-				// meet, as the average of their two guesses
-				cx := ((ax + d0x*h/2) + (bx - d1x*h/2)) / 2
-				cy := ((ay + d0y*h/2) + (by - d1y*h/2)) / 2
-				cur = append(cur, pt{cx, cy, false}, pt{bx, by, true})
-			}
-			last = p3
+	out := make([]ot.Segment, len(segs))
+	for i, s := range segs {
+		out[i].Op = ot.SegmentOp(s.Op) // (the same order: move, line, quad, cube)
+		for j := range s.Args {
+			out[i].Args[j] = at(s.Args[j])
 		}
 	}
-	flush()
-	if len(contours) == 0 {
-		return nil, glyphBox{}
-	}
-	var box glyphBox
-	first := true
-	var ends []uint16
-	var flags, xs, ys []byte
-	px, py := 0, 0
-	count := 0
-	for _, c := range contours {
-		for _, p := range c {
-			x, y := int(math.Round(p.x)), int(math.Round(p.y))
-			x, y = max(-32768, min(32767, x)), max(-32768, min(32767, y))
-			if first {
-				box.xMin, box.xMax, box.yMin, box.yMax = int16(x), int16(x), int16(y), int16(y)
-				first = false
-			}
-			box.xMin, box.xMax = min(box.xMin, int16(x)), max(box.xMax, int16(x))
-			box.yMin, box.yMax = min(box.yMin, int16(y)), max(box.yMax, int16(y))
-			var fl byte
-			if p.on {
-				fl = 1
-			}
-			flags = append(flags, fl)
-			xs = binary.BigEndian.AppendUint16(xs, uint16(int16(x-px)))
-			ys = binary.BigEndian.AppendUint16(ys, uint16(int16(y-py)))
-			px, py = x, y
-			count++
-		}
-		ends = append(ends, uint16(count-1))
-	}
-	box.points, box.contours = uint16(count), uint16(len(contours))
-	out := binary.BigEndian.AppendUint16(nil, uint16(len(contours)))
-	for _, v := range []int16{box.xMin, box.yMin, box.xMax, box.yMax} {
-		out = binary.BigEndian.AppendUint16(out, uint16(v))
-	}
-	for _, e := range ends {
-		out = binary.BigEndian.AppendUint16(out, e)
-	}
-	out = binary.BigEndian.AppendUint16(out, 0) // no instructions
-	out = append(out, flags...)
-	out = append(out, xs...)
-	out = append(out, ys...)
-	return out, box
+	return simpleGlyph(quadratics(out, upem/2048))
 }
 
 // readTables are a font file's tables by their tag; nil if it cannot be

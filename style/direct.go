@@ -20,7 +20,10 @@ import (
 var (
 	paraKeys = []string{"font", "size", "weight", "bold", "italic", "underline", "strike", "color", "background", "align",
 		"space-before", "space-after", "indent-left", "indent-right", "indent-first", "line-height", "tabs", "tab-distance",
-		"letter-spacing", "keep-with-next", "keep-together", "widows", "orphans", "page-break-before", "hyphenation"}
+		"letter-spacing", "keep-with-next", "keep-together", "widows", "orphans", "page-break-before", "hyphenation",
+		"border", "border-top", "border-right", "border-bottom", "border-left", "padding", "padding-top", "padding-right",
+		"padding-bottom", "padding-left", "radius", "badge", "badge-image", "badge-size", "badge-fill", "badge-color",
+		"badge-corner"}
 	spanKeys = []string{"font", "size", "weight", "underline", "color", "background", "letter-spacing"}
 )
 
@@ -100,6 +103,45 @@ func setDirect(p *Props, k, v string) bool {
 		return length(&p.TabDistance)
 	case "letter-spacing":
 		return length(&p.LetterSpacing)
+	case "border":
+		return str(&p.Border)
+	case "border-top":
+		return str(&p.BorderTop)
+	case "border-right":
+		return str(&p.BorderRight)
+	case "border-bottom":
+		return str(&p.BorderBottom)
+	case "border-left":
+		return str(&p.BorderLeft)
+	case "padding":
+		if _, err := units.ParseBox(v); err != nil {
+			return false
+		}
+		pd := Padding(v)
+		p.Padding = &pd
+		return true
+	case "padding-top":
+		return length(&p.PaddingTop)
+	case "padding-right":
+		return length(&p.PaddingRight)
+	case "padding-bottom":
+		return length(&p.PaddingBottom)
+	case "padding-left":
+		return length(&p.PaddingLeft)
+	case "radius":
+		return length(&p.Radius)
+	case "badge":
+		return str(&p.Badge)
+	case "badge-image":
+		return str(&p.BadgeImage)
+	case "badge-size":
+		return length(&p.BadgeSize)
+	case "badge-fill":
+		return str(&p.BadgeFill)
+	case "badge-color":
+		return str(&p.BadgeColor)
+	case "badge-corner":
+		return str(&p.BadgeCorner)
 	case "page-break-before":
 		b, ok := ParseBreak(v)
 		if ok {
@@ -153,11 +195,17 @@ func DirectOnly(top, base Props) Props {
 func directValue(p Props, k string) string {
 	lengths := map[string]*units.Length{"size": p.Size, "space-before": p.SpaceBefore, "space-after": p.SpaceAfter,
 		"indent-left": p.IndentLeft, "indent-right": p.IndentRight, "indent-first": p.IndentFirst, "tab-distance": p.TabDistance,
-		"letter-spacing": p.LetterSpacing}
+		"letter-spacing": p.LetterSpacing, "padding-top": p.PaddingTop, "padding-right": p.PaddingRight,
+		"padding-bottom": p.PaddingBottom, "padding-left": p.PaddingLeft, "radius": p.Radius, "badge-size": p.BadgeSize}
 	bools := map[string]*bool{"bold": p.Bold, "italic": p.Italic, "underline": p.Underline, "strike": p.Strike,
 		"keep-with-next": p.KeepWithNext, "keep-together": p.KeepTogether, "hyphenation": p.Hyphenation}
 	strs := map[string]*string{"font": p.Font, "color": p.Color, "background": p.Background, "align": p.Align,
-		"line-height": p.LineHeight, "tabs": p.Tabs}
+		"line-height": p.LineHeight, "tabs": p.Tabs, "border": p.Border, "border-top": p.BorderTop,
+		"border-right": p.BorderRight, "border-bottom": p.BorderBottom, "border-left": p.BorderLeft, "badge": p.Badge,
+		"badge-image": p.BadgeImage, "badge-fill": p.BadgeFill, "badge-color": p.BadgeColor, "badge-corner": p.BadgeCorner}
+	if k == "padding" && p.Padding != nil {
+		return string(*p.Padding)
+	}
 	if v, ok := lengths[k]; ok && v != nil {
 		return Pt(*v)
 	}

@@ -5,6 +5,48 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+### Added
+
+- **Boxes and callouts** (handover 112; docs/DESIGN.md §4.4). Paragraph styles take `border`
+  (all sides) and `border-top`/`-right`/`-bottom`/`-left` (an accent bar), `padding` and its
+  sides, `radius`, and a badge over a corner (`badge` text or glyph, `badge-image`,
+  `badge-size`, `badge-fill`, `badge-color`, `badge-corner`); block attributes take them too. A
+  div of such a style is a callout: one box round all its blocks, which moves with the text, is
+  kept together when it fits on a page and otherwise breaks with its fill and sides going on
+  (cut edges without border or rounding, the padding drawn on both sides of the cut). It
+  replaces a picture standing in for an info block, with the text kept as text. Paragraphs in a
+  row with the same box are drawn as one, as Word and LibreOffice join them.
+- Callouts out: HTML and EPUB as a div whose class's CSS draws the box (the badge a `::before`,
+  read back); ODT and DOCX as their paragraphs carrying the box with native borders
+  (`fo:border-*`, `w:pBdr`), padding and shading, the radius and badge kept as the custom
+  property `inquire:box:paragraph:Style`; `convert` says what each leaves out.
+- `check`: `box_property` for a box's property InQuire cannot read or draw as written (a border
+  of neither width nor colour, an unknown badge corner, a missing badge picture, a radius with a
+  one-sided border, drawn square).
+- A table style's `background` fills its cells in the PDF (a simple table's header row too, and a
+  grid's cells without a fill of their own); a grid's cells take its padding.
+- Variable fonts print at the weight asked: a family that is a variable font (CFF2 or gvar:
+  Source Serif 4, Cantarell, Inter) prints each weight and slant as a static instance made from its
+  axes, its named instances its faces (handover 112 §7). Type 1 fonts (`.pfb`, `.pfa`: Bitstream
+  Charter) print, converted to TrueType (§8). Both were "not on this computer" before.
+- `glyph_missing` (check and render): a character no font has, the text's nor the computer's, is
+  named with its code point; one only a colour emoji font has is said apart, naming the font (the
+  PDF draws outlines only) (§6).
+
+### Fixed
+
+- A paragraph's `background` is one box behind its lines and the leading between them, not a band
+  a line with white gaps between (leading 1.5).
+- A div of a style with a background draws one box round its blocks, not one a paragraph.
+- `padding` and `border` on a paragraph style no longer warn that they do nothing: they draw its
+  box. `padding-left` and its kind are properties now, no longer read as `indent-left`.
+- A COLR colour font's empty glyph is no longer taken as a character's fallback (it printed as a
+  blank); variation selectors and ZWJ print as nothing, not as Noto Sans's or Unifont's marks.
+- A weight of 600 or more prints bold in the document's own face when no family is named or the
+  one named is missing (a missing Jost at 700 printed at 400).
+- A family on the computer whose face cannot be read says why (`font_substituted`) instead of "not
+  on this computer".
+
 ## [0.23.2] - 2026-12-13
 
 ### Changed

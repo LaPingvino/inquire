@@ -211,7 +211,9 @@ func (p *pdfWriter) keepAhead(b *Block, indent float64, quoted bool) {
 	}
 	whole = unbreakable(b, m.ends[0])
 	if together {
-		if h := p.height(m.lines, 0, m.ends[0]); h > room+0.01 {
+		if h := p.height(m.lines, 0, m.ends[0]); h > room+0.01 && b.Look.KeepSoft {
+			whole = false
+		} else if h > room+0.01 {
 			p.doc.warn("keep_too_tall", fmt.Sprintf(
 				"page %d: %q is kept together but is taller than a page (%.0fpt; a page holds %.0fpt): it is split",
 				p.textPage(), firstWords(b), h, room))

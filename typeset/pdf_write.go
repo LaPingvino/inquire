@@ -344,6 +344,9 @@ func (d *Doc) WritePDF(w io.Writer, f PDFFonts) (canvas.Drawing, error) {
 		p.pageLabels()
 	}
 	p.overPages()
+	for _, w := range missingWarnings(rec.Missing(), canvas.SystemColourFonts) {
+		d.warn("glyph_missing", w) // (check.CodeGlyphMissing)
+	}
 	var b bytes.Buffer
 	if err := rec.Output(&b); err != nil {
 		return canvas.Drawing{}, err
@@ -426,6 +429,10 @@ type pdfWriter struct {
 	// the page a fixed frame's overflow was told for
 	mark               string
 	boxes              []string // the Boxes of the blocks being laid out, outer first
+	// boxStack are the boxes (Box) being laid out, outer first, and inR
+	// what their right insets take off the text's right edge
+	boxStack []*boxRun
+	inR      float64
 	lang               string   // the language of the block's element, opened next
 	usedPage, tailKeep float64
 	cutTold            int
@@ -543,6 +550,11 @@ func (p *pdfWriter) familyFace(name string, weight int) string {
 // resolved is a style with its family's face and the face's metrics.
 func (p *pdfWriter) resolved(st style) style {
 	st.family = p.familyFace(st.fontName, st.weight)
+	if st.family == "" && st.weight >= 600 {
+		// the text's own face (no family named, or none found): its bold
+		// (Jost at 700 the computer lacks printed at 400, unsaid)
+		st.bold = true
+	}
 	if st.fontName == "" && st.weight > 0 && st.weight != 400 && st.weight != 700 && !st.mono {
 		p.doc.warn("font_face", fmt.Sprintf("weight %d asked of the text's own face, which has 400 and 700 only: "+
 			"name a family (font) to print other weights", st.weight))
@@ -1031,8 +1043,12 @@ func (p *pdfWriter) emit(h float64, refs []*note, draw func(y float64)) {
 	decor, rtl := p.decor, p.lineRTL
 	p.decor = nil
 	el := p.tag.Struct() // drawn into the element it is laid out in
+	runs := slices.Clone(p.boxStack)
 	line := func(y float64) {
 		was := p.tag.SetStruct(el)
+		for _, r := range runs { // the boxes it is in reach down to it
+			r.line(p, y, h)
+		}
 		for _, d := range decor {
 			d(y, rtl)
 		}
@@ -1070,6 +1086,9 @@ func (p *pdfWriter) emit(h float64, refs []*note, draw func(y float64)) {
 	}
 	news := p.newNotes(refs, nil)
 	p.makeRoom(h, news)
+	if p.atTop && !p.fixed && len(p.boxStack) > 0 {
+		p.contBoxes()
+	}
 	if l := p.doc.Layout; l != nil {
 		if p.fixed && p.y+h > p.bottom+0.01 && l.Cut != nil && p.cutTold != p.d.PageNo() {
 			p.cutTold = p.d.PageNo()
@@ -1199,6 +1218,7 @@ func (p *pdfWriter) noteLines(n *note) *note {
 	var lines []footLine
 	var refs []*note
 	saved, savedRefs, savedGap, savedDecor := p.collect, p.collected, p.gapNext, p.decor
+	defer p.asideBoxes()()
 	p.collect, p.collected, p.gapNext = &lines, &refs, noteSize*0.3
 	closeNote := p.open("Note")
 	lbl := p.tag.OpenStruct("Lbl") // its number, a link back to its reference
@@ -1331,8 +1351,6 @@ type style struct {
 	lead                       float64 // a line's height in sizes (0: leading)
 	underline                  bool
 	plainLink                  bool // its link not underlined
-	bg canvas.Ink // the colour behind a paragraph's lines, if hasBg
-	hasBg                      bool
 	// fontName is the family asked for ("": the text's face), family its
 	// face in the PDF once found ("": the text's)
 	fontName, family string
@@ -2368,10 +2386,6 @@ func (p *pdfWriter) flowHanging(spans []Span, base style, left, right, hang floa
 			if i == 0 {
 				p.drawAnchored(anchored, left+hang, y)
 			}
-			if base.hasBg {
-				p.d.SetFillInk(base.bg)
-				p.d.Rect(min(left, left+hang), y, wide-min(left, left+hang), tall, "F")
-			}
 			if baseAt > 0 {
 				was := p.baseline
 				p.baseline = y + baseAt
@@ -2910,7 +2924,15 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 	switch b.Kind {
 	case Para:
 		p.gapTop(look, textSize*0.6, first)
+		bx := boxOf(look)
 		if img := b.Picture(); img != nil {
+			if bx != nil {
+				l, r, _ := indents(look, left, p.right)
+				run := p.openBox(bx, l, r, textSize*leading)
+				p.picture(img, b.Spans, l+bx.inset(3))
+				p.closeBox(run)
+				return
+			}
 			p.picture(img, b.Spans, left)
 			return
 		}
@@ -2920,6 +2942,12 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 		p.keepAhead(b, indent, quoted)
 		defer func() { p.tailKeep = 0 }()
 		p.noteWith(b)
+		if bx != nil {
+			run := p.openBox(bx, l, r, st.lineHeight()*float64(min(st.orphans, 2)))
+			p.flowHanging(b.Spans, st, l+bx.inset(3)+firstLine, r-bx.inset(1), -firstLine, alignOf(look), nil)
+			p.closeBox(run)
+			return
+		}
 		p.flowHanging(b.Spans, st, l+firstLine, r, -firstLine, alignOf(look), nil)
 	case Heading:
 		lv := min(max(b.Level, 1), 6)
@@ -2930,13 +2958,25 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 		defer func() { p.tailKeep = 0 }()
 		l, r, firstLine := indents(look, left, p.right)
 		p.noteWith(b)
+		var run *boxRun
+		if bx := boxOf(look); bx != nil {
+			run = p.openBox(bx, l, r, st.lineHeight())
+			l, r = l+bx.inset(3), r-bx.inset(1)
+		}
 		p.flowHanging(b.Spans, st, l+firstLine, r, -firstLine, alignOf(look),
 			p.headingPlace(b, indent == 0 && !quoted && p.collect == nil && !p.fixed))
+		if run != nil {
+			p.closeBox(run)
+		}
 		if look == nil || look.SpaceAfter == nil {
 			p.gap(st.size * 0.2)
 		}
 	case Group:
 		defer p.open(cmp.Or(b.Tag, "Div"))()
+		if bx := boxOf(look); bx != nil {
+			p.boxGroup(b, bx, left, quoted, first)
+			return
+		}
 		p.keepAhead(b, indent, quoted)
 		p.tailKeep = 0 // (a group's own lines are its children's)
 		p.eachBlock(b.Children, func(i int, c *Block) { p.block(c, indent, quoted, first && i == 0) })
@@ -2966,7 +3006,6 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 			mst := body
 			if len(it.Children) > 0 && it.Children[0].Kind == Para {
 				mst = p.looked(body, it.Children[0].Look)
-				mst.bg, mst.hasBg = canvas.Ink{}, false
 			}
 			p.decor = append(p.decor, func(y float64, rtl bool) {
 				mark := "•"

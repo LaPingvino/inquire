@@ -2,6 +2,12 @@
 
 package pdfparse
 
+import (
+	"strconv"
+	"strings"
+	"unicode"
+)
+
 var nameToRune = map[string]rune{
 	"nbspace":                             0x00A0,
 	"nonbreakingspace":                    0x00A0,
@@ -4283,4 +4289,31 @@ var nameToRune = map[string]rune{
 	"macronmonospace":                     0xFFE3,
 	"yenmonospace":                        0xFFE5,
 	"wonmonospace":                        0xFFE6,
+}
+
+// GlyphRune is the character a glyph's name stands for, as the Adobe
+// Glyph List names them ("Aacute", "quoteright", "uni00E9", "u1F4A1");
+// a name with a suffix ("a.sc") is its base's; 0 for a name of none.
+func GlyphRune(name string) rune {
+	if i := strings.IndexByte(name, '.'); i > 0 {
+		name = name[:i]
+	}
+	if r := nameToRune[name]; r != 0 {
+		return r
+	}
+	hex := ""
+	switch {
+	case len(name) == 7 && strings.HasPrefix(name, "uni"):
+		hex = name[3:]
+	case len(name) >= 5 && len(name) <= 7 && name[0] == 'u':
+		hex = name[1:]
+	}
+	if hex == "" {
+		return 0
+	}
+	n, err := strconv.ParseUint(hex, 16, 32)
+	if err != nil || n > unicode.MaxRune || n >= 0xD800 && n <= 0xDFFF {
+		return 0
+	}
+	return rune(n)
 }

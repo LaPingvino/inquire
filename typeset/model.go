@@ -104,7 +104,10 @@ type TableLook struct {
 	Border      float64
 	Rule        *canvas.Ink
 	Fill        *canvas.Ink
-	Cols        []ColWidth
+	// CellFill fills the body rows' cells (its table style's background;
+	// nil: none)
+	CellFill *canvas.Ink
+	Cols     []ColWidth
 	// Align are the columns' alignments (AlignDefault: left, or right
 	// in a table read right to left)
 	Align []Align
@@ -343,6 +346,9 @@ func (d *Doc) text() string {
 			}
 			walk(bl.Children)
 			walk(cellBlocks(bl))
+			if bl.Look != nil && bl.Look.Box != nil && bl.Look.Box.Badge != nil { // a badge's glyph
+				spans(bl.Look.Box.Badge.Text)
+			}
 			if bl.Float != nil {
 				walk(bl.Float.Blocks)
 			}

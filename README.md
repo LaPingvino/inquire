@@ -192,8 +192,10 @@ first 1 page has 43pt ≈ 3.0 lines free; cut about 5–8 lines to fit`.
 
 The PDF is laid out by InQuire's typesetter (`typeset`) in the document's fonts where
 the computer has them (or a metric-compatible stand-in: Liberation
-Sans/Arimo for Arial, Liberation Serif/Tinos for Times New Roman, …),
-else Noto Sans: each paragraph in the look its style resolves to, footnotes at the page foot,
+Sans/Arimo for Arial, Liberation Serif/Tinos for Times New Roman, …;
+a variable font at the weight asked, a Type 1 font converted),
+else Noto Sans; a character none of them has from the computer's outline
+fonts (no colour emoji), `glyph_missing` when none has it: each paragraph in the look its style resolves to, footnotes at the page foot,
 tracked insertions underlined and deletions struck through. With a
 `layout.toml`, text flows through the master pages' frames:
 

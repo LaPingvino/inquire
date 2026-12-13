@@ -23,10 +23,13 @@ var Aliases = map[string]string{
 	"font-style": "italic", "oblique": "italic", "emphasis": "italic",
 	"strong": "bold", "heavy": "bold",
 	"text-align": "align", "alignment": "align", "justify": "align", "justification": "align",
-	"margin-top": "space-before", "spacing-before": "space-before", "space-above": "space-before", "padding-top": "space-before",
-	"margin-bottom": "space-after", "spacing-after": "space-after", "space-below": "space-after", "padding-bottom": "space-after",
-	"margin-left": "indent-left", "left-indent": "indent-left", "indent": "indent-left", "padding-left": "indent-left",
-	"margin-right": "indent-right", "right-indent": "indent-right", "padding-right": "indent-right",
+	"margin-top": "space-before", "spacing-before": "space-before", "space-above": "space-before",
+	"margin-bottom": "space-after", "spacing-after": "space-after", "space-below": "space-after",
+	"margin-left": "indent-left", "left-indent": "indent-left", "indent": "indent-left",
+	"margin-right": "indent-right", "right-indent": "indent-right",
+	"border-radius": "radius", "corner-radius": "radius", "rounded": "radius",
+	"border-color": "border", "border-width": "border", "icon": "badge", "badge-colour": "badge-color",
+	"badge-background": "badge-fill", "icon-image": "badge-image",
 	"text-indent": "indent-first", "first-line-indent": "indent-first", "first-indent": "indent-first",
 	"line-spacing": "line-height", "linespacing": "line-height",
 	"tracking": "letter-spacing", "kerning": "letter-spacing", "char-spacing": "letter-spacing",
@@ -46,8 +49,6 @@ var Aliases = map[string]string{
 
 // hints say where a property styles.toml lacks lives instead.
 var hints = map[string]string{
-	"padding": "padding is a character style's (around its background) and a table style's (its cells'); " +
-		"a frame has padding ([[layout.frames]] padding); a paragraph's room is space-before/after and indent-left/right",
 	"margin":         "a paragraph's room is space-before/after and indent-left/right; a frame's margin is layout.toml's",
 	"opacity":        "no style property sets opacity",
 	"mirror-margins": "mirrored margins are layout.toml's [page]",
@@ -79,12 +80,35 @@ func unknownKeys(md toml.MetaData, own *Sheet) []tomlkeys.Key {
 	return ks
 }
 
-// TableOnly are the properties only a table style draws (on a paragraph
-// or character style they do nothing in the PDF, ODT or DOCX).
-func TableOnly(p *Props) []string {
+// TableOnly are the properties a style of the family fam has that only
+// other families draw: header-bold only a table style's; a box's border,
+// its sides' padding and its badge (a paragraph style's, a border a
+// table style's too) on a character style, whose box is its background,
+// padding and radius (a pill).
+func TableOnly(fam string, p *Props) []string {
 	var out []string
-	if p.Border != nil {
-		out = append(out, "border")
+	if fam == Table { // its cells' box: background, border, padding
+		for k, v := range map[string]bool{"border-top": p.BorderTop != nil, "border-right": p.BorderRight != nil,
+			"border-bottom": p.BorderBottom != nil, "border-left": p.BorderLeft != nil, "padding-top": p.PaddingTop != nil,
+			"padding-right": p.PaddingRight != nil, "padding-bottom": p.PaddingBottom != nil, "padding-left": p.PaddingLeft != nil,
+			"radius": p.Radius != nil, "badge": p.Badge != nil, "badge-image": p.BadgeImage != nil} {
+			if v {
+				out = append(out, k)
+			}
+		}
+		slices.Sort(out)
+		return out
+	}
+	if fam == Character {
+		for k, v := range map[string]bool{"border": p.Border != nil, "border-top": p.BorderTop != nil,
+			"border-right": p.BorderRight != nil, "border-bottom": p.BorderBottom != nil, "border-left": p.BorderLeft != nil,
+			"padding-top": p.PaddingTop != nil, "padding-right": p.PaddingRight != nil, "padding-bottom": p.PaddingBottom != nil,
+			"padding-left": p.PaddingLeft != nil, "badge": p.Badge != nil, "badge-image": p.BadgeImage != nil} {
+			if v {
+				out = append(out, k)
+			}
+		}
+		slices.Sort(out)
 	}
 	if p.HeaderBold != nil {
 		out = append(out, "header-bold")

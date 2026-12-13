@@ -26,3 +26,6 @@ func StandIns(string) []string { return nil }
 
 // Face is no face in the browser.
 func Face(string, int, bool) (Found, bool) { return Found{}, false }
+
+// ColourFonts are none in the browser.
+func ColourFonts([]rune) map[rune]ColourFont { return nil }

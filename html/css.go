@@ -73,7 +73,9 @@ func CSS(sheet *style.Sheet) string {
 		if name == "Normal" {
 			continue
 		}
-		rule(&b, "."+name, decls(sheet.Resolve(style.Paragraph, name), normal, base))
+		p := sheet.Resolve(style.Paragraph, name)
+		rule(&b, "."+name, decls(p, normal, base))
+		b.WriteString(badgeRule(name, p))
 	}
 	for _, name := range sheet.Names(style.Character) {
 		rule(&b, "."+name, decls(sheet.Resolve(style.Character, name), style.Props{}, base))
@@ -202,7 +204,83 @@ func decls(p, normal style.Props, base float64) []string {
 	if p.Border != nil {
 		out = append(out, "border: "+border(*p.Border))
 	}
+	for _, s := range []struct {
+		side string
+		v    *string
+	}{{"top", p.BorderTop}, {"right", p.BorderRight}, {"bottom", p.BorderBottom}, {"left", p.BorderLeft}} {
+		if s.v != nil {
+			v := strings.TrimSpace(*s.v)
+			if v != "none" {
+				v = border(v)
+			}
+			out = append(out, "border-"+s.side+": "+v)
+		}
+	}
+	if p.Padding != nil {
+		b := p.Padding.Box()
+		out = append(out, "padding: "+num(b[0])+"pt "+num(b[1])+"pt "+num(b[2])+"pt "+num(b[3])+"pt")
+	}
+	for _, s := range []struct {
+		side string
+		v    *units.Length
+	}{{"top", p.PaddingTop}, {"right", p.PaddingRight}, {"bottom", p.PaddingBottom}, {"left", p.PaddingLeft}} {
+		if s.v != nil {
+			out = append(out, "padding-"+s.side+": "+num(s.v.Pt())+"pt")
+		}
+	}
+	if p.Radius != nil {
+		out = append(out, "border-radius: "+num(p.Radius.Pt())+"pt")
+	}
+	if p.Badge != nil || p.BadgeImage != nil {
+		out = append(out, "position: relative")
+	}
 	return out
+}
+
+// badgeRule is the CSS of a paragraph style's badge (docs/DESIGN.md
+// §4.4) as its ::before: a circle over its box's corner, its glyph or
+// picture in it ("" for none).
+func badgeRule(name string, p style.Props) string {
+	if p.Badge == nil && p.BadgeImage == nil {
+		return ""
+	}
+	size := 2 * baseSize
+	if p.BadgeSize != nil {
+		size = p.BadgeSize.Pt()
+	}
+	ds := []string{"position: absolute", "box-sizing: border-box", "width: " + num(size) + "pt", "height: " + num(size) + "pt",
+		"line-height: " + num(size) + "pt", "text-align: center", "font-size: " + num(size*0.55) + "pt", "font-weight: bold",
+		"border-radius: 50%"}
+	corner := "top-left"
+	if p.BadgeCorner != nil {
+		corner = strings.ToLower(strings.TrimSpace(*p.BadgeCorner))
+	}
+	v, h, _ := strings.Cut(corner, "-")
+	if v != "bottom" {
+		v = "top"
+	}
+	if h != "right" {
+		h = "left"
+	}
+	ds = append(ds, v+": "+num(-size/2)+"pt", h+": "+num(-size/2)+"pt")
+	content := `""`
+	if p.Badge != nil {
+		content = `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", " ").Replace(*p.Badge) + `"`
+	}
+	ds = append(ds, "content: "+content)
+	if p.BadgeFill != nil {
+		ds = append(ds, "background-color: "+*p.BadgeFill)
+	}
+	if p.BadgeColor != nil {
+		ds = append(ds, "color: "+*p.BadgeColor)
+	}
+	if p.BadgeImage != nil {
+		ds = append(ds, `background-image: url("`+strings.ReplaceAll(*p.BadgeImage, `"`, "%22")+`")`,
+			"background-repeat: no-repeat", "background-position: center", "background-size: 70%")
+	}
+	var b strings.Builder
+	rule(&b, "."+name+"::before", ds)
+	return b.String()
 }
 
 var classSel = regexp.MustCompile(`^(?:[a-zA-Z0-9]*)\.([A-Za-z_][\w-]*)$`)
@@ -219,6 +297,13 @@ func classRules(css string) map[string]*style.Props {
 			continue
 		}
 		for _, sel := range strings.Split(sels, ",") {
+			if m := badgeSel.FindStringSubmatch(strings.TrimSpace(sel)); m != nil {
+				if out[m[1]] == nil {
+					out[m[1]] = &style.Props{}
+				}
+				readBadge(out[m[1]], body)
+				continue
+			}
 			m := classSel.FindStringSubmatch(strings.TrimSpace(sel))
 			if m == nil {
 				continue
@@ -310,6 +395,34 @@ func readDecls(p *style.Props, body string) {
 			if c, ok := cssColor(v); ok {
 				p.Background = &c
 			}
+		case "border", "border-top", "border-right", "border-bottom", "border-left":
+			b := cssBorder(v)
+			dst := map[string]**string{"border": &p.Border, "border-top": &p.BorderTop, "border-right": &p.BorderRight,
+				"border-bottom": &p.BorderBottom, "border-left": &p.BorderLeft}[d[0]]
+			if b != "" {
+				*dst = &b
+			}
+		case "padding":
+			var pts []string
+			for _, f := range strings.Fields(v) {
+				if pt, ok := cssLength(f, size); ok {
+					pts = append(pts, num(pt)+"pt")
+				}
+			}
+			if n := len(pts); n > 0 && n <= 4 {
+				pd := style.Padding(strings.Join(pts, " "))
+				p.Padding = &pd
+			}
+		case "padding-top":
+			p.PaddingTop = length(v)
+		case "padding-right":
+			p.PaddingRight = length(v)
+		case "padding-bottom":
+			p.PaddingBottom = length(v)
+		case "padding-left":
+			p.PaddingLeft = length(v)
+		case "border-radius":
+			p.Radius = length(v)
 		case "text-align":
 			if v == "left" || v == "right" || v == "center" || v == "justify" {
 				p.Align = str(v)
@@ -342,6 +455,71 @@ func readDecls(p *style.Props, body string) {
 			}
 		}
 	}
+}
+
+var badgeSel = regexp.MustCompile(`^(?:[a-zA-Z0-9]*)\.([A-Za-z_][\w-]*)::?before$`)
+
+// readBadge reads a class's ::before as InQuire writes a badge
+// (badgeRule): its content, circle, colours, size and corner.
+func readBadge(p *style.Props, body string) {
+	var top, left bool
+	for _, d := range strings.Split(body, ";") {
+		k, v, ok := strings.Cut(d, ":")
+		if !ok {
+			continue
+		}
+		k, v = strings.ToLower(strings.TrimSpace(k)), strings.TrimSpace(v)
+		switch k {
+		case "content":
+			if t := strings.Trim(v, `"'`); t != "" {
+				t = strings.NewReplacer(`\"`, `"`, `\\`, `\`).Replace(t)
+				p.Badge = &t
+			}
+		case "background-color":
+			if c, ok := cssColor(v); ok {
+				p.BadgeFill = &c
+			}
+		case "color":
+			if c, ok := cssColor(v); ok {
+				p.BadgeColor = &c
+			}
+		case "width":
+			if pt, ok := cssLength(v, baseSize); ok {
+				l := units.Length(pt)
+				p.BadgeSize = &l
+			}
+		case "background-image":
+			if u, ok := strings.CutPrefix(v, "url("); ok {
+				u = strings.Trim(strings.TrimSuffix(u, ")"), `"'`)
+				p.BadgeImage = &u
+			}
+		case "top":
+			top = true
+		case "left":
+			left = true
+		}
+	}
+	corners := map[[2]bool]string{{true, false}: "top-right", {false, true}: "bottom-left", {false, false}: "bottom-right"}
+	if c := corners[[2]bool{top, left}]; c != "" && (p.Badge != nil || p.BadgeImage != nil) {
+		p.BadgeCorner = &c
+	}
+}
+
+// cssBorder is a CSS border ("4pt solid #007a33") as a style's ("4pt
+// #007a33"; "none"), "" when it says neither width nor colour.
+func cssBorder(v string) string {
+	if strings.TrimSpace(strings.ToLower(v)) == "none" {
+		return "none"
+	}
+	var out []string
+	for _, f := range strings.Fields(v) {
+		if c, ok := cssColor(f); ok {
+			out = append(out, c)
+		} else if pt, ok := cssLength(f, baseSize); ok {
+			out = append(out, num(pt)+"pt")
+		}
+	}
+	return strings.Join(out, " ")
 }
 
 // cssLength is a CSS length in points; em counts from size.

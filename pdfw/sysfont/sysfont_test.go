@@ -4,6 +4,7 @@ package sysfont
 
 import (
 	"encoding/binary"
+	gofont "github.com/go-text/typesetting/font"
 	"maps"
 	"os"
 	"path/filepath"
@@ -26,6 +27,7 @@ func resetSys(t *testing.T) {
 			}
 		}
 		sys.files, sys.found, sys.walk, sys.regional = map[string]*sysFile{}, map[sysKey]Glyph{}, nil, map[[2]string]string{}
+		sys.meta, sys.cmaps = map[string]faceMeta{}, map[string]gofont.Cmap{}
 		sys.mu.Unlock()
 	}
 	reset()
@@ -251,16 +253,46 @@ func TestPrefetchAsksOnceAScript(t *testing.T) {
 	}
 }
 
-func TestSubStyleAndStandIns(t *testing.T) {
-	for sub, want := range map[string][2]bool{"Regular": {}, "Bold": {true, false}, "Italic": {false, true}, "Bold Italic": {true, true}, "Oblique": {false, true}} {
-		if b, i := subStyle(sub); b != want[0] || i != want[1] {
-			t.Errorf("%q: bold %v italic %v", sub, b, i)
-		}
-	}
+func TestStandIns(t *testing.T) {
 	if s := StandIns(" Arial "); len(s) == 0 || s[0] != "Liberation Sans" {
 		t.Errorf("Arial's stand-ins: %v", s)
 	}
 	if Family("No Such Family Anywhere", false, false) != "" {
 		t.Error("a family the computer lacks has a face")
+	}
+}
+
+// A computer whose emoji are in colour fonts only (findings 112 §6: the
+// guide's 💡 and ⚠ in PT Serif): ⚠ is found in an outline font (Noto
+// Sans Symbols 2's part, here Test Symbols); 💡 in none, though the
+// system ranks the colour fonts first: a COLR font's empty base glyph
+// and a CBDT font's pictures are no outline. ColourFonts names the colour
+// font that has it, for the warning.
+func TestColourOnlyEmoji(t *testing.T) {
+	resetSys(t)
+	faces := fixtures("TestColour-COLR.ttf", "TestColour-CBDT.ttf", "TestSymbols.ttf")
+	sys.mu.Lock()
+	sys.walk = faces
+	sys.mu.Unlock()
+	systemFallback = func(r []rune, _ bool, _ fallbackLang) map[rune][]string { return ranked(r, faces) }
+	got := Glyphs([]rune("💡⚠📌"), false, "")
+	if g := got['⚠']; g.Font == nil || filepath.Base(g.Face) != "TestSymbols.ttf#0" {
+		t.Errorf("⚠: %+v, want Test Symbols's", g)
+	}
+	if g, ok := got['💡']; ok {
+		t.Errorf("💡 taken from %s, which has no outline of it", g.Face)
+	}
+	colour := ColourFonts([]rune("💡📌⚠"))
+	if c := colour['💡']; c.Family != "Test COLR Emoji" || c.Table != "COLR" {
+		t.Errorf("💡's colour font: %+v", c)
+	}
+	if _, ok := colour['⚠']; ok {
+		t.Error("⚠ said to be in a colour font only")
+	}
+	sys.mu.Lock()
+	cbdt := colourIn(fixtures("TestColour-CBDT.ttf"), []rune("📌"))
+	sys.mu.Unlock()
+	if c := cbdt['📌']; c.Family != "Test Bitmap Emoji" || c.Table != "CBDT" {
+		t.Errorf("📌 in the CBDT font: %+v", c)
 	}
 }

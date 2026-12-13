@@ -41,7 +41,8 @@ an error, `--ignore` drops it.
 | `overflow` | warning | a slide's text, or a frame's, that does not fit (an anchored frame's text past its foot is cut there in the PDF unless the frame says `clip = false`) |
 | `render_failed` | error | the document could not be laid out |
 | `unknown_property` | warning | a style property InQuire does not have: ignored; the message names the one meant (`break-before` → `page-break-before`, `colour` → `color`) |
-| `table_only_property` | warning | `border` or `header-bold` on a paragraph or character style: only table styles draw them |
+| `table_only_property` | warning | `header-bold` on a paragraph or character style (only table styles draw it), or a box's `border`, `border-*`, `padding-*` or `badge` on a character style (whose box is its background, padding and radius: a pill) |
+| `box_property` | warning | a box's property (a paragraph style's or a block's: docs/DESIGN.md §4.4) as InQuire cannot read or draw it: a border with neither width nor colour, padding that is not one to four lengths, an unknown `badge-corner`, a `badge-image` the bundle lacks; and, as said there, a radius with a border on some sides only (the bars are drawn square) |
 | `unknown_layout_key` | warning | a layout.toml key InQuire does not have: ignored, with the one meant |
 | `front_matter_table` | warning | a layout or styles table written at the top of a file's front matter (`[master.X]`, `[paragraph.Body]`, `[[frames]]`): top-level tables are data, so it would do nothing; the message gives the right spelling (`[layout.master.X]`) |
 | `picture_unreadable` | warning | a picture that cannot be drawn: a placeholder box prints instead |
@@ -49,6 +50,7 @@ an error, `--ignore` drops it.
 | `font_substituted` | warning | a font family the computer lacks: another family prints (named); for an SVG's text, prefixed by the picture, when no family of its font-family list is found (the embedded face it prints in named: the document's own of the family's kind, else the computer's) |
 | `font_stand_in` | info | a family printed in its metric-compatible stand-in (Arial in Liberation Sans), in the text or an SVG's |
 | `font_face` | warning | a weight or style of a family the computer lacks: another face of it prints (named), in the text or an SVG's |
+| `glyph_missing` | warning | a character no font has, neither the text's face nor any on the computer, named with its code point (`💡 (U+1F4A1)`): it prints as its font's missing-glyph mark. A character only a colour emoji font has (Noto Color Emoji, Apple Color Emoji: pictures, not outlines) is said apart, naming that font: the PDF draws outlines only. Ignorable characters (a variation selector such as U+FE0F, a zero-width joiner) no font has print as nothing and are not said |
 | `frame_on_blank_page` | warning | a page frame anchored to a page left blank (a break to a recto or verso, or `pad-pages`): it is not drawn |
 | `layout_value` | warning | a layout.toml value its key does not take (`number-format = "roman"`, `openings`, a part's `start`, `margin-notes`): the default is used |
 | `unknown_part` | warning | `{part=name}` on a block with no `[parts.name]`: the part starts where the text is, its numbers going on |

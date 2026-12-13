@@ -66,8 +66,11 @@ func BoxMark(p *Props) string {
 // BoxMarkProp is the custom property keeping a character style's box
 // (BoxMark); a table style's is "inquire:box:table:Name".
 func BoxMarkProp(fam, name string) string {
-	if fam == Table {
+	switch fam {
+	case Table:
 		return "inquire:box:table:" + name
+	case Paragraph: // (BoxMarkText)
+		return "inquire:box:paragraph:" + name
 	}
 	return "inquire:box:" + name
 }

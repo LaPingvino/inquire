@@ -19,9 +19,14 @@ type Look struct {
 	Bold    *bool
 	Italic  *bool
 	Mono    bool
-	// Color and Background are RGB; nil: black, none
+	// Color and Background are RGB; nil: black, none. Background is
+	// drawn as a Box filled with it (its lines and the gaps between them
+	// one fill) when Box is not set.
 	Color      *canvas.Ink
 	Background *canvas.Ink
+	// Box is a frame drawn round the block's lines (box.go): its fill,
+	// borders, padding, rounded corners, a badge
+	Box *Box
 	Align      Align
 	// SpaceBefore and SpaceAfter are the gaps over and under the block,
 	// in points (nil: the default gap over it, none under it)
@@ -39,8 +44,9 @@ type Look struct {
 	// heading with a nil Look is kept with it)
 	KeepWithNext bool
 	// KeepTogether keeps the block (a paragraph, a group) on one page,
-	// when it fits on one
-	KeepTogether bool
+	// when it fits on one; KeepSoft: split without a word when it does
+	// not (a callout's own keep, not the document's)
+	KeepTogether, KeepSoft bool
 	// Widows and Orphans are the fewest lines of a paragraph left alone at
 	// a page's top and foot (0: 2; 1: no control)
 	Widows, Orphans int
@@ -285,6 +291,7 @@ func (p *pdfWriter) startPage() {
 	}
 	p.frame = 0
 	p.setFrame(p.frames[0])
+	p.right -= p.inR // (a box's right inset, the text in it going on)
 	p.pageFresh = true
 	if l.Under != nil {
 		p.place(l.Under(n))
@@ -309,6 +316,7 @@ func (p *pdfWriter) advance(asked bool) {
 	if p.frame+1 < len(p.frames) {
 		p.frame++
 		p.setFrame(p.frames[p.frame])
+		p.right -= p.inR
 		return
 	}
 	if !asked && p.doc.Layout.Overflow != nil {
@@ -380,6 +388,7 @@ func (p *pdfWriter) place(ps []Placed) {
 	saved := [6]float64{p.left, p.right, p.top, p.bottom, p.y, 0}
 	atTop, fixed, fresh := p.atTop, p.fixed, p.pageFresh
 	p.fixed = true
+	defer p.asideBoxes()()
 	// a page's furniture (a master's background, its fixed text, the
 	// page numbers): artifacts, not the document's text
 	was := p.tag.SetStruct(nil)
@@ -482,9 +491,6 @@ func lookedOver(base style, l *Look) style {
 	}
 	if l.Color != nil {
 		base.color = *l.Color
-	}
-	if l.Background != nil {
-		base.bg, base.hasBg = *l.Background, true
 	}
 	if l.LetterSpacing != nil {
 		base.track = *l.LetterSpacing

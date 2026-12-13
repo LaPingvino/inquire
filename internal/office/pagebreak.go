@@ -11,7 +11,7 @@ import (
 // View is b as a fresh ODT or DOCX writes it: margin notes as frames,
 // page breaks as the formats have them, frames on every page in the
 // header and footer.
-func View(b *bundle.Bundle) *bundle.Bundle { return RegionsOut(PageBreaksOut(MarginNotesOut(b))) }
+func View(b *bundle.Bundle) *bundle.Bundle { return CalloutsOut(RegionsOut(PageBreaksOut(MarginNotesOut(b)))) }
 
 // PageBreaksOut is b with each {.PageBreak} as a page break the office
 // formats know (b itself when it has none): a paragraph's or heading's

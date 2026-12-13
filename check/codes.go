@@ -17,12 +17,14 @@ const DiagramPrefix = "diagram."
 const (
 	CodeUnknownProperty   = "unknown_property"
 	CodeTableOnlyProperty = "table_only_property"
+	CodeBoxProperty       = "box_property"
 	CodeUnknownLayoutKey  = "unknown_layout_key"
 	CodePictureUnreadable = "picture_unreadable"
 	CodeSVGUnsupported    = "svg_unsupported"
 	CodeFontSubstituted   = "font_substituted"
 	CodeFontStandIn       = "font_stand_in"
 	CodeFontFace          = "font_face"
+	CodeGlyphMissing      = "glyph_missing"
 	CodeUnknownCheckCode  = "unknown_check_code"
 	CodeUnknownProfile    = "unknown_profile"
 	CodeCheckSetting      = "check_setting"
@@ -83,13 +85,16 @@ var Codes = func() map[string]CodeInfo {
 		{"overflow", Warning, "", "a slide's text or a fixed frame's text that does not fit"},
 		{"render_failed", Error, "", "the document could not be laid out"},
 		{CodeUnknownProperty, Warning, "", "a style property InQuire does not have: ignored (with the one meant)"},
-		{CodeTableOnlyProperty, Warning, "", "a table style's property (border, header-bold) on a paragraph or character style"},
+		{CodeTableOnlyProperty, Warning, "", "a property its style's family does not draw: header-bold off a table style, " +
+			"a box's border or badge on a character style"},
+		{CodeBoxProperty, Warning, "", "a box's property (a callout's: border, padding, badge) InQuire cannot read or draw as written"},
 		{CodeUnknownLayoutKey, Warning, "", "a layout.toml key InQuire does not have: ignored (with the one meant)"},
 		{CodePictureUnreadable, Warning, "", "a picture that cannot be drawn: a placeholder box prints instead"},
 		{CodeSVGUnsupported, Warning, "", "an SVG element or feature the PDF does not draw (named); the rest is drawn"},
 		{CodeFontSubstituted, Warning, "", "a font family the computer lacks: another family prints"},
 		{CodeFontStandIn, Info, "", "a family printed in its metric-compatible stand-in (Arial in Liberation Sans)"},
 		{CodeFontFace, Warning, "", "a weight or style of a family the computer lacks: another face of it prints"},
+		{CodeGlyphMissing, Warning, "", "a character no font has (or only a colour font): named, with its code point"},
 		{CodeKeepTooTall, Warning, "", "a block kept together (keep-together) that is taller than a page: it is split"},
 		{CodeFrameOnBlankPage, Warning, "", "a frame anchored to a page left blank (a break to a recto or verso, padding): not drawn"},
 		{CodeLayoutValue, Warning, "", "a layout.toml value its key does not take (number-format, openings, a part's start…): its default"},

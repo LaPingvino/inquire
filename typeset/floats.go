@@ -180,13 +180,13 @@ func (p *pdfWriter) rebanded() {
 	if at < 0 {
 		at = len(fs) - 1
 		p.frame = at
-		p.left, p.right, p.top, p.bottom = fs[at].X, fs[at].X+fs[at].W, fs[at].Y, fs[at].Y+fs[at].H
+		p.left, p.right, p.top, p.bottom = fs[at].X, fs[at].X+fs[at].W-p.inR, fs[at].Y, fs[at].Y+fs[at].H
 		p.y = p.bottom
 		return
 	}
 	f := fs[at]
 	p.frame = at
-	p.left, p.right, p.top, p.bottom = f.X, f.X+f.W, f.Y, f.Y+f.H
+	p.left, p.right, p.top, p.bottom = f.X, f.X+f.W-p.inR, f.Y, f.Y+f.H
 	if base[at] != cur || p.y < f.Y {
 		p.y, p.atTop = f.Y, true
 	}
@@ -514,6 +514,7 @@ func (p *pdfWriter) laidIn(bs []*Block, width float64) ([]footLine, float64) {
 	saved := [4]float64{p.left, p.right, p.top, p.bottom}
 	savedCollect, savedRefs, savedGap, savedFixed, savedY := p.collect, p.collected, p.gapNext, p.fixed, p.y
 	savedRow := p.lastRow
+	defer p.asideBoxes()()
 	p.left, p.right, p.lastRow = 0, width, nil
 	defer func() { p.lastRow = savedRow }()
 	p.collect, p.collected, p.gapNext, p.fixed = &lines, &refs, 0, true
