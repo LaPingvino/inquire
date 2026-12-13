@@ -248,16 +248,14 @@ func styleOutcome(d *render.Diagram, name string) (bool, string) {
 	var failed []string
 	held := 0
 	for _, a := range sh.Sheet.Asserts {
-		for _, o := range d.Drawn.Result.Assertions {
-			if o.Source != a {
-				continue
-			}
-			if o.OK {
-				held++
-			} else {
-				failed = append(failed, a+": "+outcomeDetail(false, o.Problems))
-			}
-			break
+		i := slices.IndexFunc(d.Drawn.Result.Assertions, func(o iwcheck.Outcome) bool { return o.Source == a })
+		switch {
+		case i < 0:
+			failed = append(failed, a+": not checked")
+		case d.Drawn.Result.Assertions[i].OK:
+			held++
+		default:
+			failed = append(failed, a+": "+outcomeDetail(false, d.Drawn.Result.Assertions[i].Problems))
 		}
 	}
 	if len(failed) > 0 {

@@ -105,10 +105,14 @@ InqWire (`Options.Style`, with `Options.Lookup` over the bundle's files).
   or YAML, the Markdown twin's front matter, office files' custom properties).
 - **The sheet's fit is the block's default.** A sheet's `[style.fit] fit` (`width`, `frame`,
   `content`) is used when the block names no `fit=`; a block's own `fit=` always wins. InqWire
-  is handed the sheet without its fit, so it never overrides the frame InQuire settles. The
+  is handed the sheet without its fit, so it never overrides the frame InQuire settles (a
+  sheet's `fit = "height"`, which InQuire's blocks do not have, counts as none: `width`). The
   sheet's other fitting words (`shrink`, `grow`, `min-type`, `max-type`, `aspect`, `reflow`,
   `give`) are InqWire's to apply; the block's attributes win over them (`min-type=`, `give=`,
   `margin=`, `reflow=`).
+- **Faces.** A sheet that names the drawing's face (`font-family` in its `"*"` or `drawing`
+  rule: `technical`'s DejaVu Sans) prints in it; any other prints in the document's face, as a
+  diagram with no sheet does. The face is still measured as the PDF prints it.
 - **Files.** A sheet file and every file its `extends` names (each by its name from the
   bundle's top, as InqWire's `style.FSLookup` reads it) travel with the document like spec
   files: in a bundle folder, beside a single `.dj` or `.md` (read and written with it), as
@@ -118,8 +122,10 @@ InqWire (`Options.Style`, with `Options.Lookup` over the bundle's files).
   diagram-style` for the house sheet); a name InqWire does not ship is `diagram_style`, naming
   the shipped sheets; a sheet that does not read is `diagram_style` with its place
   (`styles/guide.toml, at rule.station.marker: wants one of …`). The diagram is then drawn
-  without the sheet, and its fit note says so. The house sheet's error is said once, at `meta
-  diagram-style`, not for every diagram.
+  without any sheet (not in the next one down the order: InqWire is handed its plain defaults,
+  so a broken `style=` never falls back to the spec's own unsaid), and its fit note says so.
+  The house sheet's error is said once, at `meta diagram-style`, not for every diagram. A DOT
+  spec's own sheet file that is missing is said at the block (`missing_asset`).
 - **Said.** The fit note ends with the sheet and where it came from: `style: pocket-guide
   (the document's)`, `style: technical (style=)`, `style: schematic (its spec's)`. The sheet's
   assertions are checked on every drawing; one that fails is `diagram.assert_failed` with its
@@ -142,7 +148,7 @@ every name left out by name), the frame's changes, and how the document placed i
 
 ```
 info diagram.fit #flow: page, 451.28 × 285.64 pt, scale 0.86, type 12 pt, prints 151.65 × 285.64 pt, held at its max-type: nothing had to give; frame: 451.28 pt wide, as given; placed: fitted exactly (page 2)
-info diagram.fit #chain: pocket, 240 × 300.73 pt, scale 0.71, type 10 pt, prints 46.57 × 300.73 pt, held at its max-type: nothing had to give; frame: 240 pt wide, as given; placed: moved to page 2 (79.35 pt were left on page 1); it needs 35 × 212.91 pt with nothing given (7 pt type)
+info diagram.fit #chain: pocket, 240 × 300.73 pt, scale 0.71, type 10 pt, prints 46.57 × 300.73 pt, held at its max-type: nothing had to give; frame: 240 pt wide, as given; placed: moved to page 2 (79.35 pt were left on page 1)
 info diagram.fit #grow: pocket, 150 × 138.61 pt, scale 0.5, type 7 pt, prints 35 × 138.61 pt: nothing had to give; frame: 194.59 pt tall at 150 pt wide, its column holds 138.61 pt: fitted to 150 × 138.61 pt; placed: frame grown from 150 × 46 to 150 × 138.61 pt within its page (page 1); it needs 35 × 138.61 pt with nothing given (7 pt type)
 ```
 
@@ -164,7 +170,9 @@ after each give step. Then, in this order:
    at its page's edge).
 2. **Fitted to what is left.** In the flow, a drawing taller than what is left of the page whose
    nothing-given need still fits there is drawn for what is left (smaller, nothing given),
-   so the page is not left half empty: `fitted to the N pt left on its page`.
+   so the page is not left half empty: `fitted to the N pt left on its page`. It is drawn for
+   what is left first, and InqWire asked what it needs only when that drawing gives nothing
+   and fits: a drawing costs one layout, an answer a ladder of them.
 3. **A frame grows within its page.** A frame of a fixed height (anchored to the page or to a
    paragraph) holding a diagram that would give way grows, right and down from where it is
    placed (as wide or tall as the area when aligned by `hpos`/`vpos`), toward what the diagram
@@ -180,7 +188,10 @@ after each give step. Then, in this order:
 5. **Gives way.** Only in the room settled does the diagram give, by its `give` order, as
    InqWire's report says.
 
-Each placement that asked InqWire adds `it needs W × H pt with nothing given (T pt type)`.
+Each placement that asked InqWire adds `it needs W × H pt with nothing given (T pt type)`:
+one fitted to what was left, a frame grown, and a diagram that gives way where nothing more can
+be given (moved there or not). A diagram moved on that gives nothing where it lands is not
+asked (it needs nothing more than it got), so its note ends with where it moved.
 
 - **Pages counted as check counts them**: from 1, a title page not counted.
 - **Fixed boxes.** `fit=frame` is the author's box: it is never grown, and is moved on like a
@@ -188,7 +199,8 @@ Each placement that asked InqWire adds `it needs W × H pt with nothing given (T
   size: a frame grows toward it, the flow moves it when it does not fit.
 - **Bounded.** One move at most (none from a column's top, where nothing more can be given),
   one growth of a frame (settled once, from its own size); each `Ask` is cached per block and
-  column width within a render, each drawing per room. The PDF is laid out several times: each
+  column width within a render, each drawing per room, and made only when its answer is
+  used (below, "Cost"). The PDF is laid out several times: each
   laying out settles afresh and keeps its own placement, never on a drawing shared between
   them, so the last laying out's placement is the one said.
 - **Pages, not frames of pages.** "The next page" is the next column or page of the same shape:

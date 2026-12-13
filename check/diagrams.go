@@ -59,8 +59,15 @@ func DiagramProblems(d *diagram.Drawn, addr string) []Problem {
 			Message: "not drawn: " + strings.Join(strings.Fields(d.Err.Error()), " ")}}
 	}
 	var ps []Problem
-	if sh := d.Sheet; sh.Err != nil && sh.From != diagram.SheetDoc && !errors.Is(sh.Err, diagram.ErrNoFile) {
-		// (the house sheet's is said once, by Run)
+	var missing *diagram.NoFileError
+	switch sh := d.Sheet; {
+	case sh.Err == nil, sh.From == diagram.SheetDoc: // (the house sheet's is said once, by Run)
+	case errors.As(sh.Err, &missing):
+		if !sh.Listed { // (else Run says it, with the bundle's files)
+			ps = append(ps, Problem{Severity: Error, Code: "missing_asset", Address: addr,
+				Message: "diagram style sheet " + missing.Name + " is not in the bundle"})
+		}
+	default:
 		ps = append(ps, Problem{Severity: Error, Code: CodeDiagramStyle, Address: addr,
 			Message: "style " + sh.Name + " (" + sh.From + "), drawn without it: " + diagram.SheetMessage(sh.Err)})
 	}

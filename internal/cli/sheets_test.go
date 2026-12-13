@@ -39,7 +39,8 @@ func TestDiagramSheets(t *testing.T) {
 		"``` dot {#flow style=technical}\ndigraph { a -> b }\n```\n\n"+
 		"``` dot {#gone style=styles/none.toml}\ndigraph { a -> b }\n```\n\n"+
 		"``` dot {#odd style=pocket}\ndigraph { a -> b }\n```\n\n"+
-		"``` dot {#strict style=styles/strict.toml}\ndigraph { a -> b }\n```\n")
+		"``` dot {#strict style=styles/strict.toml}\ndigraph { a -> b }\n```\n\n"+
+		"``` dot {#dotown}\ndigraph { style=\"styles/gone.toml\"; a -> b }\n```\n")
 	out, _, _ := run(t, "", "check", doc)
 	for _, want := range []string{
 		"style: styles/house.toml (the document's)",
@@ -47,6 +48,7 @@ func TestDiagramSheets(t *testing.T) {
 		"error missing_asset #gone: diagram style sheet styles/none.toml is not in the bundle",
 		"error diagram_style #odd: style pocket (style=), drawn without it: unknown style sheet \"pocket\" (shipped: ",
 		"error diagram.assert_failed #strict: ", // a sheet's assertion, with its places
+		"error missing_asset #dotown: diagram style sheet styles/gone.toml is not in the bundle",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in\n%s", want, out)

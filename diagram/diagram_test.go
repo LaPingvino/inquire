@@ -181,12 +181,14 @@ func TestSettle(t *testing.T) {
 	if s.Drawn == nil || !strings.Contains(s.Drawn.FitNote(), "placed: fitted exactly (page 3)") {
 		t.Fatalf("room enough: %+v", s)
 	}
-	// too little left: moves; asked again there, it says so
+	// too little left: moves; asked again there, it says so (and,
+	// giving nothing there, is not asked what it needs: an Ask is a
+	// ladder of drawings)
 	if s = settle(b, Offer{Room: Room{W: 240, H: 40}, Fresh: 600, Page: 3}); !s.Next {
 		t.Fatalf("40 pt left: %+v", s)
 	}
 	s = settle(b, Offer{Room: Room{W: 240, H: 600}, Page: 4, From: 3, Left: 40})
-	if s.Drawn == nil || !strings.Contains(s.Drawn.FitNote(), "placed: moved to page 4 (40 pt were left on page 3); it needs ") {
+	if s.Drawn == nil || !strings.HasSuffix(s.Drawn.FitNote(), "placed: moved to page 4 (40 pt were left on page 3)") {
 		t.Fatalf("moved: %+v", s.Drawn.FitNote())
 	}
 	// in a frame that may grow: it asks for what it needs

@@ -251,9 +251,9 @@ func (c *Cache) ask(ctx context.Context, key, b *model.Block, doc Doc, w float64
 
 // Ahead starts, once a cache, what the laying out of a document's flow
 // will most likely ask of its maps (docs/DIAGRAMS.md, "Cost"): each map
-// block's drawing for a fresh column (room) and, with needs, what it
-// needs of the column's width, in the document's order, on up to
-// workers goroutines (0 or 1: none). Each is what Draw and Ask would make when asked, so
+// block's drawing for a fresh column (room) and, with needs, for one
+// that gives way there, what it needs of the column's width; in the
+// document's order, on up to workers goroutines (0 or 1: none). Each is what Draw and Ask would make when asked, so
 // the outcome is the same, sooner. DOT diagrams are left to be drawn
 // when asked: Graphviz takes one at a time anyway. Stop ends what has
 // not begun.
@@ -283,13 +283,14 @@ func (c *Cache) Ahead(ctx context.Context, blocks []*model.Block, doc Doc, room 
 		}
 	}
 	var jobs []func()
-	for _, m := range todo { // the drawings first: the laying out asks for them first
-		jobs = append(jobs, func() { c.draw(ctx, m.key, m.b, doc, room) })
-	}
 	for _, m := range todo {
-		if needs {
-			jobs = append(jobs, func() { _, _ = c.ask(ctx, m.key, m.b, doc, room.W) })
-		}
+		// a map that gives in a fresh column is asked what it needs
+		// there (Settle asks that of every diagram that gives)
+		jobs = append(jobs, func() {
+			if d := c.draw(ctx, m.key, m.b, doc, room); needs && d.Err == nil && !d.given() {
+				_, _ = c.ask(ctx, m.key, m.b, doc, room.W)
+			}
+		})
 	}
 	queue := make(chan func())
 	go func() {
@@ -391,7 +392,7 @@ func Settle(ctx context.Context, c *Cache, b *model.Block, doc Doc, o Offer) Set
 	case o.Grown != (Room{}):
 		p.Need = st.need(o.Grown.W) // (asked of the frame's width before it grew)
 		p.Limit = p.Need != nil && !fits(*p.Need, o.Room)
-	case o.From > 0 || d.Err == nil && !d.given(): // moved, or giving where nothing more can be given
+	case d.Err == nil && !d.given(): // giving where nothing more can be given (moved here or not)
 		p.Need = st.need(o.Room.W)
 	}
 	return st.place(d, p)
@@ -461,10 +462,12 @@ func (st settler) flow(set Settings) Settled {
 		return st.place(d, p)
 	}
 	if set.Fit == FitWidth {
-		if n := st.need(o.Room.W); n != nil && fits(*n, o.Room) {
-			// what InqWire promised, held to: drawn there it must give
-			// nothing and fit, else the document gives more room
-			if l := st.draw(o.Room); l.Err == nil && l.given() && l.H <= o.Room.H+0.01 {
+		// drawn there it must give nothing and fit, and InqWire must say
+		// it needs no more than that with nothing given; the drawing is
+		// asked first, as it costs a drawing and the answer a ladder of
+		// them
+		if l := st.draw(o.Room); l.Err == nil && l.given() && l.H <= o.Room.H+0.01 {
+			if n := st.need(o.Room.W); n != nil && fits(*n, o.Room) {
 				return st.place(l, Placement{Need: n, FittedLeft: true})
 			}
 		}

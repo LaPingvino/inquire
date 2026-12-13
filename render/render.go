@@ -204,12 +204,12 @@ type Page struct {
 // PDF writes the document as a PDF.
 func PDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
 	b = biblio.View(b, biblio.Resolve, false) // citations, sources, lang (a copy, if any)
-	if b.Meta.Slides() && Slides != nil {
-		return Slides(b, w, o)
-	}
 	if o.diagrams == nil {
 		o.diagrams = &diagram.Cache{}
 		defer o.diagrams.Stop() // what it drew ahead and no laying out asked for is not begun
+	}
+	if b.Meta.Slides() && Slides != nil {
+		return Slides(b, w, o)
 	}
 	r := &renderer{b: b, o: o}
 	doc := r.document()

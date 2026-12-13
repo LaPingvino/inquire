@@ -293,6 +293,11 @@ func prepare(ctx context.Context, b *model.Block, doc Doc) (*plan, error) {
 	}
 	p.opt = options(p.src, p.set, doc)
 	p.opt.Style = p.sheet.forInqWire()
+	if p.sheet.setsFont() {
+		// the sheet names the face: it wins over the document's (still
+		// the measurer's for text that names none)
+		p.opt.Family = ""
+	}
 	p.opt.Lookup = lookup(doc.Files, nil)
 	return p, nil
 }

@@ -105,6 +105,9 @@ func TestSheetFit(t *testing.T) {
 	if d.Target.Width != 300 || d.Target.Height != 200 {
 		t.Errorf("target %+v, want the 300 × 200 pt box", d.Target)
 	}
+	if f := d.Result.Fit; f == nil || f.Width != 300 || f.Height != 200 {
+		t.Errorf("InqWire fitted %+v, want the 300 × 200 pt box", f)
+	}
 }
 
 // Sheet files come from the bundle, their extends chain too, and travel
@@ -144,6 +147,43 @@ func TestSheetFilesKept(t *testing.T) {
 	}
 	if got := bd.DiagramFiles(func(n string) ([]byte, bool) { data, ok := bd.Files[n]; return data, ok }); len(got) != 3 {
 		t.Errorf("the restored document names %q", got)
+	}
+}
+
+// A spec's own sheet that cannot be used, and a block's that cannot be
+// used over a spec's that can, leave the diagram drawn in none (InqWire
+// does not look for the spec's own then); a DOT spec's own sheet file
+// that is missing is the block's to say (the bundle does not follow
+// it).
+func TestSheetErrorsNoFallback(t *testing.T) {
+	ctx := context.Background()
+	harbour := string(fixture(t, "harbour.toml"))
+	withOwn := func(name string) string { return strings.Replace(harbour, "[map]\n", "[map]\nstyle = \""+name+"\"\n", 1) }
+	for _, c := range []struct {
+		name string
+		b    *model.Block
+	}{
+		{"own unknown", mapBlock(withOwn("nope"))},
+		{"own missing", mapBlock(withOwn("gone.toml"))},
+		{"dot own missing", dotBlock("digraph { style=\"gone.toml\"; a -> b }")},
+		{"block bad over own good", mapBlock(withOwn("schematic"), kv("style", "nope"))},
+	} {
+		d := Draw(ctx, c.b, Doc{}, Room{W: 300, H: 600})
+		if d.Err != nil || d.Result == nil {
+			t.Errorf("%s: not drawn: %v", c.name, d.Err)
+			continue
+		}
+		if d.Sheet.Err == nil {
+			t.Errorf("%s: no sheet error", c.name)
+		}
+		for _, src := range assertSources(d) {
+			if strings.HasPrefix(src, "angles-in") {
+				t.Errorf("%s: drawn in the spec's sheet after all", c.name)
+			}
+		}
+		if want := c.name != "dot own missing"; d.Sheet.Listed != want {
+			t.Errorf("%s: listed %v", c.name, d.Sheet.Listed)
+		}
 	}
 }
 
@@ -189,5 +229,20 @@ func TestSheetErrors(t *testing.T) {
 		if !strings.Contains(d.FitNote(), "not used") {
 			t.Errorf("%s: the fit note does not say it: %s", c.style, d.FitNote())
 		}
+	}
+}
+
+// A sheet that names the drawing's face prints in it; one that does not
+// prints in the document's.
+func TestSheetFont(t *testing.T) {
+	ctx := context.Background()
+	doc := Doc{Family: "House Face, serif"}
+	d := Draw(ctx, dotBlock("digraph { a -> b }", kv("style", "technical")), doc, Room{W: 300, H: 300})
+	if d.Err != nil || !strings.Contains(string(d.SVG), "DejaVu Sans") || strings.Contains(string(d.SVG), "House Face") {
+		t.Errorf("technical: not in its own face (%v)", d.Err)
+	}
+	d = Draw(ctx, dotBlock("digraph { a -> b }", kv("style", "pocket-guide")), doc, Room{W: 300, H: 300})
+	if d.Err != nil || !strings.Contains(string(d.SVG), "House Face") {
+		t.Errorf("pocket-guide: not in the document's face (%v)", d.Err)
 	}
 }

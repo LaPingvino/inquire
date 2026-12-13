@@ -3,7 +3,6 @@ package diagram
 import (
 	"context"
 	"errors"
-	"fmt"
 	"path"
 	"strings"
 	"sync"
@@ -44,6 +43,10 @@ type Sheet struct {
 	Name, From string
 	Sheet      *iwstyle.Sheet
 	Err        error
+	// Listed: the bundle follows its files (bundle.DiagramFiles), so
+	// check.Run says one that is missing; false for a DOT spec's own
+	// sheet, whose name takes Graphviz to read
+	Listed bool
 	// files are the sheet files read for it (the file and those it
 	// extends), by name
 	files map[string][]byte
@@ -62,7 +65,7 @@ func lookup(files map[string][]byte, got map[string][]byte) iwstyle.Lookup {
 		name = path.Clean(name)
 		data, ok := files[name]
 		if !ok {
-			return nil, fmt.Errorf("%s: %w", name, ErrNoFile)
+			return nil, &NoFileError{name}
 		}
 		if got != nil {
 			got[name] = data
@@ -71,11 +74,29 @@ func lookup(files map[string][]byte, got map[string][]byte) iwstyle.Lookup {
 	}
 }
 
+// NoFileError is a file a diagram names that the bundle lacks; it is
+// ErrNoFile.
+type NoFileError struct{ Name string }
+
+func (e *NoFileError) Error() string { return e.Name + ": " + ErrNoFile.Error() }
+func (e *NoFileError) Unwrap() error { return ErrNoFile }
+
+// base is the sheet a diagram is drawn in when the one chosen for it
+// cannot be used: InqWire's own defaults (shipped "base"), handed to
+// InqWire so that it does not look for the spec's own instead.
+var base = func() *iwstyle.Sheet {
+	sh, err := iwstyle.Resolve("base", nil)
+	if err != nil {
+		panic("inqwire ships no base sheet: " + err.Error())
+	}
+	return sh
+}()
+
 // ResolveSheet resolves a sheet by its name among files: a shipped
 // sheet's name, or a .toml file and the files it extends. The files read
 // are kept for the drawing's SVG (Embed).
 func ResolveSheet(name, from string, files map[string][]byte) Sheet {
-	s := Sheet{Name: strings.TrimSpace(name), From: from, files: map[string][]byte{}}
+	s := Sheet{Name: strings.TrimSpace(name), From: from, Listed: true, files: map[string][]byte{}}
 	if s.Name == "" {
 		return Sheet{}
 	}
@@ -92,7 +113,9 @@ func sheetOf(ctx context.Context, b *model.Block, src Source, doc Doc) Sheet {
 		return ResolveSheet(name, SheetBlock, doc.Files)
 	}
 	if name := specSheet(ctx, src); name != "" {
-		return ResolveSheet(name, SheetSpec, doc.Files)
+		s := ResolveSheet(name, SheetSpec, doc.Files)
+		s.Listed = src.Lang == model.DiagramInqWire
+		return s
 	}
 	return ResolveSheet(doc.Style, SheetDoc, doc.Files)
 }
@@ -117,14 +140,33 @@ func specSheet(ctx context.Context, src Source) string {
 
 // forInqWire is the sheet as InqWire is handed it: without its fit,
 // which InQuire has read as the block's default (InqWire would apply it
-// over the block's own fit=); nil for none.
+// over the block's own fit=); base for one that cannot be used; nil for
+// none.
 func (s Sheet) forInqWire() *iwstyle.Sheet {
-	if s.Sheet == nil {
+	if s.Name == "" {
 		return nil
+	}
+	if s.Sheet == nil {
+		return base
 	}
 	cp := *s.Sheet
 	cp.Fit.Fit = ""
 	return &cp
+}
+
+// setsFont reports whether the sheet names the drawing's face: a
+// font-family for every element ("*") or the drawing.
+func (s Sheet) setsFont() bool {
+	if s.Sheet == nil {
+		return false
+	}
+	for _, r := range s.Sheet.Rules {
+		sel := r.Selector
+		if _, ok := r.Props["font-family"]; ok && (sel.Type == "" || sel.Type == "drawing") && len(sel.Classes) == 0 && sel.ID == "" {
+			return true
+		}
+	}
+	return false
 }
 
 // String says the sheet for the fit note: "pocket-guide (the
