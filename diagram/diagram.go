@@ -228,31 +228,7 @@ func Draw(ctx context.Context, b *model.Block, files map[string][]byte, fonts Fo
 	if set.MinType > 0 {
 		opt.Knobs = map[string]float64{scene.KnobMinType: set.MinType}
 	}
-	w := room.W
-	if set.Width != "" && room.W > 0 {
-		asked, _ := widthOf(set.Width, room.W)
-		if asked > room.W+0.5 {
-			d.Frame = append(d.Frame, fmt.Sprintf("asked %s pt wide, its column is %s pt: set at the column's width", num(asked), num(room.W)))
-		} else {
-			w = asked
-			d.Frame = append(d.Frame, fmt.Sprintf("width %s: %s pt of its column's %s pt", set.Width, num(w), num(room.W)))
-		}
-	}
-	switch set.Fit {
-	case FitWidth:
-		d.Target = scene.Target{Width: w, Height: set.Height, Class: set.Class}
-	case FitFrame:
-		h := set.Height
-		if h <= 0 {
-			h = room.H
-		}
-		d.Target = scene.Target{Width: w, Height: h, Class: set.Class}
-	case FitContent:
-		d.Target = scene.Target{Class: set.Class}
-		if set.Class == "" {
-			d.Target = scene.Target{}
-		}
-	}
+	w := d.target(set, room)
 	draw := func(t scene.Target) error {
 		opt.Target = t
 		r, err := inqwire.Draw(ctx, src.Data, opt)
@@ -295,6 +271,34 @@ func Draw(ctx context.Context, b *model.Block, files map[string][]byte, fonts Fo
 	}
 	d.SVG = Embed(d.SVG, b, src)
 	return d
+}
+
+// target is the box InqWire is asked to fit (Drawn.Target) for the
+// settings and the room, the frame's changes said; and the width.
+func (d *Drawn) target(set Settings, room Room) float64 {
+	w := room.W
+	if set.Width != "" && room.W > 0 {
+		asked, _ := widthOf(set.Width, room.W)
+		if asked > room.W+0.5 {
+			d.Frame = append(d.Frame, fmt.Sprintf("asked %s pt wide, its column is %s pt: set at the column's width", num(asked), num(room.W)))
+		} else {
+			w = asked
+			d.Frame = append(d.Frame, fmt.Sprintf("width %s: %s pt of its column's %s pt", set.Width, num(w), num(room.W)))
+		}
+	}
+	switch set.Fit {
+	case FitWidth:
+		d.Target = scene.Target{Width: w, Height: set.Height, Class: set.Class}
+	case FitFrame:
+		h := set.Height
+		if h <= 0 {
+			h = room.H
+		}
+		d.Target = scene.Target{Width: w, Height: h, Class: set.Class}
+	case FitContent:
+		d.Target = scene.Target{Class: set.Class}
+	}
+	return w
 }
 
 // render draws the result as an SVG at its printed size, no larger

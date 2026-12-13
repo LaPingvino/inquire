@@ -91,7 +91,8 @@ func (mw *mdWriter) blocks(bs []*model.Block) string {
 			c.Attr.Set("dash-columns", bl.Attr.Get("columns")) // (for table: taken off again)
 			bl = &c
 		}
-		if mw.opt.Twin && !onlyDashes(bl.Attr) && bl.Kind != model.Heading && bl.Kind != model.Raw && bl.Kind != model.Div && bl.Kind != model.Diagram {
+		if mw.opt.Twin && !onlyDashes(bl.Attr) && bl.Kind != model.Heading && bl.Kind != model.Raw && bl.Kind != model.Div &&
+			bl.Kind != model.Diagram {
 			attr = bl.Attr.String() + "\n" // on the line over the block, as in Djot
 			if bl.Kind == model.List && bl.Ordered && bl.Start > 1 {
 				attr += "\n" // a list from 2 on cannot interrupt the line's paragraph

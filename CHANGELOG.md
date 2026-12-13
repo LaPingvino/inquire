@@ -5,6 +5,51 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+### Added
+
+- Diagram blocks, drawn by InQuire with InqWire (docs/DIAGRAMS.md):
+  ```` ``` inqwire ```` (InqWire's map language) and ```` ``` dot ````
+  (Graphviz DOT) fenced blocks with their attributes on the fence line,
+  and `::: diagram {spec=maps/mts.toml}` for a spec in a file of the
+  bundle. One block in the model (`model.Diagram`), each form kept
+  through `.dj`, the Markdown twin and `.inqs`. Attributes: `caption`,
+  `width` (a share of the column or a length), `height`, `fit`
+  (`width`, `frame`, `content`), `size` (`pocket`, `page`, `poster`),
+  `give`, `min-type`. ```` ``` dot {.listing} ```` stays a code block.
+- The PDF and `render --png` draw a diagram as vectors, laid out for its
+  column (or frame, or slide body) and measured in the faces that print
+  it (`metafile.TextMeasurer`, the SVG reader's lookup and widths): the
+  document's text face unless the spec names a font, embedded and
+  subset; halos as 0.17's map labels.
+- `check` says what InqWire finds in each diagram at its address, under
+  InqWire's codes behind `diagram.` (`diagram.label_overlap`,
+  `diagram.assert_failed`…, docs/CHECKS.md), and how each was fitted
+  (`diagram.fit`), success included: size class, box, scale, type size,
+  what gave way, the names left out, the printed size and the frame's
+  changes; `diagram.fit_floor` is a warning. `diagram_unreadable` (error)
+  is a spec that does not read; a missing spec file is `missing_asset`.
+- `inquire test` takes `[[diagram]]` tables: the spec's own assertions
+  and extra ones (run on the drawing as laid out), labels placed, names
+  dropped, problem codes there or not, size class, type size, legend
+  entries, and nodes, labels, edges, groups and lines asked by id or
+  text (docs/CHECKS.md). testdata/diagrams is a worked example.
+- Other formats get each diagram as an SVG picture of it (a PNG where
+  the format needs one), the spec kept in the SVG's metadata: ODT, DOCX,
+  HTML, EPUB, FB2, ODP, PPTX, SILE, Scribus, XLIFF and Beamer read it
+  back as the diagram block; RTF, Word 97, LaTeX and plain text say that
+  the spec is lost.
+
+### Changed
+
+- A ```` ``` dot ```` code block is a diagram now (`{.listing}` keeps it
+  code).
+- InQuire requires InqWire (its Graphviz engine, `gv`, too: pure Go,
+  Graphviz compiled to WebAssembly run by wazero). The binary grows by
+  about 7.8 MB (47.7 → 55.5 MB on linux/amd64), 6.4 MB of it Graphviz.
+  InqWire is required at its main pseudo-version
+  (v0.2.2-0.20261213012426-908dff0d4329): **bump it to InqWire's
+  release tag when it is out.**
+
 ## [0.18.0] - 2026-12-12
 
 ### Fixed

@@ -231,7 +231,8 @@ const (
 // LastKind is the last kind of block.
 const LastKind = Diagram
 
-var kindNames = [...]string{"para", "heading", "list", "item", "quote", "code", "table", "break", "div", "raw", "footnote", "pause", "diagram"}
+var kindNames = [...]string{"para", "heading", "list", "item", "quote", "code", "table", "break", "div", "raw", "footnote", "pause",
+	"diagram"}
 
 func (k Kind) String() string {
 	if int(k) < len(kindNames) {

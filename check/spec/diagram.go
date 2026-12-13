@@ -141,6 +141,33 @@ func diagramOutcomes(res *render.Result, q Diagram) []Outcome {
 	for _, o := range r.Assert(q.Asserts...) {
 		say("assert "+o.Source, o.OK, "%s", outcomeDetail(o.OK, o.Problems))
 	}
+	out = append(out, diagramCounts(name, d, q)...)
+	for _, nq := range q.Node {
+		out = append(out, nodeOutcome(name, r, nq))
+	}
+	for _, lq := range q.Label {
+		out = append(out, labelOutcome(name, r, lq))
+	}
+	for _, eq := range q.Edge {
+		out = append(out, edgeOutcome(name, r, eq))
+	}
+	for _, gq := range q.Group {
+		out = append(out, groupOutcome(name, r, gq))
+	}
+	for _, lq := range q.Line {
+		out = append(out, lineOutcome(name, r, lq))
+	}
+	return out
+}
+
+// diagramCounts are a [[diagram]] table's outcomes on the whole drawing:
+// labels placed, names dropped, problem codes, size, type, legend.
+func diagramCounts(name string, d *render.Diagram, q Diagram) []Outcome {
+	r := d.Drawn.Result
+	var out []Outcome
+	say := func(what string, ok bool, detail string, args ...any) {
+		out = append(out, Outcome{Name: name + ": " + what, OK: ok, Detail: fmt.Sprintf(detail, args...)})
+	}
 	if q.LabelsPlaced != nil {
 		placed, missing := 0, []string{}
 		for _, l := range r.Labels {
@@ -192,21 +219,6 @@ func diagramOutcomes(res *render.Result, q Diagram) []Outcome {
 			got = append(got, e.Text)
 		}
 		say("legend "+strings.Join(q.Legend, ", "), slices.Equal(got, q.Legend), "legend: %s", strings.Join(got, ", "))
-	}
-	for _, nq := range q.Node {
-		out = append(out, nodeOutcome(name, r, nq))
-	}
-	for _, lq := range q.Label {
-		out = append(out, labelOutcome(name, r, lq))
-	}
-	for _, eq := range q.Edge {
-		out = append(out, edgeOutcome(name, r, eq))
-	}
-	for _, gq := range q.Group {
-		out = append(out, groupOutcome(name, r, gq))
-	}
-	for _, lq := range q.Line {
-		out = append(out, lineOutcome(name, r, lq))
 	}
 	return out
 }
