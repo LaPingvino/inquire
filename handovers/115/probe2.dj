@@ -1,0 +1,42 @@
++++
+[meta]
+title="p2"
+kind="document"
+[layout.page]
+paper="360pt×576pt"
+margins="30pt 22pt 40pt 28pt"
+[styles.paragraph.Normal]
+font="PT Serif"
+size="9.3pt"
+leading=1.4
+[styles.paragraph.Pill]
+font="Jost"
+size="18pt"
+weight=600
+bold=false
+color="#FFFFFF"
+background="#007A33"
+padding="6pt 12pt"
+radius="10pt"
+[styles.table.Tinted]
+background="#DDE8F0"
++++
+
+::: toc
+:::
+
+{.Pill}
+# Lisbon hubs
+
+Body text under a pill heading, with a missing-glyph character in
+running text: 💡 should print as a visible box, not blank.
+
+{.Tinted}
+| Head A | Head B |
+|---|---|
+| cell one | cell two |
+
+{.Pill}
+# Porto hubs
+
+More body text so the contents has two pill entries to list.
