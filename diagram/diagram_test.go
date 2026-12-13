@@ -420,3 +420,18 @@ func TestAheadStopRedraws(t *testing.T) {
 		}
 	}
 }
+
+// fit=content keeps its size class: a pocket drawing at its own size
+// prints smaller type than a poster one.
+func TestDrawContentClass(t *testing.T) {
+	font := func(class string) float64 {
+		d := Draw(context.Background(), dotBlock("digraph { a -> b }", kv("fit", "content"), kv("size", class)), Doc{}, Room{W: 2000, H: 3000})
+		if d.Err != nil {
+			t.Fatal(d.Err)
+		}
+		return d.Result.Size.Font
+	}
+	if p, q := font("pocket"), font("poster"); p >= q {
+		t.Errorf("type %v pt at pocket, %v pt at poster", p, q)
+	}
+}

@@ -297,6 +297,12 @@ func prepare(ctx context.Context, b *model.Block, doc Doc) (*plan, error) {
 	// the column's width; InqWire is told it, the block's winning
 	p.set.Fit = cmp(set.Fit, fit, FitWidth)
 	p.opt.Fit = p.set.Fit
+	if p.set.Fit == FitContent && p.set.Class != "" {
+		// InqWire 0.7's content fit drops the target's size class with
+		// its box; its own size in its class is the zero box (Target:
+		// the class alone) taken as given
+		p.opt.Fit = FitFrame
+	}
 	p.opt.Knobs = p.set.knobs(p.set.own())
 	if p.sheet.setsFont() {
 		// the sheet names the face: it wins over the document's (still
