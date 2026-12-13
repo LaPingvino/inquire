@@ -3,6 +3,14 @@
 Newest first. Each entry is a directory in this folder, identical to
 the `inquire-findings-<version>.zip` given to Joop at the time.
 
+- `107/` — 2026-12-13. InQuire 0.20.1 probe (InqWire 0.4.1:
+  own-size diagram's fit report/fit_floor now InqWire's).
+  Check output byte-identical to 0.20.0 on the 106 MTS spec
+  in four variants (moved, own-size under a 12pt floor,
+  shrunk room, size=page); 106 findings 1-2 still open —
+  min-type is not yet a hard floor, or the fit note should
+  say it is shrink-only. Planner 76pp / Iqán 164pp / guide
+  EN 50pp text-identical under both binaries, nothing rebuilt.
 - `106/` — 2026-12-13. InQuire 0.19.0+0.20.0 probe: diagram
   blocks (spec file + inline DOT) draw as vectors, fit always
   reported, `[[diagram]]` tests pass, dj↔md byte-identical,
