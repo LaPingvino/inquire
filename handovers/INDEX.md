@@ -3,6 +3,13 @@
 Newest first. Each entry is a directory in this folder, identical to
 the `inquire-findings-<version>.zip` given to Joop at the time.
 
+- `110/` — 2026-12-13. Curvy-map finding: InqWire flowline
+  centre enlargement tuned octilinear, lines bend around
+  centre instead of centre given room. Lisbon
+  suburban+ferries spec + render + hand baseline included;
+  centre cramped, label collisions, edge-through-label.
+  Fixture proposal: centre spacing vs hand baseline,
+  judged whole set, not tuned to one map.
 - `109/` — 2026-12-13. InQuire 0.23.0 probe (InqWire 0.9.0
   pocket round + 0.8.0 reduce). 108 small things fixed
   ("1 name finds", Corroios node_clipped gone). Height cap
