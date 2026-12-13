@@ -777,7 +777,7 @@ func (w *writer) cellPara(tb *model.Block, r, c int) string {
 	}
 	p := w.sheet.Resolve(style.Table, st)
 	text := style.TableText(p) // the table style's text (Word's table styles carry it; ODF's do not)
-	if r == 0 && tb.Header && p.HeaderBold != nil && *p.HeaderBold {
+	if r == 0 && tb.Header && p.HeaderIsBold() {
 		t := true
 		text.Bold = &t
 	}

@@ -126,6 +126,22 @@ func ReadTableKeepMark(p *Props, mark string) {
 	}
 }
 
+// HeaderIsBold reports whether a table style draws its header row
+// bold: as its header-bold says; without one, bold (the default every
+// format draws a header row in) unless the style sets its cells' weight
+// (weight, or bold = false), which the header row then takes too.
+func (p Props) HeaderIsBold() bool {
+	switch {
+	case p.HeaderBold != nil:
+		return *p.HeaderBold
+	case p.Weight != nil:
+		return false
+	case p.Bold != nil:
+		return *p.Bold
+	}
+	return true
+}
+
 // TableText are a table style's properties that are its cells' text's:
 // font, size, line, weight, slant, colour…
 func TableText(p Props) Props {

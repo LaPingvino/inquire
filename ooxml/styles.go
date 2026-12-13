@@ -445,7 +445,7 @@ func styleXML(fam, name string, p *style.Props, isDefault bool, display string) 
 	if fam == style.Table {
 		b.WriteString(tableStyleXML(p))
 	}
-	if fam == style.Table && p.HeaderBold != nil && *p.HeaderBold {
+	if fam == style.Table && p.HeaderIsBold() {
 		b.WriteString(`<w:tblStylePr w:type="firstRow"><w:rPr><w:b/></w:rPr></w:tblStylePr>`)
 	}
 	b.WriteString("</w:style>")
