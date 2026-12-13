@@ -52,7 +52,7 @@ type Options struct {
 	// (a table of contents' numbers; nil: none known yet)
 	toc map[string]string
 	// diagrams keeps the diagrams drawn, across layings out
-	diagrams *diagramCache
+	diagrams *diagram.Cache
 }
 
 // Result is a rendered document: its PDF's drawing, and what laying it
@@ -208,7 +208,7 @@ func PDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
 		return Slides(b, w, o)
 	}
 	if o.diagrams == nil {
-		o.diagrams = &diagramCache{}
+		o.diagrams = &diagram.Cache{}
 	}
 	r := &renderer{b: b, o: o}
 	doc := r.document()

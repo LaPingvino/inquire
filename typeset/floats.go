@@ -212,6 +212,10 @@ func (p *pdfWriter) pageFloats(n int) {
 		if f.VRel == "margin" {
 			along = p.textArea()
 		}
+		if gx, gy := aligned(f, x, y, w, h, across, along, p.verso()); !p.growTried[f] {
+			p.growFloat(f, gx, gy, p.textArea())
+			w, h = p.floatWidth(f), p.floatHeight(f)
+		}
 		x, y = aligned(f, x, y, w, h, across, along, p.verso())
 		if p.drawn[f] || f.Again { // again (a header): the page's furniture
 			was, art := p.tag.SetStruct(nil), p.tag.Artifacts(true)
@@ -309,6 +313,11 @@ func (p *pdfWriter) blockFloat(f *Float) {
 	x0, y0 := across.X+f.X, top+f.Y
 	if f.VRel != "" {
 		y0 = along.Y + f.Y
+	}
+	if !p.growTried[f] { // within the column, from here to its foot
+		gx, gy := aligned(f, x0, y0, w, h, across, along, p.verso())
+		p.growFloat(f, gx, gy, Frame{X: col.X, Y: top, W: col.W, H: p.limit() - top - f.Gap[2]})
+		w, h = p.floatWidth(f), p.floatHeight(f)
 	}
 	x, y := aligned(f, x0, y0, w, h, across, along, p.verso())
 	if f.Wrap == WrapNone && f.VPos == "" && f.Y == 0 { // the gap over it from where its block starts (a Y places its edge)
@@ -408,6 +417,9 @@ func (p *pdfWriter) columnOf() Frame {
 // float with text and no width given (a text box whose file names no
 // size) is as wide as its text, at most its column.
 func (p *pdfWriter) floatWidth(f *Float) float64 {
+	if g, ok := p.grown[f]; ok {
+		return g[0]
+	}
 	auto := f.W <= 0 && len(f.Blocks) > 0
 	if !auto && (!f.FitWidth || len(f.Blocks) == 0) {
 		return f.W
@@ -461,6 +473,9 @@ func (p *pdfWriter) naturalWidth(bs []*Block) (lines int, w float64) {
 // floatHeight is a float's height: H, or what its blocks take when it
 // grows.
 func (p *pdfWriter) floatHeight(f *Float) float64 {
+	if g, ok := p.grown[f]; ok {
+		return g[1]
+	}
 	if (!f.Grow && f.H > 0) || len(f.Blocks) == 0 { // no height given: its text's
 		return f.H
 	}
@@ -473,10 +488,10 @@ func (p *pdfWriter) floatLines(f *Float) ([]footLine, float64) {
 	if l, ok := p.floatLaid[f]; ok {
 		return l.lines, l.h
 	}
-	defer func(was float64) { p.roomH = was }(p.roomH)
-	p.roomH = 0
+	defer func(was float64, from [2]float64) { p.roomH, p.roomFrom = was, from }(p.roomH, p.roomFrom)
+	p.roomH, p.roomFrom = 0, p.grownFrom[f]
 	if f.H > 0 && !f.Grow { // a drawing laid out for its room takes the frame's height (Image.Make)
-		p.roomH = f.H - f.Padding[0] - f.Padding[2] - 2*f.Border
+		p.roomH = p.floatHeight(f) - f.Padding[0] - f.Padding[2] - 2*f.Border
 	}
 	lines, h := p.laidIn(f.Blocks, p.floatWidth(f)-f.Padding[1]-f.Padding[3]-2*f.Border)
 	if p.floatLaid == nil {

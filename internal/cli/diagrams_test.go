@@ -21,7 +21,8 @@ func TestCheckDiagrams(t *testing.T) {
 		"info diagram.fit #harbour: page, ",
 		"; frame: ",
 		"info diagram.fit #flow: ",
-		"drawn at its own size",
+		"held at its max-type",
+		"placed: fitted exactly (page ",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in\n%s", want, out)

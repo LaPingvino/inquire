@@ -35,8 +35,9 @@ const DiagramClass = "diagram"
 const ListingClass = "listing"
 
 // DiagramAttrs are the attributes a diagram block reads, besides id and
-// a style: spec, caption, width, height, fit, size, give and min-type.
-var DiagramAttrs = []string{"spec", "caption", "width", "height", "fit", "size", "give", "min-type"}
+// a style: spec, caption, width, height, fit, size, give, min-type,
+// margin and reflow.
+var DiagramAttrs = []string{"spec", "caption", "width", "height", "fit", "size", "give", "min-type", "margin", "reflow"}
 
 // IsDiagramLang reports whether lang is a language of inline diagrams.
 func IsDiagramLang(lang string) bool {

@@ -158,12 +158,53 @@ type Image struct {
 	Through  bool
 	X, Y     float64
 	// Make, if set, draws the picture for the room it is laid out in (a
-	// diagram InqWire lays out for its column, docs/DIAGRAMS.md): w the
-	// column's (or frame's) width, h the most height it may take there
-	// under its caption, fonts the faces an SVG's text prints in. It
-	// gives the picture (an SVG) and its size in points, and is asked
-	// again for another room; Data is what it gave last.
-	Make func(fonts metafile.Fonts, w, h float64) (data []byte, pw, ph float64)
+	// diagram InqWire lays out for its column, docs/DIAGRAMS.md), fonts
+	// the faces an SVG's text prints in. It is offered the room where it
+	// stands and what the layout could give it instead (Room), and gives
+	// the picture (an SVG) and its size in points, or asks for that
+	// room first (Made.Next, Made.GrowW/GrowH); it is asked again for
+	// another room. Data is what it gave last.
+	Make func(fonts metafile.Fonts, room Room) Made
+}
+
+// Room is the room a picture drawn for its room (Image.Make) is offered
+// where it is laid out, and what the layout could give it instead: the
+// next column or page in the text's flow, a frame grown within its
+// page.
+type Room struct {
+	// W is the column's (or frame's) width, H the most height it may
+	// take there under its caption (in the text's flow: what is left of
+	// the column).
+	W, H float64
+	// Fresh is the height under its caption at the top of the next
+	// column or page; 0 when it cannot move (at the top already, in a
+	// frame, a note, a table cell).
+	Fresh float64
+	// GrowW and GrowH are the most room it may take in a frame that
+	// may grow within its page (0: it cannot).
+	GrowW, GrowH float64
+	// Page is the page it is laid out on, counted as check counts them
+	// (from 1, a title page not counted); From the page it was
+	// moved from (Made.Next; 0: not moved) and Left the height that was
+	// left there.
+	Page, From int
+	Left       float64
+	// GrownW and GrownH are the room it had before its frame grew
+	// (Made.GrowW/GrowH; 0: not grown).
+	GrownW, GrownH float64
+}
+
+// Made is what Image.Make gives: the picture and its printed size, or a
+// request for more room first.
+type Made struct {
+	Data []byte
+	W, H float64
+	// Next asks to be moved, caption and all, to the next column or
+	// page, and asked again there.
+	Next bool
+	// GrowW and GrowH ask its frame to grow so that its room is this
+	// large (within Room.GrowW/GrowH).
+	GrowW, GrowH float64
 }
 
 // Picture is the picture a paragraph is, when it holds one alone (and

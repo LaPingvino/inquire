@@ -26,8 +26,10 @@ const (
 // DiagramProblems are what check says of a drawn diagram at address addr:
 // InqWire's problems and failed assertions under their codes (each
 // with what it is about), and the fit note, always: size class,
-// scale, type size as printed, what gave way, every name left out, and
-// how the frame was settled. A spec missing from the bundle is said by
+// scale, type size as printed, what gave way, every name left out, how
+// the frame was settled and how the document placed it. A drawing
+// shrunk to its room after InqWire fitted it is judged again as printed
+// by InqWire (Result.ShrinkTo), so its floor is InqWire's fit_floor. A spec missing from the bundle is said by
 // check.Run (missing_asset), not here.
 func DiagramProblems(d *diagram.Drawn, addr string) []Problem {
 	if d == nil {
@@ -52,14 +54,10 @@ func DiagramProblems(d *diagram.Drawn, addr string) []Problem {
 		}
 		ps = append(ps, Problem{Severity: p.Severity, Code: DiagramPrefix + p.Code, Address: addr, Message: msg})
 	}
-	floorSaid := false
-	for _, p := range ps {
-		floorSaid = floorSaid || p.Code == DiagramPrefix+iwcheck.CodeFitFloor
-	}
-	if !floorSaid && d.Floor > 0 && d.Type < d.Floor-0.01 { // shrunk to its room after InqWire fitted it
+	if d.Result.Fit == nil && d.Floor > 0 && d.Type < d.Floor-0.01 { // at its own size (InqWire judges no fit without a target)
 		ps = append(ps, Problem{Severity: Warning, Code: DiagramPrefix + iwcheck.CodeFitFloor, Address: addr,
-			Message: fmt.Sprintf("shrunk to its column, its type prints at %.2f pt, under the %.4g pt floor; a wider column, "+
-				"fit=width, or a smaller drawing", d.Type, d.Floor)})
+			Message: fmt.Sprintf("drawn at its own size, its type prints at %.2f pt, under the %.4g pt floor of its size class; "+
+				"fit=width, or larger type in its spec", d.Type, d.Floor)})
 	}
 	if !fitSaid {
 		ps = append(ps, Problem{Severity: Info, Code: CodeDiagramFit, Address: addr, Message: d.FitNote()})
