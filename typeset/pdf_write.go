@@ -1629,7 +1629,8 @@ func (p *pdfWriter) pieces(spans []Span, base style) []piece {
 	// Courier Badi's, as wide as its letters' spacing wants)
 	for i := 1; i+1 < len(out); i++ {
 		a, b := out[i-1], out[i+1]
-		if out[i].space && a.face == b.face && a.face != out[i].face && p.has[a.face](' ') &&
+		has := p.has[a.face] // nil for a picture or other box between the spaces
+		if out[i].space && a.face == b.face && a.face != out[i].face && has != nil && has(' ') &&
 			strings.IndexFunc(a.text, rtlLetter) >= 0 && strings.IndexFunc(b.text, rtlLetter) >= 0 {
 			out[i].face = a.face
 		}

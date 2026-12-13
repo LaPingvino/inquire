@@ -138,3 +138,34 @@ func writeFile(t *testing.T, name string, data []byte) {
 		t.Fatal(err)
 	}
 }
+
+// Pictures in a line with only spaces between them (pills in a table
+// cell) lay out, wrapping in the cell: a space between two pictures has
+// no face of its neighbours to measure, which once panicked (handover 111).
+func TestPicturesBetweenSpacesInACell(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "pill.png"), testPNG(t, 60, 20))
+	pills := strings.TrimSpace(strings.Repeat("![4600](pill.png) ", 12))
+	md := "| Hub | Lines |\n|---|---|\n| Oriente | " + pills + " |\n"
+	d := FromMarkdown(md, images.New(images.Dir(dir)))
+	var b bytes.Buffer
+	drawing, err := d.WritePDF(&b, PDFFonts{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, rows := 0, map[float64]bool{}
+	for _, p := range drawing.Pages {
+		for _, m := range p.Marks {
+			if im, ok := m.(canvas.Image); ok {
+				n++
+				rows[im.Y] = true
+			}
+		}
+	}
+	if n != 12 {
+		t.Errorf("%d pictures drawn, want 12", n)
+	}
+	if len(rows) < 2 {
+		t.Errorf("the pictures on %d line(s), want them wrapped in the cell", len(rows))
+	}
+}

@@ -5,6 +5,13 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+## [0.23.1] - 2026-12-13
+
+### Fixed
+
+- Pictures in a line with only spaces between them (pills in a table cell) no longer panic the
+  PDF writer; they wrap in the cell (handover 111).
+
 ## [0.23.0] - 2026-12-13
 
 ### Changed
