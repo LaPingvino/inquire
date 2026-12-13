@@ -3,6 +3,16 @@
 Newest first. Each entry is a directory in this folder, identical to
 the `inquire-findings-<version>.zip` given to Joop at the time.
 
+- `105/` — 2026-12-13. Opinions on the STYLES.md (InqWire)
+  + DIAGRAMS.md (InQuire) designs, read as pushed: pocket-
+  guide min-type as hard floor; `give` order labels →
+  detail → spacing → size (type last, to floor only);
+  paint-only restyle moves nothing as a CI regression test
+  per fixture; diagram/frame negotiation reports always,
+  including success; house styles from conventions, never
+  artwork, own names; transit guide (9 maps, pocket, 5
+  languages) as first real test of all three. Extras:
+  label-distance and legend-covers-station style asserts.
 - `104/` — 2026-12-12. InQuire 0.18.0 probe: Helvetica gone
   from all 5 guide PDFs (pill sans-serif now embedded
   NotoSans-Bold, every font embedded), KDP interior 49pp
