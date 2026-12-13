@@ -66,7 +66,7 @@ func importText(src string, asset assets.ReadFunc, document bool) (*bundle.Bundl
 	}
 	b := bundle.New(kind)
 	b.Meta.Title, b.Meta.Author, b.Meta.Date, b.Meta.Lang = fm["title"], fm["author"], fm["date"], fm["lang"]
-	b.Meta.Bibliography, b.Meta.CSL = fm["bibliography"], fm["csl"]
+	b.Meta.Bibliography, b.Meta.CSL, b.Meta.DiagramStyle = fm["bibliography"], fm["csl"], fm["diagram-style"]
 	for _, k := range []string{"slide-level", "headingdivider"} {
 		if n, err := strconv.Atoi(fm[k]); err == nil && n > 0 {
 			b.Meta.SlideLevel = n

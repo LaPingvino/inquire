@@ -209,6 +209,7 @@ func PDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
 	}
 	if o.diagrams == nil {
 		o.diagrams = &diagram.Cache{}
+		defer o.diagrams.Stop() // what it drew ahead and no laying out asked for is not begun
 	}
 	r := &renderer{b: b, o: o}
 	doc := r.document()

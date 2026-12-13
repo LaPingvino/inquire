@@ -37,6 +37,7 @@ func Props(b *bundle.Bundle) []Prop {
 	}
 	add("bibliography", m.Bibliography)
 	add("csl", m.CSL)
+	add("diagram-style", m.DiagramStyle)
 	// the page settings of layout.toml a word processor has no word for,
 	// always: they also say the file is InQuire's (PageFlags)
 	pn, top := "auto", "false"
@@ -297,6 +298,8 @@ func SetProp(b *bundle.Bundle, name, value string) bool {
 		m.Bibliography = value
 	case "csl":
 		m.CSL = value
+	case "diagram-style":
+		m.DiagramStyle = value
 	default:
 		return false
 	}

@@ -70,6 +70,11 @@ type Meta struct {
 	// citation style (a name of the cite package's, or a .csl file).
 	Bibliography string `toml:"bibliography,omitempty"`
 	CSL          string `toml:"csl,omitempty"`
+	// DiagramStyle is the house style sheet every diagram block is drawn
+	// in unless it names its own (style=) or its spec does: a sheet
+	// InqWire ships by name ("pocket-guide"), or a .toml file in the
+	// bundle (docs/DIAGRAMS.md).
+	DiagramStyle string `toml:"diagram-style,omitempty"`
 	// Nocite are works the bibliography lists though the text does not
 	// cite them, pandoc's way: "@key, @key", "@*" for every one
 	Nocite string `toml:"nocite,omitempty"`
@@ -370,13 +375,9 @@ func (b *Bundle) loadSiblingAssets(dir string) error {
 			b.Files[in.URL] = data
 		}
 	})
-	model.Walk(b.Doc.Blocks, func(bl, _ *model.Block) bool { // diagrams' specs
-		if name := bl.DiagramSpec(); name != "" && Inside(name) && b.Files[name] == nil {
-			if data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(name))); err == nil {
-				b.Files[name] = data
-			}
-		}
-		return true
+	b.readDiagramFiles(func(name string) ([]byte, bool) { // diagrams' specs and style sheets
+		data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(name)))
+		return data, err == nil
 	})
 	for _, name := range []string{b.Meta.Bibliography, b.Meta.CSL} { // files the meta names
 		if name == "" || !Inside(name) {
@@ -856,14 +857,11 @@ func (b *Bundle) saveSingle(path string) error {
 		return err
 	}
 	dir := filepath.Dir(path)
-	specs := map[string]bool{} // the diagrams' specs
-	model.Walk(b.Doc.Blocks, func(bl, _ *model.Block) bool {
-		if name := bl.DiagramSpec(); name != "" {
-			specs[name] = true
-		}
-		return true
-	})
-	for name, data := range b.Files { // assets beside it, the bibliography, the diagrams' specs
+	specs := map[string]bool{} // the diagrams' specs and style sheets
+	for _, name := range b.DiagramFiles(b.file) {
+		specs[name] = true
+	}
+	for name, data := range b.Files { // assets beside it, the bibliography, the diagrams' specs and sheets
 		if !strings.HasPrefix(name, "assets/") && (name != b.Meta.Bibliography && name != b.Meta.CSL && !specs[name] || !Inside(name)) {
 			continue
 		}
