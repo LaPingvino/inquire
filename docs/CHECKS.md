@@ -82,7 +82,7 @@ message starts with what it is about (a label, a node, a line):
 
 ```
 warning diagram.line_loops_back #harbour: blue: turns back 158° at Docks (Central → Docks → Depot)
-info diagram.fit #harbour: page, 451.28 × 338.46 pt, scale 1, type 8.5 pt: nothing had to give; prints 451.28 × 338.46 pt; frame: 451.28 pt wide, as given
+info diagram.fit #harbour: page, 451.28 × 338.46 pt, scale 1, type 8.5 pt (smallest 7.22 pt), prints 451.28 × 338.46 pt: nothing had to give; frame: 451.28 pt wide, as given; placed: fitted exactly (page 1)
 ```
 
 `diagram.fit` is said for **every** diagram, success included. Its

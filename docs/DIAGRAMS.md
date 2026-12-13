@@ -1,8 +1,8 @@
 # Diagrams in documents, and fitting
 
-Status: diagram blocks, their drawing, `check` and `inquire test` are built; what is still
-design is marked **(design)**. Diagrams are InqWire's (github.com/LaPingvino/inqwire), the
-diagram and map library beside InQuire. InQuire imports InqWire; InqWire never imports InQuire.
+Status: diagram blocks, their drawing, the negotiation of their room, `check` and `inquire
+test` are built; what is still design is marked **(design)**. Diagrams are InqWire's
+(github.com/LaPingvino/inqwire), the diagram and map library beside InQuire. InQuire imports InqWire; InqWire never imports InQuire.
 
 ## Diagram blocks
 
@@ -39,7 +39,10 @@ digraph { parse -> check -> render }
   most), `frame` (the box `width` × `height` exactly, `height` the column's when not given),
   `content` (the size its spec says, shrunk only to the column); `size` (`pocket`, `page`,
   `poster`: the size class, else the width's); `give` (the steps that may give way, in order:
-  `minor-labels, detail, spacing, type`, or `none`); `min-type` (the type floor, in points).
+  `minor-labels, detail, spacing, type`, or `none`); `min-type` (the type floor, in points);
+  `margin` (the white round the drawing, inside its frame, a length; `0` for none; InqWire's
+  `fit.margin`, default 4 pt); `reflow=false` (a DOT diagram laid out as written, never turned
+  to the other rank direction or its leaves staggered for its frame: `fit.reflow = 0`).
   The spec file goes beside a single `.dj` (read and written with it) and in a bundle folder.
 - Mermaid and draw.io follow when InqWire reads them **(design)**.
 
@@ -61,10 +64,17 @@ InqWire lays the diagram out and returns a scene; InQuire draws it, as the PDF d
   and is drawn by `metafile` as vectors: halos (`paint-order`) as glyph outlines under the
   fill, as 0.17 drew a map's labels. `render --png` and the desktop paint the same picture.
 - **Room.** The room is the column's (or frame's, or slide body frame's) width, and its height
-  under the caption. A drawing scaled into its target (DOT) grows no larger than its own size
-  unless asked (`width=`, `fit=frame`); one too tall for its column at full width is drawn again
-  fitted to the column's height too. Each diagram is drawn once a room in a render (a crowded
-  map takes seconds), however many times the document is laid out.
+  under the caption; how much of it the diagram gets is negotiated (below). The document's
+  family goes to InqWire as its house font (`Options.Family`), so nodes are sized and names
+  measured in it. A drawing scaled into its target (DOT) grows no larger than its own size
+  unless asked (`width=`, `fit=frame`): InqWire's `fit.grow = 1`, said as "held at its grow
+  limit"; one too tall for its column at full width is drawn again fitted to the column's
+  height too. The SVG is InqWire's at its printed size (`Size.PrintWidth`/`PrintHeight`, the
+  margin included); what is still past the room (a `fit=content` drawing) is shrunk to it with
+  `Result.ShrinkTo`, so the report, the floor and `text_too_small` speak of it as printed. Each
+  diagram is drawn once a room in a render, and asked what it needs once a column width (a
+  crowded map takes seconds, and asking draws it at several widths), however many times the
+  document is laid out.
 
 ## Fitting, and its report
 
@@ -74,21 +84,68 @@ gives way in the `give` order (default: minor labels, then detail, then spacing,
 never below `min-type`), as InqWire's docs/STYLES.md describes.
 
 The outcome is **always** reported, success included, as `check`'s note `diagram.fit` at the
-block's address: the size class, the box, the scale, the type size, what gave way, every name
-left out by name, the size it prints at (and its type, if that came out smaller), and the
-frame's changes:
+block's address: InqWire's fit report (the size class, the box, the scale, the type size, the
+size it prints at, a reflow, a growth limit that held, a shrink to the room, what gave way,
+every name left out by name), the frame's changes, and how the document placed it:
 
 ```
-info diagram.fit #flow: pocket, 167.59 × 315.91 pt, scale 1, type 14 pt: nothing had to give; prints 175.59 × 331.91 pt; frame: drawn at its own size, 167.59 pt of its column's 451.28 pt (it would grow 2.69 times; width= or fit=frame to fill it)
+info diagram.fit #flow: page, 451.28 × 285.64 pt, scale 0.86, type 12 pt, prints 151.65 × 285.64 pt, held at its max-type: nothing had to give; frame: 451.28 pt wide, as given; placed: fitted exactly (page 2)
+info diagram.fit #chain: pocket, 240 × 300.73 pt, scale 0.71, type 10 pt, prints 46.57 × 300.73 pt, held at its max-type: nothing had to give; frame: 240 pt wide, as given; placed: moved to page 2 (79.35 pt were left on page 1); it needs 35 × 212.91 pt with nothing given (7 pt type)
+info diagram.fit #grow: pocket, 150 × 138.61 pt, scale 0.5, type 7 pt, prints 35 × 138.61 pt: nothing had to give; frame: 194.59 pt tall at 150 pt wide, its column holds 138.61 pt: fitted to 150 × 138.61 pt; placed: frame grown from 150 × 46 to 150 × 138.61 pt within its page (page 1); it needs 35 × 138.61 pt with nothing given (7 pt type)
 ```
 
-`diagram.fit_floor` is a warning: names that find no place even with everything given, or a DOT
-diagram whose scaled type prints under the floor.
+`diagram.fit_floor` is a warning: names that find no place even with everything given, or a
+diagram whose type prints under the floor (scaled into its target, or shrunk to its room after
+all).
 
-**(design)** The rest of the negotiation: the document giving a diagram more room (growing its
-frame, moving it to a page of its own) before the diagram gives way, and a diagram moved to the
-next page said as a frame change. Today the frame is what the column gives, and a diagram that
-does not fit on what is left of a page moves on to the next as a picture does, unsaid.
+## The negotiation: room before giving way
+
+Before a diagram gives way, the document gives it room. InQuire asks InqWire what the diagram
+needs of its column (`inqwire.Ask`, the column's width as the target, the block's settings):
+the smallest frame it fits in with nothing given (its class's ordinary type, every name), and
+after each give step. Then, in this order:
+
+1. **As given.** Where it stands holds it: in the text's flow, what is left of the column holds
+   the drawing as a fresh column would draw it; in a frame, it gives nothing there. Said
+   `fitted exactly (page N)` when nothing gave, `in the room given (page N)` when it gave by
+   its own order in a room the document could not make larger (the top of a column, a frame
+   at its page's edge).
+2. **Fitted to what is left.** In the flow, a drawing taller than what is left of the page whose
+   nothing-given need still fits there is drawn for what is left (smaller, nothing given),
+   so the page is not left half empty: `fitted to the N pt left on its page`.
+3. **A frame grows within its page.** A frame of a fixed height (anchored to the page or to a
+   paragraph) holding a diagram that would give way grows, right and down from where it is
+   placed (as wide or tall as the area when aligned by `hpos`/`vpos`), toward what the diagram
+   needs: the first give step its page lets it reach with fewer steps given, or with nothing
+   given, and no further. The bound is the page's text area (a paragraph's frame: its column,
+   from where it is to the column's foot), its own box included. Said `frame grown from A × B
+   to C × D pt within its page`, and `as far as its page allows` when that is less than the
+   diagram needs. The text then goes round the grown frame.
+4. **Moved on.** In the flow, a diagram whose need does not fit what is left moves, with its
+   caption, to the top of the next column or page, where the column's whole height is free,
+   and is drawn there as on a page of its own: `moved to page N (M pt were left on page K)`, or
+   `moved to the next column of page N`.
+5. **Gives way.** Only in the room settled does the diagram give, by its `give` order, as
+   InqWire's report says.
+
+Each placement that asked InqWire adds `it needs W × H pt with nothing given (T pt type)`.
+
+- **Fixed boxes.** `fit=frame` is the author's box: it is never grown, and is moved on like a
+  picture when it does not fit what is left (said as above). `fit=content` asks for its own
+  size: a frame grows toward it, the flow moves it when it does not fit.
+- **Bounded.** One move at most (none from a column's top, where nothing more can be given),
+  one growth of a frame (settled once, from its own size); each `Ask` is cached per block and
+  column width within a render, each drawing per room. The PDF is laid out several times: each
+  laying out settles afresh and keeps its own placement, never on a drawing shared between
+  them, so the last laying out's placement is the one said.
+- **Pages, not frames of pages.** "The next page" is the next column or page of the same shape:
+  the room offered there is this column's full height. A page of its own in another shape (a
+  page across all columns, a turned page) is not offered: the typesetter has no such page.
+  A frame does not move to another page, and grows over nothing but the text, which goes
+  round it; two frames are not kept apart.
+- **Other formats.** Formats that get each diagram as a picture (ODT, DOCX, HTML, EPUB…) and
+  slides have no pages to negotiate: the diagram is drawn for the column's width and the page's
+  (or slide body's) height and fitted there, as before.
 
 ## In other formats
 
@@ -142,7 +199,8 @@ a file and a DOT diagram.
 One fitting vocabulary is to serve both: copy-fitting for text frames (as InDesign and Scribus
 users expect), and fitting for diagrams. The full table is in InqWire's docs/STYLES.md: `fit`,
 `shrink`/`grow`, `min-type`/`max-type`, `aspect`, `reflow`, and `give` (the order in which
-things give way). Diagrams take `fit`, `give` and `min-type` today (above).
+things give way). Diagrams take `fit`, `give`, `min-type`, `margin` and `reflow` today
+(above).
 
 - **Text frames:** `fit = "frame"` with `shrink = "80%"` shrinks a frame's text until it fits, or
   grows it to fill a poster panel, within the limits. When it can't fit, `overflow` says so, as

@@ -5,6 +5,40 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+### Added
+
+- The negotiation's other half (docs/DIAGRAMS.md, "The negotiation"):
+  the document gives a diagram room before it gives way. InQuire asks
+  InqWire what the diagram needs of its column (`inqwire.Ask`), then,
+  in order: as given; fitted to what is left of the page when that
+  holds its nothing-given need; a frame of a fixed height grown within
+  its page; moved with its caption to the next column or page; only
+  then its give order. `fit=frame` keeps its box. Every outcome is in
+  the `diagram.fit` note after `placed:` (`fitted exactly (page N)`,
+  `moved to page N (M pt were left on page K)`, `frame grown from A × B
+  to C × D pt within its page`…), with what it needs with nothing
+  given. A diagram that did not fit what was left of a page used to
+  move on unsaid, drawn for the column's whole height.
+- Diagram attributes `margin` (InqWire's `fit.margin`, `0` for none)
+  and `reflow=false` (`fit.reflow = 0`: a DOT diagram as written).
+- `diagram.reflow` (info) in docs/CHECKS.md: a DOT diagram laid out
+  again for its frame.
+
+### Changed
+
+- InqWire 0.4.0. The SVG's root is InqWire's printed size, margin
+  included (InQuire no longer scales it again); the document's family
+  is InqWire's house font (`Options.Family`) instead of patched styles;
+  a diagram kept at its own size is `fit.grow = 1` ("held at its grow
+  limit") instead of a second drawing; the shrink to the room is
+  `Result.ShrinkTo`, so InqWire's report, floor and `text_too_small`
+  speak of the drawing as printed and InQuire's own floor warning goes.
+- The `diagram.fit` note says InqWire's report once (its print size,
+  reflow and host scale are InqWire's now), then `frame:` and `placed:`.
+- `typeset.Image.Make` is offered a `Room` (the room where it stands,
+  the next column's height, a frame's growth) and gives a `Made` (the
+  picture, or a request to move or grow first).
+
 ## [0.19.0] - 2026-12-13
 
 ### Added
