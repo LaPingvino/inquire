@@ -24,8 +24,9 @@ releases before it are described by their tags' messages.)
   gives nothing in W × H pt (T pt type)`: InqWire answers from the drawing (`NotBelow`), at no
   cost. A frame that may grow asks what it needs of its width alone (the frame's height is
   what is negotiated).
-- A style sheet a DOT spec names itself (`style` on the graph) is followed by the bundle
-  (`dot.NamedSheet`, no Graphviz): read and written with the document, and a missing one is
+- A style sheet a DOT spec names itself (`style` on the graph, inline or in a `spec=` file:
+  its language is the block's, else the file's extension, else its first word) is followed by
+  the bundle (`inqwire.SheetFor` with `dot.NamedSheet`, no Graphviz): read and written with the document, and a missing one is
   `missing_asset`, said once. A `style=` that cannot be used draws the diagram in no sheet
   through `Options.NoStyle` (an empty sheet before); `Sheet.Listed` is gone (always true).
 - `diagram.Ask` and `Cache.Ask` take a `Room` (its height is the cap) and `notBelow`.

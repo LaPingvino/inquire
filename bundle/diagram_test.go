@@ -82,6 +82,9 @@ func TestDiagramSheetsTravel(t *testing.T) {
 		"styles/base.toml":  "[style]\nname = \"base\"\n",
 		"styles/house.toml": "[style]\nname = \"house\"\n",
 		"styles/dot.toml":   "[style]\nname = \"dot\"\n",
+		"styles/file.toml":  "[style]\nname = \"file\"\n",
+		"deps.dot":          "digraph { style = \"styles/file.toml\"; a -> b }\n",
+		"deps.gv":           "digraph { style = \"styles/filegone.toml\"; a -> b }\n",
 	}
 	for n, text := range files {
 		p := filepath.Join(dir, filepath.FromSlash(n))
@@ -96,7 +99,9 @@ func TestDiagramSheetsTravel(t *testing.T) {
 		"::: diagram {#m spec=maps/m.toml style=styles/guide.toml}\n:::\n\n" +
 		"``` dot {#d style=styles/missing.toml}\ndigraph { a -> b }\n```\n\n" +
 		"``` dot {#own}\ndigraph { style = \"styles/dot.toml\"; a -> b }\n```\n\n" +
-		"``` dot {#gone}\ndigraph { graph [style = \"styles/gone.toml\"]; subgraph cluster_x { style = filled; a } }\n```\n"
+		"``` dot {#gone}\ndigraph { graph [style = \"styles/gone.toml\"]; subgraph cluster_x { style = filled; a } }\n```\n\n" +
+		"::: diagram {#deps spec=deps.dot}\n:::\n\n" +
+		"::: diagram {#depsgone spec=deps.gv}\n:::\n"
 	doc := filepath.Join(dir, "doc.dj")
 	if err := os.WriteFile(doc, []byte(src), 0o644); err != nil {
 		t.Fatal(err)
@@ -114,7 +119,7 @@ func TestDiagramSheetsTravel(t *testing.T) {
 		}
 	}
 	got := b.DiagramFiles(func(n string) ([]byte, bool) { data, ok := b.Files[n]; return data, ok })
-	want := []string{"maps/m.toml", "styles/guide.toml", "styles/base.toml", "styles/own.toml", "styles/missing.toml", "styles/dot.toml", "styles/gone.toml", "styles/house.toml"}
+	want := []string{"maps/m.toml", "styles/guide.toml", "styles/base.toml", "styles/own.toml", "styles/missing.toml", "styles/dot.toml", "styles/gone.toml", "deps.dot", "styles/file.toml", "deps.gv", "styles/filegone.toml", "styles/house.toml"}
 	if !slices.Equal(got, want) {
 		t.Errorf("diagram files %q, want %q", got, want)
 	}

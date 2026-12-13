@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/LaPingvino/inqwire"
-	iwdot "github.com/LaPingvino/inqwire/dot"
 	iwstyle "github.com/LaPingvino/inqwire/style"
 
 	"github.com/LaPingvino/inquire/model"
@@ -58,7 +57,7 @@ func DiagramBlockFiles(bl *model.Block, read func(name string) ([]byte, bool)) [
 		}
 	}
 	out = append(out, SheetFiles(bl.Attr.Get("style"), read)...)
-	return append(out, SheetFiles(mapSheet(bl, src), read)...)
+	return append(out, SheetFiles(specSheet(bl, src), read)...)
 }
 
 // SheetFiles are the files a diagram style sheet's name stands for:
@@ -97,21 +96,30 @@ func (noFile) Error() string { return "no such file in the bundle" }
 
 var errNoFile error = noFile{}
 
-// mapSheet is the sheet a spec names itself: a map's [map] style, a
-// DOT graph's style (read from its tokens, no Graphviz: dot.NamedSheet);
-// "" for none.
-func mapSheet(bl *model.Block, src []byte) string {
+// specSheet is the sheet a spec names itself, as InqWire reads it
+// (inqwire.SheetFor, no Graphviz: a map's [map] style, a DOT graph's
+// style); "" for none. The spec's language is the block's, else its
+// file's extension (as diagram.SourceOf has it), else InqWire tells it
+// by the first word.
+func specSheet(bl *model.Block, src []byte) string {
 	if src == nil {
 		return ""
 	}
-	if bl.Lang == model.DiagramDOT {
-		name, err := iwdot.NamedSheet(src)
-		if err != nil {
-			return ""
+	var f inqwire.Format
+	switch bl.Lang {
+	case model.DiagramDOT:
+		f = inqwire.DOT
+	case model.DiagramInqWire:
+		f = inqwire.Map
+	default:
+		switch strings.ToLower(path.Ext(bl.DiagramSpec())) {
+		case ".dot", ".gv":
+			f = inqwire.DOT
+		case ".toml":
+			f = inqwire.Map
 		}
-		return name
 	}
-	use, err := inqwire.SheetFor(context.Background(), src, inqwire.Options{Format: inqwire.Map})
+	use, err := inqwire.SheetFor(context.Background(), src, inqwire.Options{Format: f})
 	if err != nil {
 		return ""
 	}

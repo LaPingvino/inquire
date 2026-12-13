@@ -33,6 +33,7 @@ func TestDiagramSheets(t *testing.T) {
 	write("styles/house.toml", "[style]\nname = \"house\"\nextends = \"styles/base.toml\"\n")
 	write("styles/base.toml", "[style]\nname = \"base\"\n[style.fit]\nmin-type = 6\n[style.asserts]\nall = [\"labels:horizontal\"]\n")
 	write("styles/strict.toml", "[style]\nname = \"strict\"\n[style.asserts]\nall = [\"min-type:40\"]\n")
+	write("deps.gv", "digraph { style=\"styles/filegone.toml\"; a -> b }\n")
 	doc := filepath.Join(dir, "guide.dj")
 	write("guide.dj", "+++\n[meta]\ndiagram-style = \"styles/house.toml\"\n+++\n\n"+
 		"::: diagram {#harbour spec=maps/harbour.toml}\n:::\n\n"+
@@ -40,7 +41,8 @@ func TestDiagramSheets(t *testing.T) {
 		"``` dot {#gone style=styles/none.toml}\ndigraph { a -> b }\n```\n\n"+
 		"``` dot {#odd style=pocket}\ndigraph { a -> b }\n```\n\n"+
 		"``` dot {#strict style=styles/strict.toml}\ndigraph { a -> b }\n```\n\n"+
-		"``` dot {#dotown}\ndigraph { style=\"styles/gone.toml\"; a -> b }\n```\n")
+		"``` dot {#dotown}\ndigraph { style=\"styles/gone.toml\"; a -> b }\n```\n\n"+
+		"::: diagram {#dotfile spec=deps.gv}\n:::\n")
 	out, _, _ := run(t, "", "check", doc)
 	for _, want := range []string{
 		"style: styles/house.toml (the document's)",
@@ -49,6 +51,7 @@ func TestDiagramSheets(t *testing.T) {
 		"error diagram_style #odd: style pocket (style=), drawn without it: unknown style sheet \"pocket\" (shipped: ",
 		"error diagram.assert_failed #strict: ", // a sheet's assertion, with its places
 		"error missing_asset #dotown: diagram style sheet styles/gone.toml is not in the bundle",
+		"error missing_asset #dotfile: diagram style sheet styles/filegone.toml is not in the bundle",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in\n%s", want, out)
@@ -57,17 +60,19 @@ func TestDiagramSheets(t *testing.T) {
 	if strings.Contains(out, "diagram_style #gone") || strings.Contains(out, "meta diagram-style") {
 		t.Errorf("a missing sheet said twice, or the house sheet's said:\n%s", out)
 	}
-	// a DOT spec's own sheet file the bundle follows (dot.NamedSheet, no
-	// Graphviz): said once, by the bundle's check (its fit note names
+	// a DOT spec's own sheet file the bundle follows (inline or a file;
+	// dot.NamedSheet, no Graphviz): said once, by the bundle's check (its fit note names
 	// the sheet it was not drawn in)
-	said := 0
-	for _, l := range strings.Split(out, "\n") {
-		if strings.Contains(l, "#dotown") && strings.Contains(l, "gone.toml") && !strings.Contains(l, "diagram.fit") {
-			said++
+	for _, id := range []string{"#dotown", "#dotfile"} {
+		said := 0
+		for _, l := range strings.Split(out, "\n") {
+			if strings.Contains(l, id+":") && strings.Contains(l, "gone.toml") && !strings.Contains(l, "diagram.fit") {
+				said++
+			}
 		}
-	}
-	if said != 1 {
-		t.Errorf("the DOT spec's missing sheet said %d times:\n%s", said, out)
+		if said != 1 {
+			t.Errorf("%s: the DOT spec's missing sheet said %d times:\n%s", id, said, out)
+		}
 	}
 
 	spec := filepath.Join(dir, "s.toml")
