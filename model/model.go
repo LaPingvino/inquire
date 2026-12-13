@@ -225,9 +225,13 @@ const (
 	Raw           // {=fmt #id …}: passthrough kept from an import
 	Footnote      // [^Label]: Children
 	Pause         // . . .
+	Diagram       // a diagram InqWire lays out: Lang and Text inline, or Attr spec= a file (diagram.go)
 )
 
-var kindNames = [...]string{"para", "heading", "list", "item", "quote", "code", "table", "break", "div", "raw", "footnote", "pause"}
+// LastKind is the last kind of block.
+const LastKind = Diagram
+
+var kindNames = [...]string{"para", "heading", "list", "item", "quote", "code", "table", "break", "div", "raw", "footnote", "pause", "diagram"}
 
 func (k Kind) String() string {
 	if int(k) < len(kindNames) {

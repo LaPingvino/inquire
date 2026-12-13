@@ -29,7 +29,7 @@ func TestModelFields(t *testing.T) {
 			t.Errorf("%s has fields %v; the codec knows %v", typ, got, names)
 		}
 	}
-	if model.Pause.String() != "pause" || model.Kind(model.Pause+1).String() != "?" {
+	if model.Diagram.String() != "diagram" || model.Kind(model.LastKind+1).String() != "?" {
 		t.Error("a block kind was added: give it a name and a test here")
 	}
 	if InlineName(model.Strike) != "strike" || InlineName(model.Strike+1) != "?" {
@@ -46,7 +46,7 @@ func full() []*model.Block {
 			Children: []model.Inline{model.T("child\t"), {Kind: model.Emph, Children: []model.Inline{model.T("é")}}}})
 	}
 	var bs []*model.Block
-	for k := model.Para; k <= model.Pause; k++ {
+	for k := model.Para; k <= model.LastKind; k++ {
 		bs = append(bs, &model.Block{Kind: k, Attr: at, Level: 2, Inlines: ins,
 			Children: []*model.Block{{Kind: model.Para, Inlines: []model.Inline{model.T("in")}}},
 			Ordered:  true, Start: -3, Marker: "()", Number: "i", Loose: true, Lang: "=html", Text: "a\nb\x00",

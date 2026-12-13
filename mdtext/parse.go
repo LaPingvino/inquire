@@ -259,6 +259,9 @@ func (p *prepared) convert(src string, slides bool) []*model.Block {
 				}
 			}
 			pendingStart = -1
+			if b.Kind == model.Code || b.Kind == model.Diagram {
+				model.LiftDiagram(b)
+			}
 			if b.Kind == model.List && b.Ordered {
 				listLook(b)
 			}
@@ -273,6 +276,7 @@ func (p *prepared) convert(src string, slides bool) []*model.Block {
 		f := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
 		f.div.Children = f.out
+		model.LiftDiagram(f.div) // ::: {.diagram spec="…"}
 		if len(stack) == 1 {
 			tops = append(tops, top{f.div, f.start, end})
 		} else {

@@ -15,3 +15,5 @@ require (
 	golang.org/x/text v0.42.0
 	gopkg.in/yaml.v3 v3.0.1
 )
+
+require github.com/LaPingvino/inqwire v0.2.2-0.20261213012426-908dff0d4329 // indirect
