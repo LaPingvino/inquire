@@ -395,6 +395,9 @@ type renderer struct {
 	// listStyle, on a slide, is the body frame's style: lists print in it
 	// and headings inside the body are bold paragraphs of it
 	listStyle string
+	// unboxedStyle is the style of the callout being lowered (a div
+	// drawing a box): its blocks in that style take none of its box
+	unboxedStyle string
 	// pageFloats are the frames anchored to each page
 	pageFloats map[int][]*typeset.Float
 	// lastFloatPage is the last page a frame is anchored to
@@ -798,12 +801,17 @@ func (r *renderer) styleOf(b *model.Block, def string) string {
 }
 
 func (r *renderer) look(b *model.Block, def string) *typeset.Look {
-	p := resolveLine(r.b.Styles, r.styleOf(b, def))
+	name := r.styleOf(b, def)
+	p := resolveLine(r.b.Styles, name)
+	if name == r.unboxedStyle && b.Attr.Style() != name { // a callout's block: the box is the callout's
+		p = unboxed(p)
+	}
 	d, direct := style.Direct(b.Attr, false)
 	if direct { // its direct formatting over its style
 		p = style.GrownBy(p, d) // (a bigger size under an exact line: at least it)
 	}
 	l := LookOf(p)
+	l.Box = r.boxOf(p)
 	l.KeepSpace = direct && d.SpaceBefore != nil // (kept at a page's top)
 	if b.Attr.HasClass("PageBreak") && l.Break == typeset.BreakNone {
 		l.Break = typeset.BreakPage
@@ -960,6 +968,9 @@ func (r *renderer) lowered(b *model.Block, def string) []*typeset.Block {
 		}
 		if b.Attr.Get("table") == "grid" {
 			return []*typeset.Block{r.grid(b, def)}
+		}
+		if p := r.divProps(b); HasBox(p) {
+			return []*typeset.Block{r.callout(b, p, def)}
 		}
 		inner := r.blocks(b.Children, r.styleOf(b, def))
 		if br := r.blockLook(b); br.Break != typeset.BreakNone { // {.PageBreak} on a div: its first block on a new page

@@ -597,3 +597,21 @@ func (d *Document) imageObj(res string) int {
 	}
 	return 0
 }
+
+// Len is how much of the page's content is written: a place in it that
+// Splice can move what is written after it to.
+func (p *Page) Len() int { return p.content.Len() }
+
+// Splice moves the content written from from on (to its end) to at, an
+// earlier place (Len), so that it is drawn before what was written
+// between them: under it. at must be between two operators, outside a
+// text object and marked content.
+func (p *Page) Splice(at, from int) {
+	b := p.content.Bytes()
+	if at < 0 || from <= at || from > len(b) {
+		return
+	}
+	moved := append([]byte(nil), b[from:]...)
+	copy(b[at+len(moved):], b[at:from])
+	copy(b[at:], moved)
+}

@@ -33,16 +33,14 @@ func LayerKeys(b *bundle.Bundle) []Problem {
 				if !b.Styles.Own[fam][n] {
 					continue
 				}
-				if p := b.Styles.Get(fam, n); fam == style.Paragraph && (p.Padding != nil || p.Radius != nil) {
-					ps = append(ps, Problem{Severity: Warning, Code: CodeUnknownProperty, Address: "styles " + fam + "." + n,
-						Message: "padding and radius are a character style's (its background box: a pill) and a table style's " +
-							"(padding: its cells'); on a paragraph style they do nothing: a paragraph's room is " +
-							"space-before/after and indent-left/right, a box is a frame ([[layout.frames]] padding)"})
-				}
-				for _, prop := range style.TableOnly(b.Styles.Get(fam, n)) {
+				for _, prop := range style.TableOnly(fam, b.Styles.Get(fam, n)) {
+					msg := prop + " is drawn by table styles only: on a " + fam + " style it does nothing"
+					if prop != "header-bold" {
+						msg = prop + " is a paragraph style's box's (a callout's: docs/DESIGN.md §4.4): on a character style it " +
+							"does nothing; a character style's box is its background, padding and radius (a pill)"
+					}
 					ps = append(ps, Problem{Severity: Warning, Code: CodeTableOnlyProperty, Address: "styles " + fam + "." + n,
-						Message: prop + " is drawn by table styles only: on a " + fam + " style it does nothing in the PDF, ODT or DOCX " +
-							"(HTML draws a border); a bordered box is a frame with border ([[layout.frames]])"})
+						Message: msg})
 				}
 			}
 		}

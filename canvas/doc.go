@@ -76,6 +76,7 @@ type Doc struct {
 	links         []*pdfw.Dest // internal links, by AddLink's id - 1
 	linkPages     []int        // their pages
 	contentStates map[*pdfw.Page]*contentState
+	unders        []*Under // the places Here gave, not drawn at yet
 	images        map[string]*pdfw.Image
 	err           error
 	created       time.Time

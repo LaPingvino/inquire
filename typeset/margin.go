@@ -84,6 +84,7 @@ func (p *pdfWriter) marginNote(b *Block, base float64) {
 		p.d = s.Drawer
 	}
 	boxes := p.boxes
+	defer p.asideBoxes()()
 	p.fixed, p.baseline, p.boxes = true, 0, nil // (the note's own boxes, not its paragraph's)
 	p.setFrame(Frame{X: x, Y: top, W: w, H: p.pageH - top})
 	p.blocks([]*Block{&note}, 0, false)

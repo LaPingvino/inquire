@@ -83,7 +83,8 @@ var Codes = func() map[string]CodeInfo {
 		{"overflow", Warning, "", "a slide's text or a fixed frame's text that does not fit"},
 		{"render_failed", Error, "", "the document could not be laid out"},
 		{CodeUnknownProperty, Warning, "", "a style property InQuire does not have: ignored (with the one meant)"},
-		{CodeTableOnlyProperty, Warning, "", "a table style's property (border, header-bold) on a paragraph or character style"},
+		{CodeTableOnlyProperty, Warning, "", "a property its style's family does not draw: header-bold off a table style, " +
+			"a box's border or badge on a character style"},
 		{CodeUnknownLayoutKey, Warning, "", "a layout.toml key InQuire does not have: ignored (with the one meant)"},
 		{CodePictureUnreadable, Warning, "", "a picture that cannot be drawn: a placeholder box prints instead"},
 		{CodeSVGUnsupported, Warning, "", "an SVG element or feature the PDF does not draw (named); the rest is drawn"},

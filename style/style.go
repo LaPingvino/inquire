@@ -63,15 +63,44 @@ type Props struct {
 	Orphans         *int       `toml:"orphans,omitempty"`
 	PageBreakBefore *PageBreak `toml:"page-break-before,omitempty"`
 	OutlineLevel    *int       `toml:"outline-level,omitempty"`
-	Border          *string    `toml:"border,omitempty"`
-	HeaderBold      *bool      `toml:"header-bold,omitempty"`
+	// Border is a width and a colour ("0.5pt #888888"; a CSS style word
+	// such as solid is read past): a table style's cells' rules, a
+	// paragraph style's box round its lines on all four sides;
+	// BorderTop, BorderRight, BorderBottom, BorderLeft one side's over
+	// it (an accent bar: border-left = "4pt #007a33"; "none": no border
+	// there)
+	Border       *string `toml:"border,omitempty"`
+	BorderTop    *string `toml:"border-top,omitempty"`
+	BorderRight  *string `toml:"border-right,omitempty"`
+	BorderBottom *string `toml:"border-bottom,omitempty"`
+	BorderLeft   *string `toml:"border-left,omitempty"`
+	HeaderBold   *bool   `toml:"header-bold,omitempty"`
 	// Padding is the room inside a box, one to four lengths in CSS
 	// order (top right bottom left): on a character style the room
 	// around its text inside its background (a pill), on a table style
-	// each cell's room inside its borders
-	Padding *Padding `toml:"padding,omitempty"`
-	// Radius rounds a character style's background box's corners
+	// each cell's room inside its borders, on a paragraph style the room
+	// between its box's edges and its lines; PaddingTop … PaddingLeft
+	// one side's over it
+	Padding       *Padding      `toml:"padding,omitempty"`
+	PaddingTop    *units.Length `toml:"padding-top,omitempty"`
+	PaddingRight  *units.Length `toml:"padding-right,omitempty"`
+	PaddingBottom *units.Length `toml:"padding-bottom,omitempty"`
+	PaddingLeft   *units.Length `toml:"padding-left,omitempty"`
+	// Radius rounds a character style's background box's corners, and
+	// a paragraph style's box's
 	Radius *units.Length `toml:"radius,omitempty"`
+	// Badge is a mark over a corner of a paragraph style's box (a
+	// callout's icon): Badge its text (a glyph: "💡", "!", a word),
+	// BadgeImage a picture's file, in a circle BadgeSize across filled
+	// with BadgeFill (none: no circle), the text in BadgeColor, on
+	// BadgeCorner ("top-left", the default; "top-right", "bottom-left",
+	// "bottom-right")
+	Badge       *string       `toml:"badge,omitempty"`
+	BadgeImage  *string       `toml:"badge-image,omitempty"`
+	BadgeSize   *units.Length `toml:"badge-size,omitempty"`
+	BadgeFill   *string       `toml:"badge-fill,omitempty"`
+	BadgeColor  *string       `toml:"badge-color,omitempty"`
+	BadgeCorner *string       `toml:"badge-corner,omitempty"`
 	// LineHeight is an office line height: "150%" of the font's own
 	// single line, "12pt" exactly, "at-least 12pt"; set, it is used
 	// instead of Leading
@@ -276,11 +305,25 @@ func Over(base, top Props) Props {
 		o.OutlineLevel = top.OutlineLevel
 	}
 	setS(&o.Border, top.Border)
+	setS(&o.BorderTop, top.BorderTop)
+	setS(&o.BorderRight, top.BorderRight)
+	setS(&o.BorderBottom, top.BorderBottom)
+	setS(&o.BorderLeft, top.BorderLeft)
 	setB(&o.HeaderBold, top.HeaderBold)
 	if top.Padding != nil {
 		o.Padding = top.Padding
 	}
+	set(&o.PaddingTop, top.PaddingTop)
+	set(&o.PaddingRight, top.PaddingRight)
+	set(&o.PaddingBottom, top.PaddingBottom)
+	set(&o.PaddingLeft, top.PaddingLeft)
 	set(&o.Radius, top.Radius)
+	setS(&o.Badge, top.Badge)
+	setS(&o.BadgeImage, top.BadgeImage)
+	set(&o.BadgeSize, top.BadgeSize)
+	setS(&o.BadgeFill, top.BadgeFill)
+	setS(&o.BadgeColor, top.BadgeColor)
+	setS(&o.BadgeCorner, top.BadgeCorner)
 	setS(&o.LineHeight, top.LineHeight)
 	setS(&o.Tabs, top.Tabs)
 	set(&o.TabDistance, top.TabDistance)

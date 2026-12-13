@@ -49,8 +49,8 @@ size = 10
 	if p.LetterSpacing == nil || *p.LetterSpacing != units.Length(3) {
 		t.Errorf("letter-spacing = %v, want 3pt", p.LetterSpacing)
 	}
-	if Hint("padding") == "" {
-		t.Error("padding has no hint")
+	if Hint("margin") == "" {
+		t.Error("margin has no hint")
 	}
 }
 
