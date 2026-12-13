@@ -374,17 +374,22 @@ func Draw(ctx context.Context, b *model.Block, doc Doc, room Room) *Drawn {
 	d.wide, d.tall = r.Size.PrintWidth, r.Size.PrintHeight
 	if f := d.Result.Fit; f != nil && d.capBound() {
 		// too tall for its column (or its height=) at its width: InqWire
-		// drew a map narrower, its height free (its band kept), or scaled
-		// a DOT diagram into the width and that height
+		// drew a map narrower, its height free (its band kept), drew it
+		// as a frame of its width and the cap's height (narrower would
+		// have lost its legend's band), or scaled a DOT diagram into the
+		// width and that height
 		most := fmt.Sprintf("the %s pt its column holds", num(f.MaxHeight))
 		if set.Height > 0 && (room.H <= 0 || set.Height < room.H) {
 			most = fmt.Sprintf("its height= of %s pt", num(f.MaxHeight))
 		}
-		how := "scaled into "
-		if f.Narrowed > 0 {
-			how = "narrowed to "
+		switch {
+		case f.Framed: // (its report says how tall it is at its width)
+			d.Frame = append(d.Frame, "framed at "+most+", its width kept (narrower would lose its legend's band)")
+		case f.Narrowed > 0:
+			d.Frame = append(d.Frame, "narrowed to "+most)
+		default:
+			d.Frame = append(d.Frame, "scaled into "+most)
 		}
-		d.Frame = append(d.Frame, how+most)
 	}
 	if f := d.Result.Fit; f != nil && f.Held == "grow" && set.own() {
 		d.Frame = append(d.Frame, "its own size (width= or fit=frame to fill the column)")
@@ -409,7 +414,8 @@ func Draw(ctx context.Context, b *model.Block, doc Doc, room Room) *Drawn {
 }
 
 // capBound reports whether a width fit's height cap bound the drawing:
-// a map drawn narrower under it, a DOT diagram scaled into it (printing
+// a map drawn narrower under it or as a frame of its height, a DOT
+// diagram scaled into it (printing
 // narrower than its width and as tall as the cap, not held at its own
 // size).
 func (d *Drawn) capBound() bool {
@@ -417,7 +423,7 @@ func (d *Drawn) capBound() bool {
 	if f == nil || f.MaxHeight <= 0 {
 		return false
 	}
-	return f.Narrowed > 0 || f.Held == "" && d.wide < d.Target.Width-0.5 && d.tall >= f.MaxHeight-0.5
+	return f.Narrowed > 0 || f.Framed || f.Held == "" && d.wide < d.Target.Width-0.5 && d.tall >= f.MaxHeight-0.5
 }
 
 // target is the box InqWire is asked to fit (Drawn.Target) for the

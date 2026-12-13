@@ -163,7 +163,7 @@ func TestFitNote(t *testing.T) {
 		t.Fatal(d.Err)
 	}
 	note := d.FitNote()
-	for _, want := range []string{"scaled 0.5 by the host", "prints 450 × 150 pt", "frame: 450 pt wide, as given"} {
+	for _, want := range []string{"the host scaled it by 0.5", "prints 450 × 150 pt", "frame: 450 pt wide, as given"} {
 		if !strings.Contains(note, want) {
 			t.Errorf("no %q in %q", want, note)
 		}
@@ -448,13 +448,22 @@ func TestAskPrior(t *testing.T) {
 	for _, c := range []struct {
 		name         string
 		drawn, asked Room
-		narrowed     bool
+		bound        string // how the cap bound it: "", narrowed, framed
 	}{
-		{"free, asked of another height", Room{W: 160, H: 900}, Room{W: 160}, false},
-		{"narrowed, asked of its room", Room{W: 160, H: 90}, Room{W: 160, H: 90}, true},
+		{"free, asked of another height", Room{W: 160, H: 900}, Room{W: 160}, ""},
+		{"narrowed, asked of its room", Room{W: 160, H: 170}, Room{W: 160, H: 170}, "narrowed"},
+		{"framed, asked of its room", Room{W: 160, H: 90}, Room{W: 160, H: 90}, "framed"},
 	} {
-		if d := Draw(ctx, b, Doc{}, c.drawn); (d.Result.Fit.Narrowed > 0) != c.narrowed {
-			t.Fatalf("%s: narrowed from %v pt", c.name, d.Result.Fit.Narrowed)
+		d := Draw(ctx, b, Doc{}, c.drawn)
+		bound := ""
+		switch f := d.Result.Fit; {
+		case f.Narrowed > 0:
+			bound = "narrowed"
+		case f.Framed:
+			bound = "framed"
+		}
+		if bound != c.bound || (bound != "") != d.capBound() {
+			t.Fatalf("%s: the cap bound it as %q (capBound %v), want %q", c.name, bound, d.capBound(), c.bound)
 		}
 		cold, coldN := measured(&Cache{}, nil, c.asked)
 		warm, warmN := measured(&Cache{}, &c.drawn, c.asked)
@@ -471,7 +480,8 @@ func TestAskPrior(t *testing.T) {
 // as it is: a diagram too tall for its column at its width is kept to
 // the column's height, whether its width fit is the default, the
 // block's or its sheet's (InqWire's height cap: a DOT diagram scaled
-// into the width and that height, a map drawn narrower, its band kept);
+// into the width and that height, a map drawn narrower, its band kept,
+// or framed at its width and that height when narrower would lose it);
 // height= is the most it may take. Its fit stays a width fit.
 func TestDrawTallWidthFit(t *testing.T) {
 	ctx := context.Background()
@@ -490,8 +500,12 @@ func TestDrawTallWidthFit(t *testing.T) {
 		{"block", dotBlock(chain, plain, kv("fit", "width")), Room{W: 200, H: 120}, 120, "scaled into the 120 pt its column holds"},
 		{"sheet", dotBlock(chain, plain, kv("style", "width.toml")), Room{W: 200, H: 120}, 120, "scaled into the 120 pt its column holds"},
 		{"height=", dotBlock(chain, plain, kv("height", "90pt")), Room{W: 200, H: 600}, 90, "scaled into its height= of 90 pt"},
-		{"map", mapBlock(harbour), Room{W: 300, H: 160}, 160, "narrowed to the 160 pt its column holds"},
-		{"map height=", mapBlock(harbour, kv("height", "160pt")), Room{W: 300, H: 600}, 160, "narrowed to its height= of 160 pt"},
+		{"map", mapBlock(harbour), Room{W: 300, H: 180}, 180, "narrowed to the 180 pt its column holds"},
+		{"map height=", mapBlock(harbour, kv("height", "180pt")), Room{W: 300, H: 600}, 180, "narrowed to its height= of 180 pt"},
+		// narrower would lose its legend's band: a frame of its width
+		// and the cap's height, never narrowed under its type
+		{"map framed", mapBlock(harbour), Room{W: 300, H: 160}, 160, "framed at the 160 pt its column holds, its width kept"},
+		{"map framed height=", mapBlock(harbour, kv("height", "160pt")), Room{W: 300, H: 600}, 160, "framed at its height= of 160 pt, its width kept"},
 	} {
 		d := Draw(ctx, c.b, Doc{Files: files}, c.room)
 		if d.Err != nil {
@@ -503,7 +517,14 @@ func TestDrawTallWidthFit(t *testing.T) {
 		if !strings.Contains(d.FitNote(), "frame: "+c.note) {
 			t.Errorf("%s: %s", c.name, d.FitNote())
 		}
-		if f := d.Result.Fit; c.b.Lang == model.DiagramInqWire && (f.Narrowed != 300 || d.W >= 300 || f.HostScale != 0 && f.HostScale != 1) {
+		f := d.Result.Fit
+		shrunk := f.HostScale != 0 && f.HostScale != 1
+		switch framed := strings.Contains(c.name, "framed"); {
+		case c.b.Lang != model.DiagramInqWire:
+		case framed && (!f.Framed || f.Narrowed != 0 || d.W < 299.5 || f.FreeHeight <= c.most || shrunk):
+			t.Errorf("%s: framed %v, narrowed from %v to %v pt wide, %v pt tall free, shrunk %v: want a frame of its width, not shrunk",
+				c.name, f.Framed, f.Narrowed, d.W, f.FreeHeight, f.HostScale)
+		case !framed && (f.Framed || f.Narrowed != 300 || d.W >= 300 || shrunk):
 			t.Errorf("%s: narrowed from %v to %v pt wide, shrunk %v: want narrowed, not shrunk", c.name, f.Narrowed, d.W, f.HostScale)
 		}
 		if sh := d.Sheet.Sheet; sh != nil && sh.Fit.Fit != FitWidth {
