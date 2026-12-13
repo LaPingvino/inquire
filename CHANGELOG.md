@@ -19,6 +19,8 @@ releases before it are described by their tags' messages.)
 
 - A COLR colour font's empty glyph is no longer taken as a character's fallback (it printed as a
   blank); variation selectors and ZWJ print as nothing, not as Noto Sans's or Unifont's marks.
+- A weight of 600 or more prints bold in the document's own face when no family is named or the
+  one named is missing (a missing Jost at 700 printed at 400).
 - A family on the computer whose face cannot be read says why (`font_substituted`) instead of "not
   on this computer".
 

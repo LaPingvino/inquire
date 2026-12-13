@@ -546,6 +546,11 @@ func (p *pdfWriter) familyFace(name string, weight int) string {
 // resolved is a style with its family's face and the face's metrics.
 func (p *pdfWriter) resolved(st style) style {
 	st.family = p.familyFace(st.fontName, st.weight)
+	if st.family == "" && st.weight >= 600 {
+		// the text's own face (no family named, or none found): its bold
+		// (Jost at 700 the computer lacks printed at 400, unsaid)
+		st.bold = true
+	}
 	if st.fontName == "" && st.weight > 0 && st.weight != 400 && st.weight != 700 && !st.mono {
 		p.doc.warn("font_face", fmt.Sprintf("weight %d asked of the text's own face, which has 400 and 700 only: "+
 			"name a family (font) to print other weights", st.weight))
