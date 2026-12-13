@@ -1,0 +1,4 @@
+# DOT probe
+
+::: diagram {#deps spec=deps.dot size=pocket reduce=never}
+:::

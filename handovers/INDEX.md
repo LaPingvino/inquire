@@ -3,6 +3,18 @@
 Newest first. Each entry is a directory in this folder, identical to
 the `inquire-findings-<version>.zip` given to Joop at the time.
 
+- `109/` — 2026-12-13. InQuire 0.23.0 probe (InqWire 0.9.0
+  pocket round + 0.8.0 reduce). 108 small things fixed
+  ("1 name finds", Corroios node_clipped gone). Height cap
+  exact at 300/250/220pt on MTS spec, legend band kept;
+  cliff at ≤210pt: collapses to ~101×126pt, legend covers
+  every station, 60 errors (0.22 frame fit: 1 error).
+  min-type=12 give steps "tried and undone (no better)":
+  0 dropped but 2 unplaced, 6 errors vs 0.22's 6 dropped/
+  1 unplaced/3 errors. reduce=always/never/needed and
+  spec-named sheet verified; fit=content as documented.
+  Guide EN 50pp / planner 76pp / Iqán 164pp text-identical,
+  nothing rebuilt.
 - `108/` — 2026-12-13. InQuire 0.21.0+0.22.0 probe (InqWire
   0.5.0 style sheets, 0.7.0 asks round). 106/107 findings
   fixed on the MTS repro: min-type=7 nothing gave, no

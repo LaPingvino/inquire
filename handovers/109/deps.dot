@@ -1,0 +1,5 @@
+digraph deps {
+  graph [style="dependencies"]
+  app -> web; app -> db; app -> log; app -> util;
+  web -> log; web -> util; db -> log; db -> util; log -> util;
+}
