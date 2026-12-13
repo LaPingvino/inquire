@@ -32,7 +32,9 @@ releases before it are described by their tags' messages.)
   a diagram kept at its own size is `fit.grow = 1` ("held at its grow
   limit") instead of a second drawing; the shrink to the room is
   `Result.ShrinkTo`, so InqWire's report, floor and `text_too_small`
-  speak of the drawing as printed and InQuire's own floor warning goes.
+  speak of the drawing as printed (InQuire's own floor warning stays
+  only for a drawing at its own size that was not shrunk, which InqWire
+  does not judge).
 - The `diagram.fit` note says InqWire's report once (its print size,
   reflow and host scale are InqWire's now), then `frame:` and `placed:`.
 - `typeset.Image.Make` is offered a `Room` (the room where it stands,
