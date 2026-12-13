@@ -76,7 +76,7 @@ InqWire lays the diagram out and returns a scene; InQuire draws it, as the PDF d
   (InqWire's height cap, `Target.Height` under `fit = "width"`): a map too tall at the
   column's width is drawn narrower, its height still free, so it keeps its proportions, its
   type and its legend band (`narrowed to the N pt its column holds`); when narrower would lose
-  the band (its legend over the map), it is drawn as a frame of the column's width and that
+  the band (its legend over the map), or draws with errors the frame avoids, it is drawn as a frame of the column's width and that
   height instead, never shrunk under its type (`framed at the N pt its column holds, its width
   kept`); a DOT diagram is scaled
   into the width and that height (`scaled into …`). The SVG is InqWire's at its printed size (`Size.PrintWidth`/`PrintHeight`, the

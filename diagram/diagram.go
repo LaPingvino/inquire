@@ -375,16 +375,16 @@ func Draw(ctx context.Context, b *model.Block, doc Doc, room Room) *Drawn {
 	if f := d.Result.Fit; f != nil && d.capBound() {
 		// too tall for its column (or its height=) at its width: InqWire
 		// drew a map narrower, its height free (its band kept), drew it
-		// as a frame of its width and the cap's height (narrower would
-		// have lost its legend's band), or scaled a DOT diagram into the
-		// width and that height
+		// as a frame of its width and the cap's height (nothing narrower
+		// kept its legend's band, or the frame drew with fewer errors), or
+		// scaled a DOT diagram into the width and that height
 		most := fmt.Sprintf("the %s pt its column holds", num(f.MaxHeight))
 		if set.Height > 0 && (room.H <= 0 || set.Height < room.H) {
 			most = fmt.Sprintf("its height= of %s pt", num(f.MaxHeight))
 		}
 		switch {
-		case f.Framed: // (its report says how tall it is at its width)
-			d.Frame = append(d.Frame, "framed at "+most+", its width kept (narrower would lose its legend's band)")
+		case f.Framed: // (its report says why, and how tall it is at its width)
+			d.Frame = append(d.Frame, "framed at "+most+", its width kept")
 		case f.Narrowed > 0:
 			d.Frame = append(d.Frame, "narrowed to "+most)
 		default:

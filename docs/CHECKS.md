@@ -100,8 +100,9 @@ column's width as given, a `width=` share of it, a width asked wider
 than the column, a drawing too tall for its column (or its `height=`)
 kept to that height (`narrowed to the N pt its column holds`: a map
 drawn narrower, its height free, its legend band kept; `framed at the
-N pt its column holds, its width kept`: a map that narrower would lose
-its legend band, drawn as a frame of its width and that height;
+N pt its column holds, its width kept`: a map drawn as a frame of its
+width and that height, where narrower would lose its legend band or
+draw with more errors;
 `scaled into …`: a DOT diagram scaled into the width and that height;
 InqWire's report says `at most N pt tall (narrowed from W pt)` or
 `(framed: H pt tall at its width; …)`). Then, after `placed:`, the

@@ -8,10 +8,10 @@ releases before it are described by their tags' messages.)
 ### Changed
 
 - InqWire 0.9.1 (its CHANGELOG 0.9.1): a height cap never collapses a map. When narrowing it
-  would lose its legend's band, the map is drawn as a frame of its width and the cap's height;
-  the fit note's frame says so (`framed at the N pt its column holds, its width kept (narrower
-  would lose its legend's band)`, or `at its height= of N pt`), InqWire's report how tall it is
-  at its width. A framed drawing counts as one the cap bound: what it needs is asked as for a
+  would lose its legend's band, or the narrowed drawing has errors a frame avoids, the map is
+  drawn as a frame of its width and the cap's height; the fit note's frame says so (`framed at
+  the N pt its column holds, its width kept`, or `at its height= of N pt`), InqWire's report
+  why and how tall it is at its width. A framed drawing counts as one the cap bound: what it needs is asked as for a
   narrowed one. Give keeps the attempt with the fewest errors (MTS at a 210 pt cap: 306 × 210
   pt with no errors, was 101 × 126 with 60). The host-scale note reads `the host scaled it by
   0.5: …`.
