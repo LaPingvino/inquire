@@ -557,6 +557,19 @@ func areaOutcome(name string, r *inqwire.Result, q AreaQuery) Outcome {
 	if q.Kind != "" && a.Kind != q.Kind {
 		bad = append(bad, fmt.Sprintf("of kind %q", a.Kind))
 	}
+	bad = append(bad, areaMembership(r, sa, q)...)
+	if q.Value != nil {
+		bad = append(bad, areaValue(sa, q.Value)...)
+	}
+	bad = append(bad, nameFlags(a.Label, q.Placed, q.Leader)...)
+	o.OK, o.Detail = len(bad) == 0, strings.Join(bad, "; ")
+	return o
+}
+
+// areaMembership is what is wrong with an area's group (a region's) and
+// members (a group's) for q.
+func areaMembership(r *inqwire.Result, sa *scene.Area, q AreaQuery) []string {
+	var bad []string
 	if q.Group != "" && (sa == nil || !isArea(r, sa.In, q.Group)) {
 		in := "no group"
 		if sa != nil && sa.In != "" {
@@ -579,34 +592,42 @@ func areaOutcome(name string, r *inqwire.Result, q AreaQuery) Outcome {
 			bad = append(bad, "without "+m+" (holds "+held+")")
 		}
 	}
-	if q.Value != nil {
-		lo, hi, _ := valueOf(q.Value)
-		switch {
-		case sa == nil || !sa.HasValue:
-			bad = append(bad, "without a value")
-		case sa.Value != lo || sa.ValueMax != hi:
-			v := num(sa.Value)
-			if sa.ValueMax != sa.Value {
-				v = "[" + v + ", " + num(sa.ValueMax) + "]"
-			}
-			bad = append(bad, "of value "+v)
+	return bad
+}
+
+// areaValue is what is wrong with an area's value for want (a number or
+// a range).
+func areaValue(sa *scene.Area, want any) []string {
+	lo, hi, _ := valueOf(want)
+	switch {
+	case sa == nil || !sa.HasValue:
+		return []string{"without a value"}
+	case sa.Value != lo || sa.ValueMax != hi:
+		v := num(sa.Value)
+		if sa.ValueMax != sa.Value {
+			v = "[" + v + ", " + num(sa.ValueMax) + "]"
+		}
+		return []string{"of value " + v}
+	}
+	return nil
+}
+
+// nameFlags is what is wrong with an area's name for placed and leader.
+func nameFlags(l *inqwire.Label, placed, leader *bool) []string {
+	var bad []string
+	if placed != nil {
+		got := l != nil && l.Placed && !l.Dropped
+		if got != *placed {
+			bad = append(bad, map[bool]string{true: "its name placed", false: "its name not placed"}[got])
 		}
 	}
-	l := a.Label
-	if q.Placed != nil {
-		placed := l != nil && l.Placed && !l.Dropped
-		if placed != *q.Placed {
-			bad = append(bad, map[bool]string{true: "its name placed", false: "its name not placed"}[placed])
+	if leader != nil {
+		got := l != nil && l.Leader
+		if got != *leader {
+			bad = append(bad, map[bool]string{true: "its name on a leader line", false: "its name without a leader line"}[got])
 		}
 	}
-	if q.Leader != nil {
-		leader := l != nil && l.Leader
-		if leader != *q.Leader {
-			bad = append(bad, map[bool]string{true: "its name on a leader line", false: "its name without a leader line"}[leader])
-		}
-	}
-	o.OK, o.Detail = len(bad) == 0, strings.Join(bad, "; ")
-	return o
+	return bad
 }
 
 func connectionOutcome(name string, r *inqwire.Result, q ConnectionQuery) Outcome {
