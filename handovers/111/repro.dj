@@ -1,0 +1,20 @@
++++
+[meta]
+title = "pill panic repro"
+kind = "document"
+lang = "en"
+[layout.page]
+paper = "360pt×576pt"
+margins = "30pt 22pt 40pt 28pt"
+[styles.paragraph.Normal]
+font = "Liberation Serif"
+size = "9.3pt"
+[styles.character.Table]
+font = "Liberation Serif"
+size = "7.1pt"
++++
+# Hubs
+
+| Hub | Lines |
+|---|---|
+| [Oriente]{.Table} | ![4600](pill-4600-C61D23.svg) ![4600](pill-4600-C61D23.svg) ![4600](pill-4600-C61D23.svg) ![4600](pill-4600-C61D23.svg) ![4600](pill-4600-C61D23.svg) ![4600](pill-4600-C61D23.svg) ![4600](pill-4600-C61D23.svg) ![4600](pill-4600-C61D23.svg) ![4600](pill-4600-C61D23.svg) ![4600](pill-4600-C61D23.svg) ![4600](pill-4600-C61D23.svg) ![4600](pill-4600-C61D23.svg) |
