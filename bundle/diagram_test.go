@@ -189,3 +189,71 @@ func TestSheetFilesExtends(t *testing.T) {
 		}
 	}
 }
+
+// The data files a map's spec reads (its [areas] geojson) are named
+// with its files: beside its spec's file, else from the top (the name
+// first tried when neither has it), from the top for an inline spec;
+// a spec that also names its own sheet still names it; a missing data
+// file does not hide the ones after it. They are read beside a single
+// file and written with it.
+func TestDiagramDataFiles(t *testing.T) {
+	areas := "[map]\nstyle = \"styles/own.toml\"\n[areas.one]\ngeojson = \"one.geojson\"\n[areas.two]\ngeojson = \"two.geojson\"\n"
+	geo := `{"type":"FeatureCollection","features":[]}`
+	for _, c := range []struct {
+		name  string
+		bl    *model.Block
+		files map[string]string
+		want  []string
+	}{
+		{"inline", &model.Block{Kind: model.Diagram, Lang: model.DiagramInqWire, Text: areas},
+			map[string]string{"one.geojson": geo, "two.geojson": geo, "styles/own.toml": "[style]\n"},
+			[]string{"styles/own.toml", "one.geojson", "two.geojson"}},
+		{"beside its spec, else the top", diagramSpec("maps/z.toml"),
+			map[string]string{"maps/z.toml": areas, "maps/one.geojson": geo, "two.geojson": geo, "styles/own.toml": "[style]\n"},
+			[]string{"maps/z.toml", "styles/own.toml", "maps/one.geojson", "two.geojson"}},
+		{"missing", diagramSpec("maps/z.toml"),
+			map[string]string{"maps/z.toml": areas, "maps/two.geojson": geo},
+			[]string{"maps/z.toml", "styles/own.toml", "maps/one.geojson", "maps/two.geojson"}},
+	} {
+		read := func(n string) ([]byte, bool) { s, ok := c.files[n]; return []byte(s), ok }
+		if got := DiagramBlockFiles(c.bl, read); !slices.Equal(got, c.want) {
+			t.Errorf("%s: named %q, want %q", c.name, got, c.want)
+		}
+	}
+
+	dir := t.TempDir()
+	for name, text := range map[string]string{
+		"maps/z.toml": areas, "maps/one.geojson": geo, "two.geojson": geo, "styles/own.toml": "[style]\n",
+		"doc.dj": "::: diagram {#z spec=maps/z.toml}\n:::\n",
+	} {
+		p := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b, err := Load(filepath.Join(dir, "doc.dj"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"maps/one.geojson", "two.geojson"} {
+		if string(b.Files[n]) != geo {
+			t.Errorf("%s not read with the document", n)
+		}
+	}
+	out := t.TempDir()
+	if err := b.SaveAs(filepath.Join(out, "doc.dj"), Single); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"maps/one.geojson", "two.geojson", "maps/z.toml", "styles/own.toml"} {
+		if data, err := os.ReadFile(filepath.Join(out, filepath.FromSlash(n))); err != nil || string(data) == "" {
+			t.Errorf("%s not written with the document: %v", n, err)
+		}
+	}
+}
+
+func diagramSpec(name string) *model.Block {
+	return &model.Block{Kind: model.Diagram, Attr: model.Attr{KV: []model.KV{{Key: "spec", Value: name}}}}
+}

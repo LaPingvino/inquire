@@ -1,0 +1,32 @@
+# A tiny area map (made up for InQuire's tests): three squares read from
+# tiny.geojson beside it, in two groups with values, a scale, and a
+# connection between the groups.
+[map]
+title = "Tiny zones"
+width = 300
+height = 300
+layout = "geographic"
+assert = ["groups-complete", "borders-source"]
+
+[areas.t]
+geojson = "tiny.geojson"
+
+[group.south]
+name = "South"
+areas = ["a", "b"]
+value = 1
+
+[group.north]
+name = "North"
+areas = ["c"]
+value = [2, 3]
+
+[scale]
+title = "Zones"
+labels = ["Z1", "Z2", "Z3"]
+steps = [1, 2, 3]
+
+[connection.link]
+from = "south"
+to = "north"
+label = "bus"
