@@ -2,6 +2,7 @@ package diagram
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -166,9 +167,10 @@ type Cache struct {
 	drawn map[drawKey]*cached[*Drawn]
 	needs map[askKey]*cached[asked]
 	// ahead: Ahead has started (once a cache); stop ends what it has
-	// not begun
-	ahead bool
-	stop  chan struct{}
+	// not begun, cancel what it is making
+	ahead  bool
+	stop   chan struct{}
+	cancel context.CancelFunc
 }
 
 type drawKey struct {
@@ -193,25 +195,36 @@ type cached[T any] struct {
 }
 
 // once is m[k]'s value, made by make if no one has made or is making
-// it (the others wait for that one).
-func once[K comparable, T any](c *Cache, m *map[K]*cached[T], k K, make func() T) T {
-	c.mu.Lock()
-	if *m == nil {
-		*m = map[K]*cached[T]{}
-	}
-	e, ok := (*m)[k]
-	if !ok {
-		e = &cached[T]{done: make0()}
-		(*m)[k] = e
-	}
-	c.mu.Unlock()
-	if ok {
-		<-e.done
+// it (the others wait for that one). A value made by a call that was
+// cancelled (Stop) is not kept: whoever waited for it makes it again.
+func once[K comparable, T any](c *Cache, m *map[K]*cached[T], k K, make func() T, cancelled func(T) bool) T {
+	for {
+		c.mu.Lock()
+		if *m == nil {
+			*m = map[K]*cached[T]{}
+		}
+		e, ok := (*m)[k]
+		if !ok {
+			e = &cached[T]{done: make0()}
+			(*m)[k] = e
+		}
+		c.mu.Unlock()
+		if ok {
+			<-e.done
+			if cancelled(e.v) {
+				continue
+			}
+			return e.v
+		}
+		e.v = make()
+		if cancelled(e.v) {
+			c.mu.Lock()
+			delete(*m, k)
+			c.mu.Unlock()
+		}
+		close(e.done)
 		return e.v
 	}
-	e.v = make()
-	close(e.done)
-	return e.v
 }
 
 func make0() chan struct{} { return make(chan struct{}) }
@@ -226,7 +239,8 @@ func (c *Cache) Draw(ctx context.Context, b *model.Block, doc Doc, room Room) *D
 
 // draw is Draw of b kept as key's (Ahead draws a copy of the block).
 func (c *Cache) draw(ctx context.Context, key, b *model.Block, doc Doc, room Room) *Drawn {
-	return once(c, &c.drawn, drawKey{key, room.W, room.H}, func() *Drawn { return Draw(ctx, b, doc, room) })
+	return once(c, &c.drawn, drawKey{key, room.W, room.H}, func() *Drawn { return Draw(ctx, b, doc, room) },
+		func(d *Drawn) bool { return errors.Is(d.Err, context.Canceled) })
 }
 
 // Ask is what a diagram block needs of a column w points wide
@@ -247,7 +261,7 @@ func (c *Cache) ask(ctx context.Context, key, b *model.Block, doc Doc, w float64
 	a := once(c, &c.needs, askKey{key, w}, func() asked {
 		n, err := Ask(ctx, b, doc, w, inqwire.AskOptions{Prior: c.prior(key, w), Workers: workers})
 		return asked{n, err}
-	})
+	}, func(a asked) bool { return errors.Is(a.err, context.Canceled) })
 	return a.n, a.err
 }
 
@@ -279,7 +293,8 @@ func (c *Cache) prior(key *model.Block, w float64) *inqwire.Result {
 // document's order, on up to workers goroutines (0 or 1: none), each Ask
 // on one (aheadAskWorkers). Each is what Draw and Ask would make when
 // asked, so the outcome is the same, sooner (InqWire takes Graphviz one
-// call at a time itself). Stop ends what has not begun.
+// call at a time itself). Stop ends what has not begun and
+// cancels what it is making.
 func (c *Cache) Ahead(ctx context.Context, blocks []*model.Block, doc Doc, room Room, needs bool, workers int) {
 	if c == nil || workers < 2 {
 		return
@@ -294,6 +309,12 @@ func (c *Cache) Ahead(ctx context.Context, blocks []*model.Block, doc Doc, room 
 		c.stop = make(chan struct{})
 	}
 	stop := c.stop
+	ctx, c.cancel = context.WithCancel(ctx)
+	select {
+	case <-stop: // stopped before it began
+		c.cancel()
+	default:
+	}
 	c.mu.Unlock()
 	// what the goroutines read is theirs: the caller may change its
 	// bundle once the render is done, while one is still drawing
@@ -339,8 +360,9 @@ func (c *Cache) Ahead(ctx context.Context, blocks []*model.Block, doc Doc, room 
 // one, as Ahead's own goroutines are the pool (InqWire's Workers).
 var aheadAskWorkers = 1
 
-// Stop ends what Ahead has not begun (a drawing being made is
-// finished); a laying out that asks for one later makes it then.
+// Stop ends what Ahead has not begun and cancels what it is making
+// (InqWire stops a drawing or an Ask with its context); a laying out
+// that asks for one later makes it then.
 func (c *Cache) Stop() {
 	if c == nil {
 		return
@@ -354,6 +376,9 @@ func (c *Cache) Stop() {
 	case <-c.stop:
 	default:
 		close(c.stop)
+	}
+	if c.cancel != nil {
+		c.cancel()
 	}
 }
 
@@ -475,8 +500,8 @@ func (st settler) flow(set Settings) Settled {
 	if set.Fit == FitWidth {
 		// drawn there it must give nothing and fit, and InqWire must say
 		// it needs no more than that with nothing given; the drawing is
-		// asked first, as it costs a drawing and the answer a ladder of
-		// them
+		// asked first, as it costs a drawing and the answer several
+		// (InqWire takes the drawing as its prior)
 		if l := st.draw(o.Room); l.Err == nil && l.given() && l.H <= o.Room.H+0.01 {
 			if n := st.need(o.Room.W); n != nil && fits(*n, o.Room) {
 				return st.place(l, Placement{Need: n, FittedLeft: true})

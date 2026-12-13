@@ -189,7 +189,7 @@ func TestSettle(t *testing.T) {
 	}
 	// too little left: moves; asked again there, it says so (and,
 	// giving nothing there, is not asked what it needs: an Ask is a
-	// ladder of drawings)
+	// search of drawings)
 	if s = settle(b, Offer{Room: Room{W: 240, H: 40}, Fresh: 600, Page: 3}); !s.Next {
 		t.Fatalf("40 pt left: %+v", s)
 	}
@@ -398,6 +398,25 @@ func TestDrawTallWidthFit(t *testing.T) {
 		}
 		if sh := d.Sheet.Sheet; sh != nil && sh.Fit.Fit != FitWidth {
 			t.Errorf("%s: the sheet's fit changed to %q", c.name, sh.Fit.Fit)
+		}
+	}
+}
+
+// Stop cancels what Ahead is drawing; the laying out that asks for it
+// later gets it drawn whole, never the cancelled one.
+func TestAheadStopRedraws(t *testing.T) {
+	ctx := context.Background()
+	b := mapBlock(string(fixture(t, "harbour.toml")))
+	room := Room{W: 300, H: 600}
+	for range 3 {
+		c := &Cache{}
+		c.Ahead(ctx, []*model.Block{b}, Doc{}, room, true, 2)
+		c.Stop()
+		if d := c.Draw(ctx, b, Doc{}, room); d.Err != nil || d.Result == nil {
+			t.Fatalf("drawn after Stop: %v", d.Err)
+		}
+		if _, err := c.Ask(ctx, b, Doc{}, room.W); err != nil {
+			t.Fatalf("asked after Stop: %v", err)
 		}
 	}
 }

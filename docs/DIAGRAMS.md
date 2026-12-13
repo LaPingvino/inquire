@@ -35,8 +35,8 @@ digraph { parse -> check -> render }
   before diagram blocks is a diagram now.
 - **Attributes.** `caption` (printed under it, the picture's title elsewhere); `width` (a share
   of the column, `60%`, or a length, `8cm`; default the column's width); `height` (a length: the
-  box's height); `fit`: `width` (default: the width, its own height, the column's height at
-  most), `frame` (the box `width` × `height` exactly, `height` the column's when not given),
+  box's height); `fit`: `width` (default: the width, its own height, the column's height or
+  `height` at most), `frame` (the box `width` × `height` exactly, `height` the column's when not given),
   `content` (the size its spec says, shrunk only to the column); `size` (`pocket`, `page`,
   `poster`: the size class, else the width's); `give` (the steps that may give way, in order:
   `minor-labels, detail, spacing, type`, or `none`); `min-type` (the type floor, in points);
@@ -83,8 +83,10 @@ InqWire lays the diagram out and returns a scene; InQuire draws it, as the PDF d
 
 A diagram's look comes from an InqWire style sheet (InqWire's docs/STYLES.md): the spec says
 what the diagram is, the sheet how it looks and what must hold of it (its assertions), the way
-CSS separates content from presentation. InQuire picks the sheet, resolves it and hands it to
-InqWire (`Options.Style`, with `Options.Lookup` over the bundle's files).
+CSS separates content from presentation. InQuire resolves the sheets it names (the block's
+`style=` as InqWire's `Options.Style`, the house sheet as `Options.DefaultStyle`) and InqWire
+chooses (InqWire's STYLES.md, "Which sheet"; `inqwire.SheetFor`), finding a spec's own sheet
+through `Options.Lookup` over the bundle's files: InQuire reads no spec for its sheet.
 
 - **Which sheet.** The first of: the block's `style=`; the sheet its spec names itself (`[map]
   style`, a DOT graph's `style`); the document's house sheet, `diagram-style` in its metadata
@@ -104,32 +106,37 @@ InqWire (`Options.Style`, with `Options.Lookup` over the bundle's files).
   name of the engine's or a file in the bundle, travelling the same ways (front matter in TOML
   or YAML, the Markdown twin's front matter, office files' custom properties).
 - **The sheet's fit is the block's default.** A sheet's `[style.fit] fit` (`width`, `frame`,
-  `content`) is used when the block names no `fit=`; a block's own `fit=` always wins. InqWire
-  is handed the sheet without its fit, so it never overrides the frame InQuire settles (a
-  sheet's `fit = "height"`, which InQuire's blocks do not have, counts as none: `width`). The
+  `content`) is used when the block names no `fit=`; a block's own `fit=` always wins. The
+  block's fit (else `width`) is InqWire's `Options.Fit`, which wins over the sheet's, and the
+  sheet is handed to InqWire as it is. The
   sheet's other fitting words (`shrink`, `grow`, `min-type`, `max-type`, `aspect`, `reflow`,
   `give`) are InqWire's to apply; the block's attributes win over them (`min-type=`, `give=`,
   `margin=`, `reflow=`).
 - **Faces.** A sheet that names the drawing's face (`font-family` in its `"*"` or `drawing`
   rule: `technical`'s DejaVu Sans) prints in it; any other prints in the document's face, as a
   diagram with no sheet does. The face is still measured as the PDF prints it.
-- **Files.** A sheet file and every file its `extends` names (each by its name from the
-  bundle's top, as InqWire's `style.FSLookup` reads it) travel with the document like spec
+- **Files.** A sheet file and every file its `extends` names (as InqWire follows it: an
+  `extends` relative to its sheet's folder, else from the bundle's top; `/name` from the top
+  only) travel with the document like spec
   files: in a bundle folder, beside a single `.dj` or `.md` (read and written with it), as
   assets handed out by `convert`. A spec's own `[map] style` file travels too; a DOT graph's
   own sheet file is not looked for when the document is read (it takes Graphviz to read).
 - **Errors.** A sheet the bundle lacks is `missing_asset` (the block's address, or `meta
   diagram-style` for the house sheet); a name InqWire does not ship is `diagram_style`, naming
   the shipped sheets; a sheet that does not read is `diagram_style` with its place
-  (`styles/guide.toml, at rule.station.marker: wants one of …`). The diagram is then drawn
-  without any sheet (not in the next one down the order: InqWire is handed its plain defaults,
-  so a broken `style=` never falls back to the spec's own unsaid), and its fit note says so.
-  The house sheet's error is said once, at `meta diagram-style`, not for every diagram. A DOT
-  spec's own sheet file that is missing is said at the block (`missing_asset`).
+  (`styles/guide.toml, line 4, column 1, at rule.station.marker: wants one of …`). A spec's own
+  sheet that cannot be used is InqWire's `diagram.style_unresolved`, said once in the same
+  words. The diagram is then drawn without any sheet (not in the next one down the order: a
+  broken `style=` hands InqWire an empty sheet, and InqWire draws a spec whose own sheet it
+  cannot use in none, never the house sheet), and its fit note says so. The house sheet's
+  error is said once, at `meta diagram-style`, not for every diagram. A DOT spec's own sheet
+  file that is missing is said at the block (`missing_asset`).
 - **Said.** The fit note ends with the sheet and where it came from: `style: pocket-guide
   (the document's)`, `style: technical (style=)`, `style: schematic (its spec's)`. The sheet's
   assertions are checked on every drawing; one that fails is `diagram.assert_failed` with its
-  places, and `inquire test` can name the sheet a diagram must be drawn in (`style`).
+  places, and `inquire test` can name the sheet a diagram must be drawn in (`style`): the
+  outcomes InqWire marks as the sheet's (`Origin`) must all hold, one for each of its
+  assertions.
 - **Kept in other formats.** The drawing's SVG keeps the sheet files it was drawn with and the
   document's house sheet (below), so a document read back from an ODT has `style=`, the sheet
   files and `diagram-style` again.
@@ -144,7 +151,8 @@ never below `min-type`), as InqWire's docs/STYLES.md describes.
 The outcome is **always** reported, success included, as `check`'s note `diagram.fit` at the
 block's address: InqWire's fit report (the size class, the box, the scale, the type size, the
 size it prints at, a reflow, a growth limit that held, a shrink to the room, what gave way,
-every name left out by name), the frame's changes, and how the document placed it:
+every name by name, "left out by giving way" or "still without a place"), the frame's
+changes, and how the document placed it:
 
 ```
 info diagram.fit #flow: page, 451.28 × 285.64 pt, scale 0.86, type 12 pt, prints 151.65 × 285.64 pt, held at its max-type: nothing had to give; frame: 451.28 pt wide, as given; placed: fitted exactly (page 2)
@@ -172,7 +180,7 @@ after each give step. Then, in this order:
    nothing-given need still fits there is drawn for what is left (smaller, nothing given),
    so the page is not left half empty: `fitted to the N pt left on its page`. It is drawn for
    what is left first, and InqWire asked what it needs only when that drawing gives nothing
-   and fits: a drawing costs one layout, an answer a ladder of them.
+   and fits: a drawing costs one layout, an answer a search over several.
 3. **A frame grows within its page.** A frame of a fixed height (anchored to the page or to a
    paragraph) holding a diagram that would give way grows, right and down from where it is
    placed (as wide or tall as the area when aligned by `hpos`/`vpos`), toward what the diagram
@@ -269,37 +277,46 @@ a file and a DOT diagram.
 
 ## Cost: drawing ahead
 
-A crowded map takes a second to draw, and asking what it needs (`inqwire.Ask`) draws it at a
-ladder of widths, refined by bisection: on InqWire 0.5 that is 1 to 19 s a map, nearly all
-of a guide's time. Each drawing and each answer is made once a render (above), and:
+A crowded map takes a second to draw, and asking what it needs (`inqwire.Ask`) draws it at
+several widths: InqWire 0.7 searches a grid of widths around the column's, four at a time
+(InqWire's docs/DESIGN.md, "The asks round"). Each drawing and each answer is made once a
+render (above), and:
 
 - **Asked only when the answer is used.** In the flow, a diagram is drawn for what is left
   before InqWire is asked (the answer only confirms a drawing that already fits); a diagram
   moved on that gives nothing is not asked at all. A page of maps that fit asks nothing.
+  (Asking those too, to end their notes with "it needs …", was measured: on the A4 guide
+  below it costs 6 s of 13, so it stays unasked.)
+- **The drawing is Ask's prior.** Ask is handed the drawing already made for the column's
+  width (`AskOptions.Prior`; a diagram fitted to its width is drawn for the width alone, so
+  any room of that width will do), and draws that width no more.
 - **Drawn ahead, side by side.** When the laying out meets its first diagram in the text's
-  flow, the map blocks of the document are drawn for that column (its width and a fresh
+  flow, the diagram blocks of the document are drawn for that column (its width and a fresh
   column's height) and, those that give way there, asked what they need of its width (as the
-  laying out will ask), in the document's order, on all
-  cores but one (`diagram.Cache.Ahead`), while the laying out goes on; it waits for one only
-  when it reaches it. Each is exactly what the laying out would have made when it got there
-  (the same block, room and width, nothing shared between them), so the PDF and `check` are
-  the same as drawn in turn (a test holds that, byte for byte). A drawing being made is waited
-  for, never made twice. What was started ahead and not asked for by the end of the render is
-  not begun (one already drawing finishes in the background: InqWire's map drawing does not
-  stop when asked).
-- **DOT one at a time.** Graphviz (WebAssembly) is not safe for concurrent use and InqWire does
-  not lock for it, so InQuire does: DOT diagrams are drawn when the laying out asks for them,
-  one at a time; they take milliseconds.
-- **Other formats** draw every map side by side the same way before writing the pictures in
-  order.
+  laying out will ask), in the document's order, on all cores but one (`diagram.Cache.Ahead`),
+  each Ask on one of them (`AskOptions.Workers = 1`: the pool is InQuire's), while the laying
+  out goes on; it waits for one only when it reaches it. An Ask the laying out makes itself
+  takes InqWire's workers (it waits for it). Each is exactly what the laying out would have
+  made when it got there (the same block, room and width, nothing shared between them), so
+  the PDF and `check` are the same as drawn in turn (a test holds that, byte for byte). A
+  drawing being made is waited for, never made twice. What was started ahead and not asked
+  for by the end of the render is not begun, and what is being made is cancelled (InqWire
+  stops with its context); one cancelled is made again if it is asked for after all.
+- **Graphviz is InqWire's to lock.** InqWire holds its own lock around every call into
+  Graphviz (WebAssembly), so DOT diagrams are drawn ahead too; they take milliseconds.
+- **Other formats** draw every diagram side by side the same way before writing the pictures
+  in order.
 
 On the guide's nine maps (InqWire's `mts`, `lisbon-metro`, `porto`, `cp`, `interurban`,
-`lisbon-suburban`, `aml`, `amp`, `cp-porto`), `check` (render alike), InQuire 0.20.1 with
-InqWire 0.4.1 / with 0.5.0 unchanged / now: on A4, 22 s / 49 s / 10 s (the same on 2 cores:
-no map gives way, so nothing is asked); on a pocket page (105 × 148 mm), 17 s / 56 s / about
-25 s on 8 cores, 44 s on 2. What is left on the pocket page is the Asks of the four maps that
-give way, the slowest `lisbon-metro`'s (19 s); it is InqWire's to make cheaper (its ladder
-drawn side by side, the target's own width shared with the Draw that drew it).
+`lisbon-suburban`, `aml`, `amp`, `cp-porto`) with `diagram-style = "pocket-guide"`, `check`,
+median of three on 8 cores (shared, load 3 to 5), InQuire 0.21.0 on InqWire 0.5.0 / InqWire
+0.7.0 under 0.21.0's code / now: on A4, 19.2 s / 13.3 s / 12.9 s; on a pocket page (105 ×
+148 mm), 27.0 s / 18.3 s / 18.9 s. The gain is InqWire's (its Ask drawn side by side, cheaper
+searches); the prior saves one width an Ask, within the noise here, and one worker per Ask
+inside Ahead or InqWire's four measured the same. Width-fitted maps are taller on the pocket
+page now (a legend band where the legend covers a station, so more are fitted to the column's
+height as frames; the last map lands on page 17, not 15), and the sheet's assertions fail 12
+times, not 31.
 
 ## Fitting, shared by text frames and diagrams **(design)**
 

@@ -141,7 +141,7 @@ type Drawn struct {
 }
 
 // Settings are a diagram block's attributes, read: width ("100%" of
-// the room, or a length), height (a length), fit (width, frame or
+// the room, or a length), height (a length: a frame's, the most a width fit takes), fit (width, frame or
 // content; "" when the block names none: its sheet's, else width), size (pocket, page, poster), give (steps, or none),
 // min-type (points), margin (the printed margin round the drawing,
 // inside its frame: InqWire's fit.margin) and reflow (false: a DOT
@@ -160,7 +160,7 @@ type Settings struct {
 
 // Fit values.
 const (
-	FitWidth   = "width"   // the room's width (or width=), its own height (the column's at most)
+	FitWidth   = "width"   // the room's width (or width=), its own height (height=, else the column's, at most)
 	FitFrame   = "frame"   // the box width × height exactly (height: the column's when not given)
 	FitContent = "content" // the size its spec says, shrunk only to the room
 )
@@ -374,7 +374,12 @@ func Draw(ctx context.Context, b *model.Block, doc Doc, room Room) *Drawn {
 		t := scene.Target{Width: w, Height: most, Class: set.Class}
 		was := d.tall
 		opt.Fit = FitFrame
-		if err := draw(t); err == nil {
+		err := draw(t)
+		if err != nil && ctx.Err() != nil { // (cancelled: not this drawing)
+			d.Err = err
+			return d
+		}
+		if err == nil {
 			d.Target = t
 			holds := "its column holds"
 			if most < room.H || room.H <= 0 {
