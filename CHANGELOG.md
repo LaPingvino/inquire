@@ -5,6 +5,14 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+## [0.24.1] - 2026-12-13
+
+### Changed
+
+- InqWire 0.11.0: centre metrics (`diagram.` problems and `centre-*` assertions for `[[diagram]]`
+  tests), and the `flowline` sheet keeps each line on its track with rounded corners (fewer
+  crossings in crowded centres).
+
 ## [0.24.0] - 2026-12-13
 
 ### Added
