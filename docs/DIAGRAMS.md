@@ -1,7 +1,7 @@
 # Diagrams in documents, and fitting
 
-Status: diagram blocks, their drawing, the negotiation of their room, `check` and `inquire
-test` are built; what is still design is marked **(design)**. Diagrams are InqWire's
+Status: diagram blocks, their drawing, style sheets, the negotiation of their room, `check` and
+`inquire test` are built; what is still design is marked **(design)**. Diagrams are InqWire's
 (github.com/LaPingvino/inqwire), the diagram and map library beside InQuire. InQuire imports InqWire; InqWire never imports InQuire.
 
 ## Diagram blocks
@@ -42,8 +42,11 @@ digraph { parse -> check -> render }
   `minor-labels, detail, spacing, type`, or `none`); `min-type` (the type floor, in points);
   `margin` (the white round the drawing, inside its frame, a length; `0` for none; InqWire's
   `fit.margin`, default 4 pt); `reflow=false` (a DOT diagram laid out as written, never turned
-  to the other rank direction or its leaves staggered for its frame: `fit.reflow = 0`).
-  The spec file goes beside a single `.dj` (read and written with it) and in a bundle folder.
+  to the other rank direction or its leaves staggered for its frame: `fit.reflow = 0`);
+  `style` (the style sheet it is drawn in: a sheet InqWire ships, `style=pocket-guide`, or a
+  `.toml` file in the bundle, `style=styles/guide.toml`; below).
+  The spec file goes beside a single `.dj` (read and written with it) and in a bundle folder;
+  so do the style sheet files.
 - Mermaid and draw.io follow when InqWire reads them **(design)**.
 
 ## Drawn by InQuire
@@ -75,6 +78,56 @@ InqWire lays the diagram out and returns a scene; InQuire draws it, as the PDF d
   diagram is drawn once a room in a render, and asked what it needs once a column width (a
   crowded map takes seconds, and asking draws it at several widths), however many times the
   document is laid out.
+
+## Style sheets
+
+A diagram's look comes from an InqWire style sheet (InqWire's docs/STYLES.md): the spec says
+what the diagram is, the sheet how it looks and what must hold of it (its assertions), the way
+CSS separates content from presentation. InQuire picks the sheet, resolves it and hands it to
+InqWire (`Options.Style`, with `Options.Lookup` over the bundle's files).
+
+- **Which sheet.** The first of: the block's `style=`; the sheet its spec names itself (`[map]
+  style`, a DOT graph's `style`); the document's house sheet, `diagram-style` in its metadata:
+
+  ```toml
+  +++
+  [meta]
+  title = "Lisbon in your pocket"
+  diagram-style = "pocket-guide"      # or a file: "styles/guide.toml"
+  +++
+  ```
+
+  A pocket guide sets its sheet once there; a block that wants another says `style=`. The
+  spec's own sheet ranks above the house sheet because it is the more particular: a map
+  written for a look keeps it in every book it goes into. (InqWire takes one sheet; a house
+  sheet that should only add fitting to a spec's look is written to extend that look.)
+  `diagram-style` sits in the metadata beside `csl`, the citation style, which it mirrors: a
+  name of the engine's or a file in the bundle, travelling the same ways (front matter in TOML
+  or YAML, the Markdown twin's front matter, office files' custom properties).
+- **The sheet's fit is the block's default.** A sheet's `[style.fit] fit` (`width`, `frame`,
+  `content`) is used when the block names no `fit=`; a block's own `fit=` always wins. InqWire
+  is handed the sheet without its fit, so it never overrides the frame InQuire settles. The
+  sheet's other fitting words (`shrink`, `grow`, `min-type`, `max-type`, `aspect`, `reflow`,
+  `give`) are InqWire's to apply; the block's attributes win over them (`min-type=`, `give=`,
+  `margin=`, `reflow=`).
+- **Files.** A sheet file and every file its `extends` names (each by its name from the
+  bundle's top, as InqWire's `style.FSLookup` reads it) travel with the document like spec
+  files: in a bundle folder, beside a single `.dj` or `.md` (read and written with it), as
+  assets handed out by `convert`. A spec's own `[map] style` file travels too; a DOT graph's
+  own sheet file is not looked for when the document is read (it takes Graphviz to read).
+- **Errors.** A sheet the bundle lacks is `missing_asset` (the block's address, or `meta
+  diagram-style` for the house sheet); a name InqWire does not ship is `diagram_style`, naming
+  the shipped sheets; a sheet that does not read is `diagram_style` with its place
+  (`styles/guide.toml, at rule.station.marker: wants one of …`). The diagram is then drawn
+  without the sheet, and its fit note says so. The house sheet's error is said once, at `meta
+  diagram-style`, not for every diagram.
+- **Said.** The fit note ends with the sheet and where it came from: `style: pocket-guide
+  (the document's)`, `style: technical (style=)`, `style: schematic (its spec's)`. The sheet's
+  assertions are checked on every drawing; one that fails is `diagram.assert_failed` with its
+  places, and `inquire test` can name the sheet a diagram must be drawn in (`style`).
+- **Kept in other formats.** The drawing's SVG keeps the sheet files it was drawn with and the
+  document's house sheet (below), so a document read back from an ODT has `style=`, the sheet
+  files and `diagram-style` again.
 
 ## Fitting, and its report
 
@@ -157,8 +210,12 @@ Every format but InQuire's own, Markdown and the PDF gets each diagram as a pict
 as the PDF draws it (the document's faces, its column), its SVG an asset
 (`assets/diagram-ID.svg`) shown at its printed width, its caption the picture's title. The SVG
 keeps the spec (an `<inquire:diagram>` element in its `<metadata>`: the language, the
-attributes, the text or the file's name and text), so the formats that keep an SVG as it is and
-read it back read the picture back as the diagram block, the spec file back in the bundle: ODT,
+attributes, the text or the file's name and text; the document's house sheet; each style sheet
+file the drawing was drawn with, and the house sheet's, in an `<inquire:sheet name="…">` element
+beside it), so the formats that keep an SVG as it is and read it back read the picture back as
+the diagram block, the spec and sheet files back in the bundle and `diagram-style` back in the
+metadata when the format lost it (a drawing from before sheets keeps neither, and reads back as
+before): ODT,
 DOCX, HTML, EPUB, FB2, ODP, PPTX, SILE, Scribus, XLIFF and Beamer. RTF and Word 97 (a PNG
 drawing), LaTeX (not read) and plain text (the caption) keep the picture and lose the spec:
 their `Lossy` list and `convert`'s report say so. A diagram that cannot be drawn leaves its
@@ -183,6 +240,7 @@ nodes, edges, groups and labels, with a map's lines and stops as one case:
 - labels placed (all, or at least a number), names dropped at most, problems by code that must
   or must not be there;
 - the size class, the printed type size, the legend's entries;
+- the style sheet it was drawn in (`style`), every one of the sheet's assertions holding;
 - nodes (their name, label placed, lines, groups), labels (placed, dropped, side, leader,
   owner), edges (their ends, label, line), groups (title, members), lines (stops in drawn order,
   listed).
@@ -198,16 +256,69 @@ max-dropped = 0
 testdata/diagrams/diagrams.dj with diagrams.test.toml beside it is a worked example: a map from
 a file and a DOT diagram.
 
+## Cost: drawing ahead
+
+A crowded map takes a second to draw, and asking what it needs (`inqwire.Ask`) draws it at a
+ladder of widths, refined by bisection: on InqWire 0.5 that is 1 to 19 s a map, nearly all
+of a guide's time. Each drawing and each answer is made once a render (above), and:
+
+- **Drawn ahead, side by side.** When the laying out meets its first diagram in the text's
+  flow, the map blocks of the document are drawn for that column (its width and a fresh
+  column's height) and asked what they need of its width, in the document's order, on all
+  cores but one (`diagram.Cache.Ahead`), while the laying out goes on; it waits for one only
+  when it reaches it. Each is exactly what the laying out would have made when it got there
+  (the same block, room and width, nothing shared between them), so the PDF and `check` are
+  the same as drawn in turn (a test holds that, byte for byte). A drawing being made is waited
+  for, never made twice. What was started ahead and not asked for by the end of the render is
+  not begun (one already drawing finishes in the background: InqWire's map drawing does not
+  stop when asked).
+- **DOT one at a time.** Graphviz (WebAssembly) is not safe for concurrent use and InqWire does
+  not lock for it, so InQuire does: DOT diagrams are drawn when the laying out asks for them,
+  one at a time; they take milliseconds.
+- **Other formats** draw every map side by side the same way before writing the pictures in
+  order.
+
+On the guide's nine maps (InqWire's `mts`, `lisbon-metro`, `porto`, `cp`, `interurban`,
+`lisbon-suburban`, `aml`, `amp`, `cp-porto`), on 8 cores: `check` on A4 49 s → 21 s, on a
+pocket page (105 × 148 mm) 56 s → 24 s; `render` the same (InqWire 0.4.1: 22 s and 17 s, as
+its Ask drew no bisection). What is left is the slowest single map's Ask (`lisbon-metro`,
+19 s); it is InqWire's to make cheaper (its ladder drawn side by side, or the target's own
+width shared with the Draw that drew it).
+
 ## Fitting, shared by text frames and diagrams **(design)**
 
 One fitting vocabulary is to serve both: copy-fitting for text frames (as InDesign and Scribus
-users expect), and fitting for diagrams. The full table is in InqWire's docs/STYLES.md: `fit`,
-`shrink`/`grow`, `min-type`/`max-type`, `aspect`, `reflow`, and `give` (the order in which
-things give way). Diagrams take `fit`, `give`, `min-type`, `margin` and `reflow` today
-(above).
+users expect), and fitting for diagrams. The words are InqWire's (docs/STYLES.md, "Fitting"):
+`fit`, `shrink`/`grow`, `min-type`/`max-type`, `aspect`, `reflow`, and `give`. Diagrams take
+them today, from a block's attributes (`fit`, `give`, `min-type`, `margin`, `reflow`) and from
+a style sheet's `[style.fit]` (above).
 
-- **Text frames:** `fit = "frame"` with `shrink = "80%"` shrinks a frame's text until it fits, or
-  grows it to fill a poster panel, within the limits. When it can't fit, `overflow` says so, as
-  it does today.
-- **Styles carry fits:** a paragraph or frame style, or an InqWire style sheet, can carry default
-  fit rules, so a "pocket guide" style brings its minimum type size with it.
+Where text frames stand: InQuire has **no copy-fitting** of text. A frame takes its text as
+set: `grow = true` lets it grow down (its `h` the least), `fit-width = true` widens it to its
+widest line, `clip` cuts what runs past, and `check` says `overflow` where text does not fit a
+place that cannot grow (a slide's body, a fixed frame). Nothing shrinks or grows type to fit.
+
+How frame fitting would use the same words **(design, not built)**:
+
+- **`fit`** on a frame (layout.toml `[[frame]]`, a master's frame): `frame` sets the text so it
+  fills the box (shrinks it till it fits, grows it to fill a poster panel); `width` keeps the
+  width and lets the height grow as `grow` does now; `content` is today's: the text as set,
+  `overflow` said. No `fit`, as now.
+- **`shrink` / `grow`** (`"80%"`, `"120%"`): how far the type may move from its styles' sizes,
+  every paragraph style in the frame scaled together (leading with it), as InDesign's auto-fit
+  and Scribus's do; `min-type` / `max-type` in points the hard limits, `min-type` a floor as
+  in diagrams: text never quietly prints under it, and what still does not fit is `overflow`,
+  said with the scale reached.
+- **`give`**, in text terms: the steps a frame's text may take before type shrinks, in order:
+  `spacing` (paragraph spacing, then leading, to their styles' least), `tracking` (letter
+  spacing, a little), then `type`. `minor-labels` and `detail` have no text meaning and are
+  refused on a frame; a step that changes nothing is skipped, and the fit is reported by name
+  as a diagram's is (`frame_fit`, info: the scale, what gave).
+- **`aspect`, `reflow`**: no meaning for text (a frame's text reflows anyway); refused on a frame.
+- **Styles carry fits**: a frame style or a paragraph style can carry `[fit]` defaults, as a
+  diagram sheet's `[style.fit]` does, the frame's own attributes winning; a "pocket guide"
+  document then brings its type floor to its frames and its maps from one place (its
+  `diagram-style` sheet's `min-type` read for frames too is the open question: one floor for the
+  whole book, or the frames' own).
+- **Negotiation**, as diagrams have it: a frame that would shrink its text may grow within its
+  page first (the frame negotiation above is the same code path), then shrink.

@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"maps"
+	"slices"
 	"sync"
 
 	"github.com/LaPingvino/inqwire"
@@ -220,7 +222,12 @@ func (c *Cache) Draw(ctx context.Context, b *model.Block, doc Doc, room Room) *D
 	if c == nil {
 		return Draw(ctx, b, doc, room)
 	}
-	return once(c, &c.drawn, drawKey{b, room.W, room.H}, func() *Drawn { return Draw(ctx, b, doc, room) })
+	return c.draw(ctx, b, b, doc, room)
+}
+
+// draw is Draw of b kept as key's (Ahead draws a copy of the block).
+func (c *Cache) draw(ctx context.Context, key, b *model.Block, doc Doc, room Room) *Drawn {
+	return once(c, &c.drawn, drawKey{key, room.W, room.H}, func() *Drawn { return Draw(ctx, b, doc, room) })
 }
 
 // Ask is what a diagram block needs of a column w points wide
@@ -230,7 +237,12 @@ func (c *Cache) Ask(ctx context.Context, b *model.Block, doc Doc, w float64) (*i
 	if c == nil {
 		return Ask(ctx, b, doc, w)
 	}
-	a := once(c, &c.needs, askKey{b, w}, func() asked {
+	return c.ask(ctx, b, b, doc, w)
+}
+
+// ask is Ask of b kept as key's.
+func (c *Cache) ask(ctx context.Context, key, b *model.Block, doc Doc, w float64) (*inqwire.Needs, error) {
+	a := once(c, &c.needs, askKey{key, w}, func() asked {
 		n, err := Ask(ctx, b, doc, w)
 		return asked{n, err}
 	})
@@ -260,15 +272,23 @@ func (c *Cache) Ahead(ctx context.Context, blocks []*model.Block, doc Doc, room 
 	}
 	stop := c.stop
 	c.mu.Unlock()
-	var jobs []func()
-	for _, b := range blocks { // the drawings first: the laying out asks for them first
+	// what the goroutines read is theirs: the caller may change its
+	// bundle once the render is done, while one is still drawing
+	doc.Files = maps.Clone(doc.Files)
+	type job struct{ key, b *model.Block }
+	var todo []job
+	for _, b := range blocks {
 		if isMap(b, doc.Files) {
-			jobs = append(jobs, func() { c.Draw(ctx, b, doc, room) })
+			todo = append(todo, job{b, copyBlock(b)})
 		}
 	}
-	for _, b := range blocks {
-		if needs && isMap(b, doc.Files) {
-			jobs = append(jobs, func() { _, _ = c.Ask(ctx, b, doc, room.W) })
+	var jobs []func()
+	for _, m := range todo { // the drawings first: the laying out asks for them first
+		jobs = append(jobs, func() { c.draw(ctx, m.key, m.b, doc, room) })
+	}
+	for _, m := range todo {
+		if needs {
+			jobs = append(jobs, func() { _, _ = c.ask(ctx, m.key, m.b, doc, room.W) })
 		}
 	}
 	queue := make(chan func())
@@ -307,6 +327,13 @@ func (c *Cache) Stop() {
 	default:
 		close(c.stop)
 	}
+}
+
+// copyBlock is a diagram block as Draw reads it, sharing nothing that
+// may change: its attributes, language and text.
+func copyBlock(b *model.Block) *model.Block {
+	return &model.Block{Kind: b.Kind, Lang: b.Lang, Text: b.Text, Attr: model.Attr{ID: b.Attr.ID,
+		Classes: slices.Clone(b.Attr.Classes), KV: slices.Clone(b.Attr.KV)}}
 }
 
 // isMap reports whether a diagram block is in InqWire's map language

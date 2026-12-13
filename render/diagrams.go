@@ -105,7 +105,7 @@ func (r *renderer) diagramBlocks() []*model.Block {
 
 // aheadWorkers is how many diagrams are drawn beside the laying out
 // (diagram.Cache.Ahead): a core is left for the laying out itself.
-func aheadWorkers() int { return runtime.NumCPU() - 1 }
+var aheadWorkers = func() int { return runtime.NumCPU() - 1 }
 
 // diagramFamily is the family a diagram that names no font prints in:
 // the body text's family when its style names one, else the text

@@ -364,6 +364,12 @@ frame, in the general terms of InqWire's result: nodes, edges, groups
 and labels, with a map's lines and stops as one case of them. Every
 assertion the diagram's own spec holds is an outcome too, by its source
 text (`ok   diagram #harbour: assert terminus:red:Docks`).
+A sheet's assertions are outcomes the same way; `style` names the
+sheet the diagram must be drawn in and holds them together (`ok   diagram
+#harbour: style pocket-guide`, else what it was drawn in, or the
+assertions that failed with their first problem). A style assertion that
+fails is `diagram.assert_failed` in `check`, with its places, like any
+other.
 
 ```toml
 [[diagram]]
@@ -374,6 +380,8 @@ labels-placed = "all"         # every label has a place (none left out); or a nu
 max-dropped = 0               # names fitting may leave out, at most
 size = "page"                 # the size class it was drawn for: pocket, page, poster
 min-type = 6                  # its ordinary type prints at least this (points)
+style = "pocket-guide"        # drawn in this style sheet (the name the document gives it, or the
+                              # sheet's own [style] name), and every assertion of the sheet held
 legend = ["Red line", "Blue line"]          # the legend's entries, in order
 problems = ["line_loops_back"]              # codes it must have (diagram. may be left off)
 no-problems = ["label_unplaced", "fit_floor"]   # codes it must not have
