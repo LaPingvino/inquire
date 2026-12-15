@@ -3,6 +3,7 @@
 Newest first. Each entry is a directory in this folder, identical to
 the `inquire-findings-<version>.zip` given to Joop at the time.
 
+- `116/` — 2026-12-15. Real-world PT–Tetum legal dictionary (224k words, 271pp PDF): justify, Tetum hyphenation, dictionary guide-words, overflow false positives, per-section columns, small caps, glyph fallback warning, legal CSL/title case, dialect warning volume
 - `115/` — 2026-12-13. InQuire 0.24.2+0.25.0 probe: TOC pill entries plain, badge box_property + visible tofu, tinted header bold kept; area maps render, pattern-fill legend swatches white
 - `114/` — 2026-12-13. InQuire 0.24.0+0.24.1 probe: 112 callout/font items fixed; badge emoji empty; planner/Iqán text-identical
 - `113/` — 2026-12-13. Zone/polygon maps: Andante groups + coverage polygons hand-SVG, ugly; InqWire features needed

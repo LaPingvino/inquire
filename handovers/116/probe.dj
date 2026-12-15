@@ -1,0 +1,34 @@
++++
+[meta]
+title="dict probe"
+kind="document"
+lang="pt"
+[layout.page]
+paper="A4"
+margins="20mm"
+columns=2
+column-gap="8mm"
+header="{{first-headword}} – {{last-headword}}"
+footer="{{page}}/{{pages}}"
+[styles.paragraph.Normal]
+font="Noto Serif"
+size="9.5pt"
+align="justify"
+[styles.paragraph.Letter]
+based-on="Normal"
+size="28pt"
+[styles.paragraph.SmallCaps]
+based-on="Normal"
+small-caps=true
++++
+{.Letter}
+H
+
+*verbete* ◇ definição com ⁓ e texto longo para encher a coluna estreita do dicionário jurídico português tétum com palavras suficientes para várias linhas de composição seguida.
+
+{.SmallCaps}
+Código de Processo Civil
+
+# Referências
+
+Texto final.
