@@ -73,3 +73,28 @@ spacing/background/radius (labels); `check` per-page report and
 PNG page rendering for visual proof; one source → tagged PDF +
 editable DOCX with styles/columns/header/pagination; Pandoc/CSL
 citations with generated bibliography in both formats.
+
+## Update 2026-12-15: item 4 reproduced and fixed (branch)
+
+With the exact styles (`InQuire_estilos_dicionario.toml`) and the
+generated-bibliography header note, reproduced at scale: a synthetic
+dictionary (7,280 entries, 322 references, same layout/styles)
+warned `text_outside #h` page 117, 31.4pt past its 237pt column —
+and minimally: a one-letter heading at a right column's foot, kept
+with what follows onto the next page, warns tens of points past.
+
+Cause: `block` took the heading's left from the column it started
+in, then `keepAhead` (keep-with-next) moved it to the next column
+or page, and its right was read from the new frame — a width of
+less than nothing, so every letter measured past the column and a
+word like «Referências» broke letter by letter in the check's
+layout, though it printed correctly. Scale mattered only because
+a letter heading must land at a right column's foot.
+
+Fix on `muse-handover116` (`c506b7859478`): left/origin refreshed
+after `keepAhead` for paragraphs, headings, tables and boxed
+groups. Regression test `TestKeptHeadingNextPageFits`
+(check/layoutcheck); synthetic dictionary and minimal repro now
+check clean of `text_outside`/`word_broken`. Author prefers to
+wait for the branch to merge into main before testing — queued
+their side for the merged version.
