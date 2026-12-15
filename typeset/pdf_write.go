@@ -2995,6 +2995,13 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 	left := p.left + indent // (after the break: it may move it)
 	defer func(was float64) { p.origin = was }(p.origin)
 	p.origin = p.left
+	// moved is left and the origin again after keepAhead: keeping a
+	// block with what follows may go on to the next column or page,
+	// and a left from the frame before with the right of the frame
+	// after is a width of less than nothing (a heading at a right
+	// column's foot, kept with its text, measured against the next
+	// page's left column: every letter past its column, broken).
+	moved := func() { left, p.origin = p.left+indent, p.left }
 	defer p.gapAfter(look)
 	switch b.Kind {
 	case Para:
@@ -3012,9 +3019,10 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 			return
 		}
 		defer p.open(cmp.Or(b.Tag, "P"))()
-		l, r, firstLine := indents(look, left, p.right)
 		st := p.looked(body, look)
 		p.keepAhead(b, indent, quoted)
+		moved()
+		l, r, firstLine := indents(look, left, p.right)
 		defer func() { p.tailKeep = 0 }()
 		p.noteWith(b)
 		if bx != nil {
@@ -3030,6 +3038,7 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 		p.gapTop(look, st.size*0.9, first)
 		defer p.open("H" + strconv.Itoa(lv))()
 		p.keepAhead(b, indent, quoted) // (by default with what follows on its page)
+		moved()
 		defer func() { p.tailKeep = 0 }()
 		l, r, firstLine := indents(look, left, p.right)
 		p.noteWith(b)
@@ -3150,11 +3159,13 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 		p.gapTop(look, textSize*0.6, first)
 		defer p.open("Table")()
 		p.keepAhead(b, indent, quoted)
+		moved()
 		p.table(b, left)
 	case CellTable:
 		p.gapTop(look, 0, first)
 		defer p.open("Table")()
 		p.keepAhead(b, indent, quoted)
+		moved()
 		p.grid(b, left)
 	}
 }

@@ -25,6 +25,15 @@ releases before it are described by their tags' messages.)
 - `check` warns of an unknown `{{field}}` in a running head or foot or a
   frame's fixed text, not only in the text (handover 116).
 
+### Fixed
+
+- A heading (or kept paragraph, table or boxed group) at a column's foot,
+  kept with what follows onto the next column or page, was measured with
+  its left from the column before and its right from the column after: a
+  width of less than nothing, so `check` said its letters ran tens of
+  points past their column and broke a word like «Referências» letter by
+  letter, though it printed correctly (handover 116).
+
 ## [0.25.0] - 2026-12-13
 
 ### Added

@@ -281,3 +281,23 @@ Text.
 		t.Errorf("said: %+v", p)
 	}
 }
+
+// A one-letter heading at the foot of a right column, kept with what
+// follows it onto the next page, is measured in the column it lands
+// in: no text_outside, no word_broken (handover 116: a dictionary's
+// letter headings and its generated «Referências» warned as running
+// tens of points past a column they visibly fit, the heading's left
+// taken from the column before the keep moved it).
+func TestKeptHeadingNextPageFits(t *testing.T) {
+	src := "+++\n[meta]\nlang = \"pt\"\n[layout.page]\npaper = \"400pt×300pt\"\nmargins = \"36pt\"\ncolumns = 2\ncolumn-gap = \"20pt\"\n" +
+		"[styles.paragraph.Heading1]\nsize = 28\nbold = true\nkeep-with-next = true\n+++\n" +
+		strings.Repeat("Filler text here.\n\n", 19) +
+		"# F\n\nEntry text following the heading with enough words to need its orphans kept with it on the page.\n"
+	ps := run(t, src, nil, check.Settings{})
+	if p := has(ps, CodeTextOutside); p != nil {
+		t.Errorf("text_outside: %+v", p)
+	}
+	if p := has(ps, CodeWordBroken); p != nil {
+		t.Errorf("word_broken: %+v", p)
+	}
+}
