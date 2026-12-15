@@ -5,6 +5,26 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+### Added
+
+- **Legal sigla citations** (`csl = "legal-sigla"`): `[@CPC, art. 123]` sets
+  `(CPC, art. 123)`, the bibliography lists sigla alphabetically with titles
+  as written. Title capitals are preserved in a non-English document or with
+  `title-case = "preserve"`; meta's `bibliography-title` and
+  `bibliography-entry-style` name the generated bibliography's heading and
+  its entries' style, in a `::: {#refs}` div anywhere (front matter too).
+  `check` helps consolidate a hand-collected bibliography:
+  `duplicate_reference`, `incomplete_reference`, `unused_reference`, and a
+  near key for an `unknown_citation` (handover 116).
+- **Justification** in the PDF: `align = "justify"` stretches every line but
+  the last to the measure by its spaces (capped, so no rivers), in table
+  cells too (handover 116).
+- **`small-caps`** style property (and direct attribute): synthesized in the
+  PDF, `w:smallCaps` / `fo:font-variant` / CSS `font-variant` elsewhere
+  (handover 116).
+- `check` warns of an unknown `{{field}}` in a running head or foot or a
+  frame's fixed text, not only in the text (handover 116).
+
 ## [0.25.0] - 2026-12-13
 
 ### Added

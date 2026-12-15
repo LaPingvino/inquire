@@ -78,6 +78,17 @@ type Meta struct {
 	// Nocite are works the bibliography lists though the text does not
 	// cite them, pandoc's way: "@key, @key", "@*" for every one
 	Nocite string `toml:"nocite,omitempty"`
+	// BibliographyTitle is the generated bibliography's heading
+	// ("Diplomas citados"; "": References in the document's language,
+	// or the heading a ::: {#refs} div already holds);
+	// BibliographyEntryStyle the paragraph style of its entries
+	// ("": Bibliography); TitleCase "preserve" keeps a work's title
+	// as written where a style would sentence-case it (a legal
+	// title's capitals), "sentence" sentence-cases even a
+	// non-English document's titles
+	BibliographyTitle      string `toml:"bibliography-title,omitempty"`
+	BibliographyEntryStyle string `toml:"bibliography-entry-style,omitempty"`
+	TitleCase              string `toml:"title-case,omitempty"`
 }
 
 // TitleLines are a title page's lines (layout.toml's title-page): the

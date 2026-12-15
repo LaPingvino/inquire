@@ -3,8 +3,8 @@
 package typeset
 
 import (
-	"github.com/LaPingvino/inquire/canvas"
 	"fmt"
+	"github.com/LaPingvino/inquire/canvas"
 	"slices"
 	"strings"
 
@@ -311,7 +311,15 @@ func (p *pdfWriter) table(b *Block, left float64) {
 				if c < len(tl.Align) {
 					a = tl.Align[c]
 				}
-				for _, line := range row.cells[c] {
+				cellLines := row.cells[c]
+				if a == AlignJustify { // on a copy: a repeated header is drawn again
+					cellLines = make([][]piece, len(row.cells[c]))
+					for i, line := range row.cells[c] {
+						cellLines[i] = slices.Clone(line)
+					}
+					justify(cellLines, func(int) float64 { return inner })
+				}
+				for _, line := range cellLines {
 					at := x + pad[3]
 					lw := lineWidth(line)
 					switch {

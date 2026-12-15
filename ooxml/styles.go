@@ -147,6 +147,7 @@ var props = []prop{
 			p.Lang = &l
 		}
 	}},
+	flagProp(true, "smallCaps", func(p *style.Props) **bool { return &p.SmallCaps }),
 	flagProp(true, "strike", func(p *style.Props) **bool { return &p.Strike }),
 	{true, "color", func(p *style.Props) string {
 		if p.Color == nil {

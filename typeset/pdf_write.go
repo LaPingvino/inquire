@@ -1347,6 +1347,7 @@ func (p *pdfWriter) centred(line []piece, width float64) float64 {
 type style struct {
 	size                       float64
 	bold, italic, mono, strike bool
+	smallCaps                  bool
 	href                       string // where it links to ("": nowhere)
 	color canvas.Ink
 	rise                       float64 // raised by, in points (a note's number)
@@ -1441,6 +1442,7 @@ const (
 	alignLeft align = iota
 	alignCenter
 	alignRight
+	alignJustify
 )
 
 // piece is a run of text in one style and font, a space, or a break; a
@@ -1525,6 +1527,41 @@ func (pc piece) join(next piece) piece {
 	pc.text, pc.marks = pc.text+next.text, marks
 	pc.glyphs = pc.glyphs || next.glyphs
 	return pc
+}
+
+// wordRuns is a word's pieces: as runs, but small caps sets its
+// lower-case letters as capitals at 0.8 of the size (a true capital
+// stays full size), synthesized where the face's own small caps are
+// not reached.
+func (p *pdfWriter) wordRuns(word string, st style) []piece {
+	if !st.smallCaps {
+		return p.runs(word, st)
+	}
+	var out []piece
+	var seg strings.Builder
+	lower := false
+	flush := func() {
+		if seg.Len() == 0 {
+			return
+		}
+		s := st
+		text := seg.String()
+		if lower {
+			s.size *= 0.8
+			text = strings.ToUpper(text)
+		}
+		out = append(out, p.runs(text, s)...)
+		seg.Reset()
+	}
+	for _, r := range word {
+		if unicode.IsLower(r) != lower && seg.Len() > 0 {
+			flush()
+		}
+		lower = unicode.IsLower(r)
+		seg.WriteRune(r)
+	}
+	flush()
+	return out
 }
 
 // pieces are spans as runs: words and spaces, each in the face that has
@@ -1623,7 +1660,7 @@ func (p *pdfWriter) pieces(spans []Span, base style) []piece {
 		var word strings.Builder
 		flush := func() {
 			if word.Len() > 0 {
-				out = append(out, p.runs(word.String(), st)...)
+				out = append(out, p.wordRuns(word.String(), st)...)
 				word.Reset()
 			}
 		}
@@ -2268,6 +2305,39 @@ func (p *pdfWriter) visual(line []piece, lv []canvas.Level) []piece {
 	return out
 }
 
+// justify stretches every line but the last to its measure by
+// widening its spaces evenly (handover 116: a dictionary's narrow
+// columns). A line with no space, or one already full, is left; the
+// stretch is capped at twice a space's own width a space, so a short
+// line does not open into rivers — it then falls short, as a last
+// line does.
+func justify(lines [][]piece, room func(i int) float64) {
+	for i, line := range lines {
+		if i == len(lines)-1 {
+			return
+		}
+		spaces := 0
+		for _, pc := range line {
+			if pc.space {
+				spaces++
+			}
+		}
+		if spaces == 0 {
+			continue
+		}
+		extra := room(i) - lineWidth(line)
+		if extra <= 0 {
+			continue
+		}
+		per := extra / float64(spaces)
+		for j := range line {
+			if line[j].space {
+				line[j].w += min(per, line[j].w)
+			}
+		}
+	}
+}
+
 // lineWidth is a line's width.
 func lineWidth(line []piece) float64 {
 	w := 0.0
@@ -2337,6 +2407,9 @@ func (p *pdfWriter) flowHanging(spans []Span, base style, left, right, hang floa
 	}
 	p.fitWritingLine(ps, room(0))
 	lines := p.linesAt(ps, room)
+	if a == alignJustify {
+		justify(lines, room)
+	}
 	tail := p.tailKeep
 	p.tailKeep = 0
 	withNote := p.margin

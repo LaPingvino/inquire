@@ -66,6 +66,9 @@ func (mw *mdWriter) front() string {
 	add("csl", m.CSL)
 	add("diagram-style", m.DiagramStyle)
 	add("nocite", m.Nocite)
+	add("bibliography-title", m.BibliographyTitle)
+	add("bibliography-entry-style", m.BibliographyEntryStyle)
+	add("title-case", m.TitleCase)
 	if m.Slides() {
 		switch {
 		case m.SlideLevel > 0:
