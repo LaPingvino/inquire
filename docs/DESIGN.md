@@ -1791,9 +1791,12 @@ rule, dashes, caps, joins, `currentColor`; presentation attributes and
 `style="…"`; groups, `transform`, nested `svg` and the `viewBox` with
 `preserveAspectRatio`; `<use>` (of a symbol too); `clip-path`;
 linear and radial gradients (by their first and last stop, through
-`href` chains, either units); text (below); PNG and JPEG pictures it
+`href` chains, either units); pattern fills (the tile repeated and
+clipped to the shape: either units, `patternTransform`, a `viewBox`,
+`href` chains; a pattern stroke or text fill prints in the tile's
+first colour and is named); text (below); PNG and JPEG pictures it
 embeds as `data:`. What it does not draw — a CSS
-`<style>` sheet, masks, filters, patterns, markers, text on a path, a
+`<style>` sheet, masks, filters, markers, text on a path, a
 linked picture, a gradient's middle stops — is named in
 `Picture.Unsupported`, and render and check warn `svg_unsupported` with
 those names; the rest is drawn. An SVG that draws nothing as vectors

@@ -69,6 +69,89 @@ func TestSVGRich(t *testing.T) {
 	}
 }
 
+// A pattern fill (InqWire's striped range: a 6×6 userSpaceOnUse tile
+// of two colours, turned 45°) tiles its content clipped to the shape
+// instead of dropping to white.
+func TestSVGPatternFill(t *testing.T) {
+	p, err := DecodeSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">` +
+		`<defs><pattern id="range" patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)">` +
+		`<rect width="6" height="6" fill="#F6C177"/><rect width="3" height="6" fill="#9B5DE5"/></pattern></defs>` +
+		`<rect x="10" y="10" width="80" height="80" fill="url(#range)"/></svg>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Unsupported) > 0 {
+		t.Errorf("unsupported %v", p.Unsupported)
+	}
+	// the copies of each colour joined: one compound path a colour,
+	// clipped to the shape alone (no tile clips, so no seams)
+	fills := map[color.RGBA]int{}
+	for _, o := range p.ops {
+		if o.Kind != opFill || o.Clip == nil || len(o.Clip.paths) != 1 {
+			t.Fatalf("op kind %d with %d clips, want fills clipped to the shape alone", o.Kind, len(o.Clip.paths))
+		}
+		fills[o.Fill]++
+	}
+	if len(p.ops) != 2 || fills[color.RGBA{0xf6, 0xc1, 0x77, 255}] != 1 || fills[color.RGBA{0x9b, 0x5d, 0xe5, 255}] != 1 {
+		t.Fatalf("%d ops, colours %v: want one path for each stripe colour", len(p.ops), fills)
+	}
+	img, err := p.Image(72)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[color.RGBA]bool{}
+	b := img.Bounds()
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			seen[img.RGBAAt(x, y)] = true
+		}
+	}
+	if !seen[color.RGBA{0xf6, 0xc1, 0x77, 255}] || !seen[color.RGBA{0x9b, 0x5d, 0xe5, 255}] {
+		t.Errorf("raster lacks a stripe colour: %v", seen)
+	}
+	if c := img.RGBAAt(2, 2); c.A != 0 {
+		t.Errorf("outside the shape painted %v, want clear", c)
+	}
+}
+
+// Bounding-box pattern units (the default) and a pattern viewBox
+// tile too, the second through an href to the first's tile size.
+func TestSVGPatternUnits(t *testing.T) {
+	p, err := DecodeSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50" viewBox="0 0 100 50">` +
+		`<defs>` +
+		`<pattern id="dots" width="0.25" height="0.5"><rect width="12" height="25" fill="#ff0000"/></pattern>` +
+		`<pattern id="rings" patternUnits="userSpaceOnUse" width="10" height="10" viewBox="0 0 10 10">` +
+		`<circle cx="5" cy="5" r="4" fill="#0000ff"/></pattern></defs>` +
+		`<rect width="50" height="50" fill="url(#dots)"/>` +
+		`<rect x="50" width="50" height="50" fill="url(#rings)"/></svg>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Unsupported) > 0 {
+		t.Errorf("unsupported %v", p.Unsupported)
+	}
+	img, err := p.Image(72)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// px are 0.75pt, so the 100×50 picture is 75×37.5pt at 72dpi
+	red, blue := 0, 0
+	b := img.Bounds()
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			switch img.RGBAAt(x, y) {
+			case color.RGBA{255, 0, 0, 255}:
+				red++
+			case color.RGBA{0, 0, 255, 255}:
+				blue++
+			}
+		}
+	}
+	if red < 100 || blue < 100 {
+		t.Errorf("red %d blue %d pixels, want both tiles well drawn", red, blue)
+	}
+}
+
 // Path data: relative and absolute commands, implicit lines after a
 // move, numbers run together, arcs, smooth curves.
 func TestSVGPathData(t *testing.T) {
@@ -112,5 +195,71 @@ func TestSVGNothing(t *testing.T) {
 	p, err := DecodeSVG([]byte(`<svg width="10" height="10"><foo/></svg>`))
 	if err != nil || !p.Empty() || len(p.Unsupported) != 1 {
 		t.Errorf("empty svg: %v %v", err, p)
+	}
+}
+
+// A pattern's content starts at its tile's corner, not at the shape's:
+// a shape away from the origin, its tile in bounding-box units with
+// user-unit content (the default), or the other way round, still
+// prints its tile instead of nothing.
+func TestSVGPatternAwayFromOrigin(t *testing.T) {
+	for _, pat := range []string{
+		`<pattern id="p" width="0.25" height="0.5"><rect width="6" height="12" fill="#ff0000"/></pattern>`,
+		`<pattern id="p" patternUnits="userSpaceOnUse" patternContentUnits="objectBoundingBox" width="12" height="24">` +
+			`<rect width="0.12" height="0.24" fill="#ff0000"/></pattern>`,
+		`<pattern id="p" width="0.2" height="0.2" viewBox="0 0 10 10"><rect width="5" height="5" fill="#ff0000"/></pattern>`,
+	} {
+		p, err := DecodeSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100">` +
+			`<defs>` + pat + `</defs><rect x="130" y="45" width="50" height="50" fill="url(#p)"/></svg>`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		img, err := p.Image(72)
+		if err != nil {
+			t.Fatal(err)
+		}
+		red := 0
+		b := img.Bounds()
+		for y := b.Min.Y; y < b.Max.Y; y++ {
+			for x := b.Min.X; x < b.Max.X; x++ {
+				if img.RGBAAt(x, y) == (color.RGBA{255, 0, 0, 255}) {
+					red++
+				}
+			}
+		}
+		if red < 100 {
+			t.Errorf("%s: %d red pixels, want the tile drawn in the shape", pat, red)
+		}
+	}
+}
+
+// What a pattern's tile cannot draw is named in the picture's
+// Unsupported, not lost with the tile.
+func TestSVGPatternTileUnsupported(t *testing.T) {
+	p, err := DecodeSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40">` +
+		`<defs><pattern id="p" patternUnits="userSpaceOnUse" width="10" height="10">` +
+		`<rect width="5" height="5" fill="#ff0000" filter="url(#f)"/><foo/></pattern></defs>` +
+		`<rect width="40" height="40" fill="url(#p)"/></svg>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Unsupported) == 0 {
+		t.Errorf("the tile's filter went unsaid")
+	}
+}
+
+// Tiles that print nothing are not drawn: a turned tiling's corners
+// outside the shape's box are culled, so a large shape stays under the
+// tile cap instead of printing flat.
+func TestSVGPatternCull(t *testing.T) {
+	p, err := DecodeSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="40" viewBox="0 0 1000 40">` +
+		`<defs><pattern id="p" patternUnits="userSpaceOnUse" width="2" height="2" patternTransform="rotate(45)">` +
+		`<rect width="1" height="2" fill="#ff0000"/><rect x="1" width="1" height="2" fill="#0000ff"/></pattern></defs>` +
+		`<rect width="1000" height="40" fill="url(#p)"/></svg>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Unsupported) > 0 {
+		t.Errorf("unsupported %v: the turned box's empty corners counted against the cap", p.Unsupported)
 	}
 }

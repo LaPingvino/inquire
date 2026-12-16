@@ -41,6 +41,15 @@ releases before it are described by their tags' messages.)
   width of less than nothing, so `check` said its letters ran tens of
   points past their column and broke a word like «Referências» letter by
   letter, though it printed correctly (handover 116).
+- SVG pattern fills print: the tile is repeated clipped to the shape
+  (either units, `patternTransform`, a `viewBox`, `href` chains)
+  instead of the shape printing white with `pattern (as a fill)`
+  named unsupported — InqWire's striped range areas among them. The
+  copies of a fill that stays inside its tile are one path a colour under
+  the shape's clip (no seams, a fraction of the size), tiles outside the
+  shape's box are not drawn, and a shape away from the origin keeps its
+  tile. A pattern stroke or text fill prints in the tile's first colour
+  and is named, as does what the tile cannot draw.
 
 ## [0.25.0] - 2026-12-13
 
