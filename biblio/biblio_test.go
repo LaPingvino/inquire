@@ -102,3 +102,32 @@ func TestConsolidation(t *testing.T) {
 		t.Errorf("no near key:\n%s", msgs)
 	}
 }
+
+// A statute, a court decision or an entry naming its authority or a
+// siglum is cited by that siglum: no author or publisher is missing.
+// A bare work still is.
+func TestIncompleteSkipsLegalWorks(t *testing.T) {
+	b, err := bundle.Parse("+++\n[meta]\nlang = \"pt\"\nbibliography = \"refs.bib\"\n+++\n" +
+		"Cita [@CC], [@STJ], [@DL], [@CPP] e [@bare].\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.Files == nil {
+		b.Files = map[string][]byte{}
+	}
+	b.Files["refs.bib"] = []byte(`@legislation{CC, title = {Código Civil}, year = {1966}}
+@jurisdiction{STJ, title = {Acórdão do Supremo Tribunal de Justiça}, year = {2020}}
+@book{DL, title = {Decreto-Lei n.º 47344}, authority = {Governo}, year = {1966}}
+@book{CPP, title = {Código de Processo Penal}, shorttitle = {CPP}, year = {1987}}
+@misc{bare, title = {Sem mais}}
+`)
+	var got []string
+	for _, p := range Problems(b) {
+		if p.Code == "incomplete_reference" {
+			got = append(got, p.Message)
+		}
+	}
+	if len(got) != 1 || !strings.Contains(got[0], "@bare") {
+		t.Errorf("incomplete_reference: %q, want only @bare", got)
+	}
+}

@@ -1241,23 +1241,16 @@ func capFirst(s string) string {
 	return s
 }
 
-// sentenceText is a title in sentence case: its first word and the
-// first after a colon capitalized, the rest lowercase unless a word
-// carries capitals of its own (DNA, iPhone).
+// sentenceText is CSL's (deprecated) text-case="sentence", as
+// citeproc-js has it: a string in capitals throughout is lowercased
+// but for its first letter; any other keeps its case, the first letter
+// capitalized. A title's own capitals (Código de Processo Civil, DNA)
+// are never lowercased.
 func sentenceText(s string) string {
-	words := strings.Fields(s)
-	capNext := true
-	for i, w := range words {
-		switch {
-		case mixedCase(w):
-		case capNext:
-			words[i] = capFirst(strings.ToLower(w))
-		default:
-			words[i] = strings.ToLower(w)
-		}
-		capNext = strings.HasSuffix(words[i], ":") || strings.HasSuffix(words[i], "?") || strings.HasSuffix(words[i], "!")
+	if strings.ToUpper(s) == s && strings.ToLower(s) != s {
+		return capFirst(strings.ToLower(s))
 	}
-	return strings.Join(words, " ")
+	return capFirst(s)
 }
 
 var smallWords = map[string]bool{"a": true, "an": true, "and": true, "as": true, "at": true, "but": true, "by": true,

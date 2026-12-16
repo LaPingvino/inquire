@@ -153,7 +153,12 @@ func consolidate(lib *cite.Library, cited map[string]bool, nocite []string) []Pr
 			unused = append(unused, e.Key)
 			continue
 		}
-		// a listed work too incomplete to set well
+		// a listed work too incomplete to set well; a statute, a code
+		// or a court decision is cited by its siglum and needs no
+		// author or publisher (handover 116)
+		if legalWork(e) {
+			continue
+		}
 		var missing []string
 		if strings.TrimSpace(e.Title) == "" {
 			missing = append(missing, "title")
@@ -181,4 +186,14 @@ func consolidate(lib *cite.Library, cited map[string]bool, nocite []string) []Pr
 				len(unused), strings.Join(few, ", @"), more)})
 	}
 	return ps
+}
+
+// legalWork is a work cited by its siglum: one of CSL's legal types, or
+// an entry naming its authority or a short title (the siglum).
+func legalWork(e *cite.Entry) bool {
+	switch e.Type {
+	case "legislation", "legal_case", "bill", "regulation", "treaty", "hearing":
+		return true
+	}
+	return e.More["authority"] != "" || e.More["title-short"] != ""
 }

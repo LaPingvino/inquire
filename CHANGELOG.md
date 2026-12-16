@@ -14,13 +14,21 @@ releases before it are described by their tags' messages.)
   `bibliography-entry-style` name the generated bibliography's heading and
   its entries' style, in a `::: {#refs}` div anywhere (front matter too).
   `check` helps consolidate a hand-collected bibliography:
-  `duplicate_reference`, `incomplete_reference`, `unused_reference`, and a
-  near key for an `unknown_citation` (handover 116).
+  `duplicate_reference`, `incomplete_reference` (not for legislation, a
+  court decision, or a work with an authority or short title: cited by its
+  siglum), `unused_reference`, and a near key for an `unknown_citation`
+  (handover 116). BibTeX's `@legislation`, `@legal` and `@jurisdiction`
+  read as CSL's legal types, `authority` as CSL's.
+- CSL `text-case="sentence"` capitalizes the first letter and never
+  lowercases a mixed-case title (citeproc-js's way; a title in capitals
+  throughout is still lowercased after its first letter).
 - **Justification** in the PDF: `align = "justify"` stretches every line but
-  the last to the measure by its spaces (capped, so no rivers), in table
-  cells too (handover 116).
+  the last, and any ending in a hard break, to the measure by its spaces (a
+  space grows to at most four times its width), in table cells too
+  (handover 116).
 - **`small-caps`** style property (and direct attribute): synthesized in the
-  PDF, `w:smallCaps` / `fo:font-variant` / CSS `font-variant` elsewhere
+  PDF, the text layer reading the letters as written (ActualText);
+  `w:smallCaps` / `fo:font-variant` / CSS `font-variant` elsewhere
   (handover 116).
 - `check` warns of an unknown `{{field}}` in a running head or foot or a
   frame's fixed text, not only in the text (handover 116).

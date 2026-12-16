@@ -25,7 +25,7 @@ an error, `--ignore` drops it.
 | `unknown_citation` | warning | a `[@key]` no work in the bibliography has, with the near key meant when there is one |
 | `bibliography` | warning | the bibliography file is missing or unreadable (error), or part of it was skipped |
 | `duplicate_reference` | warning | two bibliography keys that look like the same work (one title, accents aside), or differ only in case |
-| `incomplete_reference` | warning | a cited work with no title, author/publisher or year to set |
+| `incomplete_reference` | warning | a cited work with no title, author/publisher or year to set (legislation, a court decision or a work with an authority or short title needs no author/publisher) |
 | `unused_reference` | warning | works in the bibliography nothing cites and `nocite` does not list: said once, with a count and the first five |
 | `unknown_layer` | warning | a `.toml` file in a bundle that is no layer |
 | `unknown_meta` | warning | a `[meta]` key that is no metadata |
