@@ -69,7 +69,7 @@ var Codes = func() map[string]CodeInfo {
 		{"unknown_citation", Warning, "", "a [@key] no work in the bibliography has (with the near key meant)"},
 		{"bibliography", Warning, "", "the bibliography file is missing or unreadable (error), or part of it was skipped"},
 		{"duplicate_reference", Warning, "", "two bibliography keys that look like the same work, or differ only in case"},
-		{"incomplete_reference", Warning, "", "a cited work with no title, author/publisher or year to set (legal works, cited by siglum, need no author)"},
+		{"incomplete_reference", Warning, "", "a cited work with no title, author/publisher or year (a legal work by siglum needs no author)"},
 		{"unused_reference", Warning, "", "works in the bibliography nothing cites and nocite does not list (said once, with a count)"},
 		{"unknown_layer", Warning, "", "a .toml file in a bundle that is no layer"},
 		{"unknown_meta", Warning, "", "a [meta] key that is no metadata"},
