@@ -1215,7 +1215,28 @@ func (s *svgPlayer) pattern(p, pts path, m mat, st svgStyle, clipIn *clip) {
 	}
 	i0, i1 := int(math.Floor((plo.X-x)/w)), int(math.Floor((phi.X-x)/w))
 	j0, j1 := int(math.Floor((plo.Y-y)/h)), int(math.Floor((phi.Y-y)/h))
-	if float64(i1-i0+1)*float64(j1-j0+1) > 20000 {
+	// the tiles that meet the shape's box as printed: a turned tiling's
+	// box in pattern space holds many that print nothing (its corners)
+	slo, shi, _ := pts.bounds()
+	place := func(i, j int) mat {
+		return m.mul(base).mul(tile).mul(translateM(x+float64(i)*w, y+float64(j)*h))
+	}
+	var tiles []mat
+	tooFine := float64(i1-i0+1)*float64(j1-j0+1) > 50*maxPatternTiles // (the candidates: a thin turned shape culls most)
+	for j := j0; j <= j1 && !tooFine; j++ {
+		for i := i0; i <= i1; i++ {
+			at := place(i, j)
+			tlo, thi, _ := transformed(rectPath(pt{}, pt{w, h}), at.apply).bounds()
+			if thi.X < slo.X || tlo.X > shi.X || thi.Y < slo.Y || tlo.Y > shi.Y {
+				continue
+			}
+			if tiles = append(tiles, at); len(tiles) > maxPatternTiles {
+				tooFine = true
+				break
+			}
+		}
+	}
+	if tooFine {
 		s.unsupported("pattern (its tile too fine to draw: the shape prints in its first colour)")
 		s.pic.add(op{Kind: opFill, Path: pts, EvenOdd: st.evenOdd,
 			Fill: alpha(s.patternColor(st.fill.ref), st.fillOp*st.opacity), Clip: clipIn})
@@ -1238,18 +1259,57 @@ func (s *svgPlayer) pattern(p, pts path, m mat, st svgStyle, clipIn *clip) {
 	}
 	shapeClip := clipIn.with(pts, st.evenOdd)
 	a := st.fillOp * st.opacity
-	for j := j0; j <= j1; j++ {
-		for i := i0; i <= i1; i++ {
-			at := m.mul(base).mul(tile).mul(translateM(x+float64(i)*w, y+float64(j)*h))
-			tileClip := shapeClip.with(transformed(rectPath(pt{}, pt{w, h}), at.apply), false)
-			for _, o := range sub.pic.ops {
+	// Drawn op by op over all the tiles (the tiles do not overlap, so
+	// each tile's own order holds). A fill that stays inside its tile
+	// needs no tile clip: its copies are one compound path under the
+	// shape's clip, and the next op of its colour joins them when both
+	// are opaque — a few paths, not one per tile, and no seams where
+	// clipped tiles meet.
+	inside := func(o op) bool {
+		if o.Kind != opFill || o.Clip != nil {
+			return false
+		}
+		olo, ohi, ok := o.Path.bounds()
+		const e = 1e-9
+		return ok && olo.X >= -e && olo.Y >= -e && ohi.X <= w+e && ohi.Y <= h+e
+	}
+	var joined *op
+	flush := func() {
+		if joined != nil {
+			s.pic.add(fade(*joined, a))
+			joined = nil
+		}
+	}
+	for _, o := range sub.pic.ops {
+		if !inside(o) {
+			flush()
+			for _, at := range tiles {
+				tileClip := shapeClip.with(transformed(rectPath(pt{}, pt{w, h}), at.apply), false)
 				placed := mapOp(o, at.apply, at.scale(), map[*clip]*clip{})
 				placed.Clip = joinClips(tileClip, placed.Clip)
 				s.pic.add(fade(placed, a))
 			}
+			continue
+		}
+		if joined != nil && (joined.Fill != o.Fill || joined.EvenOdd != o.EvenOdd || o.Fill.A != 255) {
+			flush()
+		}
+		if joined == nil {
+			joined = &op{Kind: opFill, Fill: o.Fill, EvenOdd: o.EvenOdd, Clip: shapeClip}
+		}
+		for _, at := range tiles {
+			joined.Path = append(joined.Path, transformed(o.Path, at.apply)...)
+		}
+		if o.Fill.A != 255 {
+			flush()
 		}
 	}
+	flush()
 }
+
+// maxPatternTiles is how many tiles a pattern fill draws at most; a
+// finer one prints the shape in its first colour.
+const maxPatternTiles = 20000
 
 func mustAttr(s *svgPlayer, g *svgNode, k string) string {
 	v, _ := s.patternAttr(g, k)

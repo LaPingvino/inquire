@@ -83,15 +83,17 @@ func TestSVGPatternFill(t *testing.T) {
 	if len(p.Unsupported) > 0 {
 		t.Errorf("unsupported %v", p.Unsupported)
 	}
+	// the copies of each colour joined: one compound path a colour,
+	// clipped to the shape alone (no tile clips, so no seams)
 	fills := map[color.RGBA]int{}
 	for _, o := range p.ops {
-		if o.Kind != opFill || o.Clip == nil || len(o.Clip.paths) != 2 {
-			t.Fatalf("op %+v, want fills clipped to the shape and their tile", o)
+		if o.Kind != opFill || o.Clip == nil || len(o.Clip.paths) != 1 {
+			t.Fatalf("op kind %d with %d clips, want fills clipped to the shape alone", o.Kind, len(o.Clip.paths))
 		}
 		fills[o.Fill]++
 	}
-	if fills[color.RGBA{0xf6, 0xc1, 0x77, 255}] == 0 || fills[color.RGBA{0x9b, 0x5d, 0xe5, 255}] == 0 {
-		t.Fatalf("tile colours %v, want both stripe colours", fills)
+	if len(p.ops) != 2 || fills[color.RGBA{0xf6, 0xc1, 0x77, 255}] != 1 || fills[color.RGBA{0x9b, 0x5d, 0xe5, 255}] != 1 {
+		t.Fatalf("%d ops, colours %v: want one path for each stripe colour", len(p.ops), fills)
 	}
 	img, err := p.Image(72)
 	if err != nil {
@@ -243,5 +245,21 @@ func TestSVGPatternTileUnsupported(t *testing.T) {
 	}
 	if len(p.Unsupported) == 0 {
 		t.Errorf("the tile's filter went unsaid")
+	}
+}
+
+// Tiles that print nothing are not drawn: a turned tiling's corners
+// outside the shape's box are culled, so a large shape stays under the
+// tile cap instead of printing flat.
+func TestSVGPatternCull(t *testing.T) {
+	p, err := DecodeSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="40" viewBox="0 0 1000 40">` +
+		`<defs><pattern id="p" patternUnits="userSpaceOnUse" width="2" height="2" patternTransform="rotate(45)">` +
+		`<rect width="1" height="2" fill="#ff0000"/><rect x="1" width="1" height="2" fill="#0000ff"/></pattern></defs>` +
+		`<rect width="1000" height="40" fill="url(#p)"/></svg>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Unsupported) > 0 {
+		t.Errorf("unsupported %v: the turned box's empty corners counted against the cap", p.Unsupported)
 	}
 }
