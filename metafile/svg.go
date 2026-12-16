@@ -1129,6 +1129,8 @@ func (s *svgPlayer) patternColor(id string) color.RGBA {
 // a viewBox maps the children into the tile, else
 // patternContentUnits says whether their coordinates are user units
 // (the default) or fractions of the bounding box.
+//
+//nolint:gocyclo,funlen // one unit case after another
 func (s *svgPlayer) pattern(p, pts path, m mat, st svgStyle, clipIn *clip) {
 	g := s.ids[st.fill.ref]
 	lo, hi, ok := p.bounds()
@@ -1150,8 +1152,8 @@ func (s *svgPlayer) pattern(p, pts path, m mat, st svgStyle, clipIn *clip) {
 	// a tile length: a percentage of its dimension, a fraction of the
 	// box in bounding-box units, else user units.
 	length := func(k string, dim float64) float64 {
-		v, ok := s.patternAttr(g, k)
-		if !ok {
+		v, has := s.patternAttr(g, k)
+		if !has {
 			return 0
 		}
 		v = strings.TrimSpace(v)
@@ -1171,7 +1173,7 @@ func (s *svgPlayer) pattern(p, pts path, m mat, st svgStyle, clipIn *clip) {
 		return // a tile of no size paints nothing
 	}
 	tile := identity
-	if t, ok := s.patternAttr(g, "patternTransform"); ok {
+	if t, has := s.patternAttr(g, "patternTransform"); has {
 		tile = transformOf(t)
 	}
 	// content maps the children's coordinates into one tile.
