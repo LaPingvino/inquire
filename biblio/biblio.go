@@ -408,7 +408,8 @@ func citeView(nb *bundle.Bundle, lib *cite.Library, m Mode) {
 	}
 	var entries []*model.Block
 	for _, r := range refs {
-		entries = append(entries, &model.Block{Kind: model.Para, Attr: model.Attr{Classes: []string{cmp.Or(nb.Meta.BibliographyEntryStyle, BibliographyStyle)}},
+		entries = append(entries, &model.Block{Kind: model.Para,
+			Attr:    model.Attr{Classes: []string{cmp.Or(nb.Meta.BibliographyEntryStyle, BibliographyStyle)}},
 			Inlines: mdInlines(r.Markdown)})
 	}
 	if m == KeepLaTeX {

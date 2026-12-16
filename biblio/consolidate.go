@@ -104,6 +104,8 @@ func foldAccent(r rune) rune {
 
 // consolidate is Problems' consolidation pass: cited is the keys the
 // text cites, nocite meta's (a "*" lists every work).
+//
+//nolint:gocyclo // three passes, one check after another
 func consolidate(lib *cite.Library, cited map[string]bool, nocite []string) []Problem {
 	if lib == nil {
 		return nil
