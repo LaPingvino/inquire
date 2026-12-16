@@ -350,6 +350,8 @@ var bibTypes = map[string]string{
 	"misc": "document", "online": typeWebpage, "electronic": typeWebpage, "www": typeWebpage,
 	"unpublished": typeManuscript, "patent": "patent", "periodical": "periodical",
 	"dataset": "dataset", "software": "software",
+	// biblatex's legal types (a statute, a code, a court decision)
+	"legislation": "legislation", "legal": "legislation", "jurisdiction": "legal_case",
 }
 
 // entry decodes the fields.
@@ -420,7 +422,8 @@ func (r *bibRaw) entry() *Entry {
 	}
 	for bib, csl := range map[string]string{"series": "collection-title", "isbn": "ISBN", "issn": "ISSN",
 		"chapter": "chapter-number", "shorttitle": "title-short", "pagetotal": "number-of-pages",
-		"eventtitle": "event-title", "venue": "event-place", "version": "version", "howpublished": "medium"} {
+		"eventtitle": "event-title", "venue": "event-place", "version": "version", "howpublished": "medium",
+		"authority": "authority"} {
 		e.setMore(csl, f(bib))
 	}
 	// BibTeX's titles are in title case, CSL's in sentence case (its

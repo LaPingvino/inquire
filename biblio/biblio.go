@@ -83,6 +83,18 @@ func Library(b *bundle.Bundle) (*cite.Library, error) {
 	if len(es) == 0 {
 		return nil, nil
 	}
+	// A title's capitals: BibTeX titles are sentence-cased for CSL
+	// on the assumption they are English. A document in another
+	// language, or title-case = "preserve", keeps them as written
+	// (a legal title: «Código de Processo Civil»); title-case =
+	// "sentence" sentence-cases regardless.
+	lang, _, _ := strings.Cut(strings.ToLower(b.Meta.Lang), "-")
+	if b.Meta.TitleCase == "preserve" || b.Meta.TitleCase != "sentence" && lang != "" && lang != "en" {
+		for _, e := range es {
+			delete(e.More, "title#sentence")
+			delete(e.More, "container-title#sentence")
+		}
+	}
 	return cite.NewLibrary(es), nil
 }
 
@@ -177,8 +189,10 @@ func Problems(b *bundle.Bundle) []Problem {
 		ps = append(ps, Problem{false, "bibliography", "", lib.Warning})
 	}
 	seen := map[string]bool{}
+	cited := map[string]bool{}
 	for _, o := range occurrences(b.Doc.Blocks, lib) {
 		for _, k := range o.c.Keys {
+			cited[k.Key] = true
 			if lib.Get(k.Key) != nil || seen[o.addr+"@"+k.Key] {
 				continue
 			}
@@ -186,10 +200,13 @@ func Problems(b *bundle.Bundle) []Problem {
 			msg := "[@" + k.Key + "]: no work of that key in the bibliography"
 			if lib == nil {
 				msg = "[@" + k.Key + "]: the document has no bibliography (meta's bibliography = \"refs.bib\", or [data.references." + k.Key + "])"
+			} else if near := nearKey(lib, k.Key); near != "" {
+				msg += " (did you mean [@" + near + "]?)"
 			}
 			ps = append(ps, Problem{false, "unknown_citation", o.addr, msg})
 		}
 	}
+	ps = append(ps, consolidate(lib, cited, Nocite(b.Meta.Nocite))...)
 	return ps
 }
 
@@ -391,7 +408,8 @@ func citeView(nb *bundle.Bundle, lib *cite.Library, m Mode) {
 	}
 	var entries []*model.Block
 	for _, r := range refs {
-		entries = append(entries, &model.Block{Kind: model.Para, Attr: model.Attr{Classes: []string{BibliographyStyle}},
+		entries = append(entries, &model.Block{Kind: model.Para,
+			Attr:    model.Attr{Classes: []string{cmp.Or(nb.Meta.BibliographyEntryStyle, BibliographyStyle)}},
 			Inlines: mdInlines(r.Markdown)})
 	}
 	if m == KeepLaTeX {
@@ -474,12 +492,20 @@ func Nocite(s string) []string {
 	return out
 }
 
-// placeEntries puts the bibliography into the ::: {#refs} div, else at
-// the end under a heading of its own.
+// placeEntries puts the bibliography into the ::: {#refs} div (where
+// the document puts it: front matter for a list of cited instruments),
+// else at the end under a heading of its own. Meta's
+// bibliography-title is that heading's text; inside a div it is
+// added unless the div already holds a heading (then that one, in
+// its own style, is the title).
 func placeEntries(nb *bundle.Bundle, entries []*model.Block) {
 	placed := false
 	model.Walk(nb.Doc.Blocks, func(bl, _ *model.Block) bool {
 		if !placed && bl.Kind == model.Div && bl.Attr.ID == "refs" {
+			if t := nb.Meta.BibliographyTitle; t != "" && !hasHeading(bl.Children) {
+				bl.Children = append(bl.Children, &model.Block{Kind: model.Heading, Level: 1,
+					Attr: model.Attr{ID: "references"}, Inlines: []model.Inline{model.T(t)}})
+			}
 			bl.Children = append(bl.Children, entries...)
 			placed = true
 		}
@@ -499,8 +525,17 @@ func placeEntries(nb *bundle.Bundle, entries []*model.Block) {
 		level = 1
 	}
 	head := &model.Block{Kind: model.Heading, Level: level, Attr: model.Attr{ID: "references"},
-		Inlines: []model.Inline{model.T(Heading(nb.Meta.Lang))}}
+		Inlines: []model.Inline{model.T(cmp.Or(nb.Meta.BibliographyTitle, Heading(nb.Meta.Lang)))}}
 	nb.Doc.Blocks = append(append(nb.Doc.Blocks, head), entries...)
+}
+
+func hasHeading(bs []*model.Block) bool {
+	for _, bl := range bs {
+		if bl.Kind == model.Heading {
+			return true
+		}
+	}
+	return false
 }
 
 // Heading is the bibliography's heading in a language.

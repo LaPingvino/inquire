@@ -179,6 +179,12 @@ func (b *Bundle) parseYAMLFront() error {
 			b.Meta.DiagramStyle = yamlText(v)
 		case "nocite":
 			b.Meta.Nocite = yamlText(v)
+		case "bibliography-title":
+			b.Meta.BibliographyTitle = yamlText(v)
+		case "bibliography-entry-style":
+			b.Meta.BibliographyEntryStyle = yamlText(v)
+		case "title-case":
+			b.Meta.TitleCase = yamlText(v)
 		case "kind":
 			b.Meta.Kind = yamlText(v)
 		case "paper":
@@ -248,6 +254,9 @@ func mergeMeta(a, b Meta) Meta {
 	set(&a.CSL, b.CSL)
 	set(&a.DiagramStyle, b.DiagramStyle)
 	set(&a.Nocite, b.Nocite)
+	set(&a.BibliographyTitle, b.BibliographyTitle)
+	set(&a.BibliographyEntryStyle, b.BibliographyEntryStyle)
+	set(&a.TitleCase, b.TitleCase)
 	if b.SlideLevel != 0 {
 		a.SlideLevel = b.SlideLevel
 	}

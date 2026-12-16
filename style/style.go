@@ -31,7 +31,11 @@ type Props struct {
 	Bold      *bool   `toml:"bold,omitempty"`
 	Italic    *bool   `toml:"italic,omitempty"`
 	Underline *bool   `toml:"underline,omitempty"`
-	Strike    *bool   `toml:"strike,omitempty"`
+	// SmallCaps sets lower-case letters as smaller capitals
+	// (synthesized in the PDF; w:smallCaps, fo:font-variant and
+	// CSS font-variant where those formats have it)
+	SmallCaps *bool `toml:"small-caps,omitempty"`
+	Strike    *bool `toml:"strike,omitempty"`
 	// LetterSpacing is the room added after each character (tracking;
 	// negative tightens): ODF fo:letter-spacing, DOCX w:spacing in w:rPr
 	LetterSpacing *units.Length `toml:"letter-spacing,omitempty"`
@@ -277,6 +281,7 @@ func Over(base, top Props) Props {
 	setB(&o.Bold, top.Bold)
 	setB(&o.Italic, top.Italic)
 	setB(&o.Underline, top.Underline)
+	setB(&o.SmallCaps, top.SmallCaps)
 	setB(&o.Strike, top.Strike)
 	set(&o.LetterSpacing, top.LetterSpacing)
 	setB(&o.Mono, top.Mono)

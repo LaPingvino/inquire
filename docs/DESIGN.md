@@ -411,9 +411,31 @@ pandoc (`bibliography:` and `csl:` in its front matter) and adds the
 same bibliography (run through `pandoc --citeproc` it would be listed
 twice: drop one); LaTeX keeps them as `\cite` (an `@key` in the text
 too) and adds a `thebibliography` of `\bibitem{key}`, so a stock
-`pdflatex` resolves them, numbered. `check` warns of a key no work has (`unknown_citation`, also when
-the document has no bibliography at all) and fails on a bibliography
-file that is missing or unreadable.
+`pdflatex` resolves them, numbered. `check` warns of a key no work has (`unknown_citation`, with the near
+key meant, also when the document has no bibliography at all), fails
+on a bibliography file that is missing or unreadable, and helps
+consolidate a hand-collected one: `duplicate_reference` (one work
+twice under two keys, accents aside, or keys differing only in case),
+`incomplete_reference` (a cited work with no title, author/publisher
+or year) and `unused_reference` (works nothing cites, said once with
+a count).
+
+Legal and reference works cite by siglum with `csl = "legal-sigla"`
+(also `legal`, `sigla`): `[@CPC, art. 123]` sets `(CPC, art. 123)`,
+the siglum a work's `shorttitle` else its key, the locator as written
+(`art.`, `§`, `n.º`…), and the bibliography lists the sigla
+alphabetically, titles as written. A title's capitals are preserved
+in a document whose language is not English (BibTeX titles are
+sentence-cased for CSL only on the English assumption), or anywhere
+with meta's `title-case = "preserve"` (`"sentence"` sentence-cases
+regardless; a CSL style may also say `title-case="preserve"` on its
+root, as legal-sigla does, and `text-case="sentence"` in a style
+sentence-cases properly). Meta's `bibliography-title` names the
+generated bibliography's heading (`"Diplomas citados"`; inside a
+`::: {#refs}` div it is added unless the div already holds a heading,
+so the list can live in the front matter under its own heading and
+style) and `bibliography-entry-style` its entries' paragraph style
+(default `Bibliography`).
 
 **A quote's source** is an attribute of the quote, kept with it:
 
@@ -873,6 +895,7 @@ header-bold = true
 | `bold`, `italic` | `w:b`, `w:i` | `fo:font-weight`, `fo:font-style` | bold, italic |
 | `underline`, `strike` | `w:u`, `w:strike` | `style:text-underline-style`, `…line-through…` | on character styles; on paragraphs **[designed]** |
 | `color` | `w:color` | `fo:color` | text colour (`cmyk(…)`: below the table) |
+| `small-caps` | `w:smallCaps` | `fo:font-variant="small-caps"` | lower-case letters as capitals at 0.8 of the size (synthesized in the PDF, the text layer reading the letters as written through `/ActualText`; a true capital stays full size); CSS `font-variant: small-caps` |
 | `letter-spacing` (`"3pt"`, negative tightens) | `w:spacing w:val` in `w:rPr` (twips) | `fo:letter-spacing` | room after each character (PDF `Tc`), measured into line breaking; not in joined Arabic |
 | `background` | `w:shd` (a character style's and a span's in `w:rPr`) | `fo:background-color` (a character style's and a span's in `style:text-properties`) | one box behind the block's lines and the room between them (§4.4); on a character style or a span, a box behind its text (as tall as its letters, one a line it runs over); on a table style, its cells' fill |
 | `border`, `border-top`/`-right`/`-bottom`/`-left` ("4pt #007a33"; a CSS style word is read past; `none`) | a paragraph style's: `w:pBdr` (each side's padding its `w:space`, at most 31 pt); a table style's: `w:tblBorders` | a paragraph style's: `fo:border-*`; a table style's: each cell's | a paragraph style's box's border (§4.4); a table style's cells' rules |
@@ -880,7 +903,7 @@ header-bold = true
 | `badge`, `badge-image`, `badge-size`, `badge-fill`, `badge-color`, `badge-corner` | none: kept with the box (`inquire:box:paragraph:Style`), read back; `convert` says it | as DOCX | a mark over the box's corner (§4.4) |
 | `padding` (one to four lengths, CSS order; a number is points) | a paragraph style's: `w:pBdr`'s `w:space` (§4.4); a character style's: none, kept as the custom property `inquire:box:Style` ("1pt 4pt; 6pt", with the radius), read back; a table style's: `w:tblCellMar` | a character style's: as DOCX; a table style's: each cell's `fo:padding` | a character style's: room around its text inside its background, the left and right taken into the line (a pill); a box broken over lines closes on each with its padding and rounded ends (CSS's `box-decoration-break: clone`), as LibreOffice and Word draw a character background line by line (they have no padding or radius: kept as the custom property); a table style's: its cells' room inside their borders |
 | `radius` | none: kept with the padding (`inquire:box:Style`; a paragraph style's in `inquire:box:paragraph:Style`), the run's shading or the paragraph's border square; `convert` says it | as DOCX | a character style's background box's corners rounded; a paragraph style's box's (§4.4) |
-| `align` (left, center, right, justify) | `w:jc` | `fo:text-align` | alignment (justify sets as left) |
+| `align` (left, center, right, justify) | `w:jc` | `fo:text-align` | alignment (justify stretches every line but the last, and any ending in a hard break, to the measure by its spaces, a space growing to at most four times its width so a short line does not open into rivers) |
 | `space-before`, `space-after` | `w:spacing before/after` | `fo:margin-top/bottom` | gaps (at a page's top: §5, `space-at-top`) |
 | `leading` | `w:spacing line` exact (size × leading; at least that in a paragraph holding a picture) | `fo:line-height` exact (the same; `style:line-height-at-least` with a picture) | line height: size × leading |
 | `line-height` (`150%`, `12pt`, `at-least 12pt`) | `w:spacing line` + `lineRule` auto (a share)/exact/atLeast | `fo:line-height`, `style:line-height-at-least` | an office line: the font's own ascent, descent and line gap (hhea; by the tallest piece on it) times the share, or the height exactly or at least; overrides `leading` |

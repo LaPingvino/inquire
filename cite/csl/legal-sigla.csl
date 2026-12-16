@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0" demote-non-dropping-particle="never" title-case="preserve">
+  <info>
+    <title>Legal sigla (InQuire)</title>
+    <id>http://www.zotero.org/styles/legal-sigla</id>
+    <link href="http://www.zotero.org/styles/legal-sigla" rel="self"/>
+    <category citation-format="author-date"/>
+    <category field="law"/>
+    <summary>Citations by siglum — the entry's short title, else its key — with the locator as written (art. 123, § 4, n.º 2); the bibliography lists the sigla alphabetically with each work's title as written, never sentence-cased. For codes, statutes and reference works cited as (CPC, art. 123).</summary>
+    <updated>2026-12-15T00:00:00+00:00</updated>
+    <rights license="http://creativecommons.org/licenses/by-sa/3.0/">This work is licensed under a Creative Commons Attribution-ShareAlike 3.0 License</rights>
+  </info>
+  <macro name="siglum">
+    <choose>
+      <if variable="title-short">
+        <text variable="title-short"/>
+      </if>
+      <else>
+        <text variable="citation-label"/>
+      </else>
+    </choose>
+  </macro>
+  <macro name="work">
+    <group delimiter=". ">
+      <group delimiter=", ">
+        <text variable="title"/>
+        <names variable="author">
+          <name form="short" and="text" delimiter=", "/>
+        </names>
+        <text variable="container-title"/>
+        <text variable="publisher"/>
+        <text variable="publisher-place"/>
+        <date variable="issued">
+          <date-part name="year"/>
+        </date>
+        <group prefix="(" suffix=")" delimiter=" ">
+          <label variable="edition" form="short"/>
+          <text variable="edition"/>
+        </group>
+        <text variable="number"/>
+        <text variable="URL"/>
+      </group>
+      <text variable="note"/>
+    </group>
+  </macro>
+  <citation collapse="citation-number" delimiter="; ">
+    <sort>
+      <key macro="siglum"/>
+    </sort>
+    <layout prefix="(" suffix=")" delimiter="; ">
+      <group delimiter=", ">
+        <text macro="siglum" font-weight="bold"/>
+        <text variable="locator"/>
+      </group>
+    </layout>
+  </citation>
+  <bibliography hanging-indent="true">
+    <sort>
+      <key macro="siglum"/>
+    </sort>
+    <layout suffix=".">
+      <group delimiter=" — ">
+        <text macro="siglum" font-weight="bold"/>
+        <text macro="work"/>
+      </group>
+    </layout>
+  </bibliography>
+</style>

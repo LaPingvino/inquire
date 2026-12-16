@@ -21,7 +21,12 @@ an error, `--ignore` drops it.
 | `missing_asset` | error | a picture or file the document names that is not there |
 | `broken_link` | error | a `#link` to no id |
 | `unknown_style` | warning | a block or table in a style the styles do not have (a div: info) |
-| `unknown_field` | warning | a `{{field}}` with no value |
+| `unknown_field` | warning | a `{{field}}` with no value (in the text, a running head or foot, or a frame's fixed text) |
+| `unknown_citation` | warning | a `[@key]` no work in the bibliography has, with the near key meant when there is one |
+| `bibliography` | warning | the bibliography file is missing or unreadable (error), or part of it was skipped |
+| `duplicate_reference` | warning | two bibliography keys that look like the same work (one title, accents aside), or differ only in case |
+| `incomplete_reference` | warning | a cited work with no title, author/publisher or year to set (legislation, a court decision or a work with an authority or short title needs no author/publisher) |
+| `unused_reference` | warning | works in the bibliography nothing cites and `nocite` does not list: said once, with a count and the first five |
 | `unknown_layer` | warning | a `.toml` file in a bundle that is no layer |
 | `unknown_meta` | warning | a `[meta]` key that is no metadata |
 | `unmapped` | warning | an office element InQuire does not model, kept as a plain paragraph |

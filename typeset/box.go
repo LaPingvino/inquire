@@ -146,8 +146,10 @@ func (p *pdfWriter) boxGroup(b *Block, bx *Box, left float64, quoted, first bool
 		last.SpaceAfter = &none
 		defer func() { last.SpaceAfter = was }()
 	}
-	p.keepAhead(b, left-p.left, quoted)
-	p.tailKeep = 0 // (a group's own lines are its children's)
+	indent := left - p.left
+	p.keepAhead(b, indent, quoted)
+	left = p.left + indent // (keeping it may have gone on a column or page: see block's moved)
+	p.tailKeep = 0         // (a group's own lines are its children's)
 	l, r, _ := indents(look, left, p.right)
 	run := p.openBox(bx, l, r, textSize*leading)
 	inner := l + bx.inset(3) - p.left

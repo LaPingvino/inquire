@@ -191,6 +191,7 @@ func Run(b *bundle.Bundle) []Problem {
 			}
 		}
 	}
+	ps = append(ps, layoutFields(b)...)
 	ps = append(ps, passthroughLoss(b)...)
 	ps = append(ps, layerTraps(b)...)
 	ps = append(ps, LayerKeys(b)...)

@@ -709,7 +709,7 @@ func resolveLine(sheet *style.Sheet, name string) style.Props {
 //
 //nolint:gocyclo,funlen // one property after another
 func LookOf(p style.Props) *typeset.Look {
-	l := &typeset.Look{Bold: p.Bold, Italic: p.Italic}
+	l := &typeset.Look{Bold: p.Bold, Italic: p.Italic, SmallCaps: p.SmallCaps}
 	if p.Font != nil {
 		l.Font = *p.Font
 	}

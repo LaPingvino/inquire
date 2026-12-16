@@ -122,6 +122,9 @@ func (p *pdfWriter) splitWord(word []piece, b wordBreak) (head, tail []piece) {
 // hyphenless is a piece's text as it reads: a hyphen hyphenation drew
 // left off.
 func hyphenless(pc piece) string {
+	if pc.actual != "" {
+		return pc.actual // (a hyphen drawn after it is not in it)
+	}
 	if pc.hyphen {
 		return strings.TrimSuffix(pc.text, "-")
 	}

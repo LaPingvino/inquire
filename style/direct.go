@@ -20,11 +20,11 @@ import (
 var (
 	paraKeys = []string{"font", "size", "weight", "bold", "italic", "underline", "strike", "color", "background", "align",
 		"space-before", "space-after", "indent-left", "indent-right", "indent-first", "line-height", "tabs", "tab-distance",
-		"letter-spacing", "keep-with-next", "keep-together", "widows", "orphans", "page-break-before", "hyphenation",
+		"letter-spacing", "small-caps", "keep-with-next", "keep-together", "widows", "orphans", "page-break-before", "hyphenation",
 		"border", "border-top", "border-right", "border-bottom", "border-left", "padding", "padding-top", "padding-right",
 		"padding-bottom", "padding-left", "radius", "badge", "badge-image", "badge-size", "badge-fill", "badge-color",
 		"badge-corner"}
-	spanKeys = []string{"font", "size", "weight", "underline", "color", "background", "letter-spacing"}
+	spanKeys = []string{"font", "size", "weight", "underline", "small-caps", "color", "background", "letter-spacing"}
 )
 
 // DirectKeys are the attribute keys of direct formatting a block (span
@@ -70,7 +70,7 @@ func setDirect(p *Props, k, v string) bool {
 	}
 	str := func(dst **string) bool { s := v; *dst = &s; return true }
 	flags := map[string]**bool{"bold": &p.Bold, "italic": &p.Italic, "underline": &p.Underline, "strike": &p.Strike,
-		"keep-with-next": &p.KeepWithNext, "keep-together": &p.KeepTogether, "hyphenation": &p.Hyphenation}
+		"keep-with-next": &p.KeepWithNext, "keep-together": &p.KeepTogether, "hyphenation": &p.Hyphenation, "small-caps": &p.SmallCaps}
 	if dst, ok := flags[k]; ok {
 		return flag(dst)
 	}
@@ -198,7 +198,7 @@ func directValue(p Props, k string) string {
 		"letter-spacing": p.LetterSpacing, "padding-top": p.PaddingTop, "padding-right": p.PaddingRight,
 		"padding-bottom": p.PaddingBottom, "padding-left": p.PaddingLeft, "radius": p.Radius, "badge-size": p.BadgeSize}
 	bools := map[string]*bool{"bold": p.Bold, "italic": p.Italic, "underline": p.Underline, "strike": p.Strike,
-		"keep-with-next": p.KeepWithNext, "keep-together": p.KeepTogether, "hyphenation": p.Hyphenation}
+		"keep-with-next": p.KeepWithNext, "keep-together": p.KeepTogether, "hyphenation": p.Hyphenation, "small-caps": p.SmallCaps}
 	strs := map[string]*string{"font": p.Font, "color": p.Color, "background": p.Background, "align": p.Align,
 		"line-height": p.LineHeight, "tabs": p.Tabs, "border": p.Border, "border-top": p.BorderTop,
 		"border-right": p.BorderRight, "border-bottom": p.BorderBottom, "border-left": p.BorderLeft, "badge": p.Badge,

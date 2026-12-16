@@ -1347,6 +1347,7 @@ func (p *pdfWriter) centred(line []piece, width float64) float64 {
 type style struct {
 	size                       float64
 	bold, italic, mono, strike bool
+	smallCaps                  bool
 	href                       string // where it links to ("": nowhere)
 	color canvas.Ink
 	rise                       float64 // raised by, in points (a note's number)
@@ -1441,6 +1442,7 @@ const (
 	alignLeft align = iota
 	alignCenter
 	alignRight
+	alignJustify
 )
 
 // piece is a run of text in one style and font, a space, or a break; a
@@ -1451,8 +1453,15 @@ type piece struct {
 	st    style
 	space bool
 	brk   bool
-	w     float64
-	note  *note
+	// hardEnd: the line this piece is in ends at a hard break (a line
+	// justify leaves as it is, as a paragraph's last)
+	hardEnd bool
+	// actual: the text as written where text is shown otherwise (small
+	// caps print lower-case letters as capitals), one character for
+	// each of text's; "": text itself
+	actual string
+	w      float64
+	note    *note
 	pic   *pic    // a picture in the line, ph high
 	ph    float64 //
 	off   int     // where its text starts in its paragraph's (in characters: hangingLines)
@@ -1496,6 +1505,11 @@ type piece struct {
 func (pc piece) cut(a, b int) piece {
 	rs := []rune(pc.text)
 	pc.text = string(rs[a:b])
+	if as := []rune(pc.actual); len(as) == len(rs) {
+		pc.actual = string(as[a:b])
+	} else {
+		pc.actual = ""
+	}
 	if len(pc.marks) == len(rs) {
 		pc.marks = pc.marks[a:b:b]
 	} else {
@@ -1522,9 +1536,63 @@ func (pc piece) join(next piece) piece {
 			copy(marks[a:], next.marks)
 		}
 	}
+	if pc.actual != "" || next.actual != "" {
+		pc.actual = cmp.Or(pc.actual, pc.text) + cmp.Or(next.actual, next.text)
+	}
 	pc.text, pc.marks = pc.text+next.text, marks
 	pc.glyphs = pc.glyphs || next.glyphs
 	return pc
+}
+
+// wordRuns is a word's pieces: as runs, but small caps sets its
+// lower-case letters as capitals at 0.8 of the size (a true capital
+// stays full size), synthesized where the face's own small caps are
+// not reached.
+func (p *pdfWriter) wordRuns(word string, st style) []piece {
+	if !st.smallCaps {
+		return p.runs(word, st)
+	}
+	var out []piece
+	var seg strings.Builder
+	lower := false
+	flush := func() {
+		if seg.Len() == 0 {
+			return
+		}
+		s := st
+		text := seg.String()
+		if !lower {
+			out = append(out, p.runs(text, s)...)
+			seg.Reset()
+			return
+		}
+		s.size *= 0.8
+		upper := strings.ToUpper(text)
+		rs := p.runs(upper, s)
+		// each run read as the letters it stands for (ActualText),
+		// where capitals and letters pair one for one (ß → SS does not)
+		if as := []rune(text); len(as) == utf8.RuneCountInString(upper) {
+			at := 0
+			for i := range rs {
+				n := utf8.RuneCountInString(rs[i].text)
+				if at+n <= len(as) {
+					rs[i].actual = string(as[at : at+n])
+				}
+				at += n
+			}
+		}
+		out = append(out, rs...)
+		seg.Reset()
+	}
+	for _, r := range word {
+		if unicode.IsLower(r) != lower && seg.Len() > 0 {
+			flush()
+		}
+		lower = unicode.IsLower(r)
+		seg.WriteRune(r)
+	}
+	flush()
+	return out
 }
 
 // pieces are spans as runs: words and spaces, each in the face that has
@@ -1623,7 +1691,7 @@ func (p *pdfWriter) pieces(spans []Span, base style) []piece {
 		var word strings.Builder
 		flush := func() {
 			if word.Len() > 0 {
-				out = append(out, p.runs(word.String(), st)...)
+				out = append(out, p.wordRuns(word.String(), st)...)
 				word.Reset()
 			}
 		}
@@ -2043,6 +2111,9 @@ func (p *pdfWriter) linesAt(ps []piece, widthAt func(i int) float64) [][]piece {
 		}
 		if ps[i].brk {
 			end()
+			if last := lines[len(lines)-1]; len(last) > 0 {
+				last[0].hardEnd = true
+			}
 			i++
 			continue
 		}
@@ -2268,6 +2339,47 @@ func (p *pdfWriter) visual(line []piece, lv []canvas.Level) []piece {
 	return out
 }
 
+// justify stretches every line but the last, and any ending in a hard
+// break, to its measure by widening its spaces evenly (handover 116: a
+// dictionary's narrow columns). A line with no space, or one already
+// full, is left. A space grows to at most maxSpaceStretch times its own
+// width: a line that would need more (one long word after a few short
+// ones) stretches that far and falls short rather than open into
+// rivers.
+func justify(lines [][]piece, room func(i int) float64) {
+	for i, line := range lines {
+		if i == len(lines)-1 {
+			return
+		}
+		spaces, natural := 0, 0.0
+		for _, pc := range line {
+			if pc.space {
+				spaces++
+				natural += pc.w
+			}
+		}
+		if spaces == 0 || natural <= 0 || line[0].hardEnd {
+			continue
+		}
+		extra := room(i) - lineWidth(line)
+		if extra <= 0 {
+			continue
+		}
+		// every space grows in proportion to its width (a wider face's
+		// space takes more), up to the cap
+		grow := min(extra/natural, maxSpaceStretch-1)
+		for j := range line {
+			if line[j].space {
+				line[j].w += line[j].w * grow
+			}
+		}
+	}
+}
+
+// maxSpaceStretch is how many times its own width a justified space may
+// grow to.
+const maxSpaceStretch = 4.0
+
 // lineWidth is a line's width.
 func lineWidth(line []piece) float64 {
 	w := 0.0
@@ -2337,6 +2449,9 @@ func (p *pdfWriter) flowHanging(spans []Span, base style, left, right, hang floa
 	}
 	p.fitWritingLine(ps, room(0))
 	lines := p.linesAt(ps, room)
+	if a == alignJustify {
+		justify(lines, room)
+	}
 	tail := p.tailKeep
 	p.tailKeep = 0
 	withNote := p.margin
@@ -2744,6 +2859,10 @@ func (p *pdfWriter) readAs(pc piece) func() {
 	} else if raw, ok := rawWriter(p.d); ok && (pc.broken || pc.hyphen) && p.tag != nil {
 		raw.RawWriteStr("/Span <</ActualText " + pdfw.TextString(hyphenless(pc)+"\u00ad") + ">> BDC")
 		return func() { raw.RawWriteStr("EMC") }
+	} else if raw, ok := rawWriter(p.d); ok && pc.actual != "" {
+		// small caps: read as written, not as the capitals shown
+		raw.RawWriteStr("/Span <</ActualText " + pdfw.TextString(pc.actual) + ">> BDC")
+		return func() { raw.RawWriteStr("EMC") }
 	}
 	return func() {}
 }
@@ -2922,6 +3041,13 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 	left := p.left + indent // (after the break: it may move it)
 	defer func(was float64) { p.origin = was }(p.origin)
 	p.origin = p.left
+	// moved is left and the origin again after keepAhead: keeping a
+	// block with what follows may go on to the next column or page,
+	// and a left from the frame before with the right of the frame
+	// after is a width of less than nothing (a heading at a right
+	// column's foot, kept with its text, measured against the next
+	// page's left column: every letter past its column, broken).
+	moved := func() { left, p.origin = p.left+indent, p.left }
 	defer p.gapAfter(look)
 	switch b.Kind {
 	case Para:
@@ -2939,9 +3065,10 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 			return
 		}
 		defer p.open(cmp.Or(b.Tag, "P"))()
-		l, r, firstLine := indents(look, left, p.right)
 		st := p.looked(body, look)
 		p.keepAhead(b, indent, quoted)
+		moved()
+		l, r, firstLine := indents(look, left, p.right)
 		defer func() { p.tailKeep = 0 }()
 		p.noteWith(b)
 		if bx != nil {
@@ -2957,6 +3084,7 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 		p.gapTop(look, st.size*0.9, first)
 		defer p.open("H" + strconv.Itoa(lv))()
 		p.keepAhead(b, indent, quoted) // (by default with what follows on its page)
+		moved()
 		defer func() { p.tailKeep = 0 }()
 		l, r, firstLine := indents(look, left, p.right)
 		p.noteWith(b)
@@ -3077,11 +3205,13 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 		p.gapTop(look, textSize*0.6, first)
 		defer p.open("Table")()
 		p.keepAhead(b, indent, quoted)
+		moved()
 		p.table(b, left)
 	case CellTable:
 		p.gapTop(look, 0, first)
 		defer p.open("Table")()
 		p.keepAhead(b, indent, quoted)
+		moved()
 		p.grid(b, left)
 	}
 }

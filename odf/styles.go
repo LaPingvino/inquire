@@ -147,6 +147,7 @@ var props = []prop{
 	boolProp(true, FO, "font-style", "italic", "normal", func(p *style.Props) **bool { return &p.Italic }),
 	boolProp(true, Style, "text-underline-style", "solid", "none", func(p *style.Props) **bool { return &p.Underline }),
 	boolProp(true, Style, "text-line-through-style", "solid", "none", func(p *style.Props) **bool { return &p.Strike }),
+	boolProp(true, FO, "font-variant", "small-caps", "normal", func(p *style.Props) **bool { return &p.SmallCaps }),
 	strProp(true, FO, "color", func(p *style.Props) **string { return &p.Color }),
 	lenProp(true, FO, "letter-spacing", func(p *style.Props) **units.Length { return &p.LetterSpacing }),
 	boolProp(true, FO, "hyphenate", "true", "false", func(p *style.Props) **bool { return &p.Hyphenation }),

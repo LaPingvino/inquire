@@ -187,6 +187,9 @@ func decls(p, normal style.Props, base float64) []string {
 	if p.Background != nil {
 		out = append(out, "background-color: "+*p.Background)
 	}
+	if p.SmallCaps != nil && *p.SmallCaps {
+		out = append(out, "font-variant: small-caps")
+	}
 	em := func(prop string, l *units.Length) {
 		if l != nil {
 			out = append(out, prop+": "+num(l.Pt()/size)+"em")

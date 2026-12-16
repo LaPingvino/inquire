@@ -26,8 +26,8 @@ type Look struct {
 	Background *canvas.Ink
 	// Box is a frame drawn round the block's lines (box.go): its fill,
 	// borders, padding, rounded corners, a badge
-	Box *Box
-	Align      Align
+	Box   *Box
+	Align Align
 	// SpaceBefore and SpaceAfter are the gaps over and under the block,
 	// in points (nil: the default gap over it, none under it)
 	SpaceBefore, SpaceAfter *float64
@@ -64,6 +64,8 @@ type Look struct {
 	// LetterSpacing is the room added after each character, in points
 	// (tracking; negative tightens); nil: none
 	LetterSpacing *float64
+	// SmallCaps sets lower-case letters as capitals at 0.8 of the size
+	SmallCaps *bool
 	// Weight is Font's weight (100–900; 0: what its name says, else
 	// 400): its regular face's, Bold the heavier one
 	Weight int
@@ -105,6 +107,8 @@ type SpanLook struct {
 	// LetterSpacing is the room added after each character, in points
 	// (nil: the paragraph's)
 	LetterSpacing *float64
+	// SmallCaps sets lower-case letters as capitals at 0.8 of the size
+	SmallCaps bool
 	// Weight is the font's weight (100–900; 0: the paragraph's)
 	Weight int
 	// Background is a box behind the span's text (RGB; nil: none), as
@@ -119,7 +123,8 @@ type SpanLook struct {
 // Align is a paragraph's alignment.
 type Align int
 
-// The alignments (justified text is set as left aligned).
+// The alignments (justified: every line but a paragraph's last is
+// stretched to the measure by its spaces).
 const (
 	AlignDefault Align = iota
 	AlignLeft
@@ -150,11 +155,11 @@ type Frame struct {
 // (never past it: what does not fit is cut).
 type Placed struct {
 	Frame
-	Fill   *canvas.Ink
+	Fill *canvas.Ink
 	// Gradient, when set, fills it instead of Fill
 	Gradient *canvas.Gradient
 	Image    *Image
-	Blocks []*Block
+	Blocks   []*Block
 	// Rotate turns it about its centre, as a Float's
 	Rotate float64
 }
@@ -495,6 +500,9 @@ func lookedOver(base style, l *Look) style {
 	if l.LetterSpacing != nil {
 		base.track = *l.LetterSpacing
 	}
+	if l.SmallCaps != nil {
+		base.smallCaps = *l.SmallCaps
+	}
 	if l.Weight > 0 {
 		base.weight = l.Weight
 	}
@@ -524,6 +532,9 @@ func spanLooked(st style, l *SpanLook) style {
 	}
 	if l.LetterSpacing != nil {
 		st.track = *l.LetterSpacing
+	}
+	if l.SmallCaps {
+		st.smallCaps = true
 	}
 	if l.Weight > 0 {
 		st.weight = l.Weight
@@ -559,6 +570,8 @@ func alignOf(l *Look) align {
 		return alignCenter
 	case AlignRight:
 		return alignRight
+	case AlignJustify:
+		return alignJustify
 	}
 	return alignLeft
 }

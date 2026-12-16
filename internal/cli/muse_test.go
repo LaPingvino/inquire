@@ -239,7 +239,7 @@ func TestCheckCitations(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, _, code = run(t, "", "check", doc)
-	if code != 0 || !strings.Contains(out, "warning unknown_citation #c/1: [@unknown]") || strings.Contains(out, "[@known]") {
+	if code != 0 || !strings.Contains(out, "warning unknown_citation #c/1: [@unknown]") || !strings.Contains(out, "(did you mean [@known]?)") || strings.Contains(out, "unused_reference") {
 		t.Errorf("an unknown key: %d %s", code, out)
 	}
 	doc = writeDJ(t, "n.dj", "# N\n\nSee [@nobody]; mail me@example.org.\n")

@@ -37,12 +37,15 @@ var builtinStyles = map[string]string{
 	"chicago-author-date":   "chicago-author-date.csl",
 	"ieee":                  "ieee.csl",
 	"vancouver":             "nlm-citation-sequence.csl",
+	"legal":                 "legal-sigla.csl",
+	"legal-sigla":           "legal-sigla.csl",
+	"sigla":                 "legal-sigla.csl",
 	"nlm-citation-sequence": "nlm-citation-sequence.csl",
 }
 
 // BuiltinStyles are the names of the styles Accolade has, for csl:.
 func BuiltinStyles() []string {
-	return []string{"apa", "chicago-author-date", "ieee", "vancouver"}
+	return []string{"apa", "chicago-author-date", "ieee", "legal-sigla", "vancouver"}
 }
 
 // BuiltinCSL is the .csl file of a style Accolade has: name is its name
@@ -146,6 +149,10 @@ type Style struct {
 	terms        map[string][2]string // name/form → single, multiple
 	dates        map[string]*node     // the locale's text and numeric dates
 	punctInQuote bool
+	// preserveTitles: titles as written, never the sentence-cased
+	// variant a BibTeX title carries (title-case="preserve" on the
+	// style: InQuire's extension, for legal sigla)
+	preserveTitles bool
 }
 
 // ParseStyle reads a .csl file.
@@ -157,7 +164,8 @@ func ParseStyle(data []byte) (*Style, error) {
 	if err != nil {
 		return nil, err
 	}
-	st := &Style{root: root, macros: map[string]*node{}, terms: map[string][2]string{}, dates: map[string]*node{}}
+	st := &Style{root: root, macros: map[string]*node{}, terms: map[string][2]string{}, dates: map[string]*node{},
+		preserveTitles: root.attr["title-case"] == "preserve"}
 	if loc, lerr := cslFiles.ReadFile("csl/locales-en-US.xml"); lerr == nil {
 		if l, perr := parseXMLAny(loc); perr == nil {
 			st.locale(l)
@@ -481,12 +489,18 @@ func (c *rctx) variable1(name, form string) string {
 			}
 			return shortTitle(cmpOr(e.More["title#sentence"], e.Title))
 		}
+		if c.st.preserveTitles {
+			return e.Title
+		}
 		return cmpOr(e.More["title#sentence"], e.Title)
 	case "container-title":
 		if form == formShort {
 			if s := e.More["container-title-short"]; s != "" {
 				return s
 			}
+		}
+		if c.st.preserveTitles {
+			return e.Container
 		}
 		return cmpOr(e.More["container-title#sentence"], e.Container)
 	case varPublisher:
@@ -1188,8 +1202,10 @@ func (c *rctx) format(n *node, s string) string {
 		s = strings.ToLower(s)
 	case "uppercase":
 		s = strings.ToUpper(s)
-	case "capitalize-first", "sentence":
+	case "capitalize-first":
 		s = capFirst(s)
+	case "sentence":
+		s = sentenceText(s)
 	case "capitalize-all":
 		s = capWords(s, false)
 	case varTitle:
@@ -1223,6 +1239,18 @@ func capFirst(s string) string {
 		}
 	}
 	return s
+}
+
+// sentenceText is CSL's (deprecated) text-case="sentence", as
+// citeproc-js has it: a string in capitals throughout is lowercased
+// but for its first letter; any other keeps its case, the first letter
+// capitalized. A title's own capitals (Código de Processo Civil, DNA)
+// are never lowercased.
+func sentenceText(s string) string {
+	if strings.ToUpper(s) == s && strings.ToLower(s) != s {
+		return capFirst(strings.ToLower(s))
+	}
+	return capFirst(s)
 }
 
 var smallWords = map[string]bool{"a": true, "an": true, "and": true, "as": true, "at": true, "but": true, "by": true,
