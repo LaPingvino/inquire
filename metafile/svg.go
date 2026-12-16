@@ -1175,13 +1175,21 @@ func (s *svgPlayer) pattern(p, pts path, m mat, st svgStyle, clipIn *clip) {
 		tile = transformOf(t)
 	}
 	// content maps the children's coordinates into one tile.
+	// Their origin is the tile's corner, never the shape's: the
+	// bounding box scales bounding-box content, it does not move it.
 	var content mat
 	if vb, hasVB := viewBox(mustAttr(s, g, "viewBox")); hasVB {
 		par, _ := s.patternAttr(g, "preserveAspectRatio")
-		content = viewBoxM(vb, w, h, par)
+		if units == "userSpaceOnUse" {
+			content = viewBoxM(vb, w, h, par)
+		} else {
+			// the viewBox fills the tile's size in user units, so its
+			// aspect is the tile's as drawn, not as a fraction
+			content = scaleM(1/bw, 1/bh).mul(viewBoxM(vb, w*bw, h*bh, par))
+		}
 	} else if cu, _ := s.patternAttr(g, "patternContentUnits"); cu == "objectBoundingBox" {
 		if units == "userSpaceOnUse" {
-			content = translateM(lo.X, lo.Y).mul(scaleM(bw, bh))
+			content = scaleM(bw, bh)
 		} else {
 			content = identity
 		}
@@ -1189,7 +1197,7 @@ func (s *svgPlayer) pattern(p, pts path, m mat, st svgStyle, clipIn *clip) {
 		content = identity
 	} else {
 		// user-unit children in a bounding-box tile
-		content = scaleM(1/bw, 1/bh).mul(translateM(-lo.X, -lo.Y))
+		content = scaleM(1/bw, 1/bh)
 	}
 	// the tiles covering the shape: its box in pattern space
 	toPattern, ok := base.mul(tile).inv()

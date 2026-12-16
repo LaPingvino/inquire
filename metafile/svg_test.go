@@ -195,3 +195,37 @@ func TestSVGNothing(t *testing.T) {
 		t.Errorf("empty svg: %v %v", err, p)
 	}
 }
+
+// A pattern's content starts at its tile's corner, not at the shape's:
+// a shape away from the origin, its tile in bounding-box units with
+// user-unit content (the default), or the other way round, still
+// prints its tile instead of nothing.
+func TestSVGPatternAwayFromOrigin(t *testing.T) {
+	for _, pat := range []string{
+		`<pattern id="p" width="0.25" height="0.5"><rect width="6" height="12" fill="#ff0000"/></pattern>`,
+		`<pattern id="p" patternUnits="userSpaceOnUse" patternContentUnits="objectBoundingBox" width="12" height="24">` +
+			`<rect width="0.12" height="0.24" fill="#ff0000"/></pattern>`,
+	} {
+		p, err := DecodeSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100">` +
+			`<defs>` + pat + `</defs><rect x="130" y="45" width="50" height="50" fill="url(#p)"/></svg>`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		img, err := p.Image(72)
+		if err != nil {
+			t.Fatal(err)
+		}
+		red := 0
+		b := img.Bounds()
+		for y := b.Min.Y; y < b.Max.Y; y++ {
+			for x := b.Min.X; x < b.Max.X; x++ {
+				if img.RGBAAt(x, y) == (color.RGBA{255, 0, 0, 255}) {
+					red++
+				}
+			}
+		}
+		if red < 100 {
+			t.Errorf("%s: %d red pixels, want the tile drawn in the shape", pat, red)
+		}
+	}
+}
