@@ -1229,6 +1229,10 @@ func (s *svgPlayer) pattern(p, pts path, m mat, st svgStyle, clipIn *clip) {
 	for _, k := range s.patternChildren(g) {
 		sub.element(k, content, baseStyle, nil)
 	}
+	// what the tile could not draw is the picture's to say (said is
+	// shared, so the outer player would never say it again)
+	s.pic.Unsupported = append(s.pic.Unsupported, sub.pic.Unsupported...)
+	s.pic.Notes = append(s.pic.Notes, sub.pic.Notes...)
 	if len(sub.pic.ops) == 0 {
 		return
 	}

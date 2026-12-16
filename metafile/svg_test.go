@@ -205,6 +205,7 @@ func TestSVGPatternAwayFromOrigin(t *testing.T) {
 		`<pattern id="p" width="0.25" height="0.5"><rect width="6" height="12" fill="#ff0000"/></pattern>`,
 		`<pattern id="p" patternUnits="userSpaceOnUse" patternContentUnits="objectBoundingBox" width="12" height="24">` +
 			`<rect width="0.12" height="0.24" fill="#ff0000"/></pattern>`,
+		`<pattern id="p" width="0.2" height="0.2" viewBox="0 0 10 10"><rect width="5" height="5" fill="#ff0000"/></pattern>`,
 	} {
 		p, err := DecodeSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100">` +
 			`<defs>` + pat + `</defs><rect x="130" y="45" width="50" height="50" fill="url(#p)"/></svg>`))
@@ -227,5 +228,20 @@ func TestSVGPatternAwayFromOrigin(t *testing.T) {
 		if red < 100 {
 			t.Errorf("%s: %d red pixels, want the tile drawn in the shape", pat, red)
 		}
+	}
+}
+
+// What a pattern's tile cannot draw is named in the picture's
+// Unsupported, not lost with the tile.
+func TestSVGPatternTileUnsupported(t *testing.T) {
+	p, err := DecodeSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40">` +
+		`<defs><pattern id="p" patternUnits="userSpaceOnUse" width="10" height="10">` +
+		`<rect width="5" height="5" fill="#ff0000" filter="url(#f)"/><foo/></pattern></defs>` +
+		`<rect width="40" height="40" fill="url(#p)"/></svg>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Unsupported) == 0 {
+		t.Errorf("the tile's filter went unsaid")
 	}
 }
