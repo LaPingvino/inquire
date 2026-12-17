@@ -10,21 +10,26 @@ import (
 
 // Read reads a man page (groff source for the -man macros) into a
 // bundle: .TH is the title, .SH/.SS headings, .PP paragraphs, .TP and
-// .IP lists (a .TP's term line is the item's first, bold run), .RS/.RE
-// a grouped div, .nf/.fi and .EX/.EE code blocks, tbl tables. Font
-// macros (.B, .I, .BI, .BR, .RB, .RI, .IB, .IR) and escapes (\fB,
-// \fI, \fR, \-, \(en and the common ones) become emphasis, strong and
-// code runs. What -man leaves to the typesetter (spacing, fonts'
-// sizes, .SY synopses' hanging layout, eqn) is not modelled: an eqn
-// block is kept as code, -mdoc pages are not read (their macros are
-// left out whole rather than misread).
+// .IP lists (a .TP's term line is the item's first, bold run), .SY
+// synopses as hanging lists, .RS/.RE a grouped div, .nf/.fi and
+// .EX/.EE code blocks, tbl tables. Font macros (.B, .I, .BI, .BR,
+// .RB, .RI, .IB, .IR) and escapes (\fB, \fI, \fR, \-, \(en and the
+// common ones) become emphasis, strong and code runs. An eqn block in
+// the small subset of eqn.go is read as text; a bigger one is kept as
+// code. A page written for -mdoc (it has .Dd/.Dt) is read by mdoc.go
+// instead. What the typesetter owns (spacing, sizes, strings,
+// registers) is not modelled either way.
 func Read(r io.ReaderAt, size int64) (*bundle.Bundle, error) {
 	data, err := io.ReadAll(io.NewSectionReader(r, 0, size))
 	if err != nil {
 		return nil, err
 	}
 	p := &parser{}
-	p.parse(string(data))
+	if isMdoc(string(data)) {
+		p.parseMdoc(string(data))
+	} else {
+		p.parse(string(data))
+	}
 	b := bundle.New("document")
 	b.Meta = p.meta
 	b.Meta.Kind = "document"
@@ -42,6 +47,12 @@ type parser struct {
 	term        []model.Inline // a .TP/.IP term waiting for its body
 	termPending bool           // a .TP was seen and its term not yet read
 	ordStart    int            // an .IP number tag: the next list is ordered, from here (0: no)
+
+	// -mdoc reading (mdoc.go)
+	mdName  string   // the page's command name, from its first .Nm
+	mdBF    string   // a .Bf in force: "", "emph", "literal", "symbolic"
+	mdLists []string // the .Bl kinds in force, outer first
+	mdBdDiv bool     // a filled .Bd is open as a sink
 }
 
 type sink struct {
@@ -258,10 +269,16 @@ func (p *parser) parse(src string) {
 				if n, _ := macroLine(lines[i]); n == "EN" {
 					break
 				}
-				code = append(code, stripEscapes(lines[i]))
+				code = append(code, lines[i])
 			}
-			if len(code) > 0 {
-				p.add(&model.Block{Kind: model.Code, Text: strings.Join(code, "\n") + "\n"})
+			if ins, ok := eqnText(code); ok {
+				p.add(&model.Block{Kind: model.Para, Inlines: ins})
+			} else if len(code) > 0 {
+				var plain []string
+				for _, l := range code {
+					plain = append(plain, stripEscapes(l))
+				}
+				p.add(&model.Block{Kind: model.Code, Text: strings.Join(plain, "\n") + "\n"})
 			}
 		case "B", "I", "BI", "BR", "RB", "RI", "IB", "IR", "SM", "SB":
 			ins := fontMacro(name, rest)
@@ -281,8 +298,13 @@ func (p *parser) parse(src string) {
 				url = args[0]
 			}
 			var textLines []string
+			trail := ""
 			for i++; i < len(lines); i++ {
-				if n, _ := macroLine(lines[i]); n == "UE" || n == "ME" {
+				if n, r := macroLine(lines[i]); n == "UE" || n == "ME" {
+					// man passes a link's trailing punctuation as the
+					// closing macro's arguments (.UE .): it is text
+					// after the link, not part of it
+					trail = strings.Join(splitArgs(r), "")
 					break
 				}
 				if !strings.HasPrefix(lines[i], ".") {
@@ -293,11 +315,25 @@ func (p *parser) parse(src string) {
 			if len(linkText) == 0 {
 				linkText = []model.Inline{model.T(url)}
 			}
-			p.add(&model.Block{Kind: model.Para, Inlines: []model.Inline{{Kind: model.Link, URL: url, Children: linkText}}})
+			ins := []model.Inline{{Kind: model.Link, URL: url, Children: linkText}}
+			if trail != "" {
+				ins = append(ins, parseInlines(trail)...)
+			}
+			p.add(&model.Block{Kind: model.Para, Inlines: ins})
 		case "SY":
+			// a synopsis is a hanging list of command forms: the .SY
+			// line is the item's term, what follows to .YS its body;
+			// the list runs on over the section's forms, and a
+			// heading or .PP ends it as elsewhere
 			p.flushPara()
-			p.text(rest)
-		case "YS", "OP":
+			p.flushItem()
+			if rest != "" {
+				p.term = parseInlines(rest + " ")
+			}
+			p.termPending = true
+		case "YS":
+			p.flushPara()
+		case "OP":
 			p.flushPara()
 		default:
 			// spacing, fonts' sizes, definitions and the rest of the

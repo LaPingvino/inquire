@@ -61,7 +61,7 @@ func init() {
 	Register(Format{Name: "sile", Title: "SILE (SIL)", Extensions: []string{".sil"}, MIME: "text/x-sile", Read: readSILE, Write: flat("SILE", false, tocWritten(true, inFlow(titled(viewed(biblio.Resolve, true, writeSILE))))), Lossy: lossySILE})
 	Register(Format{Name: "xliff", Title: "XLIFF 2.1 (for translation)", Extensions: []string{".xlf", ".xliff"}, MIME: "application/xliff+xml", Read: readXLIFF, Write: writeXLIFF, Lossy: lossyXLIFF})
 	Register(Format{Name: "text", Title: "Plain text", Extensions: []string{".txt"}, MIME: "text/plain", Write: tocWritten(false, viewed(biblio.Resolve, false, writeText))})
-	Register(Format{Name: "man", Title: "Man page (groff -man; reads -man pages)", Extensions: []string{".1", ".man", ".roff"}, MIME: "text/troff", Read: readMan, Write: viewed(biblio.Resolve, false, writeMan), Lossy: lossyMan})
+	Register(Format{Name: "man", Title: "Man page (groff -man; reads -man and -mdoc pages)", Extensions: []string{".1", ".man", ".roff"}, MIME: "text/troff", Read: readMan, Write: viewed(biblio.Resolve, false, writeMan), Lossy: lossyMan})
 }
 
 // viewed is a writer given the document as biblio sets it for its

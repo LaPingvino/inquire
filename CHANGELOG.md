@@ -12,10 +12,19 @@ releases before it are described by their tags' messages.)
   lists, `.nf` code, tbl tables, footnotes gathered at the end, the
   losses said — and an existing `-man` page converts in (`.TH`,
   sections, font macros and escapes, `.TP`/`.IP` lists, `.RS` groups,
-  `.UR` links, tbl), so a system page can be reworked and set as a
-  book (`inquire convert ls.1 ls.pdf`). `-mdoc` is not read. A full
-  user manual, itself an InQuire document whose last part is the
-  inquire(1) page, is in docs/manual/manual.dj.
+  `.SY` synopses as hanging lists, `.UR` links (their `.UE` trailing
+  punctuation as text after the link), tbl), so a system page can be
+  reworked and set as a book (`inquire convert ls.1 ls.pdf`). Long
+  table cells fold as tbl text blocks, so a wide table no longer runs
+  past the page's line. A page written for `-mdoc` converts in too
+  (`.Dt`, `.Sh`/`.Ss`, `.Nm`/`.Nd`, the content and quote macros,
+  `.Bl` lists, `.Bd -literal`, `.Bf`; `.Rs`/`.Re` references are left
+  out, `-column` lists read as `-tag`), and an eqn block in the small
+  text subset (names, operators, `sub`/`sup`, `over`, `sqrt`, Greek
+  names) reads as a formula — a bigger block stays code, whole. A
+  full user manual, itself an InQuire document whose last part is
+  the inquire(1) page, is in docs/manual/manual.dj; its `test`
+  section now works an example end to end.
 
 - **Legal sigla citations** (`csl = "legal-sigla"`): `[@CPC, art. 123]` sets
   `(CPC, art. 123)`, the bibliography lists sigla alphabetically with titles

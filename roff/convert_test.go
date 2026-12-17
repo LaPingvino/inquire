@@ -29,7 +29,6 @@ func gunzip(t *testing.T, path string) []byte {
 	return data
 }
 
-
 // The registry knows the man format both ways, by name and by the
 // extensions of a man page.
 func TestRegistered(t *testing.T) {

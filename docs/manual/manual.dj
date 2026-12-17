@@ -335,6 +335,103 @@ Without a file, the defaults run: no empty pages, the text inside the
 margins, no check errors. Exit 1 when an assertion fails. Laying out
 is deterministic, so `test` belongs in CI beside the build.
 
+`check` and `test` are two halves of one habit: `check` says what may
+be wrong with any document (its problems have stable codes, and a
+document can be clean of all of them and still be the wrong
+document); `test` says whether _this_ document is still what it was
+meant to be — the pages it should have, the words on the pages they
+belong on. The `[check]` table of a spec runs `check` as part of the
+test: `fail-on` sets the least severity that fails (an error, unless
+it says `warning`, `info` or `none`), `deny` fails the named codes
+whatever their severity, `allow` never fails them. A document's own
+`[check]` settings (`ignore`, `error`, `min-fill`, `sparse-pages`)
+apply as they do in `check`.
+
+The report is one line an assertion, then the count:
+
+```
+ok   pages 1: 1 pages
+ok   no empty pages
+ok   "Harbour Notes" on page 1
+FAIL "Single tickets" on page 1: not in the document
+ok   text inside the margins
+ok   no check errors
+6 passed, 1 failed
+```
+
+Read a failure as: the assertion's name, what it held the document
+to, and what was found instead — a phrase that moved says where it
+went (`FAIL "Single tickets" on page 12: it is on page 13`), one that
+is gone says so, a check failure names the code, its place and its
+first problem. `--json` gives the same as objects (`name`, `ok`,
+`detail`, `page`), for a CI log to keep.
+
+A worked example, small enough to type. A note:
+
+```
++++
+[meta]
+title = "Harbour Notes"
++++
+
+# Harbour Notes
+
+The ferry leaves from the old pier at nine.
+
+Single tickets cost a little, returns a little more.
+```
+
+and beside it, as `note.test.toml`, its spec — the `pages`, the
+phrases pinned to their page, the placeholder that must never ship:
+
+```toml
+pages = "1"
+empty-pages = false
+margins = true
+
+[[text]]
+page = 1
+contains = ["Harbour Notes", "Single tickets"]
+lacks = ["TODO"]
+
+[check]
+fail-on = "error"
+```
+
+```
+$ inquire test note.dj
+ok   pages 1: 1 pages
+ok   no empty pages
+ok   "Harbour Notes" on page 1
+ok   "Single tickets" on page 1
+ok   no "TODO" on page 1
+ok   text inside the margins
+ok   no check errors
+7 passed, 0 failed
+```
+
+Now break it, as a reader's edit would: change _Single_ to _Season_
+in the note, and ask the spec for a second page it does not have:
+
+```
+$ inquire test note.dj
+FAIL pages 2: 1 pages
+ok   no empty pages
+ok   "Harbour Notes" on page 1
+FAIL "Single tickets" on page 1: not in the document
+ok   no "TODO" on page 1
+ok   text inside the margins
+ok   no check errors
+5 passed, 2 failed        # and exit 1
+```
+
+Each failure is a sentence to act on: the document has one page, not
+two; the words _Single tickets_ are no longer in it. Fix the document
+(or, when the change was meant, the spec), and the test is the record
+of which was decided. A diagram's assertions (`[[diagram]]` in the
+spec, over the diagram as laid out) work the same way; docs/CHECKS.md
+has the whole spec, key by key.
+
 ## diff
 
 `inquire diff A B` — block-level differences between two documents,
@@ -642,14 +739,37 @@ inquire convert ls.1 ls.pdf
 The reader covers the `-man` macro set: `.TH` (the title), `.SH`/
 `.SS`, `.PP`/`.LP`/`.P`, `.B`/`.I`/`.BI`/`.BR`/`.RB`/`.RI`,
 `.TP`/`.IP` (a number tag starts a numbered list)/`.HP`, `.RS`/`.RE`
-(a grouped div), `.nf`/`.fi` and `.EX`/`.EE` (code), `.UR`/`.UE`
-links, tbl tables, and the inline escapes — font escapes and the
-common character escapes (`\-`, `\(en`, `\[em]`, …); the typesetter's
-own instructions (sizes, spacing, strings, registers) are left out.
-Honest gaps: `-mdoc` pages are not read (their macros are left out
-whole rather than misread); an eqn block is kept as code; `.SY`
-synopses lose their hanging layout; a link's trailing punctuation
-stays in the text after it.
+(a grouped div), `.SY` synopses (a hanging list: the command is the
+term, its options the body), `.nf`/`.fi` and `.EX`/`.EE` (code),
+`.UR`/`.UE` links — the punctuation man passes as `.UE`'s argument is
+text after the link — tbl tables, and the inline escapes — font
+escapes and the common character escapes (`\-`, `\(en`, `\[em]`, …);
+the typesetter's own instructions (sizes, spacing, strings,
+registers) are left out.
+
+A page written for `-mdoc` (it opens with `.Dd`/`.Dt`) is read too:
+`.Dt` the title, `.Sh`/`.Ss` sections, `.Nm`/`.Nd` the name, the
+content macros their kinds (`.Fl` flags, `.Ar` arguments, `.Cm`/`.Ic`
+commands, `.Pa` paths, `.Ev` environment, `.Va`/`.Vt`/`.Fa` names,
+`.Er`/`.Li` literals, `.Em` emphasis, `.Sy` symbols, `.Fn` a function
+and its arguments, `.Xr` a cross-reference, `.St` the common
+standards by name), the quotes (`.Dq`, `.Sq`, `.Pq`, `.Bq`, `.Ql`,
+`.Op`, and `.Oo`/`.Oc` across lines) with `-mdoc`'s punctuation rules
+kept, `.Bl` lists (`-tag` a term list, `-bullet`, `-enum` a numbered
+list), `.Bd -literal` code, `.Bf` a font in force. So the BSD pages
+on a system are books waiting to be made, as `ls` was above.
+
+An eqn block in the small part of eqn that is text — names, numbers
+and operators, `sub` and `sup`, `over`, `sqrt`, braces for grouping,
+the Greek names and the named signs (`sum`, `int`, `times`, …) — is
+read as a formula, its scripts set as sub- and superscripts. A block
+using anything more (`from`/`to`, `matrix`, piles, fonts, sizes) is
+kept as code, whole, rather than half-read.
+
+Honest gaps: `-mdoc` reference blocks (`.Rs`/`.Re`) are left out, and
+a `-column` list is read as a `-tag` list, its columns lost; a link's
+trailing punctuation written as its own line after `.UE` stays a line
+of its own.
 
 ## Passthrough: office files survive an edit
 

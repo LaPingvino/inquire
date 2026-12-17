@@ -278,10 +278,11 @@ func (tw *writer) table(bl *model.Block) string {
 		}
 	}
 	sb.WriteString(strings.Join(fmts, " ") + " .\n")
+	wrap := tblWraps(bl)
 	for i, row := range bl.Rows {
 		var cells []string
-		for _, c := range row {
-			cells = append(cells, tblCell(tw.inlines(c, true)))
+		for j, c := range row {
+			cells = append(cells, tblCell(tw.inlines(c, true), len([]rune(model.PlainText(c))), wrap[i][j]))
 		}
 		sb.WriteString(strings.Join(cells, "\t") + "\n")
 		if i == 0 && bl.Header {
@@ -292,11 +293,70 @@ func (tw *writer) table(bl *model.Block) string {
 	return sb.String()
 }
 
-// tblCell wraps a cell in T{ … T} when it has a space (tbl reads a
-// bare cell to the tab, spaces and all — the wrap is for a cell that
-// holds a line of its own or begins with a dot).
-func tblCell(s string) string {
-	if strings.ContainsAny(s, "\n") || strings.HasPrefix(s, ".") {
+// tblWraps says which cells are written as text blocks for the
+// table's width: a bare cell sets its column's width to its own
+// length, so when the columns together would run past a man page's
+// line (groff warns, and the table is set too wide), the longest
+// cells fold instead. A folded column is counted at the width tbl
+// gives a text block, not at its longest cell.
+func tblWraps(bl *model.Block) [][]bool {
+	rows, cols := len(bl.Rows), 0
+	for _, r := range bl.Rows {
+		cols = max(cols, len(r))
+	}
+	wrap := make([][]bool, rows)
+	plain := make([][]int, rows)
+	for i, r := range bl.Rows {
+		wrap[i] = make([]bool, len(r))
+		plain[i] = make([]int, len(r))
+		for j, c := range r {
+			plain[i][j] = len([]rune(model.PlainText(c)))
+		}
+	}
+	width := func() int {
+		total := 2 * cols // the box and the columns' spacing
+		for j := 0; j < cols; j++ {
+			w, folded := 0, false
+			for i := 0; i < rows && j < len(bl.Rows[i]); i++ {
+				if wrap[i][j] {
+					folded = true
+				} else {
+					w = max(w, plain[i][j])
+				}
+			}
+			if folded {
+				w = min(w, 28)
+				if w == 0 {
+					w = 28
+				}
+			}
+			total += w
+		}
+		return total
+	}
+	for width() > 62 {
+		bi, bj, best := -1, -1, 16
+		for i := 0; i < rows; i++ {
+			for j := 0; j < len(bl.Rows[i]); j++ {
+				if !wrap[i][j] && plain[i][j] > best {
+					bi, bj, best = i, j, plain[i][j]
+				}
+			}
+		}
+		if bi < 0 {
+			break
+		}
+		wrap[bi][bj] = true
+	}
+	return wrap
+}
+
+// tblCell wraps a cell in T{ … T} when tbl must be able to fold it:
+// a cell that holds a line of its own, begins with a dot, is long
+// (over forty characters of text), or is folded for the table's
+// width (tblWraps).
+func tblCell(s string, plainLen int, fold bool) string {
+	if strings.ContainsAny(s, "\n") || strings.HasPrefix(s, ".") || plainLen > 40 || fold {
 		return "T{\n" + s + "\nT}"
 	}
 	return s
