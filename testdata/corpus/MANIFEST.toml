@@ -18,6 +18,7 @@ attribution = "Copyright (c) 2013 Steve Canny"
 stresses = ["images"]
 sha256 = "72f40baa1b89e4849e817121dbbf148ed78e51be9bf04d8e6f4bc1494aa517b7"
 size = 132875
+known.man = "writer: man output holds no pictures; a picture is kept as its description text only"
 
 [[file]]
 name = "docx/pydocx-comments-rich-para.docx"
@@ -47,6 +48,7 @@ sha256 = "437eff33a3f5958a34ed7d292558ea37e223804873a7d5e24259a73348604d2c"
 size = 2076
 notes = "synthetic: every feature of its kind, for golden tests"
 known.pdf = "writer: the SVG diagram is one InQuire cannot draw; the PDF prints its description in its place, so no picture reads back"
+known.man = "writer: a man page prints a link's address after its text, so addresses read back as words the text did not hold"
 
 [[file]]
 name = "dj/stress-scripts.dj"
@@ -75,6 +77,7 @@ sha256 = "78570fd62f864ebc7c15cf027a1cf5e69a57a5131c73315334a699efc4865b8a"
 size = 2204
 notes = "synthetic: every feature of its kind, for golden tests"
 known.pdf = "writer: a PDF prints a deck's slides, not its speaker notes; their words are not in it to read back"
+known.man = "writer: man output holds no pictures; a picture is kept as its description text only"
 
 [[file]]
 name = "dj/newsletter-chain.dj"
@@ -84,6 +87,7 @@ stresses = ["layout", "masters", "frame-chains", "frames", "pictures", "tables",
 sha256 = "e0c037a82db6f887f345b7a1dfb7a65ff30f7dc04faa048d7f259e9059a20b31"
 size = 17715
 notes = "own work of the project, lorem ipsum; placeholder pictures generated: a newsletter whose text flows through master frames"
+known.man = "writer: man output holds no pictures; a picture is kept as its description text only"
 
 [[file]]
 name = "pptx/pptxlib-slide-masters.pptx"
@@ -119,6 +123,7 @@ stresses = ["pictures", "images-png"]
 sha256 = "20b6295563e217804af81f8b5fee5e5cef9e766ac401d825d536ffe6d674edd0"
 size = 91730
 notes = "2 slides, 4 p:pic shapes over 2 PNGs"
+known.man = "writer: the deck's slides hold only pictures; man output keeps each as its description text, which is all the round trip has to read back"
 
 [[file]]
 name = "pptx/pptxlib-chart.pptx"
@@ -141,6 +146,7 @@ stresses = ["layouts", "masters", "notes", "pictures", "images-jpeg"]
 sha256 = "9c3d53afa3115de2ba72ec77637a616aeed505a6ff3b30a46db871c4edd32be5"
 size = 62901
 notes = "10 slides, one per standard layout (11 layouts), made by POI devs"
+known.man = "writer: man output holds no pictures; a picture is kept as its description text only"
 
 [[file]]
 name = "pptx/poi-japanese.pptx"
@@ -163,6 +169,7 @@ stresses = ["slide-tables", "group-shapes", "pictures", "images-jpeg"]
 sha256 = "19fde9b87e33dd1a95fdbba0cf6abc2278bf03874f4665c7f8b88b6afe4a2571"
 size = 68822
 notes = "6 slides: autoshapes, 3 tables, a group, a picture"
+known.man = "writer: a man page prints a link's address after its text, so the deck's web and mail addresses (apache.org) read back as words the slide text did not hold"
 
 [[file]]
 name = "pptx/poi-themes.pptx"
@@ -186,6 +193,7 @@ stresses = ["group-shapes", "slide-tables", "pictures", "images-jpeg", "hyperlin
 sha256 = "e8d4cd55569be22849a584bff949d07e8c16abbd00b59feedc43f17c33b4061f"
 size = 59888
 notes = "2 slides, 5 (nested) group shapes, WordArt, table, hyperlink"
+known.man = "writer: a man page prints a link's address after its text, so the deck's web addresses (tika.apache.org) read back as words the slide text did not hold"
 
 [[file]]
 name = "pptx/shapecrawler-svg.pptx"
@@ -198,6 +206,7 @@ sha256 = "23c7b52deb92ecf2688fff8ab00aaddea0c199af3c84a8b6ceb57f87960f3933"
 size = 40784
 notes = "SVG picture via asvg:svgBlip extension with PNG fallback"
 known.pdf = "writer: the SVG picture is one InQuire cannot draw; the PDF prints its description in its place, so no picture reads back"
+known.man = "writer: man output holds no pictures; a picture is kept as its description text only"
 
 [[file]]
 name = "pptx/oxsdk-zh-traditional.pptx"
@@ -281,6 +290,7 @@ sha256 = "33a34765258a24d1f7ce454d96b8a3bee756ff8e47840fefc2fe5f4b6ef07398"
 size = 19027
 notes = "3 pages, 2 embedded chart sub-documents (Object N/ with own content.xml) + replacement images"
 known.pdf = "writer: the picture is drawn as vectors (a metafile or chart) and no picture file is kept in the PDF, so none reads back (its drawn text is left out with it)"
+known.man = "writer: man output holds no pictures; a picture is kept as its description text only"
 
 [[file]]
 name = "odp/odftoolkit-100-tables.odp"
@@ -327,6 +337,7 @@ stresses = ["cjk", "pictures", "images-png"]
 sha256 = "04a0daaeaf9e6714a5be6c6361dd967c9aa864cec32b8a34b7d28bd2a9f8e3fe"
 size = 18999
 notes = "1 page, image frame with svg:title/svg:desc; Chinese + accented Latin text"
+known.man = "writer: man output holds no pictures; their descriptions read back as text, words the document's text did not hold"
 
 [[file]]
 name = "odp/lo-html-export.odp"
@@ -527,6 +538,7 @@ sha256 = "57f4f6bdc34c8cce55088e4bad086e92e3820f78a2df353465ed1b94ad00b01f"
 size = 5168
 notes = "real course deck (pandoc -> reveal.js): nested ::: columns / :::: column, ::: fragment, ::: incremental, ::: notes, code blocks"
 known.pdf = "writer: a PDF prints a deck's slides, not its speaker notes; their words are not in it to read back"
+known.man = "writer: a man page prints a link's address after its text, so addresses read back as words the text did not hold"
 
 [[file]]
 name = "md/marp-neobeam.md"
@@ -543,6 +555,7 @@ known.epub = "raw HTML in the Markdown (its watermark paragraphs) becomes real c
 known.fb2 = "writer: FB2 writes a picture the bundle lacks (named by a path beside the file) as its description text"
 known.html = "raw HTML in the Markdown (its watermark paragraphs) becomes real content after an HTML/EPUB round trip (expected)"
 known.pdf = "writer: a PDF prints a deck's slides, not its speaker notes (Marp's HTML comments); their words are not in it to read back"
+known.man = "writer: man output holds no pictures; their descriptions read back as text, words the document's text did not hold"
 
 [[file]]
 name = "md/slidev-starter.md"
@@ -556,6 +569,7 @@ size = 14816
 notes = "Slidev starter: per-slide YAML front-matter between --- separators, layout: two-cols/image-right, v-click, <!-- --> presenter notes, $$ math, Vue components; imports pages/imported-slides.md (not included); Slidev dialect, neither pandoc nor Marp"
 known.epub = "raw HTML in the Markdown becomes real content after an HTML/EPUB round trip (expected)"
 known.html = "raw HTML in the Markdown becomes real content after an HTML/EPUB round trip (expected)"
+known.man = "writer: man output holds no pictures; their descriptions read back as text, words the document's text did not hold"
 
 [[file]]
 name = "md/revealjs-markdown.md"
@@ -568,6 +582,7 @@ sha256 = "661768cad3ee7d0273f906c8fd3351a62f2e007c6fe928e1f45d658ab13b6fd9"
 size = 398
 notes = "reveal.js external markdown: slides split by blank-line separators configured in the HTML (data-separator), \"Note:\" speaker notes, $$ math, remote image"
 known.fb2 = "writer: FB2 holds pictures only as binaries in the file: one named by URL is written as a link with its description, so the picture count drops"
+known.man = "writer: man output holds no pictures; a picture is kept as its description text only"
 
 [[file]]
 name = "pptx/lo-rtl-hebrew.pptx"
@@ -771,6 +786,7 @@ stresses = ["cover", "toc", "tables", "images-jpeg", "epub2"]
 sha256 = "a4cc54d0311911edab12911168ce9277d8a20d45f3445f93eac61d0e5fd88d2e"
 size = 30552
 notes = "EPUB 2.0 written for Tika (An ePub for Tika, 2009), HTML TOC page plus NCX; licence https://github.com/apache/tika/blob/main/LICENSE.txt"
+known.man = "writer: man output holds no pictures and prints a link's address after its text, so the cover's description and the book's addresses read back as words the text did not hold"
 
 [[file]]
 name = "epub/versone-typical-epub2.epub"
@@ -825,6 +841,7 @@ stresses = ["notes", "images-png"]
 sha256 = "51524f854bfdbe7c2736df45cc941dccde141b3cfed7cc01abd774d52a363097"
 size = 1181
 notes = "tiny synthetic fixture: notes body + png binary; repo licence Apache-2.0 https://github.com/flyfish-dev/file-viewer (GitHub metadata)"
+known.man = "writer: man output holds no pictures; a picture is kept as its description text only"
 
 [[file]]
 name = "fb2/rga-wasteland.fb2"
@@ -1004,6 +1021,7 @@ size = 91379
 notes = "relative images not included; licence W3C Software and Document Notice and License 2015 https://www.w3.org/Consortium/Legal/2015/copyright-software-and-document"
 known.check = "the page names pictures beside it (images/…) that are not part of the corpus"
 known.fb2 = "writer: FB2 holds pictures only as binaries in the file: one named by URL is written as a link with its description, so the picture count drops"
+known.man = "writer: a man page prints a link's address after its text, so addresses read back as words the text did not hold"
 
 [[file]]
 name = "html/w3c-jlreq.html"
@@ -1105,6 +1123,7 @@ size = 25701
 notes = "translated README; long nested link lists, tables, inline HTML; images referenced by URL/relative path (not present); licence https://github.com/trekhleb/javascript-algorithms/blob/master/LICENSE"
 known.check = "the Markdown names pictures beside it that are not part of the corpus"
 known.fb2 = "writer: FB2 holds pictures only as binaries in the file: one named by URL is written as a link with its description, so the picture count drops"
+known.man = "writer: man output holds no pictures; a picture is kept as its description text only"
 
 [[file]]
 name = "md/jsalgo-readme-he.md"
@@ -1118,6 +1137,7 @@ size = 29515
 notes = "translated README; long nested link lists, tables, inline HTML; images referenced by URL/relative path (not present); licence https://github.com/trekhleb/javascript-algorithms/blob/master/LICENSE"
 known.check = "the Markdown names pictures beside it that are not part of the corpus"
 known.fb2 = "writer: FB2 holds pictures only as binaries in the file: one named by URL is written as a link with its description, so the picture count drops"
+known.man = "writer: man output holds no pictures; the readme's badges are kept as their description text only"
 
 [[file]]
 name = "md/jsalgo-readme-ja.md"
@@ -1131,6 +1151,7 @@ size = 23340
 notes = "translated README; long nested link lists, tables, inline HTML; images referenced by URL/relative path (not present); licence https://github.com/trekhleb/javascript-algorithms/blob/master/LICENSE"
 known.check = "the Markdown names pictures beside it that are not part of the corpus"
 known.fb2 = "writer: FB2 holds pictures only as binaries in the file: one named by URL is written as a link with its description, so the picture count drops"
+known.man = "writer: man output holds no pictures; a picture is kept as its description text only"
 
 [[file]]
 name = "md/jsalgo-readme-zh.md"
@@ -1144,6 +1165,7 @@ size = 18910
 notes = "translated README; long nested link lists, tables, inline HTML; images referenced by URL/relative path (not present); licence https://github.com/trekhleb/javascript-algorithms/blob/master/LICENSE"
 known.check = "the Markdown names pictures beside it that are not part of the corpus"
 known.fb2 = "writer: FB2 holds pictures only as binaries in the file: one named by URL is written as a link with its description, so the picture count drops"
+known.man = "writer: man output holds no pictures; a picture is kept as its description text only"
 
 [[file]]
 name = "md/ghdocs-math.md"
@@ -1160,6 +1182,7 @@ known.docx = "writer: the writer puts a picture the bundle lacks (named by a pat
 known.fb2 = "writer: FB2 writes a picture the bundle lacks (named by a path beside the file) as its description text"
 known.odt = "writer: the writer puts a picture the bundle lacks (named by a path beside the file) in as its description text"
 known.rtf = "writer: the writer puts a picture the bundle lacks (named by a path beside the file) in as its description text"
+known.man = "writer: a man page prints a link's address after its text, so addresses read back as words the text did not hold"
 
 [[file]]
 name = "md/ghdocs-basic-syntax.md"
@@ -1176,6 +1199,7 @@ known.docx = "writer: the writer puts a picture the bundle lacks (named by a pat
 known.fb2 = "writer: FB2 writes a picture the bundle lacks (named by a path beside the file) as its description text"
 known.odt = "writer: the writer puts a picture the bundle lacks (named by a path beside the file) in as its description text"
 known.rtf = "writer: the writer puts a picture the bundle lacks (named by a path beside the file) in as its description text"
+known.man = "writer: man output holds no pictures; their descriptions read back as text, words the document's text did not hold"
 
 [[file]]
 name = "md/ghdocs-tables.md"
@@ -1192,6 +1216,7 @@ known.docx = "writer: the writer puts a picture the bundle lacks (named by a pat
 known.fb2 = "writer: FB2 writes a picture the bundle lacks (named by a path beside the file) as its description text"
 known.odt = "writer: the writer puts a picture the bundle lacks (named by a path beside the file) in as its description text"
 known.rtf = "writer: the writer puts a picture the bundle lacks (named by a path beside the file) in as its description text"
+known.man = "writer: man output holds no pictures; their descriptions read back as text, words the document's text did not hold"
 
 [[file]]
 name = "md/awesome-readme.md"
@@ -1202,6 +1227,7 @@ stresses = ["nested-lists", "hyperlinks"]
 sha256 = "465cd781335e44587d238f666800104b63d4fc8ba2395d6422974dcba421c616"
 size = 78330
 notes = "very long nested link lists, inline HTML header with remote images; licence https://github.com/sindresorhus/awesome/blob/main/license"
+known.man = "writer: man output holds no pictures; their descriptions read back as text, words the document's text did not hold"
 
 [[file]]
 name = "md/dsfb-stats-probability-hi.md"
@@ -1274,6 +1300,7 @@ sha256 = "c1eecbca7de9f99e21c677e1d5b045eaa1d5a442eff4c82f0cbe9af93726a070"
 size = 103677
 notes = "word/media holds EMF, WMF, JPEG and PNG"
 known.pdf = "writer: three of the pictures are metafiles (WMF, EMF, PICT as EMF) drawn as vectors, no picture file kept in the PDF, so they do not read back"
+known.man = "writer: man output holds no pictures; their descriptions read back as text, words the document's text did not hold"
 
 [[file]]
 name = "docx/tika-endnote-table.docx"
@@ -1340,6 +1367,7 @@ stresses = ["styles", "numbering", "footnotes", "headers-footers", "tables", "fi
 sha256 = "f7761e3893d795ed09f12f89a16d3265c3919da549adf00127b0f7094bccd0ee"
 size = 14470
 notes = "text box, character formatting mix, 2-column section"
+known.man = "writer: a man page prints a link's address after its text, so addresses read back as words the text did not hold"
 
 [[file]]
 name = "docx/tika-phonetic-ruby.docx"
@@ -1363,6 +1391,7 @@ sha256 = "03cf4116acd78975c10cc36f4cd7f9a498b35b401dc0282cfdf90505bcdd3f57"
 size = 185021
 notes = "docx4j's own manual (~23k words, project-authored); 1000+ bookmarks, 170 hyperlinks"
 known.tree = "a tab at the start of a line of text: Djot strips white space there and has no escape for a tab, so the document read back has none"
+known.man = "writer: man output holds no pictures; a picture is kept as its description text only"
 
 [[file]]
 name = "docx/docx4j-review-for-word.docx"
@@ -1381,6 +1410,7 @@ known.html = "a footnote whose reference sits in a tracked deletion: accepting t
 known.odt = "a footnote whose reference sits in a tracked deletion: accepting the change drops it (expected); the harness counts the note's text"
 known.rtf = "a footnote whose reference sits in a tracked deletion: accepting the change drops it (expected); the harness counts the note's text"
 known.pdf = "writer: a PDF prints the document with its changes accepted; a footnote whose reference is a tracked deletion is not printed"
+known.man = "writer: the file's footnote is referred to only from a deleted change; man output prints a footnote at its reference, so the note's text is left out"
 
 [[file]]
 name = "docx/docx4j-strict-sample.docx"
@@ -1392,6 +1422,7 @@ stresses = ["styles", "numbering", "tables", "merged-cells", "tracked-changes", 
 sha256 = "b54ddf707f00656da0f6816ac62f40efd18554a601f818bf0cb395f8a5d82249"
 size = 143069
 notes = "ISO/IEC 29500 Strict namespaces (purl.oclc.org/ooxml) (not Transitional); also a GIF"
+known.man = "writer: a man page prints a link's address after its text, so addresses read back as words the text did not hold"
 
 [[file]]
 name = "docx/python-docx-merged-cells.docx"
@@ -1463,6 +1494,7 @@ stresses = ["footnotes", "endnotes", "comments"]
 sha256 = "81a18ac63010789ca08c28de107658a308c758a3cfc667a6edf11ffe888d3e13"
 size = 9728
 notes = "tiny; strings TestFootnote/TestComment/TestEndnote; saved by LibreOffice"
+known.man = "writer: footnotes print at the end under a FOOTNOTES head with [n] marks, words the text did not hold; on this small file they swamp it"
 
 [[file]]
 name = "doc/poi-lists.doc"
@@ -1497,6 +1529,7 @@ sha256 = "eccab1c32bf3ef27e36dfeb46b3ebfba4981666e0fe9364eef05fa55f6463980"
 size = 13824
 notes = "EMBED opendocument.MathDocument.1 OLE object holding an ODF formula"
 known.pdf = "writer: the picture is drawn as vectors (a metafile or chart) and no picture file is kept in the PDF, so none reads back (its drawn text is left out with it)"
+known.man = "writer: man output holds no pictures; a picture is kept as its description text only"
 
 [[file]]
 name = "doc/poi-two-images.doc"
@@ -1508,6 +1541,7 @@ stresses = ["images-png", "images-jpeg"]
 sha256 = "a2c2f835d2ab986ae367a787fcad04c2fa24c5135ae477bf934e7c074895312e"
 size = 24064
 notes = "one PNG and one JPEG BLIP"
+known.man = "writer: man output holds no pictures; a picture is kept as its description text only"
 
 [[file]]
 name = "doc/poi-vector-image-emf.doc"
@@ -1520,6 +1554,7 @@ sha256 = "747eb4c44a9ff7ac646f267fad6d4006b596a8beaec211fe27cb67f018800850"
 size = 24064
 notes = "EMF BLIP record (0xF01A)"
 known.pdf = "writer: the picture is drawn as vectors (a metafile or chart) and no picture file is kept in the PDF, so none reads back (its drawn text is left out with it)"
+known.man = "writer: man output holds no pictures; a picture is kept as its description text only"
 
 [[file]]
 name = "doc/poi-word95.doc"
@@ -1615,6 +1650,7 @@ stresses = ["styles", "footnotes", "fields", "hyperlinks", "columns", "sections"
 sha256 = "cf00c56fe7099d14b820a0d751324e415f2c09af580f2c96f08614a2aec42c1e"
 size = 65517
 notes = "Word-saved RTF of the Tika various-features document"
+known.man = "writer: a man page prints a link's address after its text, so the file's web addresses (tika.apache.org) read back as words the text did not hold"
 
 [[file]]
 name = "rtf/tika-japanese.rtf"
@@ -1660,6 +1696,7 @@ stresses = ["images-jpeg", "images-emf"]
 sha256 = "72e21862e0d72073f6c0678edb7af8a9b82d4b1e785705a3f6ba589fb1961152"
 size = 172843
 notes = "\\jpegblip and \\wmetafile (WMF) pictures"
+known.man = "writer: man output holds no pictures; a picture is kept as its description text only"
 
 [[file]]
 name = "rtf/tika-comment.rtf"
@@ -1767,6 +1804,7 @@ sha256 = "b6cd74b570a98fcb6d838dd85ab869604e0711812d9533d5ecde0000b24ba7ef"
 size = 24286
 notes = "OOo 3 file with an embedded ODF formula object (MathML) and an embedded spreadsheet object"
 known.pdf = "writer: the picture is drawn as vectors (a metafile or chart) and no picture file is kept in the PDF, so none reads back (its drawn text is left out with it)"
+known.man = "writer: a man page prints a link's address after its text, so addresses read back as words the text did not hold"
 
 [[file]]
 name = "odt/odftoolkit-noaa-merged-table.odt"
@@ -1800,6 +1838,7 @@ stresses = ["images-png"]
 sha256 = "c474449e9347d06f2232e375529442f3c6a0fe4c7cb16ba70737780b77ca5219"
 size = 95768
 notes = "image alignment and wrap variants; PNG and GIF"
+known.man = "writer: man output holds no pictures; a picture is kept as its description text only"
 
 [[file]]
 name = "odt/odftoolkit-footnote-endnote.odt"
@@ -1811,6 +1850,7 @@ stresses = ["footnotes", "endnotes"]
 sha256 = "65a3ee27ac1da3b0eb8bc26c7953d4744bcbe58256a8423e718316b3cd6fe1eb"
 size = 8775
 notes = "one footnote, one endnote"
+known.man = "writer: footnotes print at the end under a FOOTNOTES head with [n] marks, words the text did not hold; on this small file they swamp it"
 
 [[file]]
 name = "odt/odftoolkit-ooo-spec.odt"
@@ -1920,6 +1960,7 @@ stresses = ["masters", "columns", "headers-footers", "footnotes", "tables", "ima
 sha256 = "2a17db480eb94d526ddef4802b3c211434486e72f6d99cb5d14afcdecceb983e"
 size = 49511
 notes = "a two-column front page, a page frame with a table, a linked chain over two masters, as Scribus writes them"
+known.man = "writer: man output holds no pictures; a picture is kept as its description text only"
 
 [[file]]
 name = "sla/scribus-lulu-6x9-book.sla"
@@ -1941,6 +1982,7 @@ stresses = ["headings", "lists", "footnotes", "code", "quotes", "links", "styles
 sha256 = "acd7f3fca8fd8e28b7d76d9e42f992053a686aa54c4ee439dad925da20ed9cc6"
 size = 1529
 notes = "commands InQuire has no model for (a \\define, \\hrule) stay SILE source"
+known.man = "writer: a man page prints a link's address after its text, so the document's web address (example.org) reads back as words the text did not hold"
 
 [[file]]
 name = "sil/dtp-newsletter.sil"
@@ -1950,6 +1992,7 @@ stresses = ["masters", "columns", "headers-footers", "footnotes", "tables", "ima
 sha256 = "181ed7278278480fc4321bb1ad60809530e89e9dd6fd1b813591ecd3e0008619"
 size = 28258
 notes = "masters with fixed text and a fill, a page frame the flow goes around, a table, a note"
+known.man = "writer: man output holds no pictures; a picture is kept as its description text only"
 
 [[file]]
 name = "sil/sile-doc-whatis.sil"

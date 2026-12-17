@@ -1,0 +1,847 @@
++++
+[meta]
+title = "inquire"
+author = "Joop Kiefte"
+lang = "en"
++++
+
+# InQuire Manual
+
+InQuire is a command-line document and presentation suite: documents
+and slides as plain text, made to be read, diffed and edited safely —
+by a person at a terminal, or by an assistant working for one. What
+Lexington is for screenplays, InQuire is for documents. This manual is
+for the rare case you want to use it manually: every command, every
+flag, and the formats it reads and writes. It is itself an InQuire
+document (docs/manual/manual.dj), and the man page at its end is set
+from this same source.
+
+A document is plain text: Djot-style content with `{.Style #id}`
+attributes, a `styles.toml` for its look, an optional `layout.toml`
+with master pages and frames, and a `data.toml` for fields. Office
+files are imports and exports; a client's file survives an edit
+without being flattened. InQuire is pure Go: no LibreOffice, Word,
+Python or display is needed.
+
+# Getting started
+
+Install it with Go:
+
+```sh
+go install github.com/LaPingvino/inquire@latest
+```
+
+Make a document, look at it, and render it:
+
+```sh
+inquire new report.dj            # a fresh single-file document
+inquire new --template report.dj # a richer starter (lead, footnote,
+                                 # field, quote with its source)
+inquire new report/              # a fresh bundle folder instead
+inquire new --slides talk.dj     # a presentation
+inquire outline report.dj        # every block, with its address
+inquire render report.dj         # report.pdf, laid out by InQuire
+inquire preview report.dj        # an HTML preview on localhost, reloading on save
+```
+
+`inquire help` lists the commands; `inquire help formats`,
+`inquire help apply`, `inquire help cite` and `inquire help inqs` are
+the reference topics built into the program, and this manual follows
+them.
+
+# The document model
+
+A document is a tree of _blocks_, and a block's text is a run of
+_inlines_.
+
+Blocks:
+
+- a paragraph, and a heading (levels 1–6)
+- a list (bulleted or numbered; its items are blocks again)
+- a quote, holding the quoted blocks
+- a code block, its text kept as written; a language name, or
+  `=format` for raw content meant for one format only
+- a table (rows of cells; the first row the header when it is one)
+- a thematic break, a pause (`. . .`, a slide's beat)
+- a div (`::: Name` … `:::`), a named container of blocks
+- a footnote definition (`[^label]:` …)
+- a diagram block (a spec InqWire lays out)
+- a raw block, passthrough kept from an import
+
+Inlines:
+
+- text, _emphasis_, *strong*, `code`, struck text ({-like this-})
+- a link `[text](address)`, a picture `![alt](file)`
+- a span `[text]{.Style}`, a footnote reference `[^label]`
+- a field `{{data.name}}`, filled from the bundle's data
+- tracked changes and comments (see Tracked changes)
+- sub- and superscripts, hard line breaks
+
+A block carries attributes in braces: `{.Style #id key=value}` — a
+style class, an explicit id, and direct properties. A line of the form
+`{.Lead}` before a paragraph gives that paragraph the style.
+
+```djot
+# Proposal for {{data.client}} {#title}
+
+{.Lead}
+A short pilot of six weeks, with two teams and one question.
+
+## Summary
+
+{#summary-text}
+We propose a pilot of _six weeks_ with *two* teams.
+```
+
+# Bundles and files
+
+A document lives in one of these shapes; every command takes any of
+them as DOC:
+
+- *a single file* (`.dj`): the content, with its other layers as TOML
+  front matter between `+++` lines: `[meta]`, `[data]`, and the
+  styles as `[styles.…]` tables.
+- *a folder*: `content.dj` beside `styles.toml`, `layout.toml` and
+  `data.toml`, with pictures under `assets/`.
+- *`.inq`*: the bundle zipped — the folder's files in one archive.
+- *`.inqs`*: the whole bundle as one s-expression, files embedded
+  (see Trees and the s-expression form).
+- *`.md`*: the Markdown twin of a `.dj` — the same document spelled in
+  Markdown (CommonMark with pandoc's extensions, attribute lines,
+  CriticMarkup and `{{fields}}`). Every command reads it and edits it
+  in place; the two spellings convert both ways without loss.
+
+```sh
+inquire convert report.dj report/    # split into a bundle folder
+inquire convert report/ report.inq   # zip it
+inquire convert report.inq report.dj # back to one file
+inquire convert notes.md             # notes.dj beside it (and back)
+```
+
+The layers:
+
+- `[meta]` — the document's metadata: `title`, `author`, `lang` (a
+  BCP 47 tag), `kind` (`"document"` or `"slides"`), `bibliography`,
+  `csl`, and the rest `inquire check` knows; an unknown key is a
+  warning (`unknown_meta`).
+- `styles.toml` — paragraph, character and table styles, each with
+  `based-on` and properties (see Styles and front matter).
+- `layout.toml` — the page: paper, margins, columns, master pages
+  with frames, running heads and feet with `{{page}}`/`{{pages}}`
+  fields, and a `[check]` table for the document's own check settings.
+- `data.toml` — values for `{{fields}}`, and works for the
+  bibliography under `[data.references.…]`.
+
+Pictures and other files a bundle names live beside the content or
+under `assets/`; `check` reports one that is missing
+(`missing_asset`).
+
+# Addressing and editing
+
+Every block has an address:
+
+- `#id` — its explicit id, or a heading's automatic one, made from
+  its text (`#summary` for the heading _Summary_)
+- `#heading-id/N` — the Nth block after that heading
+- `#/N` — the Nth block from the top
+- a _path_ into the tree: `steps/1/2` is the block `#steps`, its first
+  child, that one's second child; `/3/1` counts from the top; a
+  table's row and cell come last (`prices/2/1`)
+
+The `#` may be left out — a shell takes an unquoted `#` for a comment.
+An edit prints what it did: the blocks it wrote (`written #summary/2`),
+removed, and those whose place moved, and warns when it was given a
+positional address (`#summary/3`), which names another block once
+blocks before it move. `insert --pin` gives new blocks ids made from
+their text, so later edits can name them for sure.
+
+```sh
+inquire outline report.dj                # every block, its address, style, first words
+inquire get report.dj summary-text       # the block's source, exactly as written
+inquire get report.dj summary --section  # a heading with its whole section
+echo 'We propose a pilot of *eight* weeks.' | inquire set report.dj summary-text
+inquire insert report.dj --after summary-text < more.dj
+inquire delete report.dj summary/3
+inquire id report.dj summary/2 budget    # pin an id on a block reached by place
+```
+
+`set` replaces the bytes of that block and nothing else, and keeps
+its style and id unless the new text gives its own. Every command
+takes `--json` (machine-readable output); commands that write take
+`--dryrun` (a unified diff, nothing written). An error in `--json`
+mode is an object with a stable code:
+
+```json
+{ "ok": false, "error": { "code": "not_found", "message": "not_found: no block #nope" } }
+```
+
+Exit codes: 0 when the command did its work, 1 when `check` or
+`test` found what they were told to fail on (or `render --fit` does
+not fit), 2 for a usage error — an unknown command, flag or address
+form.
+
+## Trees and the s-expression form
+
+Djot spells a nested structure by conventions; the `.inqs` form says
+the tree as a tree — an exact dump of the model, every layer and file
+with it, written the same way every time:
+
+```inqs
+(inqs
+  (meta :title "Pilot" :lang "en")
+  (doc
+    (heading :level 1 (@ :id "top") "Pilot")
+    (list :ordered true :start 1 :marker "."
+      (item
+        (para "Mix " (emph "well") ".")
+        (list :ordered true :start 1 :marker "." :number "a"
+          (item (para "flour")))))
+    (table :align ("" "right") :header true
+      (row (cell "Item") (cell "Cost"))))
+  (styles :paragraph (map :Lead (map :based-on "Body" :size 13)))
+  (assets (asset "assets/logo.png" :type "image/png" (base64 "…"))))
+```
+
+A node is `(kind :key value child…)`: fields first, then the
+attributes as `(@ :id "x" :class "c" "key" "value")`, then the inlines
+and child blocks; plain text is a string; `;` starts a comment.
+
+```sh
+inquire get report.dj steps/1/2 --inqs   # the block as a tree
+inquire outline report.dj --inqs         # the document as a tree
+echo '(list :ordered true :number "i" (item (para "rye")))' | inquire set report.dj steps/1/2 --inqs
+inquire convert report.docx report.inqs  # the whole bundle in one text
+```
+
+# The commands
+
+Every command in one place. DOC is any bundle shape (a folder, a
+`.inq`, a `.inqs`, a `.dj` or a `.md`); the flags `--json` and, for
+commands that write, `--dryrun` and `-o FILE` are not repeated per
+command.
+
+## new
+
+`inquire new [--slides|--template] PATH` — make a fresh document: a
+folder, a `.inq` or a `.dj`, by the path's shape. `--slides` makes a
+presentation; `--template` a richer starter: a lead paragraph, a
+footnote, a field, a quote with its source. A folder's `styles.toml`
+comes with the common settings commented in.
+
+## outline
+
+`inquire outline DOC [ADDRESS] [--inqs]` — every block with its
+address, kind, style and first words; with ADDRESS, that block's
+subtree. `--words N` sets how many words of each block are shown
+(10 by default, 0 for all). Tracked changes and comments are listed
+under their block, each with its id. `--inqs` prints the tree instead.
+In `--json`, each block's whole text is in `full_text`.
+
+## get
+
+`inquire get DOC ADDRESS [--section|--depth N|--inqs]` — a block's
+source text, exactly as written. With a heading, `--section` gives
+the heading with everything under it, in one piece; `--depth N` takes
+its section N levels down (0: its own text only). `--inqs` gives the
+block as an s-expression tree.
+
+## set
+
+`inquire set DOC ADDRESS [--inqs] < text` — replace a block with the
+text on stdin; the block's id is kept, and its style too unless the
+new text gives its own. With `--inqs`, stdin is an s-expression tree:
+a whole list, table or frame replaced as a tree.
+
+## insert
+
+`inquire insert DOC (--after|--before) ADDRESS [--pin] [--inqs] < text`
+— add blocks from stdin after or before a block; `--end` appends at
+the end of the document instead. `--pin` gives each new block without
+an id one made from its text (kind-hash). `--inqs`: stdin is an
+s-expression tree.
+
+## delete
+
+`inquire delete DOC ADDRESS` — remove a block.
+
+## id
+
+`inquire id DOC ADDRESS NEWID` — pin an explicit id on a block, so it
+can be named for sure however the blocks around it move.
+
+## apply
+
+`inquire apply DOC EDITS` — a batch of steps from a `.toml` or
+`.json` file (`-` for stdin), all or none: steps run in order on the
+document in memory; if one fails nothing is written and the error
+names the step (from 1). See Batches and tracked changes for the step
+forms.
+
+## accept and reject
+
+`inquire accept DOC (ID...|--all)` and
+`inquire reject DOC (ID...|--all)` — accept or reject tracked changes
+by id (`outline` lists them); comments go with them. `--all` settles
+every tracked change and comment in the document.
+
+## styles
+
+`inquire styles DOC [NAME]` — the resolved styles (after `based-on`)
+and where they are used; with NAME, that one style. `--all` lists the
+default styles too, used or not.
+
+## check
+
+`inquire check DOC` — problems: ids, styles, assets, fields, links,
+notes, citations, overflow. Every problem has a stable code (the full
+list is docs/CHECKS.md); an error fails `check` (exit 1), a warning
+fails it under `--strict`, an info never does.
+
+- `--glossary TERMS` — check a translation against a glossary (TOML,
+  per target language: `"source term" = "target term"` or a list,
+  `*` for inflected forms); `--source DOC` pairs a document with the
+  one it is a translation of (an `.xlf` has both sides), `--lang L`
+  names the translation's language (default: the file's).
+- `--strict` — warnings fail too; over layout.toml's `[check] strict`.
+- `--error CODE,...` — codes that are errors; `--ignore CODE,...` —
+  codes to leave out; both over the document's `[check]` table.
+- `--profile NAME` — heavier checks: `layout`, `print`, `kdp`.
+
+## test
+
+`inquire test DOC [--spec spec.toml]` — golden assertions on the
+laid-out document: pages, text on pages, no empty pages, margins, and
+`check`'s problems (docs/CHECKS.md). The spec is `DOC`'s name with
+`.test.toml` (in a folder, `test.toml`), or the `--spec` file:
+
+```toml
+pages = "40-52"          # the page count: "48", "40-52", "40-", "-52"
+empty-pages = false      # a page with nothing in its text fails
+margins = true           # every line inside the page's margins
+
+[[text]]
+page = 1                 # a page, "last", -1, or "3-5"; left out: anywhere
+contains = ["Lisbon"]
+lacks = ["TODO"]
+
+[check]
+profile = "layout"
+fail-on = "warning"      # the least severity that fails (default: error)
+deny = ["cell_overflow"]
+allow = ["sparse_page"]
+```
+
+Without a file, the defaults run: no empty pages, the text inside the
+margins, no check errors. Exit 1 when an assertion fails. Laying out
+is deterministic, so `test` belongs in CI beside the build.
+
+## diff
+
+`inquire diff A B` — block-level differences between two documents,
+keyed by id: changed, added, removed, moved. `--text` gives a unified
+diff of the content text instead.
+
+## render
+
+`inquire render DOC [-o out.pdf] [--png N] [--scale S] [--report]
+[--fit N]` — the document as PDF (beside DOC by default), laid out by
+InQuire's typesetter in the document's fonts where the computer has
+them, else a metric-compatible stand-in or Noto Sans. `--png N` writes
+page (or slide) N as a PNG instead, at `--scale` pixels a point (0:
+about 1000 pixels wide). `--final` accepts tracked changes and leaves
+comments out. `--report` says what each page holds: the block it
+starts with, how full it is. `--fit N` fails (exit 1) when the
+document takes more than N pages, saying by how much and what to cut;
+it never shrinks anything.
+
+## convert
+
+`inquire convert IN OUT [--show-changes] [--portable]
+[--to slides|doc [--slide-level N] [--max-words N]] [--like SAMPLE]
+[--target-lang L] [--drop-frames REGIONS]` — between formats, picked
+by extension (see Formats). A `.md` or `.dj` with no OUT writes its
+twin beside it. `--show-changes` shows tracked changes and comments
+instead of accepting them. `--portable` writes Markdown for GitHub
+and pandoc instead of the twin. `--to slides|doc` re-groups the
+content between a document and a deck, keeping ids; `--slide-level N`
+is the heading level that starts a slide (0: found), `--max-words N`
+moves a longer paragraph to the slide's notes (30 by default).
+`--like` pours the text into a sample, as `merge` without rows.
+`--target-lang` is an XLIFF file's language to be translated into.
+`--drop-frames` (ODT and DOCX out) leaves out the frames of the named
+regions (`header`, `footer`, `margin`, or `all`), their text with
+them, and says so.
+
+## slots
+
+`inquire slots SAMPLE [--json]` — where a sample's filler is: slots
+with id, role, capacity, and the text around them. A gallery template
+or a client's layout holds filler (Lorem Ipsum, "Click here to enter
+text", content controls, a grey picture); `slots` finds it and says
+what each place is for and how much fits.
+
+## merge
+
+`inquire merge [CONTENT] --like SAMPLE [--data ROWS] [--slots MAP]
+[--by role|order|place] -o OUT` — pour content (and rows) into a
+sample's slots and fields; the sample's own parts are kept, and the
+command says what went where and what did not fit. SAMPLE is a DOCX,
+ODT or PPTX (a `.dotx`, `.ott` or `.potx` too). ROWS is CSV, TSV, TOML
+or JSON (`-` for stdin): a mail merge, a file a row — the output name
+may hold fields, as in `-o "cert-{{name}}.docx"`. MAP is a TOML file:
+`[slots] slot = "#block"` or text, `[like] style = sample style`.
+`--by` says how content goes to slots: by `role` (the default), by
+`order`, or by `place` — each slot the content where it stands, as
+when filling a template from a PDF of the same layout. Fields
+(`{{title}}`, `{{data.name}}`, `{{#if x}}…{{/if}}`, Word's MERGEFIELDs
+and content controls tagged with a field name) are filled in the
+body, headers and footers.
+
+## watch
+
+`inquire watch DOC [-o out.pdf|out.html] [--png N] [--every 300ms]` —
+render again on every save, a line of report each time; Ctrl+C stops.
+`--png N` renders that page as a PNG instead of the PDF.
+
+## preview
+
+`inquire preview DOC [--addr 127.0.0.1:0]` — serve an HTML preview on
+localhost that reloads itself on save; Ctrl+C stops. Port 0 picks a
+free one.
+
+# Styles and front matter
+
+A style is named look: paragraph styles for blocks, character styles
+for spans, table styles for tables. In a folder bundle they live in
+`styles.toml`; in a single file, in its front matter:
+
+```toml
+[styles.paragraph.Lead]
+based-on = "Body"
+size = 14
+italic = true
+color = "#334488"
+```
+
+A paragraph takes a style by the attribute line before it
+(`{.Lead}`), a span by `[text]{.Style}`, a block by its `{.Style}`
+attributes. Properties a block or span carries directly — a size, a
+colour, a line height, tab stops — are written with the same keys,
+and an office file's hand formatting imports as such attributes and
+goes back as the document's own automatic style. `inquire styles`
+shows each style resolved (its `based-on` chain applied) and where it
+is used; a style the styles do not have is a `check` warning
+(`unknown_style`).
+
+The front matter of a single file is TOML between `+++` lines (a
+`.md` may use YAML between `---` lines). `[meta]` holds the metadata,
+`[data]` the field values, `[styles.…]` the styles, and a layout can
+be embedded the same way. A field in the text, `{{data.client}}` (or
+`{{client}}` for a top-level value), is filled wherever the document
+is rendered or converted; a field with no value is an `unknown_field`
+warning. In a running head or foot, `{{title}}`, `{{page}}` and
+`{{pages}}` are the document's title and the page numbers.
+
+Layout (`layout.toml`, or the front matter's `[layout.…]`) gives the
+page its paper and margins, columns, and master pages whose frames
+the text flows through; a frame may hold fixed text of its own (a
+running foot with the page field is the usual one). With a title
+page (`[page] title-page` in the layout), formats without one of
+their own get the title and author set as a first page.
+
+# Batches and tracked changes
+
+Tracked changes are inlines: `{++inserted++}`, `{--deleted--}`,
+`{~~old~>new~~}` for a substitution, and `{>>a comment<<}` on the
+range a `{==mark==}` wraps. Each has an id: an explicit `{#id}` right
+after the change, else one made from its text (`ins-3fa91b`), which
+other edits leave alone. `outline` and `get` show them; `accept` and
+`reject` settle them by id, comments with them.
+
+`apply` runs a batch of steps, all or none. In TOML:
+
+```toml
+[[step]]
+op = "set"                 # set: at + text (the block's new source)
+at = "#intro"
+text = """
+The new first paragraph.
+"""
+
+[[step]]
+op = "insert"              # insert: text + one of after, before, end = true
+after = "#intro"
+text = "Another paragraph."
+pin = true                 # optional: new blocks get an id from their text
+# inqs = true              # optional (set, insert): text is an s-expression tree
+
+[[step]]
+op = "delete"              # delete: at
+at = "#costs/2"
+
+[[step]]
+op = "id"                  # id: at + id (pin an explicit id)
+at = "#costs/1"
+id = "cost-note"
+
+[[step]]
+op = "accept"              # accept, reject: ids = [...] or all = true
+ids = ["c3", "ins-3fa91b"]
+```
+
+JSON is the same steps as a list, or `{"steps": [...]}`:
+
+```json
+[{"op": "set", "at": "#intro", "text": "New."}, {"op": "delete", "at": "#old"}]
+```
+
+Each step's result names the blocks it wrote as they were right after
+it; a step whose address was positional (`#heading/N`, `#/N`, or a
+path with an index) is flagged and warned of, since blocks inserted
+before it move it.
+
+# Citations, sources, languages
+
+Citations are pandoc's: `[@key]`, `[@key, p. 12]`, `[see @a; @b]`,
+`[-@key]`, and `@key` in the text when the bibliography has the key.
+The works come from a file beside the document or from the document
+itself:
+
+```toml
+[meta]
+bibliography = "refs.bib"   # BibTeX .bib or CSL-JSON .json
+csl = "apa"                 # optional: a style by name (apa, ieee, …) or a .csl file
+
+[data.references.reis1950]  # works written in the document, BibTeX's field names
+type = "book"
+author = ["Reis, Tomas", "Lopes, Ana"]
+title = "Sayings of the Harbour"
+year = 1950
+```
+
+PDF, DOCX, ODT, HTML and EPUB (and FB2, RTF, PPTX, ODP) set the
+citations in the style and add the bibliography — in a
+`::: {#refs}` div if there is one, else at the end; Markdown and
+LaTeX keep `[@key]` / `\cite` and add it too. Legal sigla citations
+(`csl = "legal-sigla"`) set `[@CPC, art. 123]` as `(CPC, art. 123)`
+and list the sigla alphabetically. `check` warns of unknown keys
+(`unknown_citation`, with the near key meant when there is one) and
+helps consolidate a hand-collected bibliography
+(`duplicate_reference`, `incomplete_reference`, `unused_reference`).
+
+A quote's source goes with it, set under it in the style
+`Attribution`, kept on the page with the quote's last lines:
+
+```djot
+{source="Ines Varela, The Lamp and the Road, ch. 2" lang=en}
+> Let every house keep one lamp burning toward the road.
+```
+
+`lang=` (a BCP 47 tag) on a block or a container is its language: the
+PDF's `/Lang` for screen readers, DOCX `w:lang`, ODT `fo:language`,
+HTML `lang`. The source is in the document's language unless
+`source-lang=` says another.
+
+# Translating
+
+A document's text goes out as XLIFF 2.1 for a translator's tool and
+comes back into the same layout:
+
+```sh
+inquire convert workbook.docx workbook.xlf --target-lang nl
+inquire merge workbook.xlf --like workbook.docx -o werkboek.docx
+inquire check workbook.xlf --glossary terms.toml
+```
+
+Inline formatting goes as protected placeholders; quotations with a
+source are marked not to translate, with a note to use their
+authorised translation; each translated paragraph keeps its look and
+gets its language. `merge` says what was translated and what was
+left. The glossary is a TOML file per target language, the source
+term with the target term (or a list of them):
+
+```toml
+[nl]
+"harbour" = "haven"
+"single ticket" = ["enkele reis", "enkeltje"]
+```
+
+# Formats
+
+`inquire convert IN OUT` picks the formats by extension; `inquire
+help formats` prints the registry itself. An imported `.docx`,
+`.odt`, `.pptx` or `.odp` is patched on export, changing only what
+was edited (see Passthrough below).
+
+| Format | In | Out | Extensions |
+|---|---|---|---|
+| InQuire single file | yes | yes | .dj |
+| InQuire bundle, zipped | yes | yes | .inq |
+| InQuire bundle as one s-expression | yes | yes | .inqs |
+| Markdown (the twin of .dj) | yes | yes | .md .markdown |
+| HTML (one XHTML5 file) | yes | yes | .html .htm .xhtml |
+| EPUB 3 (reads EPUB 2) | yes | yes | .epub |
+| FictionBook 2 | yes | yes | .fb2 |
+| Word (OOXML) | yes | yes | .docx |
+| OpenDocument text | yes | yes | .odt |
+| PowerPoint (OOXML) | yes | yes | .pptx |
+| OpenDocument presentation | yes | yes | .odp |
+| LaTeX (Beamer for slides) | yes | yes | .tex .latex |
+| Beamer slides (LaTeX) | yes | yes | .tex of the beamer class |
+| Rich Text Format | yes | yes | .rtf |
+| Word 97–2003 | yes | yes | .doc |
+| PDF | yes | yes | .pdf |
+| Scribus 1.6 | yes | yes | .sla .sla.gz |
+| SILE | yes | yes | .sil |
+| XLIFF 2.1 (for translation) | yes | yes | .xlf .xliff |
+| Plain text | — | yes | .txt |
+| Man page (groff -man) | yes | yes | .1 .man .roff |
+
+Two rows deserve a note. Beamer is LaTeX with the beamer class:
+reading a `.tex` of another class is refused rather than misread, and
+writing slides to `.tex` gives Beamer. A PDF is read by its structure
+when it is tagged (InQuire's own and other accessible PDFs), else by
+how it looks: headings, paragraphs, lists and columns, with page
+numbers and running heads dropped.
+
+Where a format cannot carry part of a document, `convert` says what
+is lost (the format's losses, as they apply to this document): a
+plain text file keeps the text, links' addresses after them and the
+notes numbered at the end; an XLIFF file carries the text and the
+settings, and the office package it came from stays in its file,
+which `merge --like` puts the translation back into.
+
+## Man pages, both ways
+
+Out: a document becomes a groff man page. Headings are sections
+(`.SH`, `.SS`), paragraphs `.PP`, a list `.IP` — or `.TP` for an item
+that opens with a bold term, the option lists of man pages — a code
+block `.nf`/`.fi`, a quote `.RS`/`.RE`, a link standing alone
+`.UR`/`.UE` and in a line its address after its text, a table a tbl
+table (the page's first line says so, for `man` and `groff -t`). Bold
+and italic are `.B`/`.I`/`.BR`/`.IR` where a paragraph is one run or
+two, and font escapes (`\fB`, `\fI`, `\f(CR`) within a line. What a
+man page cannot carry is said by `convert`: styles, pictures (their
+alt text is kept), table cell styles and spans, footnote places (the
+notes are gathered at the end, under FOOTNOTES), tracked changes and
+comments.
+
+```sh
+inquire convert manual.dj inquire.1
+man ./inquire.1                      # or: groff -man -Tascii inquire.1
+```
+
+In: an existing man page becomes a document, so a page can be
+reworked and set as a book:
+
+```sh
+inquire convert ls.1 ls.dj
+inquire convert ls.1 ls.pdf
+```
+
+The reader covers the `-man` macro set: `.TH` (the title), `.SH`/
+`.SS`, `.PP`/`.LP`/`.P`, `.B`/`.I`/`.BI`/`.BR`/`.RB`/`.RI`,
+`.TP`/`.IP` (a number tag starts a numbered list)/`.HP`, `.RS`/`.RE`
+(a grouped div), `.nf`/`.fi` and `.EX`/`.EE` (code), `.UR`/`.UE`
+links, tbl tables, and the inline escapes — font escapes and the
+common character escapes (`\-`, `\(en`, `\[em]`, …); the typesetter's
+own instructions (sizes, spacing, strings, registers) are left out.
+Honest gaps: `-mdoc` pages are not read (their macros are left out
+whole rather than misread); an eqn block is kept as code; `.SY`
+synopses lose their hanging layout; a link's trailing punctuation
+stays in the text after it.
+
+## Passthrough: office files survive an edit
+
+A DOCX or ODT imported and exported again without edits comes back
+with every part byte for byte the same. An edited paragraph changes
+that paragraph only, keeping its paragraph and first run's
+formatting; the rest of the client's file (headers, numbering,
+content controls, its styles) stays. A frame's text edited changes
+only the text inside that frame. Fields, bookmarks or drawings
+_inside_ an edited paragraph are not kept yet: `check` warns
+(`passthrough_lost`) before you export. Decks (PPTX, ODP) work the
+same way: unchanged slides are copied byte for byte, slides can be
+added, deleted and reordered.
+
+```sh
+inquire convert client.docx work/
+echo 'The revised sentence.' | inquire set work/ p12
+inquire convert work/ client-edited.docx
+```
+
+## Slides
+
+A presentation is the same format with `kind = "slides"`: headings
+at the slide level start slides (pandoc's rule), `---` breaks,
+`::: notes` holds speaker notes, `{.incremental}` makes a list
+incremental, `. . .` is a pause, `::: columns` stands blocks side by
+side, and `{master=Title}` picks a master from `layout.toml` (16:9
+Title, Section and Content masters by default). Documents and slides
+convert into each other, keeping ids (`convert --to slides|doc`), so
+an edit on one side can be carried to the other; `diff` then shows
+nothing, if nothing was edited.
+
+# NAME
+
+inquire - documents and slides as plain text: read, edit, check and
+convert them by address
+
+# SYNOPSIS
+
+*inquire* *new* [_--slides_|_--template_] _path_
+
+*inquire* *outline* _doc_ [_address_] [_--inqs_]
+
+*inquire* *get* _doc_ _address_ [_--section_|_--depth_ _n_|_--inqs_]
+
+*inquire* *set* _doc_ _address_ [_--inqs_] < _text_
+
+*inquire* *insert* _doc_ (*--after*|*--before*) _address_ [_--pin_]
+[_--inqs_] < _text_
+
+*inquire* *delete* _doc_ _address_
+
+*inquire* *id* _doc_ _address_ _newid_
+
+*inquire* *apply* _doc_ _edits_
+
+*inquire* *accept*|*reject* _doc_ (_id_...|*--all*)
+
+*inquire* *styles* _doc_ [_name_]
+
+*inquire* *check* _doc_ [_--glossary_ _terms_] [_--strict_]
+[_--profile_ _name_]
+
+*inquire* *test* _doc_ [_--spec_ _spec.toml_]
+
+*inquire* *diff* _a_ _b_
+
+*inquire* *render* _doc_ [_-o_ _out.pdf_] [_--png_ _n_] [_--report_]
+[_--fit_ _n_]
+
+*inquire* *convert* _in_ _out_ [_--show-changes_] [_--portable_]
+[_--to_ _slides_|_doc_]
+
+*inquire* *slots* _sample_
+
+*inquire* *merge* [_content_] *--like* _sample_ [_--data_ _rows_]
+*-o* _out_
+
+*inquire* *watch* _doc_ [_-o_ _out_] [_--every_ _300ms_]
+
+*inquire* *preview* _doc_ [_--addr_ _127.0.0.1:0_]
+
+*inquire* *help* [_formats_|_apply_|_cite_|_inqs_]
+
+# DESCRIPTION
+
+InQuire treats a document as plain text a person or an assistant can
+read, diff and edit safely: Djot-style content with `{.Style #id}`
+attributes, a `styles.toml`, an optional `layout.toml` with master
+pages and frames, and a `data.toml` for fields. A document is a
+single `.dj` file, a bundle folder, a zipped `.inq`, an `.inqs`
+s-expression of the whole bundle, or a `.md` file — the Markdown twin
+of a `.dj`, the same document in the other spelling.
+
+Every block has an address: its `#id`, a heading's automatic id,
+`#heading/N` (the Nth block after a heading), `#/N` (the Nth from the
+top), or a path into the tree (`steps/1/2`). *get*, *set*, *insert*,
+*delete* and *id* work by address, changing the bytes of the blocks
+they name and nothing else; *apply* runs a batch of such steps, all
+or none. *check* reports problems under stable codes; *test* holds
+the laid-out document to golden assertions. *render* lays the
+document out as PDF (or a page as PNG) with InQuire's own typesetter.
+*convert* reads and writes the office and book formats (DOCX, ODT,
+PPTX, ODP, EPUB, HTML, LaTeX, RTF, Word 97–2003, Scribus, SILE,
+XLIFF, PDF, plain text and man pages), patching an imported office
+file on export so only what was edited changes. *slots* and *merge*
+pour content into a sample's filler, as a mail merge when rows are
+given. *watch* and *preview* re-render on every save.
+
+# OPTIONS
+
+Every command takes *--json* for machine-readable output; commands
+that write take *--dryrun* (a unified diff, nothing written) and,
+where an output file is named, *-o* _file_. The commands' own flags
+are listed with each command in the manual's command reference; the
+ones shared by most are:
+
+*--json*
+: output as JSON; an error is an object with a stable `code`.
+
+*--dryrun*
+: show the diff the command would make; write nothing.
+
+*-o* _file_
+: the output file (render, watch, merge).
+
+*--inqs*
+: read or write the s-expression form (outline, get, set, insert).
+
+*--show-changes*
+: in convert: show tracked changes and comments instead of
+  accepting them.
+
+# EXAMPLES
+
+Make a document and render it:
+
+```sh
+inquire new report.dj
+inquire render report.dj
+```
+
+Change one paragraph, by address, and nothing else:
+
+```sh
+inquire outline report.dj
+echo 'We propose a pilot of *eight* weeks.' | inquire set report.dj summary-text
+```
+
+Carry a client's file through an edit:
+
+```sh
+inquire convert client.docx work/
+echo 'The revised sentence.' | inquire set work/ p12
+inquire convert work/ client-edited.docx
+```
+
+Turn a system man page into a book:
+
+```sh
+inquire convert ls.1 ls.pdf
+```
+
+# FILES
+
+_content.dj_, _content.md_
+: a bundle folder's content; its twin spellings.
+
+_styles.toml_
+: a bundle's styles, as `[styles.…]` front matter in a single file.
+
+_layout.toml_
+: the page, master pages and frames, and the bundle's `[check]`
+  settings.
+
+_data.toml_
+: field values, and the bibliography's works under
+  `[data.references.…]`.
+
+_assets/_
+: the pictures and files a bundle names.
+
+_*.test.toml_, _test.toml_
+: a document's `test` spec: beside the document with its name, or
+  `test.toml` in its folder.
+
+# SEE ALSO
+
+The built-in topics: *inquire help formats*, *inquire help apply*,
+*inquire help cite*, *inquire help inqs*. The design and check
+references in the source tree: docs/DESIGN.md (the format and the
+reasons for it), docs/CHECKS.md (every check code, and the `test`
+spec), docs/TEMPLATES.md (slots and merge), docs/DIAGRAMS.md,
+docs/SECTIONS.md. The twin spelling is pandoc's Markdown with
+extensions; the content spelling is Djot.

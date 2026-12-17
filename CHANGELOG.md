@@ -7,6 +7,16 @@ releases before it are described by their tags' messages.)
 
 ### Added
 
+- **Man pages, both ways** (a `man` format: `.1`, `.man`, `.roff`):
+  a document converts to a groff `-man` page — sections, `.IP`/`.TP`
+  lists, `.nf` code, tbl tables, footnotes gathered at the end, the
+  losses said — and an existing `-man` page converts in (`.TH`,
+  sections, font macros and escapes, `.TP`/`.IP` lists, `.RS` groups,
+  `.UR` links, tbl), so a system page can be reworked and set as a
+  book (`inquire convert ls.1 ls.pdf`). `-mdoc` is not read. A full
+  user manual, itself an InQuire document whose last part is the
+  inquire(1) page, is in docs/manual/manual.dj.
+
 - **Legal sigla citations** (`csl = "legal-sigla"`): `[@CPC, art. 123]` sets
   `(CPC, art. 123)`, the bibliography lists sigla alphabetically with titles
   as written. Title capitals are preserved in a non-English document or with

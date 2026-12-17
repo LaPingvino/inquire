@@ -29,6 +29,7 @@ import (
 	"github.com/LaPingvino/inquire/plaintext"
 	"github.com/LaPingvino/inquire/pptx"
 	"github.com/LaPingvino/inquire/render"
+	"github.com/LaPingvino/inquire/roff"
 	"github.com/LaPingvino/inquire/rtf"
 	"github.com/LaPingvino/inquire/sile"
 	"github.com/LaPingvino/inquire/sla"
@@ -60,6 +61,7 @@ func init() {
 	Register(Format{Name: "sile", Title: "SILE (SIL)", Extensions: []string{".sil"}, MIME: "text/x-sile", Read: readSILE, Write: flat("SILE", false, tocWritten(true, inFlow(titled(viewed(biblio.Resolve, true, writeSILE))))), Lossy: lossySILE})
 	Register(Format{Name: "xliff", Title: "XLIFF 2.1 (for translation)", Extensions: []string{".xlf", ".xliff"}, MIME: "application/xliff+xml", Read: readXLIFF, Write: writeXLIFF, Lossy: lossyXLIFF})
 	Register(Format{Name: "text", Title: "Plain text", Extensions: []string{".txt"}, MIME: "text/plain", Write: tocWritten(false, viewed(biblio.Resolve, false, writeText))})
+	Register(Format{Name: "man", Title: "Man page (groff -man; reads -man pages)", Extensions: []string{".1", ".man", ".roff"}, MIME: "text/troff", Read: readMan, Write: viewed(biblio.Resolve, false, writeMan), Lossy: lossyMan})
 }
 
 // viewed is a writer given the document as biblio sets it for its
@@ -164,6 +166,21 @@ func readHTML(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
 
 func writeText(b *bundle.Bundle, w io.Writer, opt Options) error {
 	return plaintext.Write(b, w, plaintext.Options{ShowChanges: opt.ShowChanges})
+}
+
+// lossyMan: what a man page cannot carry of a document.
+var lossyMan = []string{
+	"styles (a man page has none of its own: sections, paragraphs, lists, quotes and tables only)",
+	"pictures (their alt text is kept)",
+	"table cell styles and spans (the table is set with tbl)",
+	"footnote places (the notes are gathered at the end, under FOOTNOTES)",
+	"tracked changes (accepted) and comments",
+}
+
+func readMan(r io.ReaderAt, size int64, _ Options) (*bundle.Bundle, error) { return roff.Read(r, size) }
+
+func writeMan(b *bundle.Bundle, w io.Writer, opt Options) error {
+	return roff.Write(b, w, roff.Options{ShowChanges: opt.ShowChanges})
 }
 
 func writeHTML(b *bundle.Bundle, w io.Writer, opt Options) error {
