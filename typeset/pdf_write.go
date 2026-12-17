@@ -340,6 +340,13 @@ func (d *Doc) WritePDF(w io.Writer, f PDFFonts) (canvas.Drawing, error) {
 		}
 	}
 	p.finishPage()
+	if d.Layout != nil && d.Layout.NotePlaced != nil {
+		for _, n := range p.notes {
+			if n.callPage > 0 && len(n.blocks) > 0 {
+				d.Layout.NotePlaced(n.blocks[0], n.callPage, n.setPage)
+			}
+		}
+	}
 	if p.skip > 0 || d.Layout != nil && (d.Layout.FirstNumber != nil || d.Layout.Labels != nil) {
 		p.pageLabels()
 	}
@@ -720,11 +727,14 @@ type note struct {
 	dest    int // the link to it
 	back    int // the link to its (first) reference
 	backSet bool
-	placed  bool       // put at a page's foot (or carried to the next)
-	printed bool       // printed among the notes after a chapter or the text
-	lines   []footLine // laid out, once
-	laid    bool
-	nested  []*note // the notes its text refers to
+	placed  bool // put at a page's foot (or carried to the next)
+	printed bool // printed among the notes after a chapter or the text
+	// callPage is the page the note's (first) reference is on, setPage
+	// the page its first line is set on (0: not set at a foot)
+	callPage, setPage int
+	lines             []footLine // laid out, once
+	laid              bool
+	nested            []*note // the notes its text refers to
 }
 
 // footLine is a line of a note: the gap before it (none at the top of a
@@ -732,6 +742,7 @@ type note struct {
 type footLine struct {
 	gap, h float64
 	draw   func(y float64)
+	of     *note // the note it is a line of
 	// reach is how far under its top what is anchored to it reaches (a
 	// picture drawn from its paragraph's corner): a box it is laid out in
 	// is at least as tall
@@ -920,6 +931,11 @@ func (p *pdfWriter) newPage() {
 		n := 0
 		for n < len(p.carry) && (n == 0 || p.footHeight(append(p.foot, p.carry[:n+1]...)) <= p.footShare()) {
 			n++
+		}
+		for _, l := range p.carry[:n] { // a note first set here is set on this page
+			if l.of != nil && l.of.setPage == 0 {
+				l.of.setPage = p.textPage()
+			}
 		}
 		p.foot = append(p.foot, p.carry[:n]...)
 		p.carry = p.carry[n:]
@@ -1191,10 +1207,16 @@ func (p *pdfWriter) notesRoom(ns []*note) float64 {
 func (p *pdfWriter) placeNotes(ns []*note) {
 	for _, n := range ns {
 		n.placed = true
+		if n.callPage == 0 {
+			n.callPage = p.textPage()
+		}
 		for i, l := range n.lines {
 			h := p.footHeight(append(slices.Clone(p.foot), l))
 			if len(p.carry) == 0 && p.y+h <= p.bottom+0.01 && (i == 0 || h <= p.footShare()) {
 				p.foot = append(p.foot, l)
+				if n.setPage == 0 {
+					n.setPage = p.textPage()
+				}
 				continue
 			}
 			p.carry = append(p.carry, l)
@@ -1233,6 +1255,9 @@ func (p *pdfWriter) noteLines(n *note) *note {
 	closeNote()
 	p.collect, p.collected, p.gapNext, p.decor = saved, savedRefs, savedGap, savedDecor
 	lines[0].gap = noteSize * 0.3
+	for i := range lines {
+		lines[i].of = n
+	}
 	n.lines = lines
 	for _, r := range refs {
 		if r != n && !slices.Contains(n.nested, r) {
@@ -2484,11 +2509,16 @@ func (p *pdfWriter) flowHanging(spans []Span, base style, left, right, hang floa
 			kind = TraceCaption
 		}
 		broken := ""
-		if n := len(line); n > 0 && line[n-1].broken {
+		hyph := false
+		if n := len(line); n > 0 {
 			broken = line[n-1].text
+			if !line[n-1].broken {
+				broken = ""
+			}
+			hyph = line[n-1].hyphen
 		}
 		p.traceHere(Trace{Kind: kind, Line: i, Lines: len(lines), Widows: max(base.widows, 1), Orphans: max(base.orphans, 1),
-			Past: max(lineWidth(line)-room(i), 0), Broken: broken})
+			Past: max(lineWidth(line)-room(i), 0), Broken: broken, Hyphen: hyph})
 		p.emit(tall, refs(line), func(y float64) {
 			if i == 0 && first != nil {
 				first(y)

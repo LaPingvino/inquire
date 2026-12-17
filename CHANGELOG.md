@@ -12,10 +12,15 @@ releases before it are described by their tags' messages.)
   `:cols`/`:rows`). HTML/EPUB, DOCX (gridSpan/vMerge), ODT
   (number-*-spanned, covered-table-cell) and man tbl (`s`/`^`) carry
   them in and out; the PDF layout spreads a column span over its
-  columns (a row span is kept as intention, printed at one row's
-  height); formats without spans keep the origin's text, empty the
-  covered cells and report the loss. `check` warns `span_overrun`,
-  `span_overlap`, `span_covered_text`.
+  columns and a row span over its rows (its content shared over them,
+  its rows kept on one page when they fit one, a taller span split at
+  the break, drawn in segments); formats without spans keep the
+  origin's text, empty the covered cells and report the loss.
+  `check` warns `span_overrun`, `span_overlap`, `span_covered_text`.
+- **Page references**: `{{pageref:id}}` in the text prints the page
+  of the block with that id, settled over layings out like a contents
+  page's numbers; the render records each printed reference and each
+  block's page. A reference to no block is a `broken_link` in `check`.
 - **Carried passthrough pieces**: fields, descriptive bookmarks and
   non-picture drawings inside a DOCX paragraph, and unknown elements,
   text-only field elements, bookmarks and non-picture frames in an
@@ -36,7 +41,11 @@ releases before it are described by their tags' messages.)
   `widows`/`orphans`, `table-headers`, `[[anchor]]` (order, word
   distance, section length, page position, occurrence count, TOC
   membership, accompanied-by, referenced, style, golden text) and
-  `[[class]]` house rules.
+  `[[class]]` house rules. Four more: `crossrefs` (a page reference
+  prints its block's page), `footnotes` (a note at a page's foot is
+  set on its call's page; endnote documents exempt), `hyphens` (the
+  most hyphenated lines in a row in any paragraph) and `fonts` (no
+  font substituted, every font used embedded).
 
 - **Man pages, both ways** (a `man` format: `.1`, `.man`, `.roff`):
   a document converts to a groff `-man` page — sections, `.IP`/`.TP`

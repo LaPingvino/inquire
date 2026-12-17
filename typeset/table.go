@@ -191,7 +191,20 @@ type tableRow struct {
 	h      float64
 	notes  []*note
 	head   bool
-	broken []string // the words of its cells broken to fit their column, by cell ("" none)
+	broken []string    // the words of its cells broken to fit their column, by cell ("" none)
+	ch     []float64   // each origin cell's content height (its lines together), by column
+	lh     [][]float64 // each origin cell's lines' heights, by column (a split span's segments draw by them)
+}
+
+// spanGroup is a run of rows one cell spans over: its first and last
+// row, its height together, and whether it is taller than a page's
+// frame (split: the cell is drawn in segments, a piece on each row,
+// its content flowing from row to row; else the group is kept on one
+// page and the cell drawn whole over it).
+type spanGroup struct {
+	first, last int
+	h           float64
+	split       bool
 }
 
 // table prints a table.
@@ -222,7 +235,7 @@ func (p *pdfWriter) table(b *Block, left float64) {
 	rows := make([]tableRow, len(b.Rows))
 	for ri, r := range b.Rows {
 		row := tableRow{head: ri == 0 && !b.Headless, cells: make([][][]piece, cols), rtl: make([]bool, cols),
-			broken: make([]string, cols), h: lh}
+			broken: make([]string, cols), h: lh, ch: make([]float64, cols), lh: make([][]float64, cols)}
 		st := base
 		if row.head {
 			st = headStyle
@@ -248,9 +261,14 @@ func (p *pdfWriter) table(b *Block, left float64) {
 			row.broken[c] = brokenWords(lines, inner)
 			ch := 0.0
 			for _, line := range lines {
-				ch += lineHeight(line, lh) // a picture's line as tall as the picture
+				tall := lineHeight(line, lh) // a picture's line as tall as the picture
+				row.lh[c] = append(row.lh[c], tall)
+				ch += tall
 			}
-			row.h = max(row.h, ch)
+			row.ch[c] = ch
+			if b.SpanAt(ri, c).Rows <= 1 { // a cell over rows counts over them together, below
+				row.h = max(row.h, ch)
+			}
 			for _, line := range lines {
 				for _, n := range refs(line) {
 					if !slices.Contains(row.notes, n) {
@@ -262,10 +280,121 @@ func (p *pdfWriter) table(b *Block, left float64) {
 		row.h += pad[0] + pad[2]
 		rows[ri] = row
 	}
+	// a cell over rows: its content must fit over its rows together,
+	// what they lack shared over them (as a cell over columns shares
+	// its width, in naturalColumns)
+	groups := map[[2]int]*spanGroup{} // by its origin cell
+	for ri := range rows {
+		for c := range cols {
+			if b.CoveredAt(ri, c) {
+				continue
+			}
+			sp := b.SpanAt(ri, c)
+			if sp.Rows <= 1 || ri+sp.Rows > len(rows) {
+				continue
+			}
+			need, have := rows[ri].ch[c]+pad[0]+pad[2], 0.0
+			for k := ri; k < ri+sp.Rows; k++ {
+				have += rows[k].h
+			}
+			if need > have {
+				add := (need - have) / float64(sp.Rows)
+				for k := ri; k < ri+sp.Rows; k++ {
+					rows[k].h += add
+				}
+				have = need
+			}
+			groups[[2]int{ri, c}] = &spanGroup{first: ri, last: ri + sp.Rows - 1, h: have}
+		}
+	}
 	flowing := p.collect == nil && !p.fixed
 	if over > 0 && flowing && !p.measuring {
 		p.tellCell(-1, -1, fmt.Sprintf("its columns are asked %.0fpt wide together, the text is %.0fpt: set narrower in proportion",
 			over, p.right-left), left, p.y, p.right-left, 0)
+	}
+	// a group taller than a page's frame cannot be kept on one page:
+	// its cell is drawn in segments instead (a right-to-left table's
+	// segments would run the wrong way: drawn whole, as before)
+	for _, g := range groups {
+		g.split = flowing && !rtl && g.h > p.frameRoom()+0.01
+	}
+	// segProg is how far a split span's cell has been drawn: its next
+	// line, and the content offset its next segment starts at
+	type segProg struct {
+		next int
+		off  float64
+	}
+	segs := map[[2]int]*segProg{}
+	// offs are a spanned cell's lines' content offsets (line k's top is
+	// offs[k] into the cell's content)
+	offs := map[[2]int][]float64{}
+	for key := range groups {
+		cum := make([]float64, len(rows[key[0]].lh[key[1]])+1)
+		for i, hgt := range rows[key[0]].lh[key[1]] {
+			cum[i+1] = cum[i] + hgt
+		}
+		offs[key] = cum
+	}
+	// originOf is the origin cell of the cell at row r, column c (itself
+	// when no span covers it), as model.Block.Origin for the model
+	originOf := func(r, c int) (int, int) {
+		for or := r; or >= 0; or-- {
+			for oc := c; oc >= 0; oc-- {
+				if or == r && oc == c {
+					continue
+				}
+				s := b.SpanAt(or, oc)
+				if (s.Cols > 1 || s.Rows > 1) && r < or+s.Rows && c < oc+s.Cols {
+					return or, oc
+				}
+			}
+		}
+		return r, c
+	}
+	// drawSpan draws a split span's cell's next segment: the lines of
+	// the origin cell at or, oc that fall in this row's piece of the
+	// group, at x, top, over the segment's height h (the row's). first
+	// is the group's first row (its top padding is the cell's), last
+	// its last (its foot padding).
+	drawSpan := func(or, oc int, x, top, w, h float64, first, last bool) {
+		key := [2]int{or, oc}
+		prog := segs[key]
+		if prog == nil {
+			prog = &segProg{}
+			segs[key] = prog
+		}
+		avail := h
+		y := top
+		if first {
+			avail -= pad[0]
+			y += pad[0]
+		}
+		if last {
+			avail -= pad[2]
+		}
+		lines := rows[or].cells[oc]
+		inner := w - pad[1] - pad[3]
+		var a Align
+		if oc < len(tl.Align) {
+			a = tl.Align[oc]
+		}
+		cum := offs[[2]int{or, oc}]
+		end := prog.off + avail
+		for prog.next < len(lines) && cum[prog.next] < end-0.01 {
+			k := prog.next
+			at := x + pad[3]
+			lw := lineWidth(lines[k])
+			switch {
+			case a == AlignCenter:
+				at += (inner - lw) / 2
+			case a == AlignRight || a == AlignDefault && rows[or].rtl[oc]:
+				at += inner - lw
+			}
+			tall := rows[or].lh[oc][k]
+			p.drawLine(lines[k], at, y+(cum[k]-prog.off)+tall-lh, lh)
+			prog.next++
+		}
+		prog.off = end
 	}
 	box := ""
 	if len(b.Boxes) > 0 {
@@ -314,6 +443,24 @@ func (p *pdfWriter) table(b *Block, left float64) {
 				p.d.SetDrawInk(*tl.Rule)
 				p.d.SetLineWidth(tl.Border)
 			}
+			cellRect := func(x, top, w, h float64, head bool) {
+				switch {
+				case head && tl.Border > 0:
+					p.d.SetFillInk(*tl.Fill)
+					p.d.Rect(x, top, w, h, "FD")
+				case head:
+					p.d.SetFillInk(*tl.Fill)
+					p.d.Rect(x, top, w, h, "F")
+				case tl.CellFill != nil && tl.Border > 0:
+					p.d.SetFillInk(*tl.CellFill)
+					p.d.Rect(x, top, w, h, "FD")
+				case tl.CellFill != nil:
+					p.d.SetFillInk(*tl.CellFill)
+					p.d.Rect(x, top, w, h, "F")
+				case tl.Border > 0:
+					p.d.Rect(x, top, w, h, "D")
+				}
+			}
 			for c := 0; c < cols; {
 				sp := b.SpanAt(ri, c)
 				cw := widths[c] // the cell's width: its columns' together
@@ -326,29 +473,42 @@ func (p *pdfWriter) table(b *Block, left float64) {
 				if rtl {
 					x -= cw
 				}
-				if b.CoveredAt(ri, c) { // nothing drawn: the origin's cell covers it
+				if b.CoveredAt(ri, c) { // nothing of its own: the origin's cell covers it
+					if !rtl && !repeat { // a split span goes on here: its box's piece, then its next lines
+						if or, oc := originOf(ri, c); oc == c && or < ri {
+							if g := groups[[2]int{or, oc}]; g != nil && g.split {
+								sw := 0.0
+								for k := oc; k < min(oc+b.SpanAt(or, oc).Cols, cols); k++ {
+									sw += widths[k]
+								}
+								cellRect(x, top, sw, h, rows[or].head)
+								drawSpan(or, oc, x, top, sw, h, false, ri == g.last)
+							}
+						}
+					}
 					if !rtl {
 						x += cw
 					}
 					c++
 					continue
 				}
-				switch {
-				case row.head && tl.Border > 0:
-					p.d.SetFillInk(*tl.Fill)
-					p.d.Rect(x, top, cw, h, "FD")
-				case row.head:
-					p.d.SetFillInk(*tl.Fill)
-					p.d.Rect(x, top, cw, h, "F")
-				case tl.CellFill != nil && tl.Border > 0:
-					p.d.SetFillInk(*tl.CellFill)
-					p.d.Rect(x, top, cw, h, "FD")
-				case tl.CellFill != nil:
-					p.d.SetFillInk(*tl.CellFill)
-					p.d.Rect(x, top, cw, h, "F")
-				case tl.Border > 0:
-					p.d.Rect(x, top, cw, h, "D")
+				// a cell over rows: drawn over its whole group (kept on
+				// one page below), or in segments when the group is
+				// taller than a page (split); a header drawn again
+				// draws only its own row's piece
+				drawH, seg := h, false
+				var grp *spanGroup
+				if sp.Rows > 1 {
+					grp = groups[[2]int{ri, c}]
 				}
+				if grp != nil && !repeat {
+					if grp.split {
+						seg = true
+					} else {
+						drawH = grp.h
+					}
+				}
+				cellRect(x, top, cw, drawH, row.head)
 				y := top + pad[0]
 				var was *pdfw.StructElem
 				if cellEls != nil {
@@ -367,27 +527,34 @@ func (p *pdfWriter) table(b *Block, left float64) {
 					}
 					justify(cellLines, func(int) float64 { return inner })
 				}
-				for _, line := range cellLines {
-					at := x + pad[3]
-					lw := lineWidth(line)
-					switch {
-					case a == AlignCenter:
-						at += (inner - lw) / 2
-					case a == AlignRight || a == AlignDefault && row.rtl[c]: // set from the right
-						at += inner - lw
+				if seg {
+					drawSpan(ri, c, x, top, cw, h, true, ri == grp.last)
+				} else {
+					for _, line := range cellLines {
+						tall := lineHeight(line, lh)
+						if repeat && grp != nil && y+tall > top+h+0.01 {
+							break // a header drawn again: only this row's piece of the cell
+						}
+						at := x + pad[3]
+						lw := lineWidth(line)
+						switch {
+						case a == AlignCenter:
+							at += (inner - lw) / 2
+						case a == AlignRight || a == AlignDefault && row.rtl[c]: // set from the right
+							at += inner - lw
+						}
+						p.drawLine(line, at, y+tall-lh, lh)
+						y += tall
 					}
-					tall := lineHeight(line, lh)
-					p.drawLine(line, at, y+tall-lh, lh)
-					y += tall
 				}
 				if cellEls != nil {
 					p.tag.SetStruct(was)
 				}
 				if box != "" && !repeat {
-					p.placed([]string{fmt.Sprintf("%s/r%dc%d", box, ri+1, c+1)}, x, top, cw, h)
+					p.placed([]string{fmt.Sprintf("%s/r%dc%d", box, ri+1, c+1)}, x, top, cw, drawH)
 				}
 				if row.broken[c] != "" && !repeat {
-					p.tellCell(ri, c, row.broken[c], x, top, cw, h)
+					p.tellCell(ri, c, row.broken[c], x, top, cw, drawH)
 				}
 				if !rtl {
 					x += cw
@@ -404,11 +571,33 @@ func (p *pdfWriter) table(b *Block, left float64) {
 	for _, r := range rows[:heads] {
 		headH += r.h
 	}
+	groupH := map[int]float64{} // the tallest span group starting at a row
+	for _, g := range groups {
+		groupH[g.first] = max(groupH[g.first], g.h)
+	}
 	for ri := range rows {
 		if flowing && heads > 0 && ri == 0 && len(rows) > heads { // the header with the first row under it
 			p.keep(headH + rows[heads].h)
 		}
 		room := p.frameRoom()
+		// a span's group that fits a page is kept on one page (its cell
+		// is drawn whole over it); a taller group splits at the break
+		if flowing && !p.atTop {
+			if gh := groupH[ri]; gh > 0 {
+				extra := 0.0
+				if heads > 0 && ri >= heads {
+					extra = headH
+				}
+				if p.y+gh > p.limit()+0.01 && gh+extra <= room+0.01 {
+					p.advance(false)
+					if heads > 0 && ri >= heads {
+						for hi := range heads {
+							emitRow(hi, true)
+						}
+					}
+				}
+			}
+		}
 		if flowing && heads > 0 && ri >= heads && !p.atTop && p.y+rows[ri].h > p.limit()+0.01 {
 			p.advance(false) // on the next page, its header again first (if the row fits under it)
 			if headH+rows[ri].h <= room+0.01 {

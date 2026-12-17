@@ -441,7 +441,28 @@ duplicates = true        # no two identical body paragraphs
 table-headers = true     # a table split over pages repeats its header row
 widows = 2               # a paragraph over a break: at least this many lines
 orphans = 2              # at its start on the new page / its end on the old
+crossrefs = true         # every {{pageref:id}} prints the page its block is on
+footnotes = true         # every note at a page's foot is set on its call's page
+hyphens = 2              # at most this many hyphenated lines in a row, in
+                         # any paragraph
+fonts = true             # no font substituted, and every font used embedded
 ```
+
+`crossrefs` holds the page references (`{{pageref:id}}` in the text)
+to what the render found: the number each printed against the page
+its block was laid out on, the two settled over layings out like a
+contents page's numbers. A reference to no block is a `broken_link`
+in `check`. `footnotes` holds a document that sets its notes at
+pages' feet: a note carried to the next page fails. A document whose
+notes print at a chapter's or the document's end is exempt by
+design — the outcome says so rather than failing. `hyphens` counts
+the lines the typesetter hyphenated (a line ending in a hyphen it
+put in), in a row, within one paragraph; a note's or cell's lines do
+not count toward the text's runs. `fonts` fails on a substituted
+font (the layout's `font_substituted`: a family asked for that is
+not there, printed in another) and on any font the pages' text is
+set in that the PDF does not embed — the PDF's base-14 fonts
+(courier, helvetica, times) embed nothing and fail like any other.
 
 ### Anchors and classes
 
@@ -479,18 +500,13 @@ classes carry no such registry, so class discipline lives here.
 
 Not yet assertions, and what each would need:
 
-- **cross-reference accuracy** (a "see page X" prints its target's
-  page): fields have no page-reference kind — cross-references are
-  links whose printed form is text. Needs a pageref field whose
-  printed value the render records per target.
-- **footnote placement** (a note on its call's page): note lines are
-  laid out apart and cannot be tied reliably to their call's page
-  from the render's result.
-- **consecutive hyphenated lines**: the render's lines carry no
-  hyphenation flag.
-- **fonts** (only declared fonts; all embedded): the render reports
-  neither a checkable font list nor the PDF's embedding status —
-  needs a PDF font audit.
+- **footnote placement for endnotes** (a note in its chapter's list,
+  in order): `footnotes` covers notes at pages' feet; notes at a
+  chapter's or the document's end are placed by construction, and a
+  test could hold their order and numbering against their calls.
+- **a split span's continuation mark** (a rowspan cell split over a
+  page break says "(continued)"): the typesetter splits the cell
+  silently; a test would need the mark first.
 
 Without a file, the defaults run: no empty pages, the text inside the
 margins, no check errors. Strings are matched on the text drawn on the

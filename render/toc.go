@@ -395,11 +395,13 @@ func settle(o Options, toc bool, lay pass) (res *Result, pdf []byte, settled boo
 		}
 		pages := max(len(res.Pages), 1)
 		labels := res.toc
-		if i > 0 && pages == o.pages && (!toc || maps.Equal(labels, o.toc)) {
+		refs := res.RefPages
+		if i > 0 && pages == o.pages && (!toc || maps.Equal(labels, o.toc)) &&
+			(len(res.Refs) == 0 || maps.Equal(refs, o.refPages)) {
 			return res, pdf, true, nil, nil
 		}
 		moved = changed(o.toc, labels)
-		o.pages, o.prev, o.toc = pages, res.run, labels
+		o.pages, o.prev, o.toc, o.refPages = pages, res.run, labels, refs
 	}
 	return res, pdf, false, moved, nil
 }

@@ -55,15 +55,17 @@ type Line struct {
 	// points; Broken: it ends inside a word too long for a line, broken
 	// to fit (what of the word it holds); Collected: laid out apart (a note, a cell's or frame's
 	// text); Note: what an overflow or a shrunk picture says
-	Past      float64 `json:"past,omitempty"`
-	Broken    string  `json:"broken,omitempty"`
+	Past   float64 `json:"past,omitempty"`
+	Broken string  `json:"broken,omitempty"`
+	// Hyphen: the line ends at a hyphen the typesetter put in
+	Hyphen bool `json:"hyphen,omitempty"`
 	// Forced: the first line after a break the document asks (a page
 	// break, a part's start)
 	Forced bool `json:"forced,omitempty"`
 	// Area is the page's text area (its frames together), in points
-	Area [4]float64 `json:"area"`
-	Collected bool    `json:"collected,omitempty"`
-	Note      string  `json:"note,omitempty"`
+	Area      [4]float64 `json:"area"`
+	Collected bool       `json:"collected,omitempty"`
+	Note      string     `json:"note,omitempty"`
 }
 
 var traceKinds = map[typeset.TraceKind]string{typeset.TraceOther: "other", typeset.TraceLine: "line", typeset.TraceRow: "row",
@@ -88,7 +90,7 @@ func (ls *lines) trace(t typeset.Trace) {
 	l := Line{Kind: traceKinds[t.Kind], Address: t.Mark, Page: t.Page, Frame: t.Frame, X: round1(t.X), Y: round1(t.Y),
 		W: round1(t.W), H: round1(t.H), Line: t.Line, Lines: t.Lines, Widows: t.Widows, Orphans: t.Orphans, Row: t.Row,
 		Rows: t.Rows, Col: t.Col, Header: t.Header, Repeat: t.Repeat, Past: round1(t.Past), Collected: t.Collected, Note: t.Note,
-		Broken: t.Broken, Forced: t.Forced, Area: [4]float64{round1(t.Area.X), round1(t.Area.Y), round1(t.Area.W), round1(t.Area.H)}}
+		Broken: t.Broken, Hyphen: t.Hyphen, Forced: t.Forced, Area: [4]float64{round1(t.Area.X), round1(t.Area.Y), round1(t.Area.W), round1(t.Area.H)}}
 	if b := t.Block; b != nil {
 		n, ok := ls.seq[b]
 		if !ok {

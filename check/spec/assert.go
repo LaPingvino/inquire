@@ -666,6 +666,110 @@ func minDPIOutcome(d Doc, s Spec) Outcome {
 	return o
 }
 
+// crossrefsOutcome: every page reference printed the page its block
+// is on (render recorded both, the printed number as the settling
+// layings out left it, the block's page from its box).
+func crossrefsOutcome(d Doc) Outcome {
+	o := Outcome{Name: "cross-references", OK: true}
+	if len(d.Res.Refs) == 0 {
+		o.Detail = "no page references printed"
+		return o
+	}
+	for _, ref := range d.Res.Refs {
+		want, ok := d.Res.RefPages[ref.Target]
+		if !ok {
+			o.OK, o.Detail = false, fmt.Sprintf("a page reference to #%s printed %s: no block with that id is laid out", ref.Target, ref.Printed)
+			return o
+		}
+		if ref.Printed != want {
+			o.OK, o.Detail = false, fmt.Sprintf("a page reference to #%s printed %s, but the block is on page %s", ref.Target, ref.Printed, want)
+			return o
+		}
+	}
+	o.Detail = fmt.Sprintf("%d page reference(s), each printing its block's page", len(d.Res.Refs))
+	return o
+}
+
+// footnotesOutcome: every note at a page's foot is set on its call's
+// page. A document whose notes print at a chapter's or the document's
+// end is exempt by design: the outcome says so rather than failing.
+func footnotesOutcome(d Doc) Outcome {
+	o := Outcome{Name: "footnotes on their call's page", OK: true}
+	if !d.Res.NotesPlaced {
+		o.Detail = "the document's notes print at a chapter's or the document's end: their place is not tested"
+		return o
+	}
+	for _, n := range d.Res.Notes {
+		if n.Page != n.Call {
+			o.OK, o.Detail = false, fmt.Sprintf("note %s is called on page %d but set on page %d", n.Label, n.Call, n.Page)
+			return o
+		}
+	}
+	o.Detail = fmt.Sprintf("%d note(s), each set on its call's page", len(d.Res.Notes))
+	return o
+}
+
+// hyphensOutcome: no paragraph has more than max hyphenated lines in
+// a row (the typesetter marked each line it hyphenated).
+func hyphensOutcome(d Doc, max int) Outcome {
+	o := Outcome{Name: fmt.Sprintf("at most %d hyphenated lines in a row", max), OK: true}
+	run, block := 0, -1
+	for _, l := range d.Res.Lines {
+		if l.Kind != "line" || l.Collected {
+			continue
+		}
+		if l.Block != block {
+			block, run = l.Block, 0
+		}
+		if l.Hyphen {
+			run++
+		} else {
+			run = 0
+		}
+		if run > max {
+			o.OK, o.Detail = false, fmt.Sprintf("%d hyphenated lines in a row on page %d, at %q (at most %d asked)", run, l.Page, l.Text, max)
+			return o
+		}
+	}
+	o.Detail = "no paragraph runs longer"
+	return o
+}
+
+// fontsOutcome: no font was substituted (check's font_substituted,
+// said by the layout), and every font the pages' text is set in is
+// embedded in the PDF (the drawing's fonts hold a file for it; the
+// PDF's base-14 fonts hold none, and fail here like any other).
+func fontsOutcome(d Doc) Outcome {
+	o := Outcome{Name: "fonts embedded, none substituted", OK: true}
+	for _, w := range d.Res.Warnings {
+		if w.Code == "font_substituted" {
+			o.OK, o.Detail = false, "a font was substituted: "+w.Message
+			return o
+		}
+	}
+	used := map[string]bool{}
+	for _, pg := range d.Res.Drawing.Pages {
+		for _, m := range pg.Marks {
+			if tx, ok := m.(canvas.Text); ok {
+				used[tx.Font] = true
+			}
+		}
+	}
+	var bare []string
+	for f := range used {
+		if d.Res.Drawing.Fonts[f] == nil {
+			bare = append(bare, f)
+		}
+	}
+	if len(bare) > 0 {
+		slices.Sort(bare)
+		o.OK, o.Detail = false, "fonts used but not embedded: "+strings.Join(bare, ", ")
+		return o
+	}
+	o.Detail = fmt.Sprintf("%d font(s) used, each embedded", len(used))
+	return o
+}
+
 // wordStarts is each entry's place in the document's word stream:
 // the words before it, and its own count.
 func (ix *index) wordStarts() ([]int, []int) {
