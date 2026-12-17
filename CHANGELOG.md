@@ -7,6 +7,37 @@ releases before it are described by their tags' messages.)
 
 ### Added
 
+- **Table cell spans**: a cell's colspan/rowspan is model intention
+  (`Block.Spans`; `.dj` writes a covered cell `>` or `^`, `.inqs`
+  `:cols`/`:rows`). HTML/EPUB, DOCX (gridSpan/vMerge), ODT
+  (number-*-spanned, covered-table-cell) and man tbl (`s`/`^`) carry
+  them in and out; the PDF layout spreads a column span over its
+  columns (a row span is kept as intention, printed at one row's
+  height); formats without spans keep the origin's text, empty the
+  covered cells and report the loss. `check` warns `span_overrun`,
+  `span_overlap`, `span_covered_text`.
+- **Carried passthrough pieces**: fields, descriptive bookmarks and
+  non-picture drawings inside a DOCX paragraph, and unknown elements,
+  text-only field elements, bookmarks and non-picture frames in an
+  ODT, are carried in the model as raw fragments (named in a leading
+  comment) and spliced back on export, so an edit to their paragraph
+  no longer drops them; `check`'s `passthrough_lost` names only
+  pieces an edit actually dropped (name-only pieces — Word's own
+  bookmarks, one-word bookmarks, VML pictures, anchored picture
+  wrappers — still warn on any edit).
+- **`inquire test` grows up**: blocks are named in a CSS-shaped
+  selector language (kinds, styles, `#id`, `.class`, `"heading text"`,
+  compounds, the descendant combinator, comma groups) with a uniform
+  `in` scope (one heading's section). New assertions: `words`
+  (scoped or whole), `[[count]]`, `[[place]]` (page, starts-page,
+  recto/verso), `[[together]]` with `within`, the page-fill family
+  (`min-fill`, `last-page-fill`), `min-type`, `page-size`, `min-dpi`,
+  `toc`, `page-numbers`, `headings`, `leftovers`, `duplicates`,
+  `widows`/`orphans`, `table-headers`, `[[anchor]]` (order, word
+  distance, section length, page position, occurrence count, TOC
+  membership, accompanied-by, referenced, style, golden text) and
+  `[[class]]` house rules.
+
 - **Man pages, both ways** (a `man` format: `.1`, `.man`, `.roff`):
   a document converts to a groff `-man` page — sections, `.IP`/`.TP`
   lists, `.nf` code, tbl tables, footnotes gathered at the end, the

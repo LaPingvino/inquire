@@ -23,9 +23,19 @@ type pstate struct {
 	bm      string        // the paragraph's own bookmark
 	bmID    string
 	opaque  []string
-	content bool // something that does not map holds content (a chart, a text box)
-	nested  int  // the paragraphs read inside this one (an inline content control's)
-	sawText bool
+	carried []string // the pieces carried as opaque inlines (their labels)
+	// fldBuf is a field's runs before its result (begin, instruction,
+	// separate), kept while the field is read: an unknown field's are
+	// carried as one opaque inline; fldName is its label once known.
+	fldBuf   []*office.Node
+	fldName  string
+	fldWhole bool // the field has no separate: it is carried as one piece
+	// carriedBM are the bookmark ids whose start was carried (their
+	// end is carried too, under the same name).
+	carriedBM map[string]string
+	content   bool // something that does not map holds content (a chart, a text box)
+	nested    int  // the paragraphs read inside this one (an inline content control's)
+	sawText   bool
 
 	fldDepth  int
 	fldInstr  strings.Builder
@@ -77,6 +87,53 @@ func (ps *pstate) leaf(in model.Inline, marks []office.Mark) {
 
 func (ps *pstate) skip(what string) { ps.opaque = append(ps.opaque, what) }
 
+// fragPrefixes are the namespace prefixes a carried fragment is
+// written with (the source part's root declares them; a piece in a
+// namespace outside this table is named, not carried).
+var fragPrefixes = map[string]string{
+	W: "w", R: "r", WP: "wp", A: "a", PIC: "pic", MC: "mc",
+	office.NSMath: "m",
+	W10:           "w10", WPS: "wps",
+	"urn:schemas-microsoft-com:vml":                                       "v",
+	"urn:schemas-microsoft-com:office:office":                             "o",
+	"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup":   "wpg",
+	"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing": "wp14",
+	"http://schemas.microsoft.com/Office/2007/Bibliography":               "b",
+	"http://schemas.openxmlformats.org/drawingml/2006/chart":              "c",
+	"http://schemas.openxmlformats.org/drawingml/2006/diagram":            "dgm",
+	"http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing": "xdr",
+	"http://schemas.openxmlformats.org/presentationml/2006/main":          "p",
+	"http://schemas.openxmlformats.org/spreadsheetml/2006/main":           "x",
+}
+
+// carry keeps a piece of the source (a field's runs, a bookmark's
+// marks, a drawing) as an opaque inline at this place in the
+// paragraph: the piece is in the model, an export to this format
+// writes it back where it stood, and check names it if an edit drops
+// it. False when a piece uses a namespace with no prefix here: the
+// caller names it instead, as before.
+func (ps *pstate) carry(name string, marks []office.Mark, nodes ...*office.Node) bool {
+	var sb strings.Builder
+	for _, n := range nodes {
+		s, ok := office.WriteNode(n, fragPrefixes)
+		if !ok {
+			return false
+		}
+		sb.WriteString(s)
+	}
+	return ps.carryText(name, marks, sb.String())
+}
+
+// carryText is carry for a fragment already written (a field's open
+// tag, its close).
+func (ps *pstate) carryText(name string, marks []office.Mark, fragment string) bool {
+	ps.carried = append(ps.carried, office.PieceLabel(name))
+	in := model.Inline{Kind: model.RawInline, URL: "openxml", Text: office.PieceFragment(name, fragment)}
+	all := append(append([]office.Mark{}, marks...), ps.active...)
+	ps.runs = append(ps.runs, office.Run{Marks: all, Leaf: in})
+	return true
+}
+
 //nolint:gocyclo // one case an element
 func (ps *pstate) walk(n *office.Node, marks []office.Mark) {
 	for _, k := range n.Elements() {
@@ -123,12 +180,19 @@ func (ps *pstate) walk(n *office.Node, marks []office.Mark) {
 				ps.leaf(model.Inline{Kind: model.Field, Text: name}, marks)
 			} else if c := ps.r.citation(k.Get(W, "instr")); c != "" {
 				ps.leaf(model.Inline{Kind: model.Text, Text: c}, marks) // the citation, its result the style's
+			} else if url, _ := fieldTarget(k.Get(W, "instr")); url != "" && !hasLink(marks) && (url[0] != '#' || ps.r.isTarget(url[1:])) {
+				ps.skip("field:" + strings.TrimSpace(k.Get(W, "instr")))
+				ps.walk(k, append(marks, office.Mark{Kind: model.Link, URL: url, Key: fmt.Sprint("fld", k.Start)}))
+			} else if url, _ := fieldTarget(k.Get(W, "instr")); strings.HasPrefix(url, "#") && !ps.r.isTarget(url[1:]) {
+				ps.skip("field:" + strings.TrimSpace(k.Get(W, "instr"))) // a dead reference: its result as text
+				ps.walk(k, marks)
+			} else if end, ok := ps.carryFieldStart(k, marks); ok {
+				ps.walk(k, marks) // its result, as text between the field's marks
+				if end != "" {
+					ps.carryText("field:"+strings.TrimSpace(k.Get(W, "instr"))+" (end)", marks, end)
+				}
 			} else {
 				ps.skip("field:" + strings.TrimSpace(k.Get(W, "instr")))
-				if url, _ := fieldTarget(k.Get(W, "instr")); url != "" && !hasLink(marks) && (url[0] != '#' || ps.r.isTarget(url[1:])) {
-					ps.walk(k, append(marks, office.Mark{Kind: model.Link, URL: url, Key: fmt.Sprint("fld", k.Start)}))
-					continue
-				}
 				ps.walk(k, marks)
 			}
 		case "bookmarkStart":
@@ -234,6 +298,19 @@ func (ps *pstate) bookmarkStart(k *office.Node, marks []office.Mark) {
 		ps.active = append(ps.active, office.Mark{Kind: model.Span, Key: "b" + id, Attr: model.Attr{ID: name}})
 		return
 	}
+	// a bookmark InQuire cannot name (a descriptive name, with
+	// spaces: Djot cannot spell it as an id): carried as two opaque
+	// inlines, at its start and end. Word's own hidden ones (_GoBack,
+	// an unreferenced _Ref) are its machinery, not the document's,
+	// and a word of another alphabet stays a name here (a heading's
+	// own id is made from its text): both named, as before.
+	if strings.Contains(name, " ") && ps.carry("bookmark:"+name+" (start)", marks, k) {
+		if ps.carriedBM == nil {
+			ps.carriedBM = map[string]string{}
+		}
+		ps.carriedBM[id] = name
+		return
+	}
 	ps.skip("bookmark:" + name)
 }
 
@@ -246,6 +323,12 @@ func (ps *pstate) bookmarkEnd(k *office.Node) {
 		ps.r.data[name] = ps.fieldText.String()
 		ps.leaf(model.Inline{Kind: model.Field, Text: name}, ps.fieldMarks)
 	case id == ps.bmID:
+	case ps.carriedBM[id] != "":
+		name := ps.carriedBM[id]
+		delete(ps.carriedBM, id)
+		if !ps.carry("bookmark:"+name+" (end)", nil, k) {
+			ps.skip("bookmark:" + name + " (end)")
+		}
 	default:
 		ps.end("b" + id)
 	}
@@ -340,10 +423,11 @@ func (ps *pstate) run(k *office.Node, marks []office.Mark) {
 		case "commentReference":
 			ps.comment(c.Get(W, "id"), marks)
 		case "fldChar":
-			ps.fldChar(c.Get(W, "fldCharType"), marks)
+			ps.fldChar(k, c.Get(W, "fldCharType"), marks)
 		case "instrText":
 			if ps.fldDepth == 1 && !ps.fldResult {
 				ps.fldInstr.WriteString(c.InnerText())
+				ps.fldBuf = append(ps.fldBuf, k)
 			}
 		default:
 			ps.skip("w:" + c.Name.Local)
@@ -354,25 +438,35 @@ func (ps *pstate) run(k *office.Node, marks []office.Mark) {
 	}
 }
 
-func (ps *pstate) fldChar(typ string, marks []office.Mark) {
+func (ps *pstate) fldChar(k *office.Node, typ string, marks []office.Mark) {
 	switch typ {
 	case "begin":
 		ps.fldDepth++
 		if ps.fldDepth == 1 {
 			ps.fldInstr.Reset()
 			ps.fldResult, ps.fldKnown = false, ""
+			ps.fldBuf, ps.fldName, ps.fldWhole = []*office.Node{k}, "", false
 		}
 	case "separate":
 		if ps.fldDepth == 1 {
+			ps.fldBuf = append(ps.fldBuf, k)
 			ps.separate(marks)
 		}
 	case "end":
 		if ps.fldDepth == 1 && !ps.fldResult {
+			ps.fldBuf = append(ps.fldBuf, k)
+			ps.fldWhole = true // no result to keep as text: one piece, whole
 			ps.separate(marks)
 		}
 		if ps.fldDepth == 1 {
 			ps.end(fieldLinkKey)
 			ps.keepShown()
+			if ps.fldName != "" { // an unknown field's end, carried like its start
+				if !ps.carry(ps.fldName+" (end)", marks, k) {
+					ps.skip(ps.fldName + " (end)")
+				}
+				ps.fldName = ""
+			}
 		}
 		ps.fldDepth = max(ps.fldDepth-1, 0)
 	}
@@ -408,13 +502,65 @@ func (ps *pstate) separate(marks []office.Mark) {
 		ps.fldDepth = 0
 		ps.leaf(model.Inline{Kind: model.Field, Text: ps.fldKnown}, marks)
 		ps.fldDepth = 1
-	} else {
+	} else if url, _ := fieldTarget(instr); url != "" && !hasLink(marks) && (url[0] != '#' || ps.r.isTarget(url[1:])) {
+		// a field that points somewhere is the link it makes; its
+		// instruction is named, as before
 		ps.skip("field:" + instr)
-		if url, _ := fieldTarget(instr); url != "" && !hasLink(marks) && (url[0] != '#' || ps.r.isTarget(url[1:])) {
-			ps.active = append(ps.active, office.Mark{Kind: model.Link, URL: url, Key: fieldLinkKey})
+		ps.active = append(ps.active, office.Mark{Kind: model.Link, URL: url, Key: fieldLinkKey})
+	} else if url, _ := fieldTarget(instr); strings.HasPrefix(url, "#") && !ps.r.isTarget(url[1:]) {
+		// a reference to a bookmark that is not there: the field is
+		// dead, its result stands as text
+		ps.skip("field:" + instr)
+	} else if f := strings.Fields(instr); len(f) > 0 && (strings.EqualFold(f[0], "CITATION") || strings.EqualFold(f[0], "BIBLIOGRAPHY")) {
+		// a citation the bibliography cannot resolve: its result
+		// stands as text (a resolved one is the bibliography's own)
+		ps.skip("field:" + instr)
+	} else if ps.fldWhole {
+		if !ps.carry("field:"+instr, marks, ps.fldBuf...) {
+			ps.skip("field:" + instr)
+		}
+	} else {
+		// an unknown field: its runs before the result are carried as
+		// one opaque inline, its end at the field's end (fldChar)
+		if ps.carry("field:"+instr+" (start)", marks, ps.fldBuf...) {
+			ps.fldName = "field:" + instr
+		} else {
+			ps.skip("field:" + instr)
 		}
 	}
 	ps.fldResult = true
+}
+
+// carryFieldStart carries a simple field's open tag as an opaque
+// inline before its result, and returns its close tag (the caller
+// carries that after the result): the result stays text between the
+// field's two marks. An empty field is carried whole, and the close
+// is "". False when the field cannot be written back.
+func (ps *pstate) carryFieldStart(k *office.Node, marks []office.Mark) (string, bool) {
+	name := "field:" + strings.TrimSpace(k.Get(W, "instr"))
+	if len(k.Kids) == 0 {
+		return "", ps.carry(name, marks, k)
+	}
+	shallow := *k
+	shallow.Kids = nil
+	open, ok := office.WriteNode(&shallow, fragPrefixes)
+	if !ok || !strings.HasSuffix(open, "/>") {
+		return "", false
+	}
+	if !ps.carryText(name+" (start)", marks, strings.TrimSuffix(open, "/>")+">") {
+		return "", false
+	}
+	tag, _ := prefixedName(k)
+	return "</" + tag + ">", true
+}
+
+// prefixedName is an element's name as fragPrefixes writes it.
+func prefixedName(k *office.Node) (string, bool) {
+	p, ok := fragPrefixes[k.Name.Space]
+	if !ok {
+		return k.Name.Local, k.Name.Space == ""
+	}
+	return p + ":" + k.Name.Local, true
 }
 
 // fieldLinkKey marks the link a HYPERLINK or REF \h field's result is.
@@ -558,6 +704,11 @@ func (ps *pstate) drawing(d *office.Node, marks []office.Mark) {
 	}
 	in, ok := ps.r.pictureOf(d)
 	if !ok {
+		// a drawing that is no picture (a chart, a diagram): carried
+		// whole, where it stood
+		if ps.carry("w:drawing", marks, d) {
+			return
+		}
 		ps.skip("w:drawing")
 		ps.content = true
 		return

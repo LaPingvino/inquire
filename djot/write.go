@@ -203,8 +203,22 @@ func writeBlock(b *strings.Builder, bl *model.Block, indent, lead string) {
 				l = lead
 			}
 			var cells []string
-			for _, c := range row {
+			for ci, c := range row {
+				if bl.Covered(r, ci) { // a cell a span covers: > from the left, ^ from above
+					or, oc := bl.Origin(r, ci)
+					mark := "^"
+					if ci > 0 {
+						if lor, loc := bl.Origin(r, ci-1); lor == or && loc == oc {
+							mark = ">"
+						}
+					}
+					cells = append(cells, mark)
+					continue
+				}
 				t := writeLine(c)
+				if t == ">" || t == "^" { // a cell that says only that is not a span's
+					t = `\` + t
+				}
 				cells = append(cells, escapeCell(t))
 			}
 			line(l + "| " + strings.Join(cells, " | ") + " |")

@@ -548,6 +548,7 @@ func parseList(ls []line, i int) (*model.Block, int) {
 // first gives the alignment of a table without a header.
 func parseTable(rows []line) *model.Block {
 	b := &model.Block{Kind: model.Table}
+	var rawRows [][]string
 	for n, r := range rows {
 		t := strings.TrimSpace(r.text)
 		if n <= 1 && tableSepRE.MatchString(t) { // under the first row: a header; first: alignment alone
@@ -572,8 +573,62 @@ func parseTable(rows []line) *model.Block {
 			row = append(row, parseInlines(strings.Trim(c, " \t"))) // a no-break space is the cell's text
 		}
 		b.Rows = append(b.Rows, row)
+		rawRows = append(rawRows, splitCells(t))
 	}
+	spanMarkers(b, rawRows)
 	return b
+}
+
+// spanMarkers reads a pipe table's span markers: a cell that is only
+// ">" is covered by the cell to its left, one that is only "^" by the
+// cell above it; together they give each origin cell its span (a
+// rectangle: the widest and deepest its covered cells reach). A marker
+// with nothing to its left or above it is the text it says.
+func spanMarkers(b *model.Block, raw [][]string) {
+	type cell struct{ r, c int }
+	origin := map[cell]cell{}
+	marked := false
+	for r, row := range raw {
+		for c, s := range row {
+			o := cell{r, c}
+			switch strings.TrimSpace(s) {
+			case ">":
+				if c > 0 {
+					o, marked = origin[cell{r, c - 1}], true
+				}
+			case "^":
+				if r > 0 && c < len(raw[r-1]) {
+					o, marked = origin[cell{r - 1, c}], true
+				}
+			}
+			origin[cell{r, c}] = o
+		}
+	}
+	if !marked {
+		return
+	}
+	spans := make([][]model.CellSpan, len(b.Rows))
+	for r := range spans {
+		spans[r] = make([]model.CellSpan, len(b.Rows[r]))
+	}
+	for pos, o := range origin {
+		if pos == o {
+			continue
+		}
+		s := spans[o.r][o.c]
+		s.Cols = max(s.Cols, pos.c-o.c+1)
+		s.Rows = max(s.Rows, pos.r-o.r+1)
+		spans[o.r][o.c] = s
+		b.Rows[pos.r][pos.c] = []model.Inline{} // covered: no text of its own
+	}
+	for _, row := range spans {
+		for _, s := range row {
+			if s.Cols > 1 || s.Rows > 1 {
+				b.Spans = spans
+				return
+			}
+		}
+	}
 }
 
 // splitCells splits a table row at its unescaped pipes outside code.

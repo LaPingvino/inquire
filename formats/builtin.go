@@ -172,7 +172,7 @@ func writeText(b *bundle.Bundle, w io.Writer, opt Options) error {
 var lossyMan = []string{
 	"styles (a man page has none of its own: sections, paragraphs, lists, quotes and tables only)",
 	"pictures (their alt text is kept)",
-	"table cell styles and spans (the table is set with tbl)",
+	"table cell styles (the table is set with tbl; its spans are tbl's own)",
 	"footnote places (the notes are gathered at the end, under FOOTNOTES)",
 	"tracked changes (accepted) and comments",
 }

@@ -43,8 +43,8 @@ func (r *reader) indexBody(tops []*model.Block, entries []entry, body string, b 
 	}
 	for i, top := range tops {
 		e := entries[i]
-		ent := office.Entry{ID: top.ID(), Kind: top.Kind.String(), Slots: e.slots, Opaque: dedupe(e.opaque), Made: e.made, Body: body}
-		if len(ent.Opaque) > 0 {
+		ent := office.Entry{ID: top.ID(), Kind: top.Kind.String(), Slots: e.slots, Opaque: dedupe(e.opaque), Carried: dedupe(e.carried), Made: e.made, Body: body}
+		if len(ent.Opaque) > 0 || len(ent.Carried) > 0 {
 			ent.Source = office.Key(djot.WriteBlock(top))
 		}
 		if top.Kind != model.Raw {

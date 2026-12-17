@@ -264,6 +264,9 @@ func WriteFile(b *bundle.Bundle, path string, opt Options) error {
 	if err := f.Write(b, &buf, opt); err != nil {
 		return err
 	}
+	if opt.Warn != nil && !carriesSpans[f.Name] && docSpans(b) {
+		opt.Warn("table cell spans: " + f.Title + " has no spans (a spanned cell is written as its own, its covered cells empty)")
+	}
 	if strings.EqualFold(filepath.Ext(path), ".gz") { // .sla.gz: compressed as its extension says
 		var z bytes.Buffer
 		zw := gzip.NewWriter(&z)
@@ -285,6 +288,23 @@ func Convert(in, out string, opt Options) error {
 		return err
 	}
 	return WriteFile(b, out, opt)
+}
+
+// carriesSpans are the formats whose tables have cell spans of their
+// own (HTML and EPUB's XHTML, Word's gridSpan/vMerge, OpenDocument's
+// spanned cells, tbl's s and ^).
+var carriesSpans = map[string]bool{"html": true, "epub": true, "docx": true, "odt": true, "man": true, "pdf": true}
+
+// docSpans reports whether the document has a table with a spanned cell.
+func docSpans(b *bundle.Bundle) bool {
+	found := false
+	if b.Doc != nil {
+		model.Walk(b.Doc.Blocks, func(bl, _ *model.Block) bool {
+			found = found || bl.HasSpans()
+			return !found
+		})
+	}
+	return found
 }
 
 // handOut hands the bundle's assets/ files to opt.WriteAsset; when it

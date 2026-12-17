@@ -434,13 +434,33 @@ func (w *writer) row(tb *model.Block, r int, row [][]model.Inline, cols int, tr 
 		if c < len(row) {
 			cell = row[c]
 		}
+		if tb.Covered(r, c) {
+			if or, _ := tb.Origin(r, c); or == r {
+				continue // covered by a colspan to its left: no cell of its own
+			}
+			// covered by a rowspan from above: a vMerge cell, empty
+			fmt.Fprintf(&b, `<w:tc><w:tcPr><w:tcW w:w="%d" w:type="dxa"/><w:vMerge/></w:tcPr><w:p/></w:tc>`, w.colTwips(tb, cols, c))
+			continue
+		}
+		sp := tb.CellSpanAt(r, c)
 		b.WriteString("<w:tc>")
 		var p *office.Node
-		if c < len(tcs) {
+		if c < len(tcs) && !tb.HasSpans() {
 			b.WriteString(t.bytes(tcs[c].Child(W, "tcPr")))
 			p = tcs[c].Child(W, "p")
 		} else {
-			fmt.Fprintf(&b, `<w:tcPr><w:tcW w:w="%d" w:type="dxa"/></w:tcPr>`, w.colTwips(tb, cols, c))
+			wid := 0
+			for k := 0; k < sp.Cols && c+k < cols; k++ {
+				wid += w.colTwips(tb, cols, c+k)
+			}
+			fmt.Fprintf(&b, `<w:tcPr><w:tcW w:w="%d" w:type="dxa"/>`, wid)
+			if sp.Cols > 1 {
+				fmt.Fprintf(&b, `<w:gridSpan w:val="%d"/>`, sp.Cols)
+			}
+			if sp.Rows > 1 {
+				b.WriteString(`<w:vMerge w:val="restart"/>`)
+			}
+			b.WriteString(`</w:tcPr>`)
 		}
 		b.WriteString("<w:p>")
 		if p != nil {

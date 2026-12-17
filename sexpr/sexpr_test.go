@@ -16,7 +16,7 @@ import (
 func TestModelFields(t *testing.T) {
 	want := map[reflect.Type][]string{
 		reflect.TypeOf(model.Block{}): {"Kind", "Attr", "Level", "Inlines", "Children", "Ordered", "Start", "Marker",
-			"Number", "Loose", "Lang", "Text", "Rows", "Align", "Header", "Label", "AutoID", "Src"},
+			"Number", "Loose", "Lang", "Text", "Rows", "Align", "Header", "Spans", "Label", "AutoID", "Src"},
 		reflect.TypeOf(model.Inline{}): {"Kind", "Text", "Children", "Attr", "URL", "Title", "Subst"},
 		reflect.TypeOf(model.Attr{}):   {"Classes", "ID", "KV"},
 	}

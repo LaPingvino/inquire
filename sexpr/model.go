@@ -38,6 +38,16 @@ func init() {
 	}
 }
 
+// spansUsed reports whether any span in a row is a real span.
+func spansUsed(spans []model.CellSpan) bool {
+	for _, s := range spans {
+		if s.Cols > 1 || s.Rows > 1 {
+			return true
+		}
+	}
+	return false
+}
+
 // InlineName is an inline kind's name in the s-expression form.
 func InlineName(k model.InlineKind) string {
 	if int(k) < len(inlineNames) {
@@ -114,10 +124,19 @@ func Block(b *model.Block) Node {
 	}
 	n.Items = append(n.Items, Inlines(b.Inlines)...)
 	n.Items = append(n.Items, Blocks(b.Children)...)
-	for _, r := range b.Rows {
+	for ri, r := range b.Rows {
 		row := L(Sym("row"))
-		for _, c := range r {
-			row.Items = append(row.Items, L(append([]Node{Sym("cell")}, Inlines(c)...)...))
+		for ci, c := range r {
+			cell := []Node{Sym("cell")}
+			if s := b.CellSpanAt(ri, ci); s.Cols > 1 || s.Rows > 1 {
+				if s.Cols > 1 {
+					cell = append(cell, Kw("cols"), IntNode(int64(s.Cols)))
+				}
+				if s.Rows > 1 {
+					cell = append(cell, Kw("rows"), IntNode(int64(s.Rows)))
+				}
+			}
+			row.Items = append(row.Items, L(append(cell, Inlines(c)...)...))
 		}
 		n.Items = append(n.Items, row)
 	}
@@ -258,11 +277,30 @@ func ReadBlock(n Node) (*model.Block, error) {
 			b.Attr = a
 		case h == "row":
 			row := [][]model.Inline{}
+			var spans []model.CellSpan
 			for _, c := range it.Items[1:] {
 				if c.Head() != "cell" {
 					return nil, errAt(c, "a row holds (cell …), not %s", short(Flat(c)))
 				}
-				ins, err := ReadInlines(c.Items[1:])
+				items := c.Items[1:]
+				var sp model.CellSpan
+				for len(items) >= 2 && items[0].Kind == Keyword && (items[0].Text == "cols" || items[0].Text == "rows") {
+					v := items[1]
+					if v.Kind != Int {
+						return nil, errAt(v, ":cols and :rows are whole numbers, not %s", short(Flat(v)))
+					}
+					n, err := strconv.Atoi(v.Text)
+					if err != nil || n < 1 {
+						return nil, errAt(v, ":cols and :rows are whole numbers from 1")
+					}
+					if items[0].Text == "cols" {
+						sp.Cols = n
+					} else {
+						sp.Rows = n
+					}
+					items = items[2:]
+				}
+				ins, err := ReadInlines(items)
 				if err != nil {
 					return nil, err
 				}
@@ -270,8 +308,15 @@ func ReadBlock(n Node) (*model.Block, error) {
 					ins = []model.Inline{}
 				}
 				row = append(row, ins)
+				spans = append(spans, sp)
 			}
 			b.Rows = append(b.Rows, row)
+			if b.Spans != nil || spansUsed(spans) {
+				for len(b.Spans) < len(b.Rows)-1 {
+					b.Spans = append(b.Spans, nil)
+				}
+				b.Spans = append(b.Spans, spans)
+			}
 		case isBlockName(h):
 			c, err := ReadBlock(it)
 			if err != nil {

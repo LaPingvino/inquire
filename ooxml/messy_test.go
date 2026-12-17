@@ -1,6 +1,7 @@
 package ooxml
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/LaPingvino/inquire/internal/office"
@@ -66,12 +67,12 @@ func TestMessyImport(t *testing.T) {
 # Introduction {#p2}
 
 {#start align=justify space-after=6pt}
-[Split *runs* on page ]{font=Georgia size=12pt}{{page}}, dated 1 May 2026.
+[Split *runs* on page ]{font=Georgia size=12pt}{{page}}, dated §BT§<!--inquire:field:CREATEDATE \@ "d MMMM yyyy" (start)--><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> CREATEDATE \@ &#34;d MMMM yyyy&#34; </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>§BT§{=openxml}1 May 2026§BT§<!--inquire:field:CREATEDATE \@ "d MMMM yyyy" (end)--><w:r><w:fldChar w:fldCharType="end"/></w:r>§BT§{=openxml}.
 
 {=raw #p4 kind=w:p}
 
 {#p5}
-A chart:
+A chart: §BT§<!--inquire:w:drawing--><w:drawing><wp:inline><wp:extent cx="100" cy="100"/><wp:docPr id="7" name="Chart 1"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart r:id="rId99"/></a:graphicData></a:graphic></wp:inline></w:drawing>§BT§{=openxml}
 
 {=raw #p6 kind=w:sectPr}
 
@@ -90,6 +91,7 @@ Merged
 {#p10}
 The end.
 `
+	want = strings.ReplaceAll(want, "§BT§", "`")
 	if b.Content != want {
 		t.Errorf("content:\n%s\nwant:\n%s", b.Content, want)
 	}
@@ -97,7 +99,7 @@ The end.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if e := idx.ByID()["start"]; e == nil || len(e.Opaque) == 0 || e.Opaque[0] != `field:CREATEDATE \@ "d MMMM yyyy"` {
-		t.Errorf("opaque pieces of #start: %+v", e)
+	if e := idx.ByID()["start"]; e == nil || len(e.Carried) == 0 || e.Carried[0] != `field:CREATEDATE \@ "d MMMM yyyy" (start)` {
+		t.Errorf("carried pieces of #start: %+v", e)
 	}
 }

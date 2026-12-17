@@ -34,6 +34,9 @@ an error, `--ignore` drops it.
 | `raw_block` | warning | a raw block of another format |
 | `passthrough_missing` | warning | a passthrough block whose source is gone |
 | `passthrough_lost` | warning | passthrough content an edit drops |
+| `span_overrun` | warning | a table cell's span running past the table's edge |
+| `span_overlap` | warning | two table cells' spans covering the same cell |
+| `span_covered_text` | warning | a table cell a span covers, holding text of its own |
 | `passthrough_index` | warning | an unreadable passthrough index |
 | `tracked_changes` | info | tracked changes left open |
 | `shadowed_leading` | warning | a `leading` a `line-height` in the same style overrides |
@@ -369,6 +372,125 @@ fail-on = "warning"      # the least severity that fails: error (the default), w
 deny = ["cell_overflow", "svg_labels"]   # these fail whatever their severity
 allow = ["sparse_page"]                  # these never do
 ```
+
+### Naming blocks: selectors
+
+The assertions below name blocks in a small subset of CSS selectors,
+the same words everywhere. A block is named by what it is:
+
+- a **kind**: `para`, `heading`, `list`, `item`, `quote`, `code`,
+  `table`, `break`, `div`, `raw`, `footnote`, `pause`, `diagram` —
+  and `picture`, a block that holds a picture;
+- a **style's name** (`Title`, `Lead`): a block carrying it. A word
+  that is a kind names the kind; any other word names a style;
+- **`#id`**: the block with that id; **`.class`**: a block carrying
+  the class; **`"text"`**: a heading whose text is this;
+- **compounds**: `heading.chapter`, `.warning.reviewed`, `para#intro`
+  — all of them on one block;
+- **a space** (the descendant combinator): `div.chapter para` is a
+  paragraph inside a chapter div; `heading "Intro" para` the
+  paragraphs of the section the heading opens (a heading stands over
+  its section: everything up to the next heading of its level or
+  higher);
+- **a comma**: any of the group (`table, picture`).
+
+Nothing else: no pseudo-classes, no attribute selectors, no other
+combinators. A selector that does not parse, or a scope or anchor
+that does not resolve, fails the test — a spec error is never a
+silent pass.
+
+A **scope** narrows an assertion to one heading's section:
+`in = "#body"` (or `in = "\"Body\""`) — from that heading to the end
+of its section. Counts and words inside a scope count only its
+blocks; page fills only the pages it occupies. The scope key works
+on `words`, the page fills, and each `[[count]]`.
+
+### Counts, places, and the shape of the book
+
+```toml
+words = "900-1100"       # the document's words, as a range like pages
+in = "\"Body\""          # scope for words and the fills: this section only
+
+[[count]]                # how many blocks a selector matches
+match = "picture"
+count = "4-6"
+in = "#body"             # (optional) only in this section
+
+[[place]]                # where a block is laid out
+match = "\"Second chapter\""
+page = "3-5"             # a page or range, as a text's
+starts-page = true       # it is the first thing on its page
+side = "recto"           # its first page is a recto (or "verso")
+
+[[together]]             # two blocks on one page, or near
+a = "#fig"
+b = "\"First chapter\""
+within = 1               # pages apart at most (0, or unset: the same page)
+
+min-fill = 0.25          # every content page uses at least this much of its
+last-page-fill = 0.4     # text area; the second: the last page only. A page
+                         # left blank on purpose is exempt from both
+min-type = 7             # the smallest printed type in the document (pt)
+page-size = "a5"         # the trim size ("148x210mm" also reads)
+min-dpi = 300            # every picture's effective resolution, at least
+toc = true               # every contents entry's printed page is its heading's
+page-numbers = true      # no {{page}}/{{pages}} field left unfilled
+headings = true          # no skipped heading levels, no empty headings
+leftovers = true         # no TODO, Lorem ipsum, XXX or unfilled {{…}} anywhere
+duplicates = true        # no two identical body paragraphs
+table-headers = true     # a table split over pages repeats its header row
+widows = 2               # a paragraph over a break: at least this many lines
+orphans = 2              # at its start on the new page / its end on the old
+```
+
+### Anchors and classes
+
+A `[[anchor]]` table holds one block (its `match` must name exactly
+one) to a rule:
+
+```toml
+[[anchor]]
+match = "\"Second chapter\""
+before = "\"Appendix\""     # document order: before (or after) another block
+near = "\"First chapter\""  # word distance: at most this many words between
+words = 400
+section-words = "800-1200" # the word range of the section it opens
+position = "first"         # the first (or "last") thing on its page
+occurs = 3                 # its id or text occurs exactly this often
+in-toc = true              # it is (or, false, is not) in the contents
+with = "picture"           # its section (or, with-in = "page", its page)
+with-in = "section"        # holds a block the selector matches
+referenced = true          # a link points at its id (false: none does)
+style = "Chapter"          # the style it carries
+text = "All rights reserved."  # its exact text (the golden clause)
+
+[[class]]                  # a house rule over a class: every block with
+has = "warning"            # this class…
+also = "reviewed"          # …also carries this class (or: style = "Warning",
+                           # the style it carries; never = "Draft", a style
+                           # it never carries)
+```
+
+A class's presence count is a `[[count]]` with a `.class` selector.
+`check` itself warns on an unknown *style* (`unknown_style`); marker
+classes carry no such registry, so class discipline lives here.
+
+### Could come next
+
+Not yet assertions, and what each would need:
+
+- **cross-reference accuracy** (a "see page X" prints its target's
+  page): fields have no page-reference kind — cross-references are
+  links whose printed form is text. Needs a pageref field whose
+  printed value the render records per target.
+- **footnote placement** (a note on its call's page): note lines are
+  laid out apart and cannot be tied reliably to their call's page
+  from the render's result.
+- **consecutive hyphenated lines**: the render's lines carry no
+  hyphenation flag.
+- **fonts** (only declared fonts; all embedded): the render reports
+  neither a checkable font list nor the PDF's embedding status —
+  needs a PDF font audit.
 
 Without a file, the defaults run: no empty pages, the text inside the
 margins, no check errors. Strings are matched on the text drawn on the

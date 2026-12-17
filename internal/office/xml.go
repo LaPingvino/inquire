@@ -215,6 +215,68 @@ func WellFormed(data []byte) error {
 	}
 }
 
+// WriteNode writes n back as XML, naming namespaces by prefixes
+// (namespace URL → prefix; the XML namespace is xml:). It is how a
+// piece of a source part that the model carries as an opaque inline
+// (docs/DESIGN.md §7) is kept: compact, on one line. ok is false when
+// a namespace in n has no prefix — the piece is then not carried, only
+// named, as before.
+func WriteNode(n *Node, prefixes map[string]string) (string, bool) {
+	var sb strings.Builder
+	ok := writeNode(&sb, n, prefixes)
+	return sb.String(), ok
+}
+
+func writeNode(sb *strings.Builder, n *Node, prefixes map[string]string) bool {
+	if n.IsText() {
+		sb.WriteString(Esc(n.Text))
+		return true
+	}
+	name, ok := prefixed(n.Name, prefixes)
+	if !ok {
+		return false
+	}
+	sb.WriteString("<" + name)
+	for _, a := range n.Attr {
+		if a.Name.Space == "xmlns" || a.Name.Local == "xmlns" && a.Name.Space == "" {
+			continue // the part's own declarations: the writer's root names them
+		}
+		an, ok := prefixed(a.Name, prefixes)
+		if !ok {
+			return false
+		}
+		sb.WriteString(" " + an + `="` + Attr(a.Value) + `"`)
+	}
+	if len(n.Kids) == 0 {
+		sb.WriteString("/>")
+		return true
+	}
+	sb.WriteString(">")
+	for _, k := range n.Kids {
+		if !writeNode(sb, k, prefixes) {
+			return false
+		}
+	}
+	sb.WriteString("</" + name + ">")
+	return true
+}
+
+// prefixed is a name with its namespace's prefix ("" namespace: the
+// name as it is).
+func prefixed(name xml.Name, prefixes map[string]string) (string, bool) {
+	switch name.Space {
+	case "":
+		return name.Local, true
+	case "http://www.w3.org/XML/1998/namespace":
+		return "xml:" + name.Local, true
+	}
+	p, ok := prefixes[name.Space]
+	if !ok {
+		return "", false
+	}
+	return p + ":" + name.Local, true
+}
+
 // Splice is n's bytes with some of the elements under it replaced
 // (ranges must not overlap).
 func Splice(src []byte, n *Node, repl map[*Node]string) string {

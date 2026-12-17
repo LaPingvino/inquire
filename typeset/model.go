@@ -52,6 +52,9 @@ type Block struct {
 	Marks []string
 	Text  string
 	Rows  [][][]Span
+	// CellSpans is a Table's cells' spans, parallel to Rows (nil:
+	// none); a covered cell's place is skipped when the table prints.
+	CellSpans [][]CellSpan
 	// Headless: a table whose first row is no header
 	Headless bool
 	// TableLook is a Table's look (its table style's): nil, the PDF's own
@@ -97,6 +100,47 @@ type Block struct {
 // header row on Fill, and its columns Cols wide: a width in points, a
 // share of the text's width (Pct, 0–1), a share of what is left after
 // those (Share, a weight), or (all 0) as wide as their text needs.
+// CellSpan is a table cell's span: how many columns (Cols) and rows
+// (Rows) the cell at its origin covers; the zero value is 1×1. Cols is
+// laid out (the cell is set across its columns); Rows is kept as the
+// document's intention and printed as one row's height (a row does
+// not break, and a span over rows that part across pages could not be
+// kept whole).
+type CellSpan struct {
+	Cols, Rows int
+}
+
+// SpanAt is the span of the cell at row r, column c (1×1 by default).
+func (b *Block) SpanAt(r, c int) CellSpan {
+	s := CellSpan{1, 1}
+	if r < len(b.CellSpans) && c < len(b.CellSpans[r]) {
+		if b.CellSpans[r][c].Cols > 0 {
+			s.Cols = b.CellSpans[r][c].Cols
+		}
+		if b.CellSpans[r][c].Rows > 0 {
+			s.Rows = b.CellSpans[r][c].Rows
+		}
+	}
+	return s
+}
+
+// CoveredAt reports whether the cell at row r, column c is covered by
+// another cell's span.
+func (b *Block) CoveredAt(r, c int) bool {
+	for or := 0; or <= r && or < len(b.CellSpans); or++ {
+		for oc := 0; oc <= c && oc < len(b.CellSpans[or]); oc++ {
+			if or == r && oc == c {
+				continue
+			}
+			s := b.SpanAt(or, oc)
+			if r < or+s.Rows && c < oc+s.Cols {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 type TableLook struct {
 	Cell        *Look
 	HeaderPlain bool

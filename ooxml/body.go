@@ -27,6 +27,7 @@ type item struct {
 	num     numFormat // its level's look
 	bm      string    // the element's own bookmark: its id
 	opaque  []string
+	carried []string // the pieces it carries as opaque inlines
 	slot    int
 	frames  []item // the frames a paragraph anchors: blocks before its own
 	// indented: a plain paragraph indented from the left, which after a
@@ -36,10 +37,11 @@ type item struct {
 
 // entry is a top-level block read and the body elements it came from.
 type entry struct {
-	block  *model.Block
-	slots  []int
-	opaque []string
-	made   bool // its id was made up (p12)
+	block   *model.Block
+	slots   []int
+	opaque  []string
+	carried []string
+	made    bool // its id was made up (p12)
 }
 
 // body elements that are not blocks: they stay with the element after
@@ -376,7 +378,7 @@ func (r *reader) paragraph(e *office.Node) item {
 	ins := ps.inlines()
 	if len(ins) == 0 {
 		if pPr.Path(W, "pBdr", "bottom") != nil && !ps.content {
-			return item{kind: "break", block: &model.Block{Kind: model.Break}, bm: ps.bm, opaque: ps.opaque}
+			return item{kind: "break", block: &model.Block{Kind: model.Break}, bm: ps.bm, opaque: ps.opaque, carried: ps.carried}
 		}
 		it := rawItem(e)
 		if pPr.Child(W, "sectPr") != nil {
@@ -387,7 +389,7 @@ func (r *reader) paragraph(e *office.Node) item {
 		}
 		return it
 	}
-	it := item{block: &model.Block{Kind: model.Para, Inlines: ins}, bm: ps.bm, opaque: ps.opaque}
+	it := item{block: &model.Block{Kind: model.Para, Inlines: ins}, bm: ps.bm, opaque: ps.opaque, carried: ps.carried}
 	numID, lvl := r.numPr(pPr, sid)
 	switch {
 	case r.isNumberedHeading(numID, lvl, sid):
@@ -450,13 +452,27 @@ func (r *reader) table(e *office.Node) (item, bool) {
 	if s := office.StyleName(e.Path(W, "tblPr", "tblStyle").Get(W, "val")); s != "" && s != "Table" && s != "TableGrid" {
 		tb.Attr.Classes = []string{s}
 	}
-	var opaque []string
+	var opaque, carried []string
 	bm := ""
+	marked := false // the header row is marked in the source (w:tblHeader)
+	// spans are the table's cell spans as read (gridSpan, and a vMerge
+	// restart with the continues under it), vm the cells a vMerge
+	// continues (they hold nothing)
+	var spans [][]model.CellSpan
+	var vm [][]bool
+	type restart struct{ r, c, cols int }
+	var restarts []restart
 	for ri, tr := range e.Children(W, "tr") {
 		if ri == 0 && tr.Path(W, "trPr", "tblHeader") != nil {
 			tb.Header = true
+			marked = true
 		}
 		var row [][]model.Inline
+		var vmRow []bool
+		place := func(in []model.Inline, cont bool) {
+			row = append(row, in)
+			vmRow = append(vmRow, cont)
+		}
 		for ci, tc := range tr.Elements() {
 			if tc.Is(W, "trPr") || tc.Is(W, "tblPrEx") || tc.Name.Space == W && minor[tc.Name.Local] {
 				continue
@@ -469,13 +485,91 @@ func (r *reader) table(e *office.Node) (item, bool) {
 				bm = ps.bm
 			}
 			opaque = append(opaque, ps.opaque...)
-			row = append(row, ps.inlines())
-			r.cellAlign(tb, len(row)-1, tc)
+			carried = append(carried, ps.carried...)
+			pr := tc.Child(W, "tcPr")
+			gs := 1
+			if pr != nil {
+				gs = max(atoiW(pr.Child(W, "gridSpan").Get(W, "val")), 1)
+			}
+			col := len(row)
+			switch merge := pr.Child(W, "vMerge"); {
+			case merge != nil && merge.Get(W, "val") != "restart":
+				place(nil, true) // a vMerge continued: the cell above stands for it
+				for k := 1; k < gs; k++ {
+					place(nil, true)
+				}
+			default:
+				if merge != nil {
+					restarts = append(restarts, restart{ri, col, gs})
+				}
+				place(ps.inlines(), false)
+				r.cellAlign(tb, len(row)-1, tc)
+				for k := 1; k < gs; k++ {
+					place(nil, false)
+				}
+				if gs > 1 {
+					for len(spans) <= ri {
+						spans = append(spans, nil)
+					}
+					for len(spans[ri]) <= col {
+						spans[ri] = append(spans[ri], model.CellSpan{})
+					}
+					spans[ri][col].Cols = gs
+				}
+			}
 		}
 		tb.Rows = append(tb.Rows, row)
+		vm = append(vm, vmRow)
+	}
+	for _, rs := range restarts { // a restart's rows: the continues under it
+		n := 1
+		for r := rs.r + 1; r < len(vm) && rs.c < len(vm[r]) && vm[r][rs.c]; r++ {
+			n++
+		}
+		if n > 1 {
+			for len(spans) <= rs.r {
+				spans = append(spans, nil)
+			}
+			for len(spans[rs.r]) <= rs.c {
+				spans[rs.r] = append(spans[rs.r], model.CellSpan{})
+			}
+			spans[rs.r][rs.c].Rows = n
+		}
+	}
+	for _, row := range spans {
+		for _, s := range row {
+			if s.Cols > 1 || s.Rows > 1 {
+				tb.Spans = spans
+			}
+		}
 	}
 	if len(tb.Rows) == 0 {
 		return item{}, false
+	}
+	if tb.HasSpans() {
+		// a spanned table is a simple table only when its header row
+		// is marked in the source (a pipe table has one; a merged
+		// table without one is a layout grid, read as one), its rows
+		// all fill the grid (a row that does not is a grid's, whose
+		// cells are placed by the grid's own reading), and its style
+		// is not the file's own Table Grid (its borders are a grid's,
+		// as gridTable reads them)
+		if !marked {
+			return item{}, false
+		}
+		cols := len(e.Path(W, "tblGrid").Children(W, "gridCol"))
+		if cols == 0 {
+			cols = len(tb.Rows[0])
+		}
+		for _, row := range tb.Rows {
+			if len(row) != cols {
+				return item{}, false
+			}
+		}
+		if e.Path(W, "tblPr", "tblStyle").Get(W, "val") == "TableGrid" &&
+			r.styles["TableGrid"] != nil && r.styles["TableGrid"].typ == "table" {
+			return item{}, false
+		}
 	}
 	if !tb.Header {
 		tb.Header = true // djot tables have a header row
@@ -485,7 +579,7 @@ func (r *reader) table(e *office.Node) (item, bool) {
 	if cols := tableColumns(e); cols != "" {
 		tb.Attr.Set("columns", cols)
 	}
-	return item{kind: "table", block: tb, bm: bm, opaque: opaque}, true
+	return item{kind: "table", block: tb, bm: bm, opaque: opaque, carried: carried}, true
 }
 
 // tableKeeps reads a table's keeps as Word keeps a table: every row
@@ -564,9 +658,8 @@ func (r *reader) cell(tc *office.Node) (*pstate, bool) {
 	if !tc.Is(W, "tc") {
 		return nil, false
 	}
-	if pr := tc.Child(W, "tcPr"); pr != nil && (pr.Child(W, "gridSpan") != nil || pr.Child(W, "vMerge") != nil ||
-		pr.Child(W, "hMerge") != nil || getShd(pr) != nil) {
-		return nil, false // merged or shaded: a grid's cell
+	if pr := tc.Child(W, "tcPr"); pr != nil && (pr.Child(W, "hMerge") != nil || getShd(pr) != nil) {
+		return nil, false // merged the old way or shaded: a grid's cell (gridSpan and vMerge are a simple table's spans)
 	}
 	var ps []*office.Node
 	for _, k := range tc.Elements() {
@@ -687,6 +780,7 @@ func (r *reader) top(items []item) *model.Block {
 	for _, it := range items {
 		e.slots = append(e.slots, it.slot)
 		e.opaque = append(e.opaque, it.opaque...)
+		e.carried = append(e.carried, it.carried...)
 	}
 	switch items[0].kind {
 	case "li":

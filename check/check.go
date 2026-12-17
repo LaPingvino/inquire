@@ -192,6 +192,7 @@ func Run(b *bundle.Bundle) []Problem {
 		}
 	}
 	ps = append(ps, layoutFields(b)...)
+	ps = append(ps, spanProblems(b)...)
 	ps = append(ps, passthroughLoss(b)...)
 	ps = append(ps, layerTraps(b)...)
 	ps = append(ps, LayerKeys(b)...)
@@ -282,6 +283,20 @@ func passthroughLoss(b *bundle.Bundle) []Problem {
 	}
 	var ps []Problem
 	for _, e := range idx.Blocks {
+		if len(e.Carried) > 0 {
+			// a carried piece survives an edit; only a piece an edit
+			// dropped is lost, and it is named
+			t, err := edit.Resolve(b.Doc, "#"+e.ID)
+			if err == nil && t.Block == t.Top {
+				present := carriedPieces(t.Block)
+				for _, name := range e.Carried {
+					if !present[name] {
+						ps = append(ps, Problem{Severity: Warning, Code: "passthrough_lost", Address: "#" + e.ID,
+							Message: "edited; on export it loses the carried piece " + name + " (an opaque inline an edit dropped)"})
+					}
+				}
+			}
+		}
 		if e.Source == "" || len(e.Opaque) == 0 {
 			continue
 		}
@@ -293,6 +308,33 @@ func passthroughLoss(b *bundle.Bundle) []Problem {
 			Message: "edited; on export it loses what InQuire could not map in it: " + strings.Join(e.Opaque, ", ")})
 	}
 	return ps
+}
+
+// carriedPieces are the labels of the opaque inlines a block holds
+// (in its paragraphs and its tables' cells).
+func carriedPieces(b *model.Block) map[string]bool {
+	out := map[string]bool{}
+	var scan func(ins []model.Inline)
+	scan = func(ins []model.Inline) {
+		for _, in := range ins {
+			if in.Kind == model.RawInline {
+				if name := office.PieceName(in.Text); name != "" {
+					out[name] = true
+				}
+			}
+			scan(in.Children)
+		}
+	}
+	model.Walk([]*model.Block{b}, func(bl, _ *model.Block) bool {
+		scan(bl.Inlines)
+		for _, row := range bl.Rows {
+			for _, cell := range row {
+				scan(cell)
+			}
+		}
+		return true
+	})
+	return out
 }
 
 // shadowedLeading warns of the paragraph styles whose leading does

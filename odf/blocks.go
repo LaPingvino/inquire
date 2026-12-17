@@ -706,12 +706,27 @@ func (w *writer) row(tb *model.Block, r int, row [][]model.Inline, cols int, ori
 		if c < len(row) {
 			cell = row[c]
 		}
+		if tb.Covered(r, c) {
+			if or, _ := tb.Origin(r, c); or == r {
+				continue // covered by a span to its left: no cell of its own
+			}
+			s.WriteString("<table:covered-table-cell/>")
+			continue
+		}
+		sp := tb.CellSpanAt(r, c)
 		var p *office.Node
-		if c < len(cells) {
+		if c < len(cells) && !tb.HasSpans() {
 			s.WriteString(t.startTag(cells[c]))
 			p = cells[c].Child(Text, "p")
 		} else {
-			s.WriteString(`<table:table-cell table:style-name="` + w.cellStyle(tb) + `" office:value-type="string">`)
+			tag := `<table:table-cell table:style-name="` + w.cellStyle(tb) + `" office:value-type="string"`
+			if sp.Cols > 1 {
+				tag += fmt.Sprintf(` table:number-columns-spanned="%d"`, sp.Cols)
+			}
+			if sp.Rows > 1 {
+				tag += fmt.Sprintf(` table:number-rows-spanned="%d"`, sp.Rows)
+			}
+			s.WriteString(tag + ">")
 		}
 		if p != nil {
 			s.WriteString(t.startTag(p))

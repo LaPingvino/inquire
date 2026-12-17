@@ -264,6 +264,14 @@ type Block struct {
 	Rows   [][][]Inline // a table's cells, the first row the header
 	Align  []string     // a table's column alignment: "", "left", "center", "right"
 	Header bool         // the table has a header row
+	// Spans is a table's cells' spans, parallel to Rows: the span of
+	// the cell at the span's origin (how many columns and rows it
+	// covers); a cell a span covers holds no text of its own. Nil when
+	// no cell spans, and a zero CellSpan is an ordinary 1×1 cell, so a
+	// document without spans is exactly as it was. Formats that have
+	// no spans write the origin's text once and the covered cells
+	// empty, and say so.
+	Spans [][]CellSpan
 
 	Label string // a footnote's label
 
@@ -272,6 +280,75 @@ type Block struct {
 	// Src is where the block (with its attribute lines) is in the
 	// source; TopLevel blocks only (nested ones have a zero Range).
 	Src Range
+}
+
+// CellSpan is a table cell's span: how many columns (Cols) and rows
+// (Rows) the cell at its origin covers. The zero value is an ordinary
+// cell, covering one column and one row.
+type CellSpan struct {
+	Cols, Rows int
+}
+
+// CellSpanAt is the span of the cell at row r, column c of a table:
+// its CellSpan with a zero dimension read as one.
+func (b *Block) CellSpanAt(r, c int) CellSpan {
+	s := CellSpan{1, 1}
+	if r < len(b.Spans) && c < len(b.Spans[r]) {
+		if b.Spans[r][c].Cols > 0 {
+			s.Cols = b.Spans[r][c].Cols
+		}
+		if b.Spans[r][c].Rows > 0 {
+			s.Rows = b.Spans[r][c].Rows
+		}
+	}
+	return s
+}
+
+// Covered reports whether the cell at row r, column c of a table is
+// covered by a span whose origin is another cell.
+func (b *Block) Covered(r, c int) bool {
+	for or := 0; or <= r && or < len(b.Spans); or++ {
+		for oc := 0; oc <= c && oc < len(b.Spans[or]); oc++ {
+			if or == r && oc == c {
+				continue
+			}
+			s := b.CellSpanAt(or, oc)
+			if r < or+s.Rows && c < oc+s.Cols {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// Origin is the origin cell of the cell at row r, column c: itself,
+// unless a span covers it, when the span's origin (the nearest origin
+// up and to the left whose span reaches it).
+func (b *Block) Origin(r, c int) (int, int) {
+	for or := r; or >= 0; or-- {
+		for oc := c; oc >= 0; oc-- {
+			if or == r && oc == c {
+				continue
+			}
+			s := b.CellSpanAt(or, oc)
+			if (s.Cols > 1 || s.Rows > 1) && r < or+s.Rows && c < oc+s.Cols {
+				return or, oc
+			}
+		}
+	}
+	return r, c
+}
+
+// HasSpans reports whether any cell of a table spans.
+func (b *Block) HasSpans() bool {
+	for _, row := range b.Spans {
+		for _, s := range row {
+			if s.Cols > 1 || s.Rows > 1 {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // ID is the block's id: its own, else its automatic one.
@@ -458,6 +535,12 @@ func CloneBlocks(bs []*Block) []*Block {
 			}
 		}
 		c.Align = append([]string(nil), b.Align...)
+		if b.Spans != nil {
+			c.Spans = make([][]CellSpan, len(b.Spans))
+			for r, row := range b.Spans {
+				c.Spans[r] = append([]CellSpan(nil), row...)
+			}
+		}
 		out[i] = &c
 	}
 	return out

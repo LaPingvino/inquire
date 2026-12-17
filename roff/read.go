@@ -350,9 +350,11 @@ func (p *parser) parse(src string) {
 func (p *parser) tbl(lines []string, i int) int {
 	var align []string
 	var rows [][][]model.Inline
+	var rowFmts [][]string
 	header := false
 	data := false
 	var format []string
+	var curFmt []string
 	for i++; i < len(lines); i++ {
 		l := lines[i]
 		if n, _ := macroLine(l); n == "TE" {
@@ -367,6 +369,7 @@ func (p *parser) tbl(lines []string, i int) int {
 					spec = spec[at+1:]
 				}
 				for _, f := range strings.Fields(strings.TrimSuffix(strings.TrimSpace(spec), ".")) {
+					curFmt = append(curFmt, f)
 					switch f[0] {
 					case 'c', 'C':
 						align = append(align, "center")
@@ -379,6 +382,17 @@ func (p *parser) tbl(lines []string, i int) int {
 			}
 			continue
 		}
+		if n, _ := macroLine(l); n == "T&" { // a format change for the rows after it
+			var nf []string
+			for i++; i < len(lines); i++ {
+				nf = append(nf, strings.TrimSpace(lines[i]))
+				if strings.HasSuffix(strings.TrimSpace(lines[i]), ".") {
+					break
+				}
+			}
+			curFmt = strings.Fields(strings.TrimSuffix(strings.Join(nf, " "), "."))
+			continue
+		}
 		if strings.TrimSpace(l) == "_" || strings.TrimSpace(l) == "=" {
 			if len(rows) == 1 {
 				header = true
@@ -388,10 +402,64 @@ func (p *parser) tbl(lines []string, i int) int {
 		row, adv := tblRow(lines, i)
 		i = adv
 		rows = append(rows, row)
+		rowFmts = append(rowFmts, curFmt)
 	}
 	bl := &model.Block{Kind: model.Table, Rows: rows, Align: align, Header: header}
+	tblSpans(bl, rowFmts)
 	p.add(bl)
 	return i
+}
+
+// tblSpans reads a tbl table's spans from its rows' format lines: an
+// s column is covered by the cell to its left, a ^ column by the cell
+// above it; together they give each origin cell its span.
+func tblSpans(bl *model.Block, rowFmts [][]string) {
+	type cell struct{ r, c int }
+	origin := map[cell]cell{}
+	marked := false
+	for r, row := range bl.Rows {
+		for c := range row {
+			o := cell{r, c}
+			if r < len(rowFmts) && c < len(rowFmts[r]) {
+				switch rowFmts[r][c] {
+				case "s", "S":
+					if c > 0 {
+						o, marked = origin[cell{r, c - 1}], true
+					}
+				case "^":
+					if r > 0 && c < len(bl.Rows[r-1]) {
+						o, marked = origin[cell{r - 1, c}], true
+					}
+				}
+			}
+			origin[cell{r, c}] = o
+		}
+	}
+	if !marked {
+		return
+	}
+	spans := make([][]model.CellSpan, len(bl.Rows))
+	for r := range spans {
+		spans[r] = make([]model.CellSpan, len(bl.Rows[r]))
+	}
+	for pos, o := range origin {
+		if pos == o {
+			continue
+		}
+		s := spans[o.r][o.c]
+		s.Cols = max(s.Cols, pos.c-o.c+1)
+		s.Rows = max(s.Rows, pos.r-o.r+1)
+		spans[o.r][o.c] = s
+		bl.Rows[pos.r][pos.c] = []model.Inline{}
+	}
+	for _, row := range spans {
+		for _, s := range row {
+			if s.Cols > 1 || s.Rows > 1 {
+				bl.Spans = spans
+				return
+			}
+		}
+	}
 }
 
 // tblRow reads one row (cells by tabs, a T{ … T} cell over lines).

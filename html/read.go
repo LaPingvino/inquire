@@ -1014,29 +1014,70 @@ func (im *Importer) table(n *xhtml.Node) *model.Block {
 	t := &model.Block{Kind: model.Table, Attr: im.attrOf(n, false)}
 	rows, heads, rowIDs := tableRows(n)
 	width := 0
+	// covered[c] is how many rows, counting the one being read, the
+	// column c is still covered in by a rowspan from above.
+	var covered []int
+	var spans [][]model.CellSpan
+	spanAt := func(r, c int, sp model.CellSpan) {
+		for len(spans) <= r {
+			spans = append(spans, nil)
+		}
+		for len(spans[r]) <= c {
+			spans[r] = append(spans[r], model.CellSpan{})
+		}
+		spans[r][c] = sp
+	}
 	for i, r := range rows {
 		var row [][]model.Inline
 		allTH := true
 		ids := rowIDs[r]
-		for c := r.FirstChild; c != nil; c = c.NextSibling {
-			if c.Type != xhtml.ElementNode || c.DataAtom != atom.Td && c.DataAtom != atom.Th {
+		ri := len(t.Rows) // the row's index, if it is kept
+		c := 0
+		place := func(cell []model.Inline) {
+			row = append(row, cell)
+			c++
+		}
+		skipCovered := func() {
+			for c < len(covered) && covered[c] > 0 {
+				place(nil) // a cell a rowspan from above covers: empty
+			}
+		}
+		for cell := r.FirstChild; cell != nil; cell = cell.NextSibling {
+			if cell.Type != xhtml.ElementNode || cell.DataAtom != atom.Td && cell.DataAtom != atom.Th {
 				continue
 			}
-			if c.DataAtom == atom.Td {
+			if cell.DataAtom == atom.Td {
 				allTH = false
 			}
-			cell := im.inlineRun(children(c))
-			if id := attr(c, "id"); id != "" {
+			skipCovered()
+			col := c
+			in := im.inlineRun(children(cell))
+			if id := attr(cell, "id"); id != "" {
 				ids = append(ids, id)
 			}
 			for j := len(ids) - 1; j >= 0; j-- {
-				cell = []model.Inline{{Kind: model.Span, Attr: model.Attr{ID: im.giveID(ids[j])}, Children: cell}}
+				in = []model.Inline{{Kind: model.Span, Attr: model.Attr{ID: im.giveID(ids[j])}, Children: in}}
 			}
 			ids = nil
-			row = append(row, cell)
+			place(in)
+			cs, rs := atoi(attr(cell, "colspan")), atoi(attr(cell, "rowspan"))
+			if cs > 1 || rs > 1 {
+				spanAt(ri, col, model.CellSpan{Cols: cs, Rows: rs})
+				for len(covered) < col+max(cs, 1) {
+					covered = append(covered, 0)
+				}
+				for k := 0; k+1 < cs; k++ {
+					place(nil) // the cells its colspan covers
+				}
+				if rs > 1 {
+					for k := 0; k < cs; k++ {
+						covered[col+k] = rs
+					}
+				}
+			}
 			if i == 0 || len(t.Align) < len(row) {
-				al := attr(c, "align")
-				if m := regexp.MustCompile(`text-align:\s*(\w+)`).FindStringSubmatch(attr(c, "style")); m != nil {
+				al := attr(cell, "align")
+				if m := regexp.MustCompile(`text-align:\s*(\w+)`).FindStringSubmatch(attr(cell, "style")); m != nil {
 					al = m[1]
 				}
 				if al != "left" && al != "right" && al != "center" {
@@ -1045,6 +1086,12 @@ func (im *Importer) table(n *xhtml.Node) *model.Block {
 				if len(t.Align) < len(row) {
 					t.Align = append(t.Align, al)
 				}
+			}
+		}
+		skipCovered()
+		for k := range covered {
+			if covered[k] > 0 {
+				covered[k]--
 			}
 		}
 		if len(row) == 0 {
@@ -1067,7 +1114,21 @@ func (im *Importer) table(n *xhtml.Node) *model.Block {
 	for len(t.Align) < width {
 		t.Align = append(t.Align, "")
 	}
+	for _, row := range spans {
+		for _, s := range row {
+			if s.Cols > 1 || s.Rows > 1 {
+				t.Spans = spans
+				return t
+			}
+		}
+	}
 	return t
+}
+
+// atoi is an attribute's number (0 when it is none).
+func atoi(s string) int {
+	n, _ := strconv.Atoi(s)
+	return n
 }
 
 // tableRows are a table's rows, whether each is a header row, and the

@@ -8,6 +8,8 @@ package spec
 
 import (
 	"fmt"
+
+	"github.com/LaPingvino/inquire/model"
 	"slices"
 	"strconv"
 	"strings"
@@ -40,6 +42,48 @@ type Spec struct {
 	Check Check `toml:"check,omitempty"`
 	// Diagram tests diagram blocks as laid out (diagram.go)
 	Diagram []Diagram `toml:"diagram,omitempty"`
+	// Words is the document's word count as a range ("900-1100",
+	// "1000-", "-5000"); In scopes it (and the page fills) to one
+	// heading's section, named by a selector ("#body", `"Body"`)
+	Words string `toml:"words,omitempty"`
+	In    string `toml:"in,omitempty"`
+	// Count counts the blocks a selector matches
+	Count []Count `toml:"count,omitempty"`
+	// Place asks where a block is laid out
+	Place []Place `toml:"place,omitempty"`
+	// Together asks that two blocks are on one page, or near
+	Together []Together `toml:"together,omitempty"`
+	// Anchor is a rule about one block
+	Anchor []Anchor `toml:"anchor,omitempty"`
+	// Class is a house rule over a class
+	Class []ClassRule `toml:"class,omitempty"`
+	// MinFill is the least of its text area a page may use (0-1);
+	// LastPageFill the same of the last page only; a page left blank
+	// on purpose is exempt from both
+	MinFill      float64 `toml:"min-fill,omitempty"`
+	LastPageFill float64 `toml:"last-page-fill,omitempty"`
+	// MinType is the smallest printed type size in the document (pt)
+	MinType float64 `toml:"min-type,omitempty"`
+	// PageSize pins the trim size ("a5", "148x210mm")
+	PageSize string `toml:"page-size,omitempty"`
+	// TOC: every entry's printed page is its heading's
+	TOC bool `toml:"toc,omitempty"`
+	// PageNumbers: no page-number field is left unfilled ({{page}})
+	PageNumbers bool `toml:"page-numbers,omitempty"`
+	// Headings: no skipped levels, no empty headings
+	Headings bool `toml:"headings,omitempty"`
+	// Leftovers: no TODO, Lorem ipsum, XXX or unfilled {{…}} anywhere
+	Leftovers bool `toml:"leftovers,omitempty"`
+	// Duplicates: no two identical body paragraphs
+	Duplicates bool `toml:"duplicates,omitempty"`
+	// TableHeaders: a split table's header row repeats
+	TableHeaders bool `toml:"table-headers,omitempty"`
+	// Widows, Orphans: the least lines of a paragraph that may stand
+	// alone over a page break (at its end, at its start)
+	Widows  *int `toml:"widows,omitempty"`
+	Orphans *int `toml:"orphans,omitempty"`
+	// MinDPI is the least effective resolution of a picture (dpi)
+	MinDPI float64 `toml:"min-dpi,omitempty"`
 }
 
 // Text asks for strings on a page (or a range of them, on one of them),
@@ -99,6 +143,120 @@ func Parse(src string) (Spec, error) {
 			return s, fmt.Errorf("diagram %d: %w", i+1, err)
 		}
 	}
+	if s.Words != "" {
+		if _, _, err := rangeOf(s.Words); err != nil {
+			return s, fmt.Errorf("words: %w", err)
+		}
+	}
+	if s.In != "" {
+		if _, err := parseSelector(s.In); err != nil {
+			return s, fmt.Errorf("in: %w", err)
+		}
+	}
+	for _, f := range []struct {
+		name string
+		v    float64
+	}{{"min-fill", s.MinFill}, {"last-page-fill", s.LastPageFill}} {
+		if f.v < 0 || f.v > 1 {
+			return s, fmt.Errorf("%s: %v is no fraction (0-1)", f.name, f.v)
+		}
+	}
+	if s.PageSize != "" {
+		if _, _, err := units.Paper(s.PageSize); err != nil {
+			return s, fmt.Errorf("page-size: %w", err)
+		}
+	}
+	sel := func(what, v string) error {
+		if v == "" {
+			return nil
+		}
+		if _, err := parseSelector(v); err != nil {
+			return fmt.Errorf("%s: %w", what, err)
+		}
+		return nil
+	}
+	for i, c := range s.Count {
+		if err := sel(fmt.Sprintf("count %d match", i+1), c.Match); err != nil {
+			return s, err
+		}
+		if err := sel(fmt.Sprintf("count %d in", i+1), c.In); err != nil {
+			return s, err
+		}
+		if _, _, err := rangeOf(c.Count); err != nil {
+			return s, fmt.Errorf("count %d count: %w", i+1, err)
+		}
+	}
+	for i, p := range s.Place {
+		if err := sel(fmt.Sprintf("place %d match", i+1), p.Match); err != nil {
+			return s, err
+		}
+		if p.Page != nil {
+			if _, _, err := pagesOf(p.Page, 1); err != nil {
+				return s, fmt.Errorf("place %d page: %w", i+1, err)
+			}
+		}
+		switch p.Side {
+		case "", "recto", "verso":
+		default:
+			return s, fmt.Errorf("place %d side: %q is neither recto nor verso", i+1, p.Side)
+		}
+	}
+	for i, t := range s.Together {
+		if err := sel(fmt.Sprintf("together %d a", i+1), t.A); err != nil {
+			return s, err
+		}
+		if err := sel(fmt.Sprintf("together %d b", i+1), t.B); err != nil {
+			return s, err
+		}
+		if t.Within != nil && *t.Within < 0 {
+			return s, fmt.Errorf("together %d within: %d is negative", i+1, *t.Within)
+		}
+	}
+	for i, a := range s.Anchor {
+		for _, f := range []struct{ name, v string }{
+			{"match", a.Match}, {"before", a.Before}, {"after", a.After},
+			{"near", a.Near}, {"with", a.With},
+		} {
+			if err := sel(fmt.Sprintf("anchor %d %s", i+1, f.name), f.v); err != nil {
+				return s, err
+			}
+		}
+		if a.Match == "" {
+			return s, fmt.Errorf("anchor %d: no match", i+1)
+		}
+		if a.Near != "" && a.Words == nil {
+			return s, fmt.Errorf("anchor %d: near without words (how near?)", i+1)
+		}
+		if a.SectionWords != "" {
+			if _, _, err := rangeOf(a.SectionWords); err != nil {
+				return s, fmt.Errorf("anchor %d section-words: %w", i+1, err)
+			}
+		}
+		switch a.Position {
+		case "", "first", "last":
+		default:
+			return s, fmt.Errorf("anchor %d position: %q is neither first nor last", i+1, a.Position)
+		}
+		switch a.WithIn {
+		case "", "section", "page":
+		default:
+			return s, fmt.Errorf("anchor %d with-in: %q is neither section nor page", i+1, a.WithIn)
+		}
+	}
+	for i, r := range s.Class {
+		if r.Has == "" {
+			return s, fmt.Errorf("class %d: no has", i+1)
+		}
+		n := 0
+		for _, v := range []string{r.Also, r.Style, r.Never} {
+			if v != "" {
+				n++
+			}
+		}
+		if n != 1 {
+			return s, fmt.Errorf("class %d: give one of also, style, never", i+1)
+		}
+	}
 	return s, nil
 }
 
@@ -121,6 +279,14 @@ type Doc struct {
 	Mirrored bool
 	Gutter   float64
 	Problems []check.Problem
+	// Blocks are the document's blocks (the selector assertions'
+	// document; the CLI fills it, a spec without it tests layout only)
+	Blocks []*model.Block
+	// TOC is the printed page label of each heading, by id
+	// (render.TOCPages)
+	TOC map[string]string
+	// PicDPI is each picture's effective resolution, by block id
+	PicDPI map[string]float64
 }
 
 // Run tests a document against a spec.
@@ -144,6 +310,56 @@ func Run(d Doc, s Spec) []Outcome {
 	out = append(out, problems(d.Problems, s.Check))
 	for _, q := range s.Diagram {
 		out = append(out, diagramOutcomes(d.Res, q)...)
+	}
+	ix := buildIndex(d.Blocks, d.Res)
+	if s.Words != "" {
+		out = append(out, wordsOutcome(d, ix, s))
+	}
+	for _, c := range s.Count {
+		out = append(out, countOutcome(ix, c))
+	}
+	for _, p := range s.Place {
+		out = append(out, placeOutcome(d, ix, p))
+	}
+	for _, t := range s.Together {
+		out = append(out, togetherOutcome(ix, t))
+	}
+	for _, a := range s.Anchor {
+		out = append(out, anchorOutcomes(d, ix, a)...)
+	}
+	for _, r := range s.Class {
+		out = append(out, classOutcomes(ix, r))
+	}
+	out = append(out, fillOutcomes(d, ix, s)...)
+	if s.MinType > 0 {
+		out = append(out, minTypeOutcome(d, s))
+	}
+	if s.PageSize != "" {
+		out = append(out, pageSizeOutcome(d, s))
+	}
+	if s.TOC {
+		out = append(out, tocOutcome(d, ix))
+	}
+	if s.PageNumbers {
+		out = append(out, pageNumbersOutcome(d))
+	}
+	if s.Headings {
+		out = append(out, headingsOutcome(ix))
+	}
+	if s.Leftovers {
+		out = append(out, leftoversOutcome(d))
+	}
+	if s.Duplicates {
+		out = append(out, duplicatesOutcome(ix))
+	}
+	if s.Widows != nil || s.Orphans != nil {
+		out = append(out, strandedOutcome(d.Res, s.Widows, s.Orphans))
+	}
+	if s.TableHeaders {
+		out = append(out, tableHeadersOutcome(d.Res))
+	}
+	if s.MinDPI > 0 {
+		out = append(out, minDPIOutcome(d, s))
 	}
 	return out
 }

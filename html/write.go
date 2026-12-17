@@ -345,9 +345,20 @@ func (f *Fragment) table(s *strings.Builder, b *model.Block) {
 			tag = "th"
 		}
 		for c, cell := range row {
+			if b.Covered(r, c) {
+				continue // a span's covered cells are not cells of their own
+			}
 			st := ""
 			if c < len(b.Align) && b.Align[c] != "" {
 				st = ` style="text-align: ` + b.Align[c] + `"`
+			}
+			if sp := b.CellSpanAt(r, c); sp.Cols > 1 || sp.Rows > 1 {
+				if sp.Cols > 1 {
+					st += fmt.Sprintf(` colspan="%d"`, sp.Cols)
+				}
+				if sp.Rows > 1 {
+					st += fmt.Sprintf(` rowspan="%d"`, sp.Rows)
+				}
 			}
 			s.WriteString("<" + tag + st + ">")
 			f.Inlines(s, cell)
