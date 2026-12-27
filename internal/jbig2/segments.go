@@ -179,7 +179,7 @@ func readSegmentHeader(data []byte, start int) *segmentHeader {
 				continue
 			}
 			rowCount := readUint32(data, i+2)
-			if genericRegionMmr && genericRegionInfo.height != 0xffffffff &&
+			if genericRegionMmr && uint32(genericRegionInfo.height) != 0xffffffff &&
 				int(rowCount) > genericRegionInfo.height {
 				continue
 			}
