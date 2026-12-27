@@ -14,15 +14,18 @@ import (
 // word capitals; "" = repeat Caps), Num (number sign), Letter (grade-1
 // / letter sign after digits; "" = none), Emph (emphasis prefix).
 type Table struct {
-	Code     string // "cs", "en", "ja-tenji"
-	Name     string
-	Letters  map[rune]string
-	Digraphs map[string]string
-	Caps     string
-	CapsWord string
-	Num      string
-	Letter   string
-	Emph     string
+	Code        string // "cs", "en", "ja-tenji"
+	Name        string
+	Letters     map[rune]string
+	Digraphs    map[string]string
+	Caps        string
+	CapsWord    string
+	CapsWordEnd string // terminator after a caps word in one token
+	EmphEnd     string
+	Digits      map[rune]string // per-table digit cells (French BFU); nil = a-j
+	Num         string
+	Letter      string
+	Emph        string
 	// DecimalSep is the print decimal separator kept inside a number
 	// without a fresh number sign ("," for most of Europe, "." for en).
 	DecimalSep rune
@@ -63,15 +66,15 @@ func with(base map[rune]string, extra map[rune]string) map[rune]string {
 // shaped: a generator reading liblouis .ctb/.uti files can replace
 // this file wholesale (see docs/BRAILLE.md). Indicators verified
 // against liblouis master f1aacd8 (2026-12-27): cs caps 6, caps-word
-// 56 (cs-translation.cti); nl caps 46, caps-word 45, ij = 13456 and
-// y = 6-13456 (nl-NL-g0.utb); de caps 46, caps-word 45
+// 56 (cs-translation.cti); nl caps 46, caps-word 45, ij written i+j
+// since the 2017 standard (nl-NL-g0.utb, harness vector); de caps 46, caps-word 45
 // (de-g0-core.uti); fr caps 46, caps-word 46-46 (fr-bfu-comp6.utb);
 // eo/es/pt caps 46, caps-word 46-46; en caps 6, caps-word 6-6;
 // numsign 3456 everywhere.
 var Tables = map[string]*Table{
 	"en": {
 		Code: "en", Name: "English (UEB grade 1)", Letters: latin(),
-		Caps: "6", CapsWord: "6-6", Num: "3456", Letter: "56", Emph: "46",
+		Caps: "6", CapsWord: "6-6", CapsWordEnd: "6-3", Num: "3456", Letter: "56", Emph: "46-2", EmphEnd: "46-3",
 		DecimalSep: '.',
 	},
 	"nl": {
@@ -81,10 +84,9 @@ var Tables = map[string]*Table{
 			'è': "2346", 'é': "123456", 'ê': "126", 'ë': "1246", 'í': "34",
 			'î': "146", 'ï': "12456", 'ñ': "12456", 'ò': "346", 'ó': "346",
 			'ô': "1456", 'ö': "246", 'ù': "23456", 'ú': "23456", 'û': "156",
-			'ü': "1256", 'ß': "2346", 'y': "6-13456",
+			'ü': "1256", 'ß': "2346",
 		}),
-		Digraphs: map[string]string{"ij": "13456"}, // ij takes the y cell
-		Caps:     "46", CapsWord: "45", Num: "3456", Letter: "56", Emph: "456",
+		Caps: "46", CapsWord: "45", CapsWordEnd: "6", Num: "3456", Letter: "6", Emph: "456", EmphEnd: "6",
 		DecimalSep: ',',
 	},
 	"cs": {
@@ -97,16 +99,16 @@ var Tables = map[string]*Table{
 			'š': "156", 'ť': "1256", 'ú': "346", 'ů': "23456", 'ý': "12346",
 			'ž': "2346", '.': "3", '\'': "4", '/': "12456",
 		}),
-		Caps: "6", CapsWord: "56", Num: "3456", Letter: "56", Emph: "456",
+		Caps: "6", CapsWord: "56", CapsWordEnd: "5", Num: "3456", Letter: "5", Emph: "456",
 		DecimalSep: ',',
 	},
 	"eo": {
 		Code: "eo", Name: "Esperanto",
 		Letters: with(latin(), map[rune]string{
 			'ĉ': "146", 'ĝ': "12456", 'ĥ': "1256", 'ĵ': "2456", 'ŝ': "2346",
-			'ŭ': "346", 'w': "23456", 'ä': "345", 'ö': "246", 'ü': "1256",
+			'ŭ': "346", 'w': "23456", 'ä': "345", 'ö': "246", 'ü': "12356",
 		}),
-		Caps: "46", CapsWord: "46-46", Num: "3456", Letter: "", Emph: "456",
+		Caps: "46", CapsWord: "46-46", CapsWordEnd: "46-3", Num: "3456", Letter: "", Emph: "456",
 		DecimalSep: ',',
 	},
 	"de": {
@@ -114,7 +116,7 @@ var Tables = map[string]*Table{
 		Letters: with(latin(), map[rune]string{
 			'ä': "345", 'ö': "246", 'ü': "1256", 'ß': "2346", '.': "3",
 		}),
-		Caps: "46", CapsWord: "45", Num: "3456", Letter: "56", Emph: "456",
+		Caps: "46", CapsWord: "45", CapsWordEnd: "6", Num: "3456", Letter: "6", Emph: "456", EmphEnd: "6-3",
 		DecimalSep: ',',
 	},
 	"fr": {
@@ -122,10 +124,12 @@ var Tables = map[string]*Table{
 		Letters: with(latin(), map[rune]string{
 			'à': "12356", 'â': "16", 'ç': "12346", 'é': "123456", 'è': "2346",
 			'ê': "126", 'ë': "1246", 'î': "146", 'ï': "12456", 'ô': "1456",
-			'œ': "246", 'ù': "23456", 'û': "156", 'ü': "1256", 'ÿ': "13456",
+			'œ': "246", 'ù': "23456", 'û': "156", 'ü': "1256",
 			'æ': "345",
 		}),
-		Caps: "46", CapsWord: "46-46", Num: "3456", Letter: "56", Emph: "456",
+		Caps: "46", CapsWord: "46-46", CapsWordEnd: "6-3", Num: "6", Letter: "", Emph: "456", EmphEnd: "6-3",
+		Digits: map[rune]string{'1': "16", '2': "126", '3': "146", '4': "1456", '5': "156",
+			'6': "1246", '7': "12456", '8': "1256", '9': "246", '0': "3456"},
 		DecimalSep: ',',
 	},
 	"es": {
@@ -134,18 +138,18 @@ var Tables = map[string]*Table{
 			'á': "12356", 'é': "2346", 'í': "34", 'ó': "346", 'ú': "23456",
 			'ñ': "12456", 'ü': "1256", '.': "3", '¿': "26", '¡': "235",
 		}),
-		Caps: "46", CapsWord: "46-46", Num: "3456", Letter: "56", Emph: "456",
+		Caps: "46", CapsWord: "46-46", Num: "3456", Letter: "5", Emph: "35", EmphEnd: "35",
 		DecimalSep: ',',
 	},
 	"pt": {
 		Code: "pt", Name: "Português (grau 1)",
 		Letters: with(latin(), map[rune]string{
-			'á': "1246", 'à': "12356", 'â': "16", 'ã': "345", 'ç': "12346",
-			'é': "123456", 'ê': "126", 'í': "146", 'ó': "346", 'ô': "1456",
-			'õ': "246", 'ú': "156", 'ù': "23456", 'è': "2346", 'ì': "34",
-			'ò': "2456", '.': "3",
+			'á': "12356", 'à': "1246", 'â': "16", 'ã': "345", 'ç': "12346",
+			'é': "123456", 'ê': "126", 'í': "34", 'ó': "346", 'ô': "1456",
+			'õ': "246", 'ú': "23456", 'ù': "23456", 'è': "2346", 'ì': "34",
+			'ò': "346", '.': "3",
 		}),
-		Caps: "46", CapsWord: "46-46", Num: "3456", Letter: "56", Emph: "456",
+		Caps: "46", CapsWord: "46-46", CapsWordEnd: "5", Num: "3456", Letter: "5", Emph: "35", EmphEnd: "35",
 		DecimalSep: ',',
 	},
 }
@@ -154,7 +158,7 @@ var Tables = map[string]*Table{
 // when grade 1 is asked for German (grade 0 = Basisschrift letters).
 var germanDigraphs = map[string]string{
 	"sch": "156", "ch": "1456", "au": "16", "eu": "126", "ei": "146",
-	"äu": "34", "ie": "346", "st": "34",
+	"äu": "34", "ie": "346", "st": "23456",
 }
 
 // Lookup returns the table for a language/grade pair. Grade 2
@@ -293,7 +297,7 @@ func (tr *Translator) word(w string) Cells {
 				out = append(out, dotsCells(tr.Table.Num)...)
 				inNumber = true
 			}
-			out = append(out, ParseDots(digitCells[r]))
+			out = append(out, ParseDots(tr.digitCell(r)))
 			continue
 		}
 		if inNumber && (r == tr.Table.DecimalSep || r == '.' || r == ',') &&
@@ -339,7 +343,8 @@ func (tr *Translator) word(w string) Cells {
 			out = append(out, ParseDots("26"))
 			continue
 		}
-		if wasNumber && unicode.IsLetter(r) && tr.Table.Letter != "" {
+		if wasNumber && unicode.IsLetter(r) && tr.Table.Letter != "" &&
+			lower >= 'a' && lower <= 'j' && !unicode.IsUpper(r) {
 			// A letter straight after digits needs the letter sign,
 			// or a–j would read as more digits.
 			out = append(out, dotsCells(tr.Table.Letter)...)
@@ -347,9 +352,16 @@ func (tr *Translator) word(w string) Cells {
 		if !capsWord && unicode.IsUpper(r) {
 			out = append(out, dotsCells(tr.Table.Caps)...)
 		}
-		out = append(out, ParseDots(d))
+		out = append(out, dotsCells(d)...)
 	}
 	return out
+}
+
+func (tr *Translator) digitCell(r rune) string {
+	if tr.Table.Digits != nil {
+		return tr.Table.Digits[r]
+	}
+	return digitCells[r]
 }
 
 // Number renders an integer as braille: number sign + digit cells.
@@ -358,7 +370,7 @@ func (tr *Translator) word(w string) Cells {
 func (tr *Translator) Number(n int) Cells {
 	out := dotsCells(tr.Table.Num)
 	for _, r := range fmt.Sprint(n) {
-		out = append(out, ParseDots(digitCells[r]))
+		out = append(out, ParseDots(tr.digitCell(r)))
 	}
 	return out
 }

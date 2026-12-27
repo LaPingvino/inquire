@@ -61,8 +61,9 @@ func TestCapitalsAndNumbers(t *testing.T) {
 		"⠠⠓⠑⠇⠇⠕⠀⠠⠠⠺⠕⠗⠇⠙⠀⠼⠙⠃"; got != want {
 		t.Errorf("en caps/numbers: got %q want %q", got, want)
 	}
-	// Dutch: capital sign dots 46, ij is one cell (the y cell).
-	if got, want := translate(t, "nl", 1, "IJsland"), "⠨⠽⠎⠇⠁⠝⠙"; got != want {
+	// Dutch: capital sign dots 46; ij is i+j since the 2017 standard
+	// (liblouis nl harness: "ij" -> dots 24-245).
+	if got, want := translate(t, "nl", 1, "IJsland"), "⠨⠊⠨⠚⠎⠇⠁⠝⠙"; got != want {
 		t.Errorf("nl IJ: got %q want %q", got, want)
 	}
 	// Esperanto ĉ ĝ ĥ ĵ ŝ ŭ, capital sign dots 46.
@@ -79,6 +80,30 @@ func TestCapitalsAndNumbers(t *testing.T) {
 	}
 	if got := translate(t, "de", 0, "Schule"); got == "⠨⠱⠥⠇⠑" {
 		t.Errorf("de g0 must not use the sch cell, got %q", got)
+	}
+}
+
+func TestLiblouisCorrections(t *testing.T) {
+	// French BFU: capital 46, number sign dot 6, digits are a-i plus
+	// dot 6, zero is 3456 (fr-bfu-comp6 harness).
+	if got, want := translate(t, "fr", 1, "A 10"), "⠨⠁⠀⠠⠡⠼"; got != want {
+		t.Errorf("fr caps/numbers: got %q want %q", got, want)
+	}
+	// Portuguese á/à not swapped, í = 34, ú = 23456 (pt-pt-g1.utb).
+	if got, want := translate(t, "pt", 1, "áàíú"), "⠷⠫⠌⠾"; got != want {
+		t.Errorf("pt letters: got %q want %q", got, want)
+	}
+	// Czech caps word is dot 56, not 6-6 (cs-translation.cti).
+	if got, want := translate(t, "cs", 1, "BRF"), "⠰⠃⠗⠋"; got != want {
+		t.Errorf("cs caps word: got %q want %q", got, want)
+	}
+	// German st is 23456 in Vollschrift (de-g1-core.cti).
+	if got, want := translate(t, "de", 1, "Stadt"), "⠨⠾⠁⠙⠞"; got != want {
+		t.Errorf("de st: got %q want %q", got, want)
+	}
+	// Tenji よ is 345, not the number sign 3456.
+	if got, want := translate(t, "ja-tenji", 1, "よ"), "⠜"; got != want {
+		t.Errorf("tenji yo: got %q want %q", got, want)
 	}
 }
 

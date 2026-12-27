@@ -519,6 +519,9 @@ func (ts *typesetter) inlines(ins []model.Inline, tr *Translator) Cells {
 				out = append(out, dotsCells(tr.Table.Emph)...)
 			}
 			out = append(out, ts.inlines(in.Children, tr)...)
+			if tr.Table.EmphEnd != "" {
+				out = append(out, dotsCells(tr.Table.EmphEnd)...)
+			}
 		case model.Span, model.Mark, model.Insert, model.Strike:
 			out = append(out, ts.inlines(in.Children, ts.translator(in.Attr.Get("lang")))...)
 		case model.Delete:

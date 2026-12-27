@@ -52,8 +52,10 @@ The assignments follow the corresponding liblouis grade-1 tables;
 the table data lives in `braille/tables.go` and `braille/tenji.go`
 with provenance and licence in `NOTICE` (liblouis tables are
 LGPL-2.1-or-later; InQuire is MIT, the data is kept separate).
-Emphasis is signed once per run; full typeform passage rules are
-table-engine work. Long words split at the line end without syllable
+Emphasis is signed per run with its end sign where the table has
+one; full typeform passage rules are table-engine work. Shared
+punctuation follows the international base, not yet each language's
+own liblouis punctuation — the generator's job, with the vectors. Long words split at the line end without syllable
 hyphenation yet.
 
 ## Grade 2 (and 3): the roadmap, honestly

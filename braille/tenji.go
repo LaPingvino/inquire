@@ -23,13 +23,13 @@ var kanaCells = map[rune]string{
 	'な': "13", 'に': "123", 'ぬ': "134", 'ね': "1234", 'の': "234",
 	'は': "136", 'ひ': "1236", 'ふ': "1346", 'へ': "12346", 'ほ': "2346",
 	'ま': "1356", 'み': "12356", 'む': "13456", 'め': "123456", 'も': "23456",
-	'や': "34", 'ゆ': "346", 'よ': "3456",
+	'や': "34", 'ゆ': "346", 'よ': "345",
 	'ら': "15", 'り': "125", 'る': "145", 'れ': "1245", 'ろ': "245",
-	'わ': "3", 'ゐ': "23", 'ゑ': "235", 'を': "35", 'ん': "356",
+	'わ': "3", 'ゐ': "46-12", 'ゑ': "46-124", 'を': "35", 'ん': "356",
 	'っ': "2", 'ー': "25",
 	'。': "256", '、': "56", '？': "26", '！': "235", '?': "26", '!': "235",
 	'「': "36", '」': "36", '（': "2356", '）': "2356", '(': "2356", ')': "2356",
-	'・': "2", ' ': "0",
+	'・': "5", ' ': "0",
 }
 
 // Voiced (dakuten) and p-sound (handakuten) kana are a prefix cell
@@ -95,12 +95,12 @@ func (tr *Translator) translateTenji(text string) Cells {
 			continue
 		}
 		if d, ok := kanaCells[r]; ok {
-			out = append(out, ParseDots(d))
+			out = append(out, dotsCells(d)...)
 			continue
 		}
-		// Small vowels: prefix dots 56 + vowel cell (ぁ = ⠰⠁).
+		// Small vowels: prefix dots 45 + vowel cell.
 		if v, ok := map[rune]rune{'ぁ': 'あ', 'ぃ': 'い', 'ぅ': 'う', 'ぇ': 'え', 'ぉ': 'お'}[r]; ok {
-			out = append(out, ParseDots("56"), ParseDots(kanaCells[v]))
+			out = append(out, ParseDots("45"), ParseDots(kanaCells[v]))
 			continue
 		}
 		if unicode.IsSpace(r) {
