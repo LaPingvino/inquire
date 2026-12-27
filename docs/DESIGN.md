@@ -1714,6 +1714,7 @@ designed; patching styles.xml designed]**
 | Scribus SLA | in/out **[done]** | `sla`: Scribus 1.6 (`.sla`, `.sla.gz`); §8.2 |
 | SILE | in/out **[done]** | `sile`: SIL source for sile 0.15 (`.sil`; SILE's XML form read too); §8.2 |
 | Plain text | out **[done]** | `plaintext`: the text as read, links' addresses after their text, list marks, quotes indented, table cells by tabs, notes numbered at the end; `ShowChanges` keeps tracked changes as shown |
+| Braille BRF | out **[done]** | `braille`: a braille book (Braille ASCII/NABCC, CRLF, form-feed pages), title page, TOC with braille page numbers, endnotes, running numbers, 40×25 default; grade-1 tables en/nl/cs/eo/de/fr/es/pt + ja-tenji following liblouis (LGPL data separated, NOTICE), grade 2 refused not approximated; docs/BRAILLE.md |
 
 ### 8.0 One model, one typesetter
 

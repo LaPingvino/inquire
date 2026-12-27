@@ -1,0 +1,29 @@
++++
+[meta]
+title = "Příliš žluťoučký kůň"
+author = "Olga Koeva"
+lang = "cs"
+[layout.page]
+title-page = true
++++
+
+::: toc
+:::
+
+# První kapitola
+
+Příliš žluťoučký kůň úpěl ďábelské ódy. V roce 2026 měla Olga
+123 knih a četla je na *helicopteru*.[^1]
+
+- první položka
+- druhá položka, která je dost dlouhá na to, aby se zalomila na další řádek stránky
+
+1. jedna
+2. dvě
+
+# Druhá kapitola
+
+BRF je hezké, protože má skutečné znaky pro velká písmena
+a čísla: Praha 10, Brno 2.
+
+[^1]: Poznámka pod čarou, která skončí jako koncová poznámka.

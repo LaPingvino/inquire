@@ -56,6 +56,7 @@ stresses = ["rtl-arabic", "rtl-hebrew", "cjk", "devanagari", "emoji", "combining
 sha256 = "80caeb743f0cecb589a06f68dcb2fe9cbbf4257e7f5010a1004aca1d1c97756e"
 size = 2863
 notes = "synthetic: every feature of its kind, for golden tests"
+known.brf = "no braille table for mul (many scripts at once) yet; tables come from liblouis (docs/BRAILLE.md)"
 
 [[file]]
 name = "dj/stress-layout.dj"
@@ -84,6 +85,7 @@ stresses = ["layout", "masters", "frame-chains", "frames", "pictures", "tables",
 sha256 = "e0c037a82db6f887f345b7a1dfb7a65ff30f7dc04faa048d7f259e9059a20b31"
 size = 17715
 notes = "own work of the project, lorem ipsum; placeholder pictures generated: a newsletter whose text flows through master frames"
+known.brf = "no Latin (la) braille table yet; tables come from liblouis (docs/BRAILLE.md)"
 
 [[file]]
 name = "pptx/pptxlib-slide-masters.pptx"

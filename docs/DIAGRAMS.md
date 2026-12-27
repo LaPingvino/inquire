@@ -268,7 +268,7 @@ the diagram block, the spec, sheet and data files back in the bundle and `diagra
 metadata when the format lost it (a drawing from before sheets keeps neither, and reads back as
 before): ODT,
 DOCX, HTML, EPUB, FB2, ODP, PPTX, SILE, Scribus, XLIFF and Beamer. RTF and Word 97 (a PNG
-drawing), LaTeX (not read) and plain text (the caption) keep the picture and lose the spec:
+drawing), LaTeX (not read), plain text and braille BRF (the caption) keep the picture and lose the spec:
 their `Lossy` list and `convert`'s report say so. A diagram that cannot be drawn leaves its
 caption in its place, and `convert` says so.
 

@@ -17,7 +17,7 @@ import (
 // and say so (Options.Warn, and their Lossy list).
 
 // nativeDiagrams are the formats that write diagram blocks themselves.
-var nativeDiagrams = map[string]bool{"inquire": true, "inq": true, "inqs": true, "markdown": true, "pdf": true}
+var nativeDiagrams = map[string]bool{"inquire": true, "inq": true, "inqs": true, "markdown": true, "pdf": true, "brf": true}
 
 // keepsDiagrams are the formats whose pictures of diagrams read back as
 // diagram blocks: they keep the SVG (with its spec) as it is and read it

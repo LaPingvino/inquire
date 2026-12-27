@@ -7,6 +7,18 @@ releases before it are described by their tags' messages.)
 
 ### Added
 
+- **Braille (BRF) out**: `inquire convert book.dj book.brf` typesets a
+  braille book (Braille ASCII, title page, TOC with braille page
+  numbers, chapter breaks, endnotes, running page numbers; 40 cells
+  × 25 lines by default). Grade-1 tables for en (UEB), nl, cs, eo, de
+  (0 Basisschrift, 1 Vollschrift digraphs), fr, es, pt and Japanese
+  tenji (kana), proper capital/number signs, `lang=` spans in their
+  own table; `--braille-lang/--braille-grade/--cells/--lines`.
+  Contracted grades are refused, not approximated (docs/BRAILLE.md
+  scopes the grade-2/3 path). Table assignments follow liblouis
+  (LGPL-2.1-or-later data, separated in `braille/tables.go` +
+  `NOTICE`); InQuire stays MIT.
+
 - **Legal sigla citations** (`csl = "legal-sigla"`): `[@CPC, art. 123]` sets
   `(CPC, art. 123)`, the bibliography lists sigla alphabetically with titles
   as written. Title capitals are preserved in a non-English document or with

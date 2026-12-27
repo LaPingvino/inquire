@@ -1,0 +1,16 @@
+InQuire is MIT licensed (see LICENSE), with one separated exception:
+
+Braille table data (braille/tables.go, braille/tenji.go)
+
+The letter, digraph and indicator assignments in the grade-1
+braille tables follow the corresponding tables of liblouis, the
+open-source braille translator (https://liblouis.io), whose tables
+are licensed under the GNU Lesser General Public License, version
+2.1 or later (LGPL-2.1-or-later). The assignments are data, kept in
+those two files with this notice, so the rest of InQuire stays MIT.
+Japanese tenji assignments follow the standard six-dot tenji system
+as also encoded in liblouis's ja-kantenji table's kana rules.
+
+When the table generator lands (docs/BRAILLE.md), its generated
+files will carry the liblouis notices of the tables they were
+generated from, in place of this summary.

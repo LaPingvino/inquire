@@ -157,6 +157,10 @@ func cmdConvert(e *Env, c *ctx) error {
 	target := c.flags.String("target-lang", "", "XLIFF out: the language it is to be translated into (trgLang)")
 	drop := c.flags.String("drop-frames", "", "ODT, DOCX out: leave out the frames of these regions (header,footer,margin; all), "+
 		"a running frame in a band counting as that band's: said")
+	brailleLang := c.flags.String("braille-lang", "", "BRF out: table language (cs nl en eo de fr es pt ja-tenji); default the document's")
+	brailleGrade := c.flags.Int("braille-grade", 1, "BRF out: grade (0/1 uncontracted; German 0 letters, 1 Vollschrift)")
+	cells := c.flags.Int("cells", 40, "BRF out: cells a line")
+	lines := c.flags.Int("lines", 25, "BRF out: lines a page, the page-number line among them")
 	if err := c.parse(1, 2); err != nil {
 		return err
 	}
@@ -173,6 +177,7 @@ func cmdConvert(e *Env, c *ctx) error {
 	opt := formatOptions(in, out, *show)
 	opt.Portable = *portable
 	opt.TargetLang = *target
+	opt.Braille = formats.BrailleOptions{Lang: *brailleLang, Grade: *brailleGrade, Cells: *cells, Lines: *lines}
 	if *drop != "" {
 		for _, r := range strings.Split(*drop, ",") {
 			r = strings.TrimSpace(r)
