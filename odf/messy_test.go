@@ -60,7 +60,7 @@ func TestMessyImport(t *testing.T) {
 	want := `# Introduction {#p1}
 
 {.Text_20_body #start align=justify}
-Split *runs* on page {{page}}, dated 1 May 2026, {++inserted++}{author=Ana date=2026-05-01T10:00:00}.
+Split *runs* on page {{page}}, dated §BT§<!--inquire:text:date (start)--><text:date text:date-value="2026-05-01">§BT§{=odt}1 May 2026§BT§<!--inquire:text:date (end)--></text:date>§BT§{=odt}, {++inserted++}{author=Ana date=2026-05-01T10:00:00}.
 
 {=raw #p3 kind=text:p}
 
@@ -78,6 +78,7 @@ A frame:
 {#p6}
 The end.
 `
+	want = strings.ReplaceAll(want, "§BT§", "`")
 	if b.Content != want {
 		t.Errorf("content:\n%s\nwant:\n%s", b.Content, want)
 	}

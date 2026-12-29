@@ -19,9 +19,13 @@ type pstate struct {
 	active  []office.Mark
 	bm      string
 	opaque  []string
-	content bool
-	sawText bool
-	pending map[string]model.Inline // comments whose range is open, by name
+	carried []string // the pieces carried as opaque inlines (their labels)
+	// carriedBM are the bookmark names whose start was carried (their
+	// end is carried too, under the same name).
+	carriedBM map[string]bool
+	content   bool
+	sawText   bool
+	pending   map[string]model.Inline // comments whose range is open, by name
 
 	field      string
 	fieldKey   string
@@ -61,6 +65,53 @@ func (ps *pstate) leaf(in model.Inline, marks []office.Mark) {
 }
 
 func (ps *pstate) skip(what string) { ps.opaque = append(ps.opaque, what) }
+
+// fragPrefixes are the namespace prefixes a carried fragment is
+// written with (content.xml's root declares them; a piece in a
+// namespace outside this table is named, not carried).
+var fragPrefixes = map[string]string{
+	Office: "office", Style: "style", Text: "text", Table: "table",
+	Draw: "draw", FO: "fo", XLink: "xlink", DC: "dc", Meta: "meta",
+	SVG: "svg", LOExt: "loext",
+	"urn:oasis:names:tc:opendocument:xmlns:chart:1.0":                     "chart",
+	"urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0":                 "number",
+	"urn:oasis:names:tc:opendocument:xmlns:form:1.0":                      "form",
+	"urn:oasis:names:tc:opendocument:xmlns:presentation:1.0":              "presentation",
+	"urn:oasis:names:tc:opendocument:xmlns:dr3d:1.0":                      "dr3d",
+	"urn:oasis:names:tc:opendocument:xmlns:script:1.0":                    "script",
+	"urn:oasis:names:tc:opendocument:xmlns:animation:1.0":                 "anim",
+	"urn:oasis:names:tc:opendocument:xmlns:smil-compatible:1.0":           "smil",
+	"urn:oasis:names:tc:opendocument:xmlns:config:1.0":                    "config",
+	"http://schemas.openxmlformats.org/drawingml/2006/chart":              "c",
+	"http://schemas.openxmlformats.org/officeDocument/2006/relationships": "r",
+}
+
+// carry keeps a piece of the source (a field, a bookmark's marks, a
+// frame) as an opaque inline at this place in the paragraph: an
+// export to this format writes it back where it stood, and check
+// names it if an edit drops it. False when a piece uses a namespace
+// with no prefix here: the caller names it instead, as before.
+func (ps *pstate) carry(name string, marks []office.Mark, nodes ...*office.Node) bool {
+	var sb strings.Builder
+	for _, n := range nodes {
+		s, ok := office.WriteNode(n, fragPrefixes)
+		if !ok {
+			return false
+		}
+		sb.WriteString(s)
+	}
+	return ps.carryText(name, marks, sb.String())
+}
+
+// carryText is carry for a fragment already written (a field's open
+// tag, its close).
+func (ps *pstate) carryText(name string, marks []office.Mark, fragment string) bool {
+	ps.carried = append(ps.carried, office.PieceLabel(name))
+	in := model.Inline{Kind: model.RawInline, URL: "odt", Text: office.PieceFragment(name, fragment)}
+	all := append(append([]office.Mark{}, marks...), ps.active...)
+	ps.runs = append(ps.runs, office.Run{Marks: all, Leaf: in})
+	return true
+}
 
 func (ps *pstate) end(key string) {
 	for i, m := range ps.active {
@@ -149,10 +200,62 @@ func (ps *pstate) walk(n *office.Node, marks []office.Mark) {
 		case k.Is(Text, "initial-creator"), k.Is(Text, "author-name"):
 			ps.leaf(model.Inline{Kind: model.Field, Text: "author"}, marks)
 		default:
-			ps.skip(prefixes[k.Name.Space] + k.Name.Local)
-			ps.walk(k, marks)
+			name := prefixes[k.Name.Space] + k.Name.Local
+			switch {
+			case len(k.Kids) == 0:
+				// a leaf piece (a field, a reference mark): carried whole
+				if !ps.carry(name, marks, k) {
+					ps.skip(name)
+				}
+			case k.Name.Space == Text && onlyText(k):
+				// a field whose result is its text (a date, a sender):
+				// its open and close carried around the result
+				if end, ok := ps.carryFieldStart(k, marks); ok {
+					ps.walk(k, marks)
+					if end != "" {
+						ps.carryText(name+" (end)", marks, end)
+					}
+				} else {
+					ps.skip(name)
+					ps.walk(k, marks)
+				}
+			default:
+				ps.skip(name)
+				ps.walk(k, marks)
+			}
 		}
 	}
+}
+
+// onlyText reports whether an element holds text alone.
+func onlyText(k *office.Node) bool {
+	for _, c := range k.Kids {
+		if !c.IsText() {
+			return false
+		}
+	}
+	return len(k.Kids) > 0
+}
+
+// carryFieldStart carries a field element's open tag as an opaque
+// inline before its result, and returns its close tag (the caller
+// carries that after the result). False when it cannot be written.
+func (ps *pstate) carryFieldStart(k *office.Node, marks []office.Mark) (string, bool) {
+	name := prefixes[k.Name.Space] + k.Name.Local
+	shallow := *k
+	shallow.Kids = nil
+	open, ok := office.WriteNode(&shallow, fragPrefixes)
+	if !ok || !strings.HasSuffix(open, "/>") {
+		return "", false
+	}
+	if !ps.carryText(name+" (start)", marks, strings.TrimSuffix(open, "/>")+">") {
+		return "", false
+	}
+	p, ok := fragPrefixes[k.Name.Space]
+	if !ok {
+		return "</" + k.Name.Local + ">", true
+	}
+	return "</" + p + ":" + k.Name.Local + ">", true
 }
 
 func (ps *pstate) text(s string, marks []office.Mark) {
@@ -229,6 +332,22 @@ func (ps *pstate) bookmarkStart(k *office.Node, marks []office.Mark) {
 		ps.active = append(ps.active, office.Mark{Kind: model.Span, Key: "b" + name, Attr: model.Attr{ID: name}})
 		return
 	}
+	// a bookmark InQuire cannot name (a descriptive name, with
+	// spaces), or a point bookmark away from its paragraph's start:
+	// carried (a point as one piece, a pair as two, at its marks)
+	if strings.Contains(name, " ") || point {
+		if point {
+			if ps.carry("bookmark:"+name, marks, k) {
+				return
+			}
+		} else if ps.carry("bookmark:"+name+" (start)", marks, k) {
+			if ps.carriedBM == nil {
+				ps.carriedBM = map[string]bool{}
+			}
+			ps.carriedBM[name] = true
+			return
+		}
+	}
 	ps.skip("bookmark:" + name)
 }
 
@@ -242,6 +361,11 @@ func (ps *pstate) bookmarkEnd(k *office.Node) {
 		ps.r.data[f] = ps.fieldText.String()
 		ps.leaf(model.Inline{Kind: model.Field, Text: f}, ps.fieldMarks)
 	case name == ps.bm:
+	case ps.carriedBM[name]:
+		delete(ps.carriedBM, name)
+		if !ps.carry("bookmark:"+name+" (end)", nil, k) {
+			ps.skip("bookmark:" + name + " (end)")
+		}
 	default:
 		ps.end("b" + name)
 	}
@@ -314,10 +438,14 @@ func (ps *pstate) note(k *office.Node, marks []office.Mark) {
 	ps.leaf(model.Inline{Kind: model.NoteRef, Text: label}, marks)
 }
 
-// frame reads a picture; other frames are kept opaque.
+// frame reads a picture; a frame that is no picture (a chart, an
+// OLE object) is carried whole, where it stood.
 func (ps *pstate) frame(k *office.Node, marks []office.Mark) {
 	in, ok := ps.r.pictureOf(k)
 	if !ok {
+		if ps.carry("draw:frame", marks, k) {
+			return
+		}
 		ps.skip("draw:frame")
 		ps.content = true
 		return

@@ -279,9 +279,37 @@ func (tw *writer) table(bl *model.Block) string {
 	}
 	sb.WriteString(strings.Join(fmts, " ") + " .\n")
 	wrap := tblWraps(bl)
+	prev := strings.Join(fmts, " ")
 	for i, row := range bl.Rows {
+		if bl.HasSpans() {
+			// the row's own format line (a .T& change): a column a span
+			// covers from the left is s, from above ^
+			var rf []string
+			for j := range row {
+				switch {
+				case bl.Covered(i, j):
+					if or, _ := bl.Origin(i, j); or == i {
+						rf = append(rf, "s")
+					} else {
+						rf = append(rf, "^")
+					}
+				case j < len(fmts):
+					rf = append(rf, fmts[j])
+				default:
+					rf = append(rf, "l")
+				}
+			}
+			if line := strings.Join(rf, " "); line != prev {
+				prev = line
+				sb.WriteString(".T&\n" + line + " .\n")
+			}
+		}
 		var cells []string
 		for j, c := range row {
+			if bl.Covered(i, j) {
+				cells = append(cells, "") // a span covers it: nothing of its own
+				continue
+			}
 			cells = append(cells, tblCell(tw.inlines(c, true), len([]rune(model.PlainText(c))), wrap[i][j]))
 		}
 		sb.WriteString(strings.Join(cells, "\t") + "\n")

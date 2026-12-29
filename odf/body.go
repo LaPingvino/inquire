@@ -17,14 +17,15 @@ import (
 
 // item is one body element as read.
 type item struct {
-	el     *office.Node // the body element
-	kind   string       // p, h, quote, code, list, table, break, raw
-	block  *model.Block
-	bm     string
-	opaque []string
-	slot   int
-	paras  int    // a list's paragraphs read so far
-	frames []item // the frames a paragraph anchors: blocks before its own
+	el      *office.Node // the body element
+	kind    string       // p, h, quote, code, list, table, break, raw
+	block   *model.Block
+	bm      string
+	opaque  []string
+	carried []string
+	slot    int
+	paras   int    // a list's paragraphs read so far
+	frames  []item // the frames a paragraph anchors: blocks before its own
 }
 
 // office:text children that are not blocks: declarations at its start,
@@ -259,7 +260,7 @@ func (r *reader) paragraph(e *office.Node) item {
 	if codeStyles[sid] && e.Is(Text, "p") {
 		b := &model.Block{Kind: model.Code, Text: codeText(e)}
 		b.Attr.Classes = classes(class(sid, "code", 0))
-		return item{kind: "code", block: b, bm: ps.bm, opaque: ps.opaque}
+		return item{kind: "code", block: b, bm: ps.bm, opaque: ps.opaque, carried: ps.carried}
 	}
 	ins := ps.inlines()
 	if len(ins) == 0 {
@@ -274,7 +275,7 @@ func (r *reader) paragraph(e *office.Node) item {
 		}
 		return it
 	}
-	it := item{kind: "p", block: &model.Block{Kind: model.Para, Inlines: ins}, bm: ps.bm, opaque: ps.opaque}
+	it := item{kind: "p", block: &model.Block{Kind: model.Para, Inlines: ins}, bm: ps.bm, opaque: ps.opaque, carried: ps.carried}
 	switch {
 	case e.Is(Text, "h"):
 		lvl := atoi(e.Get(Text, "outline-level"))
@@ -531,6 +532,7 @@ func (r *reader) listOf(e *office.Node, styleName string, depth int, it *item, c
 				}
 				it.paras++
 				it.opaque = append(it.opaque, p.opaque...)
+				it.carried = append(it.carried, p.carried...)
 				p.block.Attr.Classes = classes(class(r.paraStyle(c.Get(Text, "style-name")), "li", 0))
 				bi.Children = append(bi.Children, p.block)
 			case c.Is(Text, "list"):
@@ -614,9 +616,18 @@ func (r *reader) table(e *office.Node) (item, bool) {
 		tb.Attr.Set("columns", cols) // (even columns: a table as wide as its text, as any)
 	}
 	it := item{kind: "table", block: tb}
+	var spans [][]model.CellSpan
 	for _, tr := range rows {
 		var row [][]model.Inline
+		ri := len(tb.Rows)
 		for _, tc := range tr.Elements() {
+			if tc.Is(Table, "covered-table-cell") {
+				n := max(atoi(tc.Get(Table, "number-columns-repeated")), 1)
+				for k := 0; k < n; k++ {
+					row = append(row, nil) // a cell a span covers: empty
+				}
+				continue
+			}
 			ps, ok := r.cell(tc)
 			if !ok {
 				return item{}, false
@@ -625,10 +636,33 @@ func (r *reader) table(e *office.Node) (item, bool) {
 				it.bm = ps.bm
 			}
 			it.opaque = append(it.opaque, ps.opaque...)
+			it.carried = append(it.carried, ps.carried...)
+			col := len(row)
 			row = append(row, ps.inlines())
-			r.cellAlign(tb, len(row)-1, tc)
+			r.cellAlign(tb, col, tc)
+			cs := max(atoi(tc.Get(Table, "number-columns-spanned")), 1)
+			rs := max(atoi(tc.Get(Table, "number-rows-spanned")), 1)
+			for k := 1; k < cs; k++ {
+				row = append(row, nil)
+			}
+			if cs > 1 || rs > 1 {
+				for len(spans) <= ri {
+					spans = append(spans, nil)
+				}
+				for len(spans[ri]) <= col {
+					spans[ri] = append(spans[ri], model.CellSpan{})
+				}
+				spans[ri][col] = model.CellSpan{Cols: cs, Rows: rs}
+			}
 		}
 		tb.Rows = append(tb.Rows, row)
+	}
+	for _, row := range spans {
+		for _, s := range row {
+			if s.Cols > 1 || s.Rows > 1 {
+				tb.Spans = spans
+			}
+		}
 	}
 	return it, true
 }
@@ -645,9 +679,8 @@ func evenColumns(cols string) bool {
 }
 
 func (r *reader) cell(tc *office.Node) (*pstate, bool) {
-	if !tc.Is(Table, "table-cell") || atoi(tc.Get(Table, "number-columns-spanned")) > 1 ||
-		atoi(tc.Get(Table, "number-rows-spanned")) > 1 || tc.Has(Table, "number-columns-repeated") {
-		return nil, false
+	if !tc.Is(Table, "table-cell") || tc.Has(Table, "number-columns-repeated") {
+		return nil, false // spanned cells are the table's spans (its caller reads them)
 	}
 	cp := r.auto("table-cell/"+tc.Get(Table, "style-name")).Child(Style, "table-cell-properties")
 	if bg := cp.Get(FO, "background-color"); bg != "" && bg != "transparent" {
@@ -722,6 +755,7 @@ func (r *reader) top(items []item) *model.Block {
 	for _, it := range items {
 		e.slots = append(e.slots, it.slot)
 		e.opaque = append(e.opaque, it.opaque...)
+		e.carried = append(e.carried, it.carried...)
 	}
 	b := items[0].block
 	if items[0].kind == "code" && len(items) > 1 { // a paragraph a line

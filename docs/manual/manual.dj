@@ -81,6 +81,28 @@ A block carries attributes in braces: `{.Style #id key=value}` — a
 style class, an explicit id, and direct properties. A line of the form
 `{.Lead}` before a paragraph gives that paragraph the style.
 
+A table cell may span columns or rows: the span is the model's
+intention, and the formats that have spans carry it (HTML and EPUB,
+DOCX, ODT, a man page's tbl), as `.dj` and `.inqs` do. In `.dj` a
+covered cell is written `>` (covered from the left) or `^` (from
+above); a cell that really holds one of those signs escapes it
+(`\>`):
+
+| Name | Values |
+|------|--------|
+| wide | > |
+| tall | one |
+| ^ | two |
+
+A format without spans keeps the origin cell's text, leaves the
+covered cells empty and reports the loss on `convert` — nothing is
+duplicated, nothing breaks; the `.md` twin drops the intention the
+same reported way. `check` warns on a span that overruns its table,
+two spans that overlap, or text standing in a covered cell
+(`span_overrun`, `span_overlap`, `span_covered_text`). The PDF layout
+spreads a column span over its columns; a row span is kept as
+intention and printed at one row's height.
+
 ```djot
 # Proposal for {{data.client}} {#title}
 
@@ -432,6 +454,109 @@ of which was decided. A diagram's assertions (`[[diagram]]` in the
 spec, over the diagram as laid out) work the same way; docs/CHECKS.md
 has the whole spec, key by key.
 
+### Naming blocks: selectors
+
+The assertions below name blocks in a small subset of CSS selectors
+— the same words in every assertion. A block is named by what it is:
+a kind (`para`, `heading`, `table`, `code`, …; `picture` is a block
+that holds a picture), a style's name (`Title`, `Lead` — a word that
+is a kind names the kind, any other word a style), `#id`, `.class`, or
+`"text"` for a heading named by what it says. They combine:
+`heading.chapter` (a heading carrying the class), `.warning.reviewed`
+(two classes), `para#intro`. A space stands between an ancestor and
+what is in it — `div.chapter para` is a paragraph inside a chapter
+div, `heading "Tickets" para` the paragraphs of the section that
+heading opens, a heading standing over its section as a parent stands
+over its children — and a comma is any of a group: `table, picture`.
+Nothing more: no pseudo-classes, no attributes, no other combinators.
+A selector that does not parse, or one that names nothing where one
+block was asked, fails the test: a spec error is never a silent pass.
+
+A scope narrows an assertion to one heading's section: `in =
+"#body"` (or `in = "\"Body\""`), from that heading to the end of its
+section. Words and counts inside a scope count only its blocks, page
+fills only the pages it occupies — so the front matter can be as
+sparse as it likes while the body is held to a fill.
+
+### Counts, places, anchors
+
+Beyond pages and phrases, a spec can hold the book's shape: `words`
+(a range, like `pages`), `[[count]]` (how many blocks a selector
+matches), `[[place]]` (a block on a page, starting a page, starting a
+recto), `[[together]]` (two blocks on one page, or `within` N pages),
+`min-fill` (every content page uses at least this much of its text
+area — the nearly-empty page a chapter break leaves; `last-page-fill`
+is its last-page case; a page left blank on purpose is exempt from
+both), `min-type` (the smallest printed type, the pocket-guide rule),
+`page-size` (the trim: `a5`, `148x210mm`), `min-dpi` (a picture's
+effective resolution), `toc` (every contents entry's printed page is
+its heading's), `page-numbers` (no `{{page}}` left unfilled),
+`headings` (no skipped levels, no empty headings), `leftovers` (no
+TODO, Lorem ipsum, XXX or unfilled `{{…}}`), `duplicates` (no two
+identical body paragraphs), `table-headers` (a split table repeats
+its header row), `widows` and `orphans` (the least lines that may
+stand alone over a break).
+
+A `[[anchor]]` table holds one named block to a rule: `before` or
+`after` another in the document's order; `near` another, at most
+`words` words between; `section-words`, the word range of the section
+it opens; `position` — `first` or `last` on its page; `occurs`, how
+often its id or text occurs; `in-toc`; `with`, a selector its section
+(or, `with-in = "page"`, its page) must also hold — the
+illustrated-section rule; `referenced`, a link points at its id;
+`style`, the style it carries; `text`, its exact words, for the
+clause that must never drift. A `[[class]]` table is a house rule
+over a class: every block with `has` also carries a class (`also`),
+or a style (`style`), or never a style (`never`) — _all warnings are
+also draft-marked_. A class's count is a `[[count]]` with a `.class`
+selector.
+
+The note above, held to its shape — the scope keeps the fill and the
+word count to the one section the note has:
+
+```toml
+pages = "1"
+words = "30-80"
+min-fill = 0.05
+in = "\"Harbour Notes\""
+
+[[count]]
+match = "heading"
+count = "2"
+
+[[count]]
+match = ".reviewed"
+count = "1"
+
+[[together]]
+a = "\"Harbour Notes\""
+b = "\"Tickets\""
+
+[[anchor]]
+match = "\"Tickets\""
+section-words = "5-30"
+
+[[class]]
+has = "warning"
+also = "reviewed"
+```
+
+```
+$ inquire test note.dj
+ok   pages 1: 1 pages
+ok   no empty pages
+ok   text inside the margins
+ok   no check errors
+ok   words 30-80 in #harbour-notes: 44 words
+ok   count heading 2: 2 blocks
+ok   count .reviewed 1: 1 blocks
+ok   together "Harbour Notes" + "Tickets": pages 1 and 1
+ok   anchor "Tickets" section-words: 10 words
+ok   class .warning: also carries .reviewed: 1 blocks
+ok   every page filled 5% in "Harbour Notes"
+11 passed, 0 failed
+```
+
 ## diff
 
 `inquire diff A B` — block-level differences between two documents,
@@ -715,11 +840,13 @@ Out: a document becomes a groff man page. Headings are sections
 that opens with a bold term, the option lists of man pages — a code
 block `.nf`/`.fi`, a quote `.RS`/`.RE`, a link standing alone
 `.UR`/`.UE` and in a line its address after its text, a table a tbl
-table (the page's first line says so, for `man` and `groff -t`). Bold
+table (the page's first line says so, for `man` and `groff -t`; a
+cell's span is tbl's own, `s` across and `^` down, and is read back
+the same way). Bold
 and italic are `.B`/`.I`/`.BR`/`.IR` where a paragraph is one run or
 two, and font escapes (`\fB`, `\fI`, `\f(CR`) within a line. What a
 man page cannot carry is said by `convert`: styles, pictures (their
-alt text is kept), table cell styles and spans, footnote places (the
+alt text is kept), table cell styles, footnote places (the
 notes are gathered at the end, under FOOTNOTES), tracked changes and
 comments.
 
@@ -778,11 +905,32 @@ with every part byte for byte the same. An edited paragraph changes
 that paragraph only, keeping its paragraph and first run's
 formatting; the rest of the client's file (headers, numbering,
 content controls, its styles) stays. A frame's text edited changes
-only the text inside that frame. Fields, bookmarks or drawings
-_inside_ an edited paragraph are not kept yet: `check` warns
-(`passthrough_lost`) before you export. Decks (PPTX, ODP) work the
-same way: unchanged slides are copied byte for byte, slides can be
-added, deleted and reordered.
+only the text inside that frame.
+
+Pieces inside a paragraph that the model has no shape for are
+carried through it as raw fragments, at the place they stood, so an
+edit to their neighbours leaves them standing. In a DOCX: a field
+that is not a link or a citation (a CREATEDATE, a mail-merge field)
+is carried as its opening, its last shown result and its close; a
+bookmark whose name says something (it has a space in it) as its
+pair; a drawing that is not a picture — a chart, a diagram — whole.
+In an ODT: an element the reader does not know is carried whole; a
+field element holding only text (a date, the file's own page count)
+as its opening, result and close; a bookmark the same way; a frame
+that is not a picture whole. The fragments ride in the document
+itself, as raw spans named in a comment, so they survive `.dj` and
+`.inqs` too, and `check` names a carried piece (`passthrough_lost`)
+only when an edit actually drops it.
+
+What is still not carried: a HYPERLINK or REF field is the link it
+maps to, and loses nothing by it; a reference to a bookmark that is
+not there degrades to its shown text; an unresolved citation is the
+bibliography machinery's. Word's own bookmarks (their names begin
+with `_`), a bookmark whose name is one word, VML pictures and a
+picture's anchored wrapper are recorded by name only — an edit to
+their paragraph drops them, and `check` warns before you export.
+Decks (PPTX, ODP) work the same way: unchanged slides are copied
+byte for byte, slides can be added, deleted and reordered.
 
 ```sh
 inquire convert client.docx work/

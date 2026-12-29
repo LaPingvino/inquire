@@ -1015,6 +1015,15 @@ func (r *renderer) lowered(b *model.Block, def string) []*typeset.Block {
 			}
 			t.Rows = append(t.Rows, cells)
 		}
+		if b.HasSpans() {
+			for _, row := range b.Spans {
+				var cs []typeset.CellSpan
+				for _, s := range row {
+					cs = append(cs, typeset.CellSpan{Cols: s.Cols, Rows: s.Rows})
+				}
+				t.CellSpans = append(t.CellSpans, cs)
+			}
+		}
 		t.Headless = !b.Header
 		return []*typeset.Block{t}
 	case model.Break:

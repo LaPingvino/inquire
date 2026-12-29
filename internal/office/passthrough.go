@@ -93,6 +93,10 @@ type Entry struct {
 	// Opaque are inline pieces of the block that did not map (lost if the
 	// block is edited).
 	Opaque []string `toml:"opaque,omitempty"`
+	// Carried are inline pieces the import did map, as opaque inlines in
+	// the block (a field's runs, a bookmark's marks, a drawing): they
+	// survive an edit, and check names the ones an edit drops.
+	Carried []string `toml:"carried,omitempty"`
 	// Source is the block's canonical text, hashed (Key), when it has
 	// opaque pieces: check warns when an edit is about to drop them.
 	Source string `toml:"source,omitempty"`
@@ -108,6 +112,38 @@ type Entry struct {
 type Note struct {
 	ID   string `toml:"id"`
 	Hash string `toml:"hash"`
+}
+
+// A carried piece's fragment names itself in a leading XML comment
+// (<!--inquire:NAME-->FRAGMENT): the name survives every serialisation
+// the fragment does (the .inqs form, .dj's raw span), so check can
+// tell which pieces a block still holds. The comment is inert in the
+// source format: it stands between runs, where comments may stand.
+
+// PieceFragment is name and fragment as one carried text; the name
+// it carries is PieceLabel(name).
+func PieceFragment(name, fragment string) string {
+	return "<!--inquire:" + PieceLabel(name) + "-->" + fragment
+}
+
+// PieceName is the name a carried fragment gives itself ("" when the
+// text is no carried piece).
+func PieceName(text string) string {
+	if !strings.HasPrefix(text, "<!--inquire:") {
+		return ""
+	}
+	rest := text[len("<!--inquire:"):]
+	if i := strings.Index(rest, "-->"); i >= 0 {
+		return rest[:i]
+	}
+	return ""
+}
+
+// PieceLabel makes a name safe inside an XML comment (and is the
+// name the index records for the piece).
+func PieceLabel(name string) string {
+	name = strings.ReplaceAll(name, "--", "–")
+	return strings.NewReplacer("<", "", ">", "", "\n", " ").Replace(name)
 }
 
 // Key is the hash a unit's canonical text is known by.

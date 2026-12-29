@@ -187,11 +187,13 @@ func writeBRF(b *bundle.Bundle, w io.Writer, opt Options) error {
 		Cells: opt.Braille.Cells, Lines: opt.Braille.Lines,
 		ShowChanges: opt.ShowChanges, Warn: opt.Warn,
 	})
+}
+
 // lossyMan: what a man page cannot carry of a document.
 var lossyMan = []string{
 	"styles (a man page has none of its own: sections, paragraphs, lists, quotes and tables only)",
 	"pictures (their alt text is kept)",
-	"table cell styles and spans (the table is set with tbl)",
+	"table cell styles (the table is set with tbl; its spans are tbl's own)",
 	"footnote places (the notes are gathered at the end, under FOOTNOTES)",
 	"tracked changes (accepted) and comments",
 }

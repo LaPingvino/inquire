@@ -96,9 +96,10 @@ type reader struct {
 
 // entry is a top-level block read and the body elements it came from.
 type entry struct {
-	slots  []int
-	opaque []string
-	made   bool
+	slots   []int
+	opaque  []string
+	carried []string
+	made    bool
 }
 
 // Read reads ODT bytes into a bundle.

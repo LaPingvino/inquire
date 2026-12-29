@@ -116,9 +116,13 @@ func (p *pdfWriter) naturalColumns(b *Block, cols int, base style, pad [4]float6
 	natural, least = make([]float64, cols), make([]float64, cols)
 	for ri, r := range b.Rows {
 		for c, cell := range r {
+			if b.CoveredAt(ri, c) {
+				continue // a covered cell holds nothing
+			}
 			st := base
 			st.bold = st.bold || ri == 0 && !b.Headless && !tl.HeaderPlain
 			w, word := 0.0, 0.0
+			sp := b.SpanAt(ri, c)
 			for _, pc := range p.pieces(cell, st) {
 				w += pc.w
 				if pc.space || pc.brk || pc.tab {
@@ -126,7 +130,24 @@ func (p *pdfWriter) naturalColumns(b *Block, cols int, base style, pad [4]float6
 					continue
 				}
 				word += pc.w
-				least[c] = max(least[c], word+pad[1]+pad[3])
+				if sp.Cols <= 1 { // a spanned cell's words wrap over its whole span
+					least[c] = max(least[c], word+pad[1]+pad[3])
+				}
+			}
+			if sp.Cols > 1 {
+				// a spanned cell's text must fit over its columns
+				// together: what they lack is shared over them
+				need, have := w+pad[1]+pad[3], 0.0
+				for k := c; k < min(c+sp.Cols, cols); k++ {
+					have += natural[k]
+				}
+				if need > have {
+					add := (need - have) / float64(sp.Cols)
+					for k := c; k < min(c+sp.Cols, cols); k++ {
+						natural[k] += add
+					}
+				}
+				continue
 			}
 			natural[c] = max(natural[c], w+pad[1]+pad[3])
 		}
@@ -211,8 +232,17 @@ func (p *pdfWriter) table(b *Block, left float64) {
 			if c < len(r) {
 				spans = r[c]
 			}
+			if b.CoveredAt(ri, c) {
+				continue // covered: no lines of its own (row.cells[c] stays nil)
+			}
 			ps := p.pieces(spans, st)
 			inner := widths[c] - pad[1] - pad[3]
+			if sp := b.SpanAt(ri, c); sp.Cols > 1 { // set across its columns together
+				inner = -pad[1] - pad[3]
+				for k := c; k < min(c+sp.Cols, cols); k++ {
+					inner += widths[k]
+				}
+			}
 			lines := p.lines(ps, inner)
 			row.cells[c], row.rtl[c] = lines, rtlPieces(ps)
 			row.broken[c] = brokenWords(lines, inner)
@@ -251,6 +281,9 @@ func (p *pdfWriter) table(b *Block, left float64) {
 			closeRow := p.open("TR")
 			cellEls = make([]*pdfw.StructElem, cols)
 			for c := range cellEls {
+				if b.CoveredAt(ri, c) {
+					continue // a span's covered cell is no element of its own
+				}
 				if row.head {
 					cellEls[c] = p.tag.OpenStruct("TH")
 					if cellEls[c] != nil {
@@ -281,32 +314,47 @@ func (p *pdfWriter) table(b *Block, left float64) {
 				p.d.SetDrawInk(*tl.Rule)
 				p.d.SetLineWidth(tl.Border)
 			}
-			for c := range cols {
+			for c := 0; c < cols; {
+				sp := b.SpanAt(ri, c)
+				cw := widths[c] // the cell's width: its columns' together
+				if !b.CoveredAt(ri, c) && sp.Cols > 1 {
+					cw = 0
+					for k := c; k < min(c+sp.Cols, cols); k++ {
+						cw += widths[k]
+					}
+				}
 				if rtl {
-					x -= widths[c]
+					x -= cw
+				}
+				if b.CoveredAt(ri, c) { // nothing drawn: the origin's cell covers it
+					if !rtl {
+						x += cw
+					}
+					c++
+					continue
 				}
 				switch {
 				case row.head && tl.Border > 0:
 					p.d.SetFillInk(*tl.Fill)
-					p.d.Rect(x, top, widths[c], h, "FD")
+					p.d.Rect(x, top, cw, h, "FD")
 				case row.head:
 					p.d.SetFillInk(*tl.Fill)
-					p.d.Rect(x, top, widths[c], h, "F")
+					p.d.Rect(x, top, cw, h, "F")
 				case tl.CellFill != nil && tl.Border > 0:
 					p.d.SetFillInk(*tl.CellFill)
-					p.d.Rect(x, top, widths[c], h, "FD")
+					p.d.Rect(x, top, cw, h, "FD")
 				case tl.CellFill != nil:
 					p.d.SetFillInk(*tl.CellFill)
-					p.d.Rect(x, top, widths[c], h, "F")
+					p.d.Rect(x, top, cw, h, "F")
 				case tl.Border > 0:
-					p.d.Rect(x, top, widths[c], h, "D")
+					p.d.Rect(x, top, cw, h, "D")
 				}
 				y := top + pad[0]
 				var was *pdfw.StructElem
 				if cellEls != nil {
 					was = p.tag.SetStruct(cellEls[c])
 				}
-				inner := widths[c] - pad[1] - pad[3]
+				inner := cw - pad[1] - pad[3]
 				var a Align
 				if c < len(tl.Align) {
 					a = tl.Align[c]
@@ -336,14 +384,15 @@ func (p *pdfWriter) table(b *Block, left float64) {
 					p.tag.SetStruct(was)
 				}
 				if box != "" && !repeat {
-					p.placed([]string{fmt.Sprintf("%s/r%dc%d", box, ri+1, c+1)}, x, top, widths[c], h)
+					p.placed([]string{fmt.Sprintf("%s/r%dc%d", box, ri+1, c+1)}, x, top, cw, h)
 				}
 				if row.broken[c] != "" && !repeat {
-					p.tellCell(ri, c, row.broken[c], x, top, widths[c], h)
+					p.tellCell(ri, c, row.broken[c], x, top, cw, h)
 				}
 				if !rtl {
-					x += widths[c]
+					x += cw
 				}
+				c += max(sp.Cols, 1)
 			}
 		})
 	}
