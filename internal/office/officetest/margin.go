@@ -30,7 +30,12 @@ On a verso, the number on the left.
 
 // MarginNotes checks that margin notes come back from an office file as
 // they were and that LibreOffice prints them in the outside margin, by
-// their paragraphs' first lines.
+// their paragraphs' first lines. The print check is ODT-only: LibreOffice's
+// DOCX filter (seen on 24.2.7.2) drops wp:align inside/outside on import —
+// the note frame lands at the text area's left edge on recto and verso
+// alike, and its own DOCX export flattens outside to right — while the
+// encoding is Word's (positionH relativeFrom="page", align outside; pinned
+// by the ooxml package's tests). The read-back check runs for both.
 func MarginNotes(t *testing.T, ext string, export func(*bundle.Bundle) ([]byte, error), read func([]byte) (*bundle.Bundle, error)) {
 	t.Helper()
 	b, err := bundle.Parse(MarginSource)
@@ -51,6 +56,12 @@ func MarginNotes(t *testing.T, ext string, export func(*bundle.Bundle) ([]byte, 
 	if n := len(back.Doc.Blocks); n != 2 || back.Doc.Blocks[0].Attr.Get("margin-note") != "1" ||
 		back.Doc.Blocks[1].Attr.Get("margin-note") != "2" {
 		t.Errorf("%s: read back:\n%s", ext, back.Content)
+	}
+	if ext == ".docx" {
+		t.Run("LibreOffice print", func(t *testing.T) {
+			t.Skipf("LibreOffice %s DOCX filter drops wp:align outside on import (note pinned to the text area's left edge); encoding pinned in ooxml tests, print checked via ODT", LibreOfficeVersion())
+		})
+		return
 	}
 	pages := PDFText(t, LibreOfficePDF(t, data, ext), "-bbox")
 	word := func(page int, w string) (x, y float64, ok bool) {

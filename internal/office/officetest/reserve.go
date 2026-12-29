@@ -137,6 +137,25 @@ func SolidPNG(w, h int, c color.Color) []byte {
 	return buf.Bytes()
 }
 
+// LibreOfficeVersion is the installed LibreOffice's version ("24.2.7.2"),
+// "" when there is none: a skip tied to a known filter limitation names
+// the version it was seen on.
+func LibreOfficeVersion() string {
+	soffice, err := exec.LookPath("soffice")
+	if err != nil {
+		return ""
+	}
+	out, err := exec.Command(soffice, "--version").Output()
+	if err != nil {
+		return ""
+	}
+	v := strings.TrimSpace(strings.TrimPrefix(string(out), "LibreOffice "))
+	if i := strings.IndexByte(v, ' '); i >= 0 {
+		v = v[:i]
+	}
+	return v
+}
+
 // LibreOfficePDF has LibreOffice print an office file (of extension
 // ext) and gives the PDF's path; the test is skipped when LibreOffice
 // cannot (not installed, or no room to run: a sandbox).

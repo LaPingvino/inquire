@@ -167,6 +167,15 @@ releases before it are described by their tags' messages.)
 
 ### Fixed
 
+- The two long-red DOCX LibreOffice print tests are diagnosed, not
+  carried: LibreOffice's DOCX filter (24.2.7.2) drops `wp:align`
+  inside/outside on import (margin-note frames pin to the text area's
+  left edge; its own export flattens outside to right) and collapses
+  `w:type` oddPage/evenPage sections onto a parity-matching current
+  page instead of breaking to the next odd/even page (recto starts
+  vanish). The encodings are Word's and unchanged; the tests now pin
+  the encoding directly, check the print through ODT, and skip the
+  DOCX print subtest naming the limitation and the LibreOffice version.
 - A heading (or kept paragraph, table or boxed group) at a column's foot,
   kept with what follows onto the next column or page, was measured with
   its left from the column before and its right from the column after: a
