@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LaPingvino/inquire/font"
+	font "github.com/LaPingvino/inquire/hostfonts/courierbadi"
 )
 
 // needSystemCJK skips a test when no font on the computer has Japanese.

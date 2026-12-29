@@ -16,11 +16,17 @@ import (
 	"github.com/LaPingvino/inquire/check"
 	"github.com/LaPingvino/inquire/edit"
 	"github.com/LaPingvino/inquire/formats"
+	"github.com/LaPingvino/inquire/hostfonts"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/sexpr"
 	"github.com/LaPingvino/inquire/style"
 	"github.com/LaPingvino/inquire/xliff"
 )
+
+// The command line's faces are the host's (hostfonts: Noto Sans
+// text, Courier Badi code, Devanagari and Hebrew script faces);
+// core embeds none, so the command registers them at startup.
+func init() { hostfonts.Register() }
 
 // Env is where a command reads and writes.
 type Env struct {

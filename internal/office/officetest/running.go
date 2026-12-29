@@ -67,6 +67,16 @@ var RunningPages = []string{"Antaŭparolo Front. Fi", "", "Unua One. F1", "T: La
 // pages as InQuire does (but for the padding). LibreOffice shows a DOCX
 // section's own first page only where its page style changes: lastHead
 // is what it prints on the last page's head ("" none).
+//
+// The print check is ODT-only: LibreOffice's DOCX filter (seen on
+// 24.2.7.2) collapses a section whose w:type is oddPage/evenPage onto the
+// current page when its parity already matches, instead of breaking to
+// the next odd/even page as Word does — the recto starts (and with them
+// the blank versos and the numbering restart's page) vanish, 3 pages
+// where 7 belong; the same file with w:type nextPage breaks, restarts
+// and heads correctly in LibreOffice. The encoding is Word's (sectPr
+// w:type oddPage on the section starting recto, w:pgNumType restart;
+// pinned by the ooxml package's tests). The read-back check runs for both.
 func Running(t *testing.T, ext string, export func(*bundle.Bundle) ([]byte, error), read func([]byte) (*bundle.Bundle, error),
 	lastHead string) {
 	t.Helper()
@@ -83,6 +93,12 @@ func Running(t *testing.T, ext string, export func(*bundle.Bundle) ([]byte, erro
 		t.Fatal(err)
 	}
 	runningBack(t, ext, back)
+	if ext == ".docx" {
+		t.Run("LibreOffice print", func(t *testing.T) {
+			t.Skipf("LibreOffice %s DOCX filter collapses w:type oddPage sections onto a parity-matching current page (3 pages for 7); encoding pinned in ooxml tests, print checked via ODT", LibreOfficeVersion())
+		})
+		return
+	}
 	pages := PDFText(t, LibreOfficePDF(t, data, ext))
 	for len(pages) > 0 && strings.TrimSpace(pages[len(pages)-1]) == "" {
 		pages = pages[:len(pages)-1]

@@ -63,7 +63,7 @@ func TestNamedFaceEmbedded(t *testing.T) {
 // but not its l; the Go font gives its I feet and its l a tail, and reads
 // as a serif.
 func TestFaceKind(t *testing.T) {
-	noto, err := os.ReadFile("../typeset/notosans/NotoSans-Regular.ttf")
+	noto, err := os.ReadFile("../hostfonts/NotoSans-Regular.ttf")
 	if err != nil {
 		t.Fatal(err)
 	}

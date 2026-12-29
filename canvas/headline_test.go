@@ -14,7 +14,7 @@ import (
 	"golang.org/x/image/math/fixed"
 	"golang.org/x/image/vector"
 
-	"github.com/LaPingvino/inquire/font"
+	font "github.com/LaPingvino/inquire/hostfonts/courierbadi"
 )
 
 // headlineY is a height through Courier Badi's Devanagari headline (its

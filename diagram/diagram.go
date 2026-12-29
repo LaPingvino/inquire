@@ -21,7 +21,6 @@ import (
 	"strings"
 
 	"github.com/LaPingvino/inqwire"
-	"github.com/LaPingvino/inqwire/gv"
 	"github.com/LaPingvino/inqwire/scene"
 	"github.com/LaPingvino/inqwire/svg"
 	"github.com/LaPingvino/inqwire/text"
@@ -342,7 +341,7 @@ func prepare(ctx context.Context, b *model.Block, doc Doc, rec *reads) (*plan, e
 // and sheets follow from its sheet: prepare).
 func options(src Source, doc Doc) inqwire.Options {
 	family := cmp(doc.Family, "sans-serif")
-	opt := inqwire.Options{Measurer: newMeasurer(doc.Fonts, family), DOT: gv.Engine{}, Family: family}
+	opt := inqwire.Options{Measurer: newMeasurer(doc.Fonts, family), DOT: dotEngine(), Family: family}
 	switch src.Lang {
 	case model.DiagramDOT:
 		opt.Format = inqwire.DOT

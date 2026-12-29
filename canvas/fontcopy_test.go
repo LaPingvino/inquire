@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/LaPingvino/inquire/canvas"
-	"github.com/LaPingvino/inquire/font"
+	font "github.com/LaPingvino/inquire/hostfonts/courierbadi"
 )
 
 // Through a Recorder a font keeps its identity: the drawing holds one

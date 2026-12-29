@@ -8,7 +8,6 @@ import (
 	"strconv"
 
 	"github.com/LaPingvino/inquire/canvas"
-	courier "github.com/LaPingvino/inquire/font"
 	"github.com/LaPingvino/inquire/metafile"
 	"github.com/LaPingvino/inquire/pdfw"
 	"github.com/LaPingvino/inquire/pdfw/sysfont"
@@ -168,7 +167,7 @@ func (p *pdfWriter) faceUsed(face, style string) {
 // stand-in, the document's own face (Data nil) by weight and slant. A
 // generic family (sans-serif, serif, monospace) is the document's own
 // face of that kind: its text's if the text's is of it
-// (metafile.FaceKind), its code's (Courier Badi) for monospace; else
+// (metafile.FaceKind), its code's (the host's mono face) for monospace; else
 // metafile finds one of the computer's, embedded either way.
 func (p *pdfWriter) svgFonts() metafile.Fonts { return p.f.SVGFonts() }
 
@@ -176,7 +175,7 @@ func (p *pdfWriter) svgFonts() metafile.Fonts { return p.f.SVGFonts() }
 // does (pdfWriter.svgFonts): what a drawing laid out for the PDF (an
 // InqWire diagram) measures its text with.
 func (f PDFFonts) SVGFonts() metafile.Fonts {
-	f = f.orGo()
+	f = f.orHost()
 	own := func(weight int, italic bool) []byte {
 		switch {
 		case weight >= 600 && italic:
@@ -205,7 +204,7 @@ func (f PDFFonts) SVGFonts() metafile.Fonts {
 		switch kind {
 		case "monospace":
 			style := map[bool]string{true: "B"}[weight >= 600] + map[bool]string{true: "I"}[italic]
-			data, family = courier.GetFont(courier.CourierBadiName, style), "Courier Badi"
+			data = f.mono(style)
 		case textKind:
 			data, family = own(weight, italic), textFamily
 		}

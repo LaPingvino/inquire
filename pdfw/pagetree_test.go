@@ -19,7 +19,7 @@ import (
 // outline to pages taken out (RemovePages), and written twice (handover
 // 103: mutool clean found a non-page object in a page tree).
 func TestPageTreeWalks(t *testing.T) {
-	ff, err := pdfw.CachedFont(mustRead(t, "../typeset/notosans/NotoSans-Regular.ttf"), 0)
+	ff, err := pdfw.CachedFont(mustRead(t, "../hostfonts/NotoSans-Regular.ttf"), 0)
 	if err != nil {
 		t.Fatal(err)
 	}

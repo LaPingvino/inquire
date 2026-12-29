@@ -35,7 +35,10 @@ Status markers: **[done]** is implemented and tested in this repository,
 6. **The engine is InQuire's own.** The general document engine that
    grew in Lexington lives here (`typeset` for laying pages out, `canvas`
    for drawing, shaping and rasterising, `pdfw` the PDF writer, `images`,
-   `cite`, `syntax`, the embedded fonts); Lexington's
+   `cite`, `syntax`); the faces are the host's, registered
+   (hostfonts for the command line: Noto Sans, Courier Badi, script
+   subsets — core embeds no font, so a browser host carries only the
+   faces it fetches, per script); Lexington's
    screenplay support builds on it, and InQuire never imports Lexington
    (`imports_test.go`).
 7. **Lose data only when there is no other way, and then gracefully.**
@@ -2383,8 +2386,10 @@ Exit status: 0 ok, 1 problems found (`check`) or failure, 2 usage.
   hyphenation, microtypography): typeset's line breaker is greedy and does
   not hyphenate, so `lang=` has no hyphenation to choose. A later step
   could add hyphenation patterns, chosen by the block's language.
-* **Arbitrary fonts.** PDF uses the embedded Noto Sans (and canvas's
-  script fallbacks), and the computer's faces for the families styles
+* **Arbitrary fonts.** PDF uses the host's registered faces (the
+  command line's Noto Sans text, Courier Badi code and script subsets
+  in hostfonts; a browser host's fetched faces, per script through
+  FaceForScript), and the computer's faces for the families styles
   and SVG text name (TrueType, OpenType CFF, variable fonts instanced,
   Type 1 converted). No colour emoji: the PDF prints outlines. Rare scripts take a system font at runtime, never a
   bundled one; so does Arabic in proportional text (the computer's

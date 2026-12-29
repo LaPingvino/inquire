@@ -5,7 +5,6 @@ package typeset
 import (
 	"bytes"
 	"cmp"
-	_ "embed"
 	"errors"
 	"fmt"
 	"image/png"
@@ -19,16 +18,11 @@ import (
 	"unicode/utf8"
 
 	"github.com/LaPingvino/inquire/canvas"
-	courier "github.com/LaPingvino/inquire/font"
 	"github.com/LaPingvino/inquire/pdfw"
 	"golang.org/x/text/unicode/norm"
 
 	"github.com/LaPingvino/inquire/images"
 	"github.com/LaPingvino/inquire/metafile"
-	"golang.org/x/image/font/gofont/gobold"
-	"golang.org/x/image/font/gofont/gobolditalic"
-	"golang.org/x/image/font/gofont/goitalic"
-	"golang.org/x/image/font/gofont/goregular"
 	"golang.org/x/image/font/sfnt"
 	"golang.org/x/text/unicode/bidi"
 
@@ -63,7 +57,7 @@ import (
 // (canvas.Shaper: conjuncts, the i-matra, reph, marks on their letters; the
 // text read back as written), a run in one face, a long word broken
 // between clusters. It prints in Noto Sans Devanagari, proportional as
-// the text is, when the text's face has no Devanagari (scriptFaces).
+// the text is, when the text's face has no Devanagari (PDFFonts.Scripts).
 //
 // Text read right to left (Hebrew, Arabic, Persian) is shaped and
 // ordered as Lexington's screenplay PDF does it (canvas.Shaper): Arabic
@@ -78,7 +72,7 @@ import (
 // left is set from the right: its lines right-aligned, its indents, list
 // marks and note numbers on the right. Hebrew is in Noto Sans Hebrew,
 // Arabic in a proportional face of the computer's (systemArabic) or else
-// Courier Badi, unless the text's face has them (scriptFaces).
+// Courier Badi, unless the text's face has them (PDFFonts.Scripts).
 //
 // A character none of those has prints in a font of the computer's that
 // has it (canvas.SystemSansFont, in code canvas.SystemFallback: 🟙 in
@@ -106,12 +100,31 @@ func textFallback(family func() string, mono, sans func(r rune, style string) *p
 	}
 }
 
-// PDFFonts are the proportional face's files for the text: regular, bold,
-// italic, bold italic (TrueType). nil: the Go fonts (BSD licence). Code
-// is in Courier Badi (Lexington's, OFL), which is also the face for a
-// character the text's face has not got.
+// PDFFonts are the faces a PDF prints in, the host's (fonts.go:
+// core embeds none). Regular, Bold, Italic, BoldItalic are the
+// proportional text face's files (TrueType); a style nil is the
+// regular. Mono and its styles are the monospaced face code prints
+// in, and the face for a character the text's face has not got;
+// nil, code prints in the text's face. Fields left nil are filled
+// from the registered host faces (RegisterHostFonts).
 type PDFFonts struct {
-	Regular, Bold, Italic, BoldItalic []byte
+	Regular, Bold, Italic, BoldItalic          []byte
+	Mono, MonoBold, MonoItalic, MonoBoldItalic []byte
+
+	// Scripts are faces for single scripts (Devanagari, Hebrew, …):
+	// text in their characters prints in them when the text's face
+	// has not got those characters.
+	Scripts []ScriptFace
+
+	// FaceForScript, if set, is asked for a face for a script
+	// (ISO 15924: "Arab", "Deva", "Hans", …) in a language at a
+	// weight and slant: the per-script registration a mixed-script
+	// book needs (Serif for Latn, Naskh for Arab), where Face, asked
+	// by family name alone, cannot tell the scripts apart. It is
+	// asked for Arabic first of all, and for a character no face of
+	// the PDF and no Scripts face has. ok false: none for that
+	// script (the computer's fonts are asked, as before).
+	FaceForScript func(script, lang string, weight int, italic bool) (found FaceFound, ok bool)
 
 	// Family, if set, is a family's face (TrueType) in a style, nil if
 	// it has none: the face a Look's or SpanLook's Font prints in (else
@@ -128,23 +141,6 @@ type PDFFonts struct {
 	// arabic, if set, are the Arabic face's files (regular, bold) in
 	// place of the computer's (systemArabic): a test's choice of face
 	arabic [2][]byte
-}
-
-func (f PDFFonts) orGo() PDFFonts {
-	if f.Regular == nil {
-		return PDFFonts{Regular: goregular.TTF, Bold: gobold.TTF, Italic: goitalic.TTF, BoldItalic: gobolditalic.TTF,
-			Family: f.Family, Face: f.Face, arabic: f.arabic}
-	}
-	if f.Bold == nil {
-		f.Bold = f.Regular
-	}
-	if f.Italic == nil {
-		f.Italic = f.Regular
-	}
-	if f.BoldItalic == nil {
-		f.BoldItalic = f.Bold
-	}
-	return f
 }
 
 // The faces in the PDF.
@@ -174,33 +170,6 @@ const (
 // Badi, composed as Lexington's screenplays are, whose Arabic is drawn
 // for a monospaced cell: at the text's size it prints small and above
 // the text's baseline.
-var (
-	//go:embed fonts/NotoSansDevanagari-Regular.ttf
-	devaRegular []byte
-	//go:embed fonts/NotoSansDevanagari-Bold.ttf
-	devaBold []byte
-	//go:embed fonts/NotoSansHebrew-Regular.ttf
-	hebrewRegular []byte
-	//go:embed fonts/NotoSansHebrew-Bold.ttf
-	hebrewBold []byte
-)
-
-// scriptFace is a face for one script: its name in the PDF, its files,
-// the characters it is for.
-type scriptFace struct {
-	name          string
-	regular, bold []byte
-	covers        func(rune) bool
-}
-
-var scriptFaces = []scriptFace{
-	{"deva", devaRegular, devaBold, func(r rune) bool {
-		return r >= 0x0900 && r <= 0x097F || r >= 0x1CD0 && r <= 0x1CFF || r >= 0xA8E0 && r <= 0xA8FF
-	}},
-	{"hebrew", hebrewRegular, hebrewBold, func(r rune) bool {
-		return r >= 0x0590 && r <= 0x05FF || r >= 0xFB1D && r <= 0xFB4F
-	}},
-}
 
 // systemArabic are the computer's proportional Arabic face's files, the
 // regular and the bold (the regular if it has no bold), for a language
@@ -226,14 +195,6 @@ func systemArabic(lang string) (regular, bold []byte) {
 		bold = regular
 	}
 	return regular, bold
-}
-
-// font is the face's file in a style.
-func (f scriptFace) font(style string) []byte {
-	if strings.Contains(style, "B") {
-		return f.bold
-	}
-	return f.regular
 }
 
 // Sizes, in points.
@@ -264,16 +225,38 @@ func glyphs(data []byte) func(rune) bool {
 // characters no font of the PDF has, nor any of the computer's for the
 // language lang ("" if it prints all of it).
 func Missing(text, lang string, f PDFFonts) string {
-	f = f.orGo()
-	has := []func(rune) bool{glyphs(f.Regular), glyphs(courier.GetFont(courier.CourierBadiName, ""))}
-	for _, sf := range scriptFaces {
-		has = append(has, glyphs(sf.regular))
+	f = f.orHost()
+	has := []func(rune) bool{glyphs(f.Regular), glyphs(f.mono(""))}
+	for _, sf := range f.Scripts {
+		has = append(has, glyphs(sf.Regular))
+	}
+	// a face the host gives per script (FaceForScript) covers its
+	// script's characters it has glyphs for, asked once a script
+	scriptHas := map[string]func(rune) bool{}
+	byScript := func(r rune) bool {
+		if f.FaceForScript == nil {
+			return false
+		}
+		code := scriptOf(r)
+		if code == "" {
+			return false
+		}
+		h, asked := scriptHas[code]
+		if !asked {
+			h = func(rune) bool { return false }
+			if found, ok := f.FaceForScript(code, lang, 400, false); ok && found.Data != nil {
+				h = glyphs(found.Data)
+			}
+			scriptHas[code] = h
+		}
+		return h(r)
 	}
 	var missing []rune
 	seen := map[rune]bool{}
 	for _, r := range text {
 		if unicode.IsSpace(r) || unicode.IsControl(r) || seen[r] ||
 			slices.ContainsFunc(has, func(h func(rune) bool) bool { return h(r) }) ||
+			byScript(r) ||
 			canvas.SystemFont(r, false, lang) != nil {
 			continue
 		}
@@ -323,7 +306,10 @@ func (d *Doc) WritePDF(w io.Writer, f PDFFonts) (canvas.Drawing, error) {
 // WritePDFOpts writes the document as a PDF in fonts f, as o says,
 // and gives its pages as drawn (streaming: their numbers and sizes).
 func (d *Doc) WritePDFOpts(w io.Writer, f PDFFonts, o PDFOptions) (canvas.Drawing, error) {
-	f = f.orGo()
+	f = f.orHost()
+	if f.Regular == nil {
+		return canvas.Drawing{}, ErrNoFace
+	}
 	if d.Layout == nil { // A4, the text an inch inside its edges
 		dd := *d
 		dd.Layout = &Layout{W: a4[0], H: a4[1]}
@@ -426,6 +412,10 @@ type pdfWriter struct {
 	flushed  func(n int)
 	flushErr error
 	f        PDFFonts
+	// scripts are the script faces this document prints in:
+	// PDFFonts.Scripts, plus a face FaceForScript gave for a script
+	// of the text that none of those covers (scriptFaces)
+	scripts []ScriptFace
 	// roomH is the height of the frame whose blocks are being laid out
 	// (0: the column's, from top to bottom): a drawing's room. roomGrow
 	// is how much wider and taller that frame may grow within its page
@@ -475,7 +465,7 @@ type pdfWriter struct {
 	finished  bool                      // the text is all laid out: only notes are left
 	pics      map[string]*pic           // the pictures read, by their Image
 	shapers   map[string]*canvas.Shaper // the faces' shapers, by face and style (made when first needed)
-	arabic    scriptFace                // the computer's Arabic face's files (systemArabic; nil: none)
+	arabic    ScriptFace                // the Arabic face's files (FaceForScript, else systemArabic; Regular nil: none)
 
 	// a Layout's frames on this page, and the one the text is in
 	frames []Frame
@@ -803,41 +793,98 @@ type footLine struct {
 	refs []*note
 }
 
+// scriptFaces are the script faces this document prints in:
+// PDFFonts.Scripts, plus, for a script of the text none of those
+// covers (and not Arabic, which has its own face), a face the host
+// gives per script (FaceForScript: a browser host's fetched face
+// for that script, regular and bold).
+func (p *pdfWriter) scriptFaces() []ScriptFace {
+	out := append([]ScriptFace{}, p.f.Scripts...)
+	if p.f.FaceForScript == nil {
+		return out
+	}
+	seen := map[string]bool{"Arab": true, "Latn": true, "": true}
+	for _, r := range p.doc.text() {
+		code := scriptOf(r)
+		if seen[code] {
+			continue
+		}
+		seen[code] = true
+		covered := false
+		for _, sf := range out {
+			if sf.Covers != nil && sf.Covers(r) {
+				covered = true
+				break
+			}
+		}
+		if covered {
+			continue
+		}
+		found, ok := p.f.FaceForScript(code, p.doc.Lang, 400, false)
+		if !ok || found.Data == nil {
+			continue
+		}
+		sf := ScriptFace{Name: "script-" + strings.ToLower(code), Regular: found.Data, Bold: found.Data}
+		if bold, ok := p.f.FaceForScript(code, p.doc.Lang, 700, false); ok && bold.Data != nil {
+			sf.Bold = bold.Data
+		}
+		if table := scriptTable(code); table != nil {
+			sf.Covers = func(r rune) bool { return unicode.Is(table, r) }
+		}
+		out = append(out, sf)
+	}
+	return out
+}
+
 func (p *pdfWriter) setup() {
 	d := p.d
+	p.scripts = p.scriptFaces()
 	for _, s := range []struct {
 		style string
 		data  []byte
 	}{{"", p.f.Regular}, {"B", p.f.Bold}, {"I", p.f.Italic}, {"BI", p.f.BoldItalic}} {
-		// copies (canvas.AddFont): gofpdf writes into the bytes it gets, and
-		// these are Fyne's own interface font and the embedded Courier Badi
+		// copies (canvas.AddFont): gofpdf writes into the bytes it gets,
+		// and these are the host's own font files
 		canvas.AddFont(d, faceText, s.style, s.data)
-		canvas.AddFont(d, faceMono, s.style, courier.GetFont(courier.CourierBadiName, s.style))
-		for _, sf := range scriptFaces {
-			canvas.AddFont(d, sf.name, s.style, sf.font(s.style))
+		canvas.AddFont(d, faceMono, s.style, p.f.mono(s.style))
+		for _, sf := range p.scripts {
+			canvas.AddFont(d, sf.Name, s.style, sf.font(s.style))
 		}
 	}
 	p.has = map[string]func(rune) bool{
 		faceText: glyphs(p.f.Regular),
-		faceMono: glyphs(courier.GetFont(courier.CourierBadiName, "")),
+		faceMono: glyphs(p.f.mono("")),
 	}
 	switch {
 	case p.f.arabic[0] != nil:
-		p.arabic.regular, p.arabic.bold = p.f.arabic[0], p.f.arabic[1]
-		if p.arabic.bold == nil {
-			p.arabic.bold = p.arabic.regular
+		p.arabic.Regular, p.arabic.Bold = p.f.arabic[0], p.f.arabic[1]
+		if p.arabic.Bold == nil {
+			p.arabic.Bold = p.arabic.Regular
 		}
 	case canvas.HasArabic(p.doc.text()): // (else none looked up)
-		p.arabic.regular, p.arabic.bold = systemArabic(p.doc.Lang)
+		// the host's per-script face first (a browser host's Naskh),
+		// else a proportional Arabic face of the computer's
+		if p.f.FaceForScript != nil {
+			if found, ok := p.f.FaceForScript("Arab", p.doc.Lang, 400, false); ok && found.Data != nil {
+				p.arabic.Regular = found.Data
+				p.arabic.Bold = found.Data
+				if bold, ok := p.f.FaceForScript("Arab", p.doc.Lang, 700, false); ok && bold.Data != nil {
+					p.arabic.Bold = bold.Data
+				}
+			}
+		}
+		if p.arabic.Regular == nil {
+			p.arabic.Regular, p.arabic.Bold = systemArabic(p.doc.Lang)
+		}
 	}
-	if p.arabic.regular != nil {
+	if p.arabic.Regular != nil {
 		for _, style := range []string{"", "B", "I", "BI"} {
 			canvas.AddFont(d, faceArabic, style, p.arabic.font(style))
 		}
-		p.has[faceArabic] = glyphs(p.arabic.regular)
+		p.has[faceArabic] = glyphs(p.arabic.Regular)
 	}
-	for _, sf := range scriptFaces {
-		p.has[sf.name] = glyphs(sf.regular)
+	for _, sf := range p.scripts {
+		p.has[sf.Name] = glyphs(sf.Regular)
 	}
 	p.prefetchSystemFonts()
 	d.SetAutoPageBreak(false, 0)
@@ -1907,9 +1954,9 @@ func (p *pdfWriter) face(r rune, st style) string {
 		return first
 	}
 	if !st.mono { // a script's face: proportional, as the text is
-		for _, sf := range scriptFaces {
-			if sf.covers(r) && p.has[sf.name](r) {
-				return sf.name
+		for _, sf := range p.scripts {
+			if sf.Covers != nil && sf.Covers(r) && p.has[sf.Name](r) {
+				return sf.Name
 			}
 		}
 		if has := p.has[faceArabic]; has != nil && (canvas.HasArabic(string(r)) || unicode.Is(unicode.Arabic, r)) && has(r) {
@@ -2062,7 +2109,7 @@ func (p *pdfWriter) shaper(face string, st style) *canvas.Shaper {
 func (p *pdfWriter) faceFile(face, style string) []byte {
 	switch face {
 	case faceMono:
-		return courier.GetFont(courier.CourierBadiName, style)
+		return p.f.mono(style)
 	case faceArabic:
 		return p.arabic.font(style)
 	case faceText:
@@ -2071,8 +2118,8 @@ func (p *pdfWriter) faceFile(face, style string) []byte {
 	if d, ok := p.famData[face]; ok {
 		return d[style]
 	}
-	for _, sf := range scriptFaces {
-		if sf.name == face {
+	for _, sf := range p.scripts {
+		if sf.Name == face {
 			return sf.font(style)
 		}
 	}

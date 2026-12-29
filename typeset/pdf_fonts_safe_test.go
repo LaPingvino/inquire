@@ -7,7 +7,7 @@ import (
 	"crypto/sha256"
 	"testing"
 
-	courier "github.com/LaPingvino/inquire/font"
+	courier "github.com/LaPingvino/inquire/hostfonts/courierbadi"
 	"golang.org/x/image/font/gofont/goregular"
 )
 
