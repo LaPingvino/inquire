@@ -5,6 +5,7 @@ package pdfw
 import (
 	"bytes"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 )
@@ -32,6 +33,11 @@ type Page struct {
 	// those saved by Save
 	ts    textState
 	saved []textState
+	// run is a text run not yet written (ShowGlyphs, ShowStd): the next
+	// word on its baseline in its font joins it, any other operator
+	// writes it out first (FlushText)
+	run    *pendingText
+	inText bool // writing run out: op does not flush it again
 }
 
 // textState is the text state parameters TextOptions set.
@@ -46,7 +52,12 @@ func (p *Page) Index() int { return p.index }
 // Doc is the page's document.
 func (p *Page) Doc() *Document { return p.doc }
 
+// op writes an operator: a pending text run first, so that it is drawn
+// before it (a colour, a path, marked content, q and Q alike).
 func (p *Page) op(format string, args ...any) {
+	if !p.inText {
+		p.FlushText()
+	}
 	fmt.Fprintf(&p.content, format, args...)
 	p.content.WriteByte('\n')
 }
@@ -56,12 +67,16 @@ func (p *Page) y(y float64) float64 { return p.H - y }
 
 // Raw writes s into the page's content as it is.
 func (p *Page) Raw(s string) {
+	p.FlushText()
 	p.content.WriteString(s)
 	p.content.WriteByte('\n')
 }
 
 // Content is the page's content stream so far.
-func (p *Page) Content() []byte { return p.content.Bytes() }
+func (p *Page) Content() []byte {
+	p.FlushText()
+	return p.content.Bytes()
+}
 
 // Save and Restore push and pop the graphics state (q, Q).
 func (p *Page) Save() {
@@ -315,6 +330,113 @@ func (f *Font) Glyphs(text string) []Glyph {
 	return out
 }
 
+// pendingText is a text run being gathered: ShowGlyphs and ShowStd
+// calls on one baseline in one font at one size with one TextOptions
+// merge into one BT … TJ ET (a line's words, as a typesetter shows
+// them a word at a time), the gap from where the pen had got to to
+// where the next call puts it a TJ adjustment. The glyphs are encoded
+// as they are shown (a font's codes in first-use order); only the
+// writing out waits, for the next call that does not join the run or
+// any other operator (op, Raw, Content, Len, Splice, the page written).
+type pendingText struct {
+	res       string
+	font      *Font    // the font shown, or std
+	std       *StdFont //
+	size      float64
+	x, y      float64 // the first call's origin (the baseline)
+	o         TextOptions
+	body      strings.Builder // the TJ array being built, "[" first
+	inStr     bool            // a glyph string is open in body
+	rise      float64         // the rise as body last set it
+	pen       float64         // where the pen is, in points from the page's left
+	sizeEff   float64         // size as written (pos), and the spacings as written (num):
+	hscale    float64         // what a reader advances the pen by, so a gap
+	tc, tw    float64         // adjustment places the next word where its Td would
+	mergeable bool            // size and scaling a gap can be reckoned in
+}
+
+// maxPendingText bounds a gathered run: past it the next call starts a
+// new text object, so a page of one baseline is not held twice over.
+const maxPendingText = 1 << 15
+
+// written is a number as the content writes it, read back: the value a
+// reader uses, pos's hundredths and num's thousandths.
+func written(s string) float64 {
+	v, _ := strconv.ParseFloat(s, 64)
+	return v
+}
+
+func normOptions(o TextOptions) TextOptions {
+	if o.HScale == 0 {
+		o.HScale = 100
+	}
+	return o
+}
+
+// startText begins a pending run at x, y; the caller has flushed any
+// run before it.
+func (p *Page) startText(res string, font *Font, std *StdFont, size, x, y float64, o TextOptions) *pendingText {
+	r := &pendingText{res: res, font: font, std: std, size: size, x: x, y: y, o: o,
+		rise: o.Rise, pen: written(pos(x)), sizeEff: written(pos(size)),
+		hscale: written(num(o.HScale)) / 100, tc: written(num(o.CharSpacing)),
+		tw: written(num(o.WordSpacing))}
+	r.mergeable = r.sizeEff > 0 && r.hscale > 0 &&
+		!math.IsInf(r.sizeEff, 0) && !math.IsInf(r.hscale, 0)
+	r.body.WriteByte('[')
+	p.run = r
+	return r
+}
+
+// joins reports whether a call in font (or std) at size on baseline y
+// with options o joins the pending run.
+func (p *Page) joins(font *Font, std *StdFont, size, y float64, o TextOptions) bool {
+	r := p.run
+	return r != nil && r.mergeable && r.font == font && r.std == std &&
+		r.size == size && r.y == y && r.o == o && r.body.Len() < maxPendingText
+}
+
+// gap moves the pending run's pen to x, a TJ adjustment in its array:
+// a reader subtracts the adjustment, in thousandths of the size and
+// scaled by the horizontal scaling, from where the pen had got to
+// (its advances and spacings counted in pen), landing on x as written
+// (pos) — where a Td of its own would have put it, to the
+// adjustment's thousandths of a thousandth of the size.
+func (r *pendingText) gap(x float64) {
+	target := written(pos(x))
+	adj := -(target - r.pen) * 1000 / (r.sizeEff * r.hscale)
+	if s := num(adj); s != "0" {
+		r.closeStr()
+		r.body.WriteString(s)
+		r.body.WriteByte(' ')
+	}
+	r.pen = target
+}
+
+func (r *pendingText) closeStr() {
+	if r.inStr {
+		r.body.WriteByte('>')
+		r.inStr = false
+	}
+}
+
+// FlushText writes out a pending text run (ShowGlyphs, ShowStd), if
+// one is gathered. Every other operator does it first; a caller that
+// is about to splice the content or end the page need not.
+func (p *Page) FlushText() {
+	r := p.run
+	if r == nil {
+		return
+	}
+	p.run = nil
+	p.inText = true
+	p.beginText(r.res, r.size, r.x, r.y, r.o)
+	p.inText = false
+	r.closeStr()
+	r.body.WriteString("] TJ ET\n")
+	p.content.WriteString(r.body.String())
+	p.ts.rise = r.rise
+}
+
 // ShowGlyphs shows glyphs of f at size points, the first's origin at x,
 // y (the baseline). A glyph whose advance differs from its natural one
 // moves what follows by the difference.
@@ -322,62 +444,83 @@ func (p *Page) ShowGlyphs(f *Font, size, x, y float64, glyphs []Glyph, o TextOpt
 	if len(glyphs) == 0 {
 		return
 	}
+	o = normOptions(o)
 	res := p.useFont(f)
-	p.beginText(res, size, x, y, o)
-	var b strings.Builder
-	b.WriteByte('[')
-	inStr := false
-	rise := o.Rise
-	flush := func() {
-		if inStr {
-			b.WriteByte('>')
-			inStr = false
+	var r *pendingText
+	if p.joins(f, nil, size, y, o) {
+		r = p.run
+		if r.rise != o.Rise { // a mark's rise does not carry to the next word
+			r.closeStr()
+			r.body.WriteString("] TJ\n" + num(o.Rise) + " Ts\n[")
+			r.rise = o.Rise
 		}
+		r.gap(x)
+	} else {
+		p.FlushText()
+		r = p.startText(res, f, nil, size, x, y, o)
 	}
+	b := &r.body
 	adjust := func(v float64) { // a move back by v thousandths (TJ's sense)
 		if v == 0 {
 			return
 		}
-		flush()
+		r.closeStr()
 		b.WriteString(num(v))
 		b.WriteByte(' ')
 	}
 	for _, g := range glyphs {
 		code := f.codeFor(g.ID, g.Text)
 		nat := f.file.Width(g.ID)
-		if g.YOff != 0 || rise != o.Rise {
+		if g.YOff != 0 || r.rise != o.Rise {
 			want := o.Rise + g.YOff*size/1000
-			if want != rise {
-				flush()
-				b.WriteString("] TJ\n")
-				p.content.WriteString(b.String())
-				b.Reset()
-				p.op("%s Ts", num(want))
-				b.WriteByte('[')
-				rise = want
+			if want != r.rise {
+				r.closeStr()
+				b.WriteString("] TJ\n" + num(want) + " Ts\n[")
+				r.rise = want
 			}
 		}
 		adjust(-g.XOff)
-		if !inStr {
+		if !r.inStr {
 			b.WriteByte('<')
-			inStr = true
+			r.inStr = true
 		}
-		fmt.Fprintf(&b, "%04X", code)
+		fmt.Fprintf(b, "%04X", code)
 		adjust(nat - g.Advance + g.XOff)
+		// the pen: the glyph's advance and the char spacing, scaled
+		r.pen += (g.Advance/1000*r.sizeEff + r.tc) * r.hscale
 	}
-	flush()
-	b.WriteString("] TJ ET")
-	p.ts.rise = rise
-	p.content.WriteString(b.String())
-	p.content.WriteByte('\n')
+	if !r.mergeable {
+		p.FlushText()
+	}
 }
 
 // ShowStd shows text in a standard font: s in WinAnsi (code page 1252)
 // bytes, at size points from x, y (the baseline).
 func (p *Page) ShowStd(f *StdFont, size, x, y float64, s string, o TextOptions) {
+	if s == "" {
+		return
+	}
+	o = normOptions(o)
 	res := p.useStd(f)
-	p.beginText(res, size, x, y, o)
-	p.op("%s Tj ET", literal(s))
+	var r *pendingText
+	if p.joins(nil, f, size, y, o) {
+		r = p.run
+		r.gap(x)
+	} else {
+		p.FlushText()
+		r = p.startText(res, nil, f, size, x, y, o)
+	}
+	r.body.WriteString(literal(s))
+	for i := 0; i < len(s); i++ {
+		adv := float64(f.widths[s[i]])/1000*r.sizeEff + r.tc
+		if s[i] == ' ' { // word spacing: a standard font's spaces only
+			adv += r.tw
+		}
+		r.pen += adv * r.hscale
+	}
+	if !r.mergeable {
+		p.FlushText()
+	}
 }
 
 func (p *Page) useFont(f *Font) string {
@@ -499,6 +642,7 @@ func (w *writer) destArray(d *Dest) string {
 //
 //nolint:gocyclo,funlen // the page dictionary, one optional entry a case
 func (w *writer) page(p *Page, parent int, gs map[string]int) {
+	p.FlushText()
 	content := w.alloc()
 	w.stream(content, "", p.content.Bytes(), false)
 	var res strings.Builder
@@ -600,13 +744,17 @@ func (d *Document) imageObj(res string) int {
 
 // Len is how much of the page's content is written: a place in it that
 // Splice can move what is written after it to.
-func (p *Page) Len() int { return p.content.Len() }
+func (p *Page) Len() int {
+	p.FlushText()
+	return p.content.Len()
+}
 
 // Splice moves the content written from from on (to its end) to at, an
 // earlier place (Len), so that it is drawn before what was written
 // between them: under it. at must be between two operators, outside a
 // text object and marked content.
 func (p *Page) Splice(at, from int) {
+	p.FlushText()
 	b := p.content.Bytes()
 	if at < 0 || from <= at || from > len(b) {
 		return

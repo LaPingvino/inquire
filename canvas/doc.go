@@ -261,11 +261,13 @@ func (d *Doc) AddPage() {
 	if d.err != nil {
 		return
 	}
+	d.closeMarked() // a page's marked content ends on it
 	d.page = len(d.pdf.Pages())
 	if d.page > 0 && d.footer != nil {
 		d.inFooter = true
 		d.footer()
 		d.inFooter = false
+		d.closeMarked()
 	}
 	family, style, size := d.family, d.style, d.sizePt
 	if d.underline {
@@ -752,6 +754,7 @@ func (d *Doc) cellText(w, h float64, text, align string, link int, linkURL strin
 	d.ensure(true, false)
 	colored := d.txt != d.fill
 	if colored {
+		d.ensureContentMarked()
 		p.Save()
 		d.setFill(p, d.txt)
 	}
@@ -1363,6 +1366,7 @@ func (d *Doc) Text(x, y float64, text string) {
 	d.ensure(true, false)
 	colored := d.txt != d.fill
 	if colored {
+		d.ensureContentMarked()
 		p.Save()
 		d.setFill(p, d.txt)
 	}
@@ -1454,7 +1458,7 @@ func (d *Doc) SetTextRenderingMode(mode int) { d.render = mode }
 // RawWriteStr writes to the page's content as it is (marked content).
 func (d *Doc) RawWriteStr(s string) {
 	if p := d.cur(); p != nil && d.err == nil {
-		p.Raw(s)
+		d.rawMarked(p, s)
 	}
 }
 
@@ -1527,7 +1531,8 @@ func (d *Doc) GetPageSize() (w, h float64) { return d.w, d.h }
 func (d *Doc) PageNo() int    { return d.page }
 func (d *Doc) PageCount() int { return len(d.pdf.Pages()) }
 func (d *Doc) SetPage(n int) {
-	if n > 0 && n <= len(d.pdf.Pages()) {
+	if n > 0 && n <= len(d.pdf.Pages()) && n != d.page {
+		d.closeMarked() // a page's marked content ends on it
 		d.page = n
 	}
 }
@@ -1671,6 +1676,7 @@ func (d *Doc) Output(w io.Writer) error {
 		return d.err
 	}
 	if !d.closed && d.footer != nil && d.PageCount() > 0 {
+		d.closeMarked()
 		d.page = d.PageCount()
 		d.inFooter = true
 		d.footer()
@@ -1680,6 +1686,7 @@ func (d *Doc) Output(w io.Writer) error {
 	if d.err != nil {
 		return d.err
 	}
+	d.closeMarked()
 	if !d.created.IsZero() {
 		d.pdf.Info.CreationDate, d.pdf.Info.ModDate = d.created, d.created
 	}

@@ -21,7 +21,11 @@ type Underer interface {
 // within marked content, where nothing can go under).
 func (d *Doc) Here() *Under {
 	p := d.cur()
-	if d.err != nil || p == nil || p.MarkedDepth() > 0 {
+	if d.err != nil || p == nil || d.tags != nil && d.tags.rawDepth > 0 {
+		return nil // within a raw span: nothing can go under
+	}
+	d.closeMarked() // the place is outside marked content; what follows reopens it
+	if p.MarkedDepth() > 0 {
 		return nil
 	}
 	u := &Under{page: d.page, content: p.Len()}
@@ -44,6 +48,7 @@ func (d *Doc) DrawUnder(u *Under, draw func()) {
 	if u.page < 1 || u.page > len(d.pdf.Pages()) {
 		return
 	}
+	d.closeMarked() // what is spliced under must not cross marked content
 	page, fill, stroke, lw := d.page, d.fill, d.draw, d.lineWidth
 	d.page = u.page
 	p := d.cur()
@@ -58,7 +63,19 @@ func (d *Doc) DrawUnder(u *Under, draw func()) {
 	p.Save()
 	unknown := Ink{CMYK: true, C: -1} // (no colour is: each is set inside)
 	d.contentStates[p] = &contentState{fill: unknown, stroke: unknown, lw: -1, set: true}
+	raw := 0
+	if d.tags != nil {
+		raw = d.tags.rawDepth
+	}
 	draw()
+	d.closeMarked() // the drawing under is whole in itself, spliced as it is
+	if t := d.tags; t != nil {
+		for t.rawDepth > raw {
+			p.Raw("EMC")
+			t.rawDepth--
+			t.rawDebt++
+		}
+	}
 	p.Restore()
 	d.contentStates[p] = &state
 	n := p.Len() - from

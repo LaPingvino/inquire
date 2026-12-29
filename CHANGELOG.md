@@ -33,6 +33,15 @@ releases before it are described by their tags' messages.)
 - `check` warns of an unknown `{{field}}` in a running head or foot or a
   frame's fixed text, not only in the text (handover 116).
 
+### Changed
+
+- **Smaller tagged PDFs**: a paragraph's words are one marked-content
+  sequence (one MCID) a page instead of one a word, and a line's words
+  one text object instead of one a word, the gaps between them TJ
+  adjustments. The reading order, the structure and where every glyph
+  lands are as they were; a 336-page book of short prayers is a
+  quarter of its former size.
+
 ### Fixed
 
 - A heading (or kept paragraph, table or boxed group) at a column's foot,
