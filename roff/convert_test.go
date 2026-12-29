@@ -2,6 +2,7 @@ package roff_test
 
 import (
 	"compress/gzip"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -84,6 +85,61 @@ func TestConvertThroughRegistry(t *testing.T) {
 	}
 }
 
+// A full generated page converts to .dj and to a PDF with its
+// sections and option list intact. Generated, not the system's
+// ls.1: a distro's page differs between machines (CI's ls.1 has no
+// SEE ALSO), so exact content is pinned here and the system page
+// below is a smoke test.
+func TestFullPageToPDF(t *testing.T) {
+	var sb strings.Builder
+	sb.WriteString(".TH WIDGET 1 \"December 2026\" \"widget 1.0\" \"User Commands\"\n")
+	sb.WriteString(".SH NAME\nwidget \\- frobnicate widgets\n")
+	sb.WriteString(".SH SYNOPSIS\n.B widget\n[\\fIOPTION\\fR]... \\fIFILE\\fR...\n")
+	sb.WriteString(".SH DESCRIPTION\nFrobnicate each \\fIFILE\\fR.\n.SH OPTIONS\n")
+	const numbered = 54
+	sb.WriteString(".TP\n\\fB\\-a\\fR, \\fB\\-\\-all\\fR\ndo not ignore entries starting with .\n")
+	for i := 1; i <= numbered; i++ {
+		fmt.Fprintf(&sb, ".TP\n\\fB\\-\\-option\\-%02d\\fR\nperform operation %d on each widget, at some length so the page fills\n", i, i)
+	}
+	sb.WriteString(".TP\n\\fB\\-\\-help\\fR\ndisplay this help and exit\n")
+	sb.WriteString(".SH AUTHOR\nWritten by A. U. Thor.\n")
+	sb.WriteString(".SH \"SEE ALSO\"\n.BR gadget (1)\n")
+	dir := t.TempDir()
+	page := filepath.Join(dir, "widget.1")
+	if err := os.WriteFile(page, []byte(sb.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dj := filepath.Join(dir, "widget.dj")
+	if err := formats.Convert(page, dj, formats.Options{}); err != nil {
+		t.Fatal(err)
+	}
+	out, err := os.ReadFile(dj)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"DESCRIPTION", "--all", "--option-54", "AUTHOR", "SEE ALSO"} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("widget.dj lost %q", want)
+		}
+	}
+	if n := strings.Count(string(out), "--option-"); n != numbered {
+		t.Errorf("widget.dj has %d numbered options, want %d", n, numbered)
+	}
+	pdf := filepath.Join(dir, "widget.pdf")
+	if err := formats.Convert(page, pdf, formats.Options{}); err != nil {
+		t.Fatal(err)
+	}
+	pdata, err := os.ReadFile(pdf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(string(pdata), "%PDF") || len(pdata) < 10000 {
+		t.Errorf("pdf: %d bytes, head %q", len(pdata), pdata[:min(8, len(pdata))])
+	}
+}
+
+// The system's ls.1 converts too, whatever sections this distro
+// ships; exact content is TestFullPageToPDF's business.
 func TestSystemPageToPDF(t *testing.T) {
 	if _, err := os.Stat("/usr/share/man/man1/ls.1.gz"); err != nil {
 		t.Skip("no system ls.1")
@@ -102,7 +158,7 @@ func TestSystemPageToPDF(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"DESCRIPTION", "--all", "SEE ALSO"} {
+	for _, want := range []string{"DESCRIPTION", "--all"} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("ls.dj lost %q", want)
 		}
@@ -115,7 +171,7 @@ func TestSystemPageToPDF(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(string(pdata), "%PDF") || len(pdata) < 10000 {
+	if !strings.HasPrefix(string(pdata), "%PDF") || len(pdata) < 2000 {
 		t.Errorf("pdf: %d bytes, head %q", len(pdata), pdata[:min(8, len(pdata))])
 	}
 }
