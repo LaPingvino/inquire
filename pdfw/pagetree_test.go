@@ -90,8 +90,8 @@ func TestPageTreeCheckFinds(t *testing.T) {
 	}
 	for _, c := range []struct{ from, to, want string }{
 		{"/Count 2", "/Count 3", "/Count"},
-		{"/Parent 2 0 R", "/Parent 1 0 R", "/Parent"},
-		{"/Kids [3 0 R", "/Kids [1 0 R", "non-page object"},
+		{"/Parent 5 0 R", "/Parent 1 0 R", "/Parent"},
+		{"/Kids [3 0 R", "/Kids [6 0 R", "non-page object"}, // the catalog, not a page
 		{"/Kids [3 0 R", "/Kids [0 0 R", "not written"},
 	} {
 		bad := strings.Replace(good, c.from, c.to, 1)

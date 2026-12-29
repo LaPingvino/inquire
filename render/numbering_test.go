@@ -51,7 +51,7 @@ Three.
 	if len(pages) != 3 || pages[0] != "Cover." || pages[1] != "Two.|1" || pages[2] != "Three.|2" { // (no number on the cover)
 		t.Errorf("pages: %q", pages)
 	}
-	if !bytes.Contains(pdf, []byte("/PageLabels")) {
+	if !bytes.Contains(inflatedPDF(t, pdf), []byte("/PageLabels")) {
 		t.Error("no page labels for the numbering")
 	}
 }

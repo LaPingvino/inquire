@@ -32,7 +32,7 @@ func pageOps(t *testing.T, src string) (string, string, *Result) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return string(ops), buf.String(), res
+	return string(ops), string(inflatedPDF(t, buf.Bytes())), res
 }
 
 const cmykSrc = `+++

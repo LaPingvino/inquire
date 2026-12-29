@@ -494,6 +494,11 @@ open it.
 
 MIT (see LICENSE).
 
+pdfread's built-in OCR engine is tompouce
+(github.com/LaPingvino/tompouce), Apache-2.0; see NOTICE for its
+credits and docs/OCR.md for how the engines are chosen. InQuire
+embeds no trained OCR model.
+
 Some test fixtures are built from OpenStreetMap data (the municipalities in
 `testdata/diagrams/maps/aml-municipalities.geojson`, with `aml-zones.toml` taken from InqWire's
 `maplang/testdata/areas`; the files' headers say so). That data is © OpenStreetMap contributors,

@@ -77,6 +77,7 @@ func (d *Doc) EndTurn() {
 		return
 	}
 	t := d.turns[n-1]
+	d.closeScoped() // marked content does not cross the graphics state
 	d.turns = d.turns[:n-1]
 	p.Restore()
 	if t.page == d.page {

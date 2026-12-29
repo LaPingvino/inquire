@@ -16,6 +16,7 @@ import (
 	"github.com/LaPingvino/inquire/canvas"
 	"io/fs"
 	"strings"
+	"time"
 
 	"github.com/LaPingvino/inquire/images"
 	"github.com/LaPingvino/inquire/metafile"
@@ -301,6 +302,9 @@ type Doc struct {
 	Warn func(code, msg string)
 	// MarginNotes is where blocks' margin notes go (margin.go)
 	MarginNotes MarginNotes
+	// Created is when the PDF says it was made (its dates); zero: now.
+	// Set, the same document laid out the same way is the same bytes.
+	Created time.Time
 }
 
 // MarginNotes is where a block's margin note (Block.MarginNote) prints:

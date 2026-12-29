@@ -26,6 +26,15 @@ type Block struct {
 	// for others.
 	List string
 	Text string
+	// Role is the structured OCR evidence the block was read under
+	// ("dialogue", "caption", "table", "figure", "music"; "" ordinary
+	// prose or not known): a dialogue measure is its own block, not
+	// merged into the action around it, and stays marked for a
+	// consumer that classifies further (a screenplay reader).
+	Role string
+	// Rows is a table block's cells, row by row (Role "table"); Text
+	// is the same cells joined, for a reader that wants only text.
+	Rows [][]string
 	// Page and Y are where it starts: its first line's page and baseline
 	Page int
 	Y    float64
@@ -84,17 +93,36 @@ func proseOf(pages [][]Line) Prose {
 	}
 	ws := words(texts...)
 	level := func(l Line) int {
+		if blockRole(l) != "" {
+			return 0 // a dialogue measure's capitals are a speaker, not a heading
+		}
 		s := lineSize(l)
-		if text > 0 && s >= text*1.15 {
+		// an OCR line's size is estimated from its words' heights, so
+		// a line of capitals reads larger than the same type in lower
+		// case: heading-by-size asks more of it than of a text layer
+		factor := 1.15
+		if l.OCR {
+			factor = 1.35
+		}
+		if text > 0 && s >= text*factor {
 			for i, h := range levels {
 				if s >= h*0.9 {
 					return i + 1
 				}
 			}
 		}
+		t := l.Text()
+		// a heading block the structure stage called by size (0.85;
+		// a weight-only call at 0.6 is mostly capitals and decides
+		// nothing alone), short and not a sentence: a heading under
+		// the sized ones, on that evidence
+		if l.Role == "heading" && l.RoleConfidence >= 0.8 &&
+			utf8.RuneCountInString(t) < 120 && t != "" &&
+			!strings.ContainsAny(t[len(t)-1:], ".,;") {
+			return min(len(levels)+1, 6)
+		}
 		// a bold line of its own, short, not a sentence: a heading under
 		// the sized ones
-		t := l.Text()
 		if allBold(l) && l.End()-l.X() < 0.75*width && utf8.RuneCountInString(t) < 80 &&
 			!strings.ContainsAny(t[len(t)-1:], ".,;") && (text == 0 || s <= 0 || math.Abs(s-text) < 0.6 || s > text) {
 			return min(len(levels)+1, 6)
@@ -110,17 +138,38 @@ func proseOf(pages [][]Line) Prose {
 		l := body[i]
 		t := l.Text()
 		lv := level(l)
+		role := blockRole(l)
+		if lv > 0 {
+			role = ""
+		}
 		mark := ""
-		if m := bullet.FindStringSubmatch(t); m != nil && lv == 0 &&
+		if m := bullet.FindStringSubmatch(t); m != nil && lv == 0 && role == "" &&
 			!(len(m[1]) <= 2 && unicode.IsLetter(rune(m[1][0])) && prev != nil && !endsParagraph(*prev, right, width)) {
 			mark = m[1]
 			t = strings.TrimSpace(t[len(m[0]):])
 		}
-		newBlock := cur == nil || lv != prevLevel || mark != ""
+		if t == "" {
+			continue
+		}
+		if role == "table" {
+			// a table block's cells, row by row; a new table where
+			// the engine's block changes or the page does
+			if cur == nil || cur.Role != "table" || cur.Page != l.Page ||
+				(prev != nil && prev.Block > 0 && l.Block > 0 && prev.Block != l.Block) {
+				out = append(out, Block{Role: "table", Page: l.Page, Y: l.Y})
+				cur = &out[len(out)-1]
+			}
+			addCell(cur, l, t, ws)
+			prev, prevLevel = &body[i], 0
+			continue
+		}
+		newBlock := cur == nil || lv != prevLevel || mark != "" || cur.Role != role
 		if !newBlock && prev != nil {
 			samePage := l.Page == prev.Page
 			gap := l.Y - prev.Y
 			switch {
+			case samePage && prev.Block > 0 && l.Block > 0 && prev.Block != l.Block:
+				newBlock = true // the engine grouped them apart: a paragraph, a column, a measure
 			case samePage && gap > 1.25*step: // space between paragraphs
 				newBlock = true
 			case lv > 0: // a heading on more than one line goes on
@@ -133,18 +182,78 @@ func proseOf(pages [][]Line) Prose {
 				newBlock = true
 			}
 		}
-		if t == "" {
-			continue
-		}
 		if newBlock {
-			out = append(out, Block{Heading: lv, List: mark, Text: t, Page: l.Page, Y: l.Y})
+			out = append(out, Block{Heading: lv, List: mark, Text: t, Role: role, Page: l.Page, Y: l.Y})
 			cur = &out[len(out)-1]
 		} else {
 			cur.Text = joinLine(cur.Text, t, ws)
 		}
 		prev, prevLevel = &body[i], lv
 	}
+	for i := range out {
+		if out[i].Role == "table" {
+			out[i].Text = tableText(out[i].Rows)
+		}
+	}
 	return out
+}
+
+// blockRole is the role a line's block is read under in prose: a
+// dialogue measure, caption, table, figure or music block the engine
+// measured at 0.5 or more (a kind asserted with no confidence is
+// taken as asserted). Body and heading are ordinary prose here —
+// heading evidence goes through level, with its guards.
+func blockRole(l Line) string {
+	switch l.Role {
+	case "dialogue", "caption", "table", "figure", "music":
+		if l.RoleConfidence == 0 || l.RoleConfidence >= 0.5 {
+			return l.Role
+		}
+	}
+	return ""
+}
+
+// addCell puts a table line's text in its cell (the engine's row and
+// column where it placed one; a line with no placed cell is a row of
+// its runs, the cells they stand apart as). A cell's second line
+// joins its first as a wrapped line does.
+func addCell(b *Block, l Line, t string, ws map[string]int) {
+	row, col := l.CellRow-1, l.CellColumn-1
+	if row < 0 || col < 0 {
+		row, col = len(b.Rows), 0
+		for _, r := range l.Runs {
+			for len(b.Rows) <= row {
+				b.Rows = append(b.Rows, nil)
+			}
+			for len(b.Rows[row]) <= col {
+				b.Rows[row] = append(b.Rows[row], "")
+			}
+			b.Rows[row][col] = strings.TrimSpace(r.Text)
+			col++
+		}
+		return
+	}
+	for len(b.Rows) <= row {
+		b.Rows = append(b.Rows, nil)
+	}
+	for len(b.Rows[row]) <= col {
+		b.Rows[row] = append(b.Rows[row], "")
+	}
+	if b.Rows[row][col] == "" {
+		b.Rows[row][col] = t
+	} else {
+		b.Rows[row][col] = joinLine(b.Rows[row][col], t, ws)
+	}
+}
+
+// tableText is a table's cells as text: a row's cells joined by
+// " | ", rows by newlines.
+func tableText(rows [][]string) string {
+	var lines []string
+	for _, r := range rows {
+		lines = append(lines, strings.Join(r, " | "))
+	}
+	return strings.Join(lines, "\n")
 }
 
 // endsParagraph: a line that stops well before the right edge, as a
@@ -181,7 +290,12 @@ func proseBody(pages [][]Line) []Line {
 }
 
 // proseSplit is the pages' lines as proseBody's, and those it leaves out
-// (the pages' furniture).
+// (the pages' furniture). A line the reader already knows is furniture
+// (Artifact: a tagged PDF's artifact, an OCR header/footer region) is
+// furniture on that evidence; the rest is proved by repetition at a
+// page's edge, as before — so OCR pages feed the same promotion a text
+// layer does, and a structured engine's regions free the body from
+// having to prove it.
 func proseSplit(pages [][]Line) (body, furniture []Line) {
 	edge := func(p []Line, i int) bool { return i < 2 || i >= len(p)-2 }
 	counts := map[string]int{}
@@ -208,7 +322,11 @@ func proseSplit(pages [][]Line) (body, furniture []Line) {
 	for _, p := range pages {
 		for i, l := range p {
 			t := strings.TrimSpace(l.Text())
-			if edge(p, i) && ((prosePageNumber.MatchString(t) && !heading(l)) || running(l)) {
+			// a line the engine placed in a table, caption or dialogue
+			// block is not furniture by its shape: a numeric cell at a
+			// page's edge is a cell, not the page number
+			placed := blockRole(l) != "" || l.Role == "heading"
+			if l.Artifact || !placed && edge(p, i) && ((prosePageNumber.MatchString(t) && !heading(l)) || running(l)) {
 				furniture = append(furniture, l)
 				continue
 			}
@@ -289,6 +407,9 @@ func headingSizes(ls []Line, text float64) []float64 {
 	}
 	var sizes []float64
 	for _, l := range ls {
+		if blockRole(l) != "" {
+			continue // a dialogue measure's capitals are not a heading size
+		}
 		if s := lineSize(l); s >= text*1.15 && utf8.RuneCountInString(l.Text()) < 200 {
 			sizes = append(sizes, s)
 		}
@@ -316,6 +437,24 @@ func (p Prose) Markdown() string {
 		}
 		text := escapeMarkdown(bl.Text)
 		switch {
+		case len(bl.Rows) > 0: // a table: its first row the header, as Markdown wants
+			width := 0
+			for _, r := range bl.Rows {
+				width = max(width, len(r))
+			}
+			for i, r := range bl.Rows {
+				cells := make([]string, width)
+				for j, c := range r {
+					cells[j] = strings.ReplaceAll(escapeMarkdown(c), "|", "\\|")
+				}
+				if i > 0 {
+					b.WriteString("\n")
+				}
+				b.WriteString("| " + strings.Join(cells, " | ") + " |")
+				if i == 0 {
+					b.WriteString("\n|" + strings.Repeat(" --- |", width))
+				}
+			}
 		case bl.Heading > 0:
 			b.WriteString(strings.Repeat("#", min(bl.Heading, 6)) + " " + text)
 		case bl.List != "":

@@ -1,9 +1,9 @@
 package cli
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -48,8 +48,8 @@ func cmdTest(e *Env, c *ctx) error {
 	if sp.Check.Profile != "" {
 		set.Profile = sp.Check.Profile
 	}
-	var buf bytes.Buffer
-	res, err := render.PDF(b, &buf, render.Options{})
+	// resident: the spec reads what is drawn on each page
+	res, err := render.PDF(b, io.Discard, render.Options{Resident: true})
 	if err != nil {
 		return err
 	}

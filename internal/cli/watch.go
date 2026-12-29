@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/signal"
@@ -102,14 +103,15 @@ func watchReport(path, out string, png int) string {
 	if err != nil {
 		return at + "  " + err.Error()
 	}
-	var pdf bytes.Buffer
-	res, err := render.PDF(b, &pdf, render.Options{})
-	if err != nil {
-		return at + "  render: " + err.Error()
-	}
-	data := pdf.Bytes()
+	var res *render.Result
+	var data []byte
 	switch {
 	case png > 0:
+		// resident: a PNG is drawn from the marks
+		res, err = render.PDF(b, io.Discard, render.Options{Resident: true})
+		if err != nil {
+			return at + "  render: " + err.Error()
+		}
 		n := png
 		if len(res.Slides) > 0 && n <= len(res.Slides) {
 			n = res.Slides[n-1]
@@ -120,8 +122,32 @@ func watchReport(path, out string, png int) string {
 		}
 		data = buf.Bytes()
 	case strings.EqualFold(filepath.Ext(out), ".html"):
-		data = nil
+		res, err = render.PDF(b, io.Discard, render.Options{})
+		if err != nil {
+			return at + "  render: " + err.Error()
+		}
 		if err := formats.WriteFile(b, out, formats.Options{}); err != nil {
+			return at + "  " + err.Error()
+		}
+	default:
+		// the PDF streams to a file beside the output, renamed over
+		// it once made (cmdRender)
+		tmp, terr := os.CreateTemp(filepath.Dir(out), ".inquire-*")
+		if terr != nil {
+			return at + "  " + terr.Error()
+		}
+		defer os.Remove(tmp.Name())
+		res, err = render.PDF(b, tmp, render.Options{})
+		if cerr := tmp.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil {
+			return at + "  render: " + err.Error()
+		}
+		if err := os.Chmod(tmp.Name(), 0o644); err != nil {
+			return at + "  " + err.Error()
+		}
+		if err := os.Rename(tmp.Name(), out); err != nil {
 			return at + "  " + err.Error()
 		}
 	}

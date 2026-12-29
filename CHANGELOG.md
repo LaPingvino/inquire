@@ -18,6 +18,30 @@ releases before it are described by their tags' messages.)
   scopes the grade-2/3 path). Table assignments follow liblouis
   (LGPL-2.1-or-later data, separated in `braille/tables.go` +
   `NOTICE`); InQuire stays MIT.
+- **Structured OCR evidence** (tompouce v0.14.0): a `StructuredOCR`
+  engine's Page is consumed by the reading path, not flattened to
+  hOCR — `pdfread.StructuredLines` keeps word confidence and
+  alternatives, rise, ink and the primary style evidence (Weight,
+  Shear) on spans, bold/italic on runs thresholded in InQuire from
+  that evidence, and a line's region, role, structure block, column,
+  table cell, cell width and x/cap height. The structure stage's
+  roles are evidence at stated thresholds, not verdicts:
+  header/footer blocks are artifacts and promote to furniture
+  frames grouped by role and place (repetition still proves
+  furniture for hOCR engines); size-called heading blocks
+  strengthen heading detection; a dialogue measure is its own
+  marked prose block; table cells become table blocks; a caption
+  attaches to the picture beside it. A word mostly covered by
+  spot-classified ink is `Suspect` (kept, counted in the bundle's
+  notes), as is a shapeless low-confidence word. Column pages read
+  in the suggested column-major order. Header/footer blocks decode
+  without the dictionary (`BuiltinOCR.SkipFurniture` skips them
+  outright where furniture text is worth nothing); engine warnings
+  surface via `Options.Warn`, `Document.Warnings`,
+  `Layout.Warnings` and bundle notes, `info` narration filtered by
+  kind. hOCR stays the border for engines without structured
+  evidence. docs/OCR.md records what still has to be true before
+  the Tesseract CLI dependency can go.
 - **Table cell spans**: a cell's colspan/rowspan is model intention
   (`Block.Spans`; `.dj` writes a covered cell `>` or `^`, `.inqs`
   `:cols`/`:rows`). HTML/EPUB, DOCX (gridSpan/vMerge), ODT
@@ -102,6 +126,44 @@ releases before it are described by their tags' messages.)
   (handover 116).
 - `check` warns of an unknown `{{field}}` in a running head or foot or a
   frame's fixed text, not only in the text (handover 116).
+
+- **Streaming PDF for long documents**: `render` and `convert` to PDF
+  estimate the resident size from the words and pictures counted and,
+  past a budget (half the memory available, 256 MB to 2 GB;
+  `--memory 512MB` to say otherwise), write each page as it is
+  finished in bounded memory instead of keeping every page and mark.
+  `--stream` and `--resident` override; one line on stderr (and
+  `memory` in `--json`) says the mode, the estimate, the budget and
+  the peak RSS. The PDF is the same bytes either way, byte for byte
+  (a test pins it on a book with a title page, contents, running
+  head and foot, footnotes, a table, a picture and a boxed div over
+  pages): one serializer writes both, in streamable order, and what
+  is over a page is drawn as the page is finished in both. A
+  2,805-page volume of 9,133 prayers streams at 240 MB peak RSS. A
+  streaming result's drawing has the pages' sizes only, so `check`,
+  `test` and `--png` stay resident. Settling (contents' numbers,
+  `{{pages}}`) measures in passes streamed to nowhere and writes
+  once, one laying out more than before and none of them holding the
+  document.
+
+### Changed
+
+- **Smaller tagged PDFs**: a paragraph's words are one marked-content
+  sequence (one MCID) a page instead of one a word, and a line's words
+  one text object instead of one a word, the gaps between them TJ
+  adjustments. The reading order, the structure and where every glyph
+  lands are as they were; a 336-page book of short prayers is a
+  quarter of its former size.
+
+- **PDF object order**: a PDF's objects are written in the order a
+  streaming writer makes them (content streams first, then page
+  dictionaries, the pages tree, fonts, pictures, structure, outline,
+  catalog), resident and streaming alike, and written as they are
+  made rather than assembled whole in memory first. The document a
+  reader sees is unchanged; the bytes differ from earlier versions,
+  and an error part way leaves a partial PDF on the output (the
+  command line writes beside the output and renames over it, so the
+  file there is only ever the whole of it).
 
 ### Fixed
 

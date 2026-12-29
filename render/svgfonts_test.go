@@ -54,7 +54,7 @@ func renderSVG(t *testing.T, svg []byte) (pdf, text string, warns []string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return buf.String(), text, warns
+	return string(inflatedPDF(t, buf.Bytes())), text, warns
 }
 
 // handover 098/099 §7: an InqWire map's labels in "Jost, sans-serif"
@@ -140,7 +140,7 @@ func TestSVGSharesBodyFace(t *testing.T) {
 	if _, err := PDF(b, &buf, Options{}); err != nil {
 		t.Fatal(err)
 	}
-	if n := strings.Count(buf.String(), "/Type /FontDescriptor /FontName /"); n != 1 {
+	if n := strings.Count(string(inflatedPDF(t, buf.Bytes())), "/Type /FontDescriptor /FontName /"); n != 1 {
 		t.Errorf("%d fonts embedded, want the body's Jost alone", n)
 	}
 }

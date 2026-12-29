@@ -1,4 +1,41 @@
-InQuire is MIT licensed (see LICENSE), with one separated exception:
+InQuire
+Copyright 2026 Joop Kiefte
+
+Licensed under the MIT License (see LICENSE), except for the
+third-party components below, which keep their own licences.
+
+pdfread's built-in OCR engine is tompouce
+(https://github.com/LaPingvino/tompouce), Copyright 2026 Joop
+Kiefte, licensed under the Apache License, Version 2.0. A copy of
+that licence is in the tompouce module; the licence text is also at
+http://www.apache.org/licenses/LICENSE-2.0
+
+tompouce's own NOTICE credits, carried here as its licence asks:
+
+1. Tesseract OCR and the tessdata_fast trained models
+   (https://github.com/tesseract-ocr/tesseract,
+   https://github.com/tesseract-ocr/tessdata_fast), Copyright the
+   Tesseract contributors, Apache License 2.0. tompouce is a
+   reimplementation ("trace") of Tesseract's LSTM engine: formats
+   and equations read from the public sources, re-expressed in
+   original Go; no Tesseract code is copied. InQuire embeds no
+   trained model: a program that supplies one (for example a
+   tessdata_fast .traineddata, Apache-2.0) carries that model's
+   credit itself.
+
+2. nasin-nanpa font 4.0.2 UCSUR by jan Itan
+   (https://github.com/ETBCOR/nasin-nanpa), MIT License. The font
+   is not redistributed; tompouce's sitelen pona glyph templates
+   are derived from rendering it.
+
+3. Toki Pona dictionary words (Sonja Lang): the pu dictionary is
+   public domain, ku words CC0; credited although no licence
+   requires it.
+
+4. Noto Sans Mongolian (https://github.com/notofonts/mongolian),
+   SIL Open Font License 1.1. The font is not redistributed;
+   tompouce's Mongolian glyph templates are derived from shaped
+   renderings of it.
 
 Braille table data (braille/tables.go, braille/tenji.go)
 

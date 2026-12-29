@@ -195,7 +195,7 @@ func TestPDFLinks(t *testing.T) {
 		t.Errorf("the note's own link: %v", n)
 	}
 	for _, want := range []string{"/Outlines", "/URI (https://example.org/harbour)"} {
-		if !bytes.Contains(data, []byte(want)) {
+		if !bytes.Contains(inflatedPDF(t, data), []byte(want)) {
 			t.Errorf("no %s in the PDF", want)
 		}
 	}

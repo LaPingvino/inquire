@@ -99,7 +99,7 @@ func TestRunningHeads(t *testing.T) {
 	if got := res.Blank; len(got) != 3 || got[0] != 2 || got[1] != 6 || got[2] != 8 {
 		t.Errorf("blank pages %v, want [2 6 8]", got)
 	}
-	if !bytes.Contains(pdf.Bytes(), []byte("/PageLabels << /Nums [ 0 << /S /r >> 2 << /S /D >> ]")) {
+	if !bytes.Contains(inflatedPDF(t, pdf.Bytes()), []byte("/PageLabels << /Nums [ 0 << /S /r >> 2 << /S /D >> ]")) {
 		t.Error("page labels: no roman run then decimal from page 3")
 	}
 }

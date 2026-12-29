@@ -1751,6 +1751,63 @@ places, bibliography entries' hanging indents, GitHub's heading anchors
 for Markdown documents). Lexington's Markdown documents (`mddoc`) are
 now a bundle written through the registry and `render`.
 
+### 8.0.1 Streaming PDF, and choosing it **[done]**
+
+A long book renders to PDF in bounded memory. `pdfw` has one
+serializer and two retention modes: the header, the pages' content
+streams in page order, the page dictionaries (shadings, annotations),
+the pages tree, the fonts subset from the glyphs used, the pictures,
+the graphics states, the structure tree from its compact index, the
+outline, the metadata, the catalog, the information dictionary and
+the cross-reference table. Resident keeps every page's content and
+every mark drawn (`Result.Drawing`, what a PNG and `check` read)
+until the end; streaming flushes each page's content stream as the
+page is finished, drops it, and records no marks (the Drawing has
+the pages' numbers and sizes only). The two write the same bytes,
+byte for byte, pinned by a test: what is over a page (a running head
+or foot) is drawn as the page is finished in both modes — so its
+glyphs take their font codes then — a box's background part on the
+page is closed there rather than at its next line, and the
+serializer's order is the streamable one in both. A page is truly
+finished when it is left: its footnotes are at its foot, its floats
+and margin notes drawn, its box parts closed; links to it are
+annotations and destinations in the index that stays. Drawing on a
+flushed page panics, so a revisit is a bug said at once, not a
+corrupt book.
+
+What stays resident streaming is the bound, stated plainly: the
+model tree and the lowered typeset tree, the structure index (an
+element a paragraph, a marked-content id a page and element), the
+fonts and pictures, the notes as laid out, the links and outline,
+the result's lines and boxes, and one page's content. It grows with
+the document's structure, not with its pages drawn: a 2,805-page,
+520,581-word volume of 9,133 prayers streamed at 240 MB peak RSS
+where the resident estimate was about 0.9 GB.
+
+What needs the pages first — a table of contents' numbers,
+`{{pages}}` in a running head, foot, master's frame or anchored page
+frame, `{{section}}` in an anchored frame — settles in measure
+passes streamed to nowhere, nothing kept but the numbers, then one
+writing pass with them. That is one laying out more than settling
+used to take (its last pass was the confirming one, kept whole); no
+pass holds the document now. `{{page}}`, `{{section}}` and a part's
+numbering in what is over a page need no settling: the page's own
+laying out has told them by the time it is left. A one-page document
+goes unnumbered and a longer one is numbered in both modes: only the
+last page knows it is the last, and it is told so.
+
+Choosing is automatic and said: before laying out, the words and
+pictures are counted and the resident size estimated (a baseline, a
+calibrated cost a word, an allowance a picture; `render/memory.go`
+states the calibration and its measurements). Over the budget —
+half the memory available, 256 MB to 2 GB, `--memory 512MB` to say
+otherwise — it streams from the start, never switching mid-render;
+`--stream` and `--resident` on `render` and `convert` (PDF out)
+override. One line on stderr, and `memory` in `--json`, gives the
+mode, the estimate, the budget and the process's peak RSS after, so
+the estimate can be recalibrated from real runs. `check`, `test` and
+`render --png` are resident by construction: they read the marks.
+
 ### 8.1 Vector metafiles **[done]**
 
 Office files keep many pictures as metafiles: WMF and EMF in DOCX, PPTX

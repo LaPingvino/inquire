@@ -487,12 +487,21 @@ func readDoc(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
 // lossyPDF: what a PDF read back does not give.
 var lossyPDF = []string{"styles (a document's look is read as structure only)", "an untagged PDF's structure (guessed)"}
 
-func readPDF(r io.ReaderAt, size int64, _ Options) (*bundle.Bundle, error) {
-	return pdfread.ReadBundle(r, size, pdfread.Options{})
+func readPDF(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
+	// No OCR by default: converting a PDF must not silently start
+	// OCRing its image pages (slow, and garbage words where a
+	// picture was). A caller that wants scans read passes
+	// Options.OCR — pdfread.PreferredOCR(model, lang) picks the
+	// engine; the choice is the program's (docs/OCR.md).
+	return pdfread.ReadBundle(r, size, pdfread.Options{OCR: opt.OCR, Warn: opt.Warn})
 }
 
 func writePDF(b *bundle.Bundle, w io.Writer, opt Options) error {
-	_, err := render.PDF(b, w, render.Options{Final: !opt.ShowChanges})
+	res, err := render.PDF(b, w, render.Options{Final: !opt.ShowChanges,
+		Stream: opt.Stream, Resident: opt.Resident, Memory: opt.Memory})
+	if err == nil && opt.MemoryReport != nil {
+		opt.MemoryReport(res.Memory)
+	}
 	return err
 }
 

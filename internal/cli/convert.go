@@ -12,6 +12,7 @@ import (
 	"github.com/LaPingvino/inquire/edit"
 	"github.com/LaPingvino/inquire/formats"
 	"github.com/LaPingvino/inquire/model"
+	"github.com/LaPingvino/inquire/render"
 	"github.com/LaPingvino/inquire/style"
 )
 
@@ -161,6 +162,7 @@ func cmdConvert(e *Env, c *ctx) error {
 	brailleGrade := c.flags.Int("braille-grade", 1, "BRF out: grade (0/1 uncontracted; German 0 letters, 1 Vollschrift)")
 	cells := c.flags.Int("cells", 40, "BRF out: cells a line")
 	lines := c.flags.Int("lines", 25, "BRF out: lines a page, the page-number line among them")
+	mem := addMemoryFlags(c)
 	if err := c.parse(1, 2); err != nil {
 		return err
 	}
@@ -174,7 +176,15 @@ func cmdConvert(e *Env, c *ctx) error {
 			return err
 		}
 	}
+	stream, resident, memory, err := mem.options()
+	if err != nil {
+		return err
+	}
+	if mem.set() && !strings.EqualFold(filepath.Ext(out), ".pdf") {
+		return usage("--stream, --resident and --memory are PDF out's: %s is not a PDF", out)
+	}
 	opt := formatOptions(in, out, *show)
+	opt.Stream, opt.Resident, opt.Memory = stream, resident, memory
 	opt.Portable = *portable
 	opt.TargetLang = *target
 	opt.Braille = formats.BrailleOptions{Lang: *brailleLang, Grade: *brailleGrade, Cells: *cells, Lines: *lines}
@@ -211,10 +221,16 @@ func writeOut(e *Env, c *ctx, b *bundle.Bundle, out string, opt formats.Options)
 	}
 	var losses []string
 	opt.Warn = func(l string) { losses = append(losses, l) }
+	var mem *render.MemoryReport
+	opt.MemoryReport = func(m render.MemoryReport) { mem = &m }
 	if err := formats.WriteFile(b, out, opt); err != nil {
 		return err
 	}
 	res := map[string]any{"out": out, "written": true}
+	if mem != nil {
+		fmt.Fprint(e.Stderr, memoryLine(*mem))
+		res["memory"] = *mem
+	}
 	notes := append(slices.Clone(b.Notes), losses...) // what the read could not keep, and the write
 	if f := bundle.FormOf(out); formats.IsBundle(out) && f != bundle.Inqs && f != bundle.Zip {
 		if d := b.TextLoss(); d != "" { // the text is the source now: what it cannot hold of the tree is lost here

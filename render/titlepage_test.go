@@ -59,7 +59,7 @@ func TestTitlePageAndEndNotes(t *testing.T) {
 	if res.Pages[0].First == "" || res.Pages[1].First == "" {
 		t.Errorf("page report: %+v", res.Pages)
 	}
-	if !bytes.Contains(buf.Bytes(), []byte("/PageLabels")) {
+	if !bytes.Contains(inflatedPDF(t, buf.Bytes()), []byte("/PageLabels")) {
 		t.Error("no page labels (the title page's, then 1…)")
 	}
 }

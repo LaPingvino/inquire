@@ -49,6 +49,7 @@ func (d *Doc) EndClip() {
 		return
 	}
 	c := d.clips[n-1]
+	d.closeScoped() // marked content does not cross the graphics state
 	d.clips = d.clips[:n-1]
 	p.Restore()
 	if c.page == d.page {

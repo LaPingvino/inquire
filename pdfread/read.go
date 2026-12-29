@@ -8,6 +8,7 @@ import (
 	"os"
 
 	"github.com/LaPingvino/inquire/pdfparse"
+	"github.com/LaPingvino/tompouce"
 )
 
 // Options for reading a PDF's pages.
@@ -33,6 +34,11 @@ type Options struct {
 	// Untagged reads a tagged PDF as an untagged one: its structure
 	// guessed from how it looks (ReadLayout, ReadBundle).
 	Untagged bool
+	// Warn, if set, is told of a caveat in the reading as it happens
+	// (an OCR engine's per-page warnings: junk lines suppressed, a
+	// language fallback, a blank or faint page). The same caveats,
+	// each once, are Document.Warnings / Layout.Warnings.
+	Warn func(msg string)
 }
 
 // Document is what a PDF gives to read: its pages' lines (the pages that
@@ -42,6 +48,28 @@ type Document struct {
 	Pages             [][]Line
 	Width             float64
 	Creator, Producer string
+	// Warnings are the reading's caveats (Options.Warn), each once.
+	Warnings []string
+}
+
+// collectWarnings wraps opts.Warn so every caveat is also gathered
+// into *into, each kind once: an OCR engine repeats its caveats per
+// page ("page 3: OCR: 5 junk line(s) suppressed…"), and a document's
+// notes want the kind, not a copy per page. The Warn callback itself
+// still hears every one, page and count included.
+func collectWarnings(opts *Options, into *[]string) {
+	seen := map[string]bool{}
+	warn := opts.Warn
+	opts.Warn = func(msg string) {
+		key := digits.ReplaceAllString(msg, "#")
+		if !seen[key] {
+			seen[key] = true
+			*into = append(*into, msg)
+		}
+		if warn != nil {
+			warn(msg)
+		}
+	}
 }
 
 // ErrNoText: the PDF's pages have no text (a scan read without OCR).
@@ -62,6 +90,8 @@ func Read(r io.ReaderAt, size int64, opts Options) (d Document, err error) {
 		return Document{}, err
 	}
 	var firstErr error
+	var warnings []string
+	collectWarnings(&opts, &warnings)
 	width := 8.5
 	ctx := opts.Context
 	if ctx == nil {
@@ -118,7 +148,7 @@ func Read(r io.ReaderAt, size int64, opts Options) (d Document, err error) {
 	}
 	info := doc.Trailer().Key("Info")
 	return Document{Pages: pages, Width: width, Creator: info.Key("Creator").Text(),
-		Producer: info.Key("Producer").Text()}, nil
+		Producer: info.Key("Producer").Text(), Warnings: warnings}, nil
 }
 
 // ReadPage is a page's lines: its text, or what OCR reads in its scan
@@ -150,7 +180,7 @@ func readPage(ctx context.Context, i int, p pdfparse.Page, c *pdfparse.Content, 
 		ls = PageLines(i, p)
 	}
 	if opts.OCR != nil && (len(ls) == 0 || opts.OCRText && IsScan(p)) { // a scanned page
-		read, err := ocrPage(ctx, i, p, width, opts.OCR)
+		read, err := ocrPage(ctx, i, p, width, opts)
 		if err == nil || len(ls) == 0 || ctx.Err() != nil {
 			ls = read
 			return ls, err
@@ -168,22 +198,60 @@ func readPage(ctx context.Context, i int, p pdfparse.Page, c *pdfparse.Content, 
 	return ls, nil
 }
 
-// ocrPage is a page's lines as OCR reads its scan.
-func ocrPage(ctx context.Context, i int, p pdfparse.Page, width float64, ocr OCR) ([]Line, error) {
+// ocrPage is a page's lines as OCR reads its scan. A StructuredOCR's
+// evidence is used as it stands (StructuredLines: confidence, style,
+// ink, rise, region order and header/footer regions kept); any other
+// engine goes through hOCR, which drops that evidence (HOCRLines).
+func ocrPage(ctx context.Context, i int, p pdfparse.Page, width float64, opts Options) ([]Line, error) {
 	img, err := PageImage(p)
 	if err != nil {
 		return nil, err
 	}
 	dpi := float64(img.Bounds().Dx()) / width
-	hocr, err := hocrOf(ctx, ocr, img, dpi)
-	if err != nil {
-		return nil, err
+	var ls []Line
+	if s, ok := opts.OCR.(StructuredOCR); ok {
+		page, err := s.ReadPage(ctx, img, dpi)
+		if err != nil {
+			return nil, err
+		}
+		if opts.Warn != nil {
+			for _, w := range pageWarnings(page) {
+				opts.Warn(fmt.Sprintf("page %d: OCR: %s", i, w))
+			}
+		}
+		ls = StructuredLines(i, page)
+	} else {
+		hocr, err := hocrOf(ctx, opts.OCR, img, dpi)
+		if err != nil {
+			return nil, err
+		}
+		ls = HOCRLines(i, hocr, dpi)
 	}
-	ls := HOCRLines(i, hocr, dpi)
 	if rtlPage(ls) {
 		mirror(ls, width, false)
 	}
 	return ls, nil
+}
+
+// pageWarnings are an OCR page's caveats worth surfacing: the
+// structured WarningDetails where the engine gives them, filtered
+// by kind — "info" is engine/structure narration (which engine ran,
+// how many blocks it found, that hints tuned a block), not a caveat
+// on the text, and a document's notes are no place for it. Counts
+// that qualify the text (junk suppressed, deskew, dictionary) keep
+// their own kinds and stay. An engine without details keeps its
+// warnings as they stand.
+func pageWarnings(p *tompouce.Page) []string {
+	if len(p.WarningDetails) == 0 {
+		return p.Warnings
+	}
+	var out []string
+	for _, w := range p.WarningDetails {
+		if w.Kind != "info" {
+			out = append(out, w.Text)
+		}
+	}
+	return out
 }
 
 // EachPage gives do every page of the PDF file at path, numbered from 1

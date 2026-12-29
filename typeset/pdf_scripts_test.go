@@ -34,6 +34,7 @@ func TestPDFScriptsAndStructure(t *testing.T) {
 		t.Errorf("missing: %q", m)
 	}
 	b, drawing := written(t, d)
+	whole := inflatedPDF(t, b) // dictionary objects are packed; search the logical document
 	var text strings.Builder
 	for _, p := range drawing.Pages {
 		for _, m := range p.Marks {
@@ -49,13 +50,13 @@ func TestPDFScriptsAndStructure(t *testing.T) {
 	}
 	for _, s := range []string{"/StructTreeRoot", "/Lang (en)", "/MarkInfo << /Marked true >>", "/S /H1", "/S /P",
 		"/S /L", "/S /LI", "/S /Table", "/S /TH", "/S /Link", "/S /Note"} {
-		if !strings.Contains(string(b), s) {
+		if !strings.Contains(string(whole), s) {
 			t.Errorf("no %s", s)
 		}
 	}
 	// right to left and Devanagari: read as written, in the order written
 	for _, s := range []string{"مرحبا", "नमस्ते"} {
-		if !bytes.Contains(b, []byte("/ActualText "+pdfw.TextString(s))) {
+		if !bytes.Contains(whole, []byte("/ActualText "+pdfw.TextString(s))) {
 			t.Errorf("%s: no ActualText", s)
 		}
 	}

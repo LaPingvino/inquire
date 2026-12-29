@@ -8,6 +8,7 @@
 package render
 
 import (
+	"fmt"
 	"image"
 	"image/png"
 	"io"
@@ -15,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/inquire/internal/office"
@@ -42,6 +44,32 @@ type Options struct {
 	// Fonts are the faces the text prints in (nil: Noto Sans, the PDF's
 	// own); Family, when they have none, is the computer's (Family)
 	Fonts *typeset.PDFFonts
+	// Stream writes each page as it is finished and records no marks
+	// (Result.Drawing has the pages' numbers and sizes only, so PNG
+	// and a check of what is drawn need Resident): a long document in
+	// bounded memory, the same PDF bytes. Resident keeps every page
+	// and mark. Neither set, PDF chooses: resident while the
+	// estimated resident size fits the budget, streaming past it
+	// (memory.go). Both set is an error.
+	Stream, Resident bool
+	// Memory is the resident budget in bytes the estimate is weighed
+	// against: 0, half the memory available (256 MB to 2 GB); a
+	// negative value never streams on its own (Stream still does).
+	Memory int64
+	// Created is when the PDF says it was made; zero: now. Set, the
+	// same document renders to the same bytes, either mode.
+	Created time.Time
+	// Flushed, if set, is told each page (from 1, a title page
+	// counted) as its content is flushed, streaming only.
+	Flushed func(n int)
+
+	// stream is the mode chosen, estimate and budget what chose it;
+	// measure: a laying out to settle the numbers, streamed to
+	// nowhere, its lines, boxes and diagrams not kept
+	stream   bool
+	estimate estimate
+	budget   int64
+	measure  bool
 
 	// pages, when a page's frame shows {{pages}}, is the number of
 	// pages a first laying out found (0: not known yet); prev what it
@@ -62,7 +90,12 @@ type Options struct {
 // Result is a rendered document: its PDF's drawing, and what laying it
 // out found.
 type Result struct {
+	// Drawing is the pages as drawn; streaming, their numbers and
+	// sizes only (no marks: PNG of it is not supported)
 	Drawing canvas.Drawing
+	// Memory is how the PDF was written and what it was expected to
+	// cost (memory.go)
+	Memory MemoryReport
 	// Overflow are the pages (from 1) of a presentation whose slide's
 	// body did not fit its frame and went on to a page of its own. A
 	// document's text going on to the next page is not overflow: that is
@@ -233,24 +266,51 @@ type Page struct {
 	Area    float64 `json:"area_pt,omitempty"`
 }
 
-// PDF writes the document as a PDF.
+// PDF writes the document as a PDF, resident or streaming as Options
+// says or the estimate chooses (memory.go): the same bytes either
+// way. A document whose running content or table of contents needs
+// the pages first is laid out in measure passes (streamed to nowhere,
+// nothing kept but the numbers) until they settle, then written once.
 func PDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
+	if o.Stream && o.Resident {
+		return nil, fmt.Errorf("render: Stream and Resident both set")
+	}
 	b = biblio.View(b, biblio.Resolve, false) // citations, sources, lang (a copy, if any)
 	if o.diagrams == nil {
 		o.diagrams = &diagram.Cache{}
 		defer o.diagrams.Stop() // what it drew ahead and no laying out asked for is not begun, or cancelled
 	}
+	o.estimate = estimateOf(b)
+	o.budget = o.Memory
+	if o.budget == 0 {
+		o.budget = defaultBudget()
+	}
+	o.stream = o.Stream || !o.Resident && o.Memory >= 0 && o.estimate.bytes > o.budget
+	var res *Result
+	var err error
 	if b.Meta.Slides() && Slides != nil {
-		return Slides(b, w, o)
+		res, err = Slides(b, w, o)
+	} else {
+		r := &renderer{b: b, o: o}
+		doc := r.document()
+		// a page's frame shows {{pages}}, a table of contents the headings'
+		// pages, a page reference its block's: laid out until they settle
+		if (r.needPages || r.needFirst || r.hasTOC || r.hasRefs) && o.pages == 0 {
+			res, err = settled(b, w, o, r.hasTOC)
+		} else {
+			res, err = r.once(doc, w)
+		}
 	}
-	r := &renderer{b: b, o: o}
-	doc := r.document()
-	// a page's frame shows {{pages}}, a table of contents the headings'
-	// pages, a page reference its block's: laid out until they settle
-	if (r.needPages || r.needFirst || r.hasTOC || r.hasRefs) && o.pages == 0 {
-		return settled(b, w, o, r.hasTOC)
+	if err != nil {
+		return nil, err
 	}
-	return r.once(doc, w)
+	mode := "resident"
+	if o.stream {
+		mode = "streaming"
+	}
+	res.Memory = MemoryReport{Mode: mode, Estimated: o.estimate.bytes, Budget: o.budget,
+		Words: o.estimate.words, Pictures: o.estimate.pictures, Peak: peakRSS()}
+	return res, nil
 }
 
 // docFonts are the faces a document prints in: Options' (Noto Sans,
@@ -307,9 +367,15 @@ func (r *renderer) once(doc *typeset.Doc, w io.Writer) (*Result, error) {
 	}
 	doc.Layout.Cut = func(n int) { res.Cut = append(res.Cut, n) }
 	var placed boxes
-	doc.Layout.Placed = placed.placed
 	traced := &lines{r: r}
-	doc.Layout.Trace = traced.trace
+	// placed boxes are kept even in a measure pass: a page
+	// reference's number is the page of its block's first box, and
+	// settling needs it (the boxes are structure-sized, and a measure
+	// pass's result is dropped but for its numbers)
+	doc.Layout.Placed = placed.placed
+	if !o.measure { // a measure pass keeps the numbers, not the lines
+		doc.Layout.Trace = traced.trace
+	}
 	doc.Layout.Fitted = func(tb *typeset.Block, n int, natural, width, size float64) {
 		if k, ok := r.writing[tb]; ok {
 			if res.fits == nil {
@@ -332,12 +398,18 @@ func (r *renderer) once(doc *typeset.Doc, w io.Writer) (*Result, error) {
 	}
 	fonts := docFonts(o)
 	r.fonts = fonts
-	d, err := doc.WritePDF(w, fonts)
+	flushed := o.Flushed
+	if o.measure {
+		flushed = nil // a measure pass's pages go nowhere; progress is the writing's
+	}
+	d, err := doc.WritePDFOpts(w, fonts, typeset.PDFOptions{Stream: o.stream || o.measure, Flushed: flushed})
 	if err != nil {
 		return nil, err
 	}
 	res.Drawing = d
-	res.Diagrams = r.diagrams()
+	if !o.measure {
+		res.Diagrams = r.diagrams()
+	}
 	res.Boxes = placed.rounded()
 	res.Refs = r.refs
 	// the page of each block with an id, as printed (a page
@@ -406,7 +478,8 @@ func bodyLine(sheet *style.Sheet) float64 {
 var Slides func(b *bundle.Bundle, w io.Writer, o Options) (*Result, error)
 
 // PNG writes page n (from 1) of a rendered document as a PNG, scale
-// pixels a point (0: about 1000 pixels wide).
+// pixels a point (0: about 1000 pixels wide). A streaming Result has
+// no marks to draw: render Resident for a PNG.
 func PNG(res *Result, n int, scale float64, w io.Writer) error {
 	if n < 1 || n > len(res.Drawing.Pages) {
 		return &PageError{N: n, Pages: len(res.Drawing.Pages)}
@@ -539,8 +612,14 @@ func (r *renderer) document() *typeset.Doc {
 	r.collectNotes(b.Doc.Blocks)
 	r.collectFrames(b.Doc.Blocks)
 	w, h := PageSize(b)
-	doc := &typeset.Doc{Title: b.Meta.Title, Lang: b.Meta.Lang, Blocks: r.topBlocks(b.Doc.Blocks)}
+	doc := &typeset.Doc{Title: b.Meta.Title, Lang: b.Meta.Lang, Blocks: r.topBlocks(b.Doc.Blocks), Created: r.o.Created}
 	lay := &typeset.Layout{W: w, H: h}
+	if r.o.pages > 0 {
+		lay.Pages = r.o.pages // known from a laying out before: Over shows the count
+	}
+	if fixedShowsPages(b.Layout) {
+		r.needPages = true // a running head, foot or master's frame shows {{pages}}: settle first
+	}
 	pageM := func(n int) units.Box { return pageMargins(b, w, n) }
 	plainOf := func(n int) []typeset.Frame {
 		m := pageM(n)
@@ -565,7 +644,10 @@ func (r *renderer) document() *typeset.Doc {
 			}
 		}
 		lay.Over = func(n, pages int) []typeset.Placed {
-			if pages < 2 || !ownFoot ||
+			// pages 0: more pages follow (typeset.Layout.Over), so the
+			// document is no one-pager and its number prints; pages 1
+			// is the one page there is, and it goes unnumbered
+			if pages == 1 || !ownFoot ||
 				n == 1 && b.Layout.Page.NumberFirstPage != nil && !*b.Layout.Page.NumberFirstPage {
 				return nil
 			}
@@ -673,7 +755,11 @@ func (r *renderer) over(master string, n, pages int) []typeset.Placed {
 
 // fixed is a frame's fixed text, its fields filled in.
 func (r *renderer) fixed(f layout.Frame, n, pages int) typeset.Placed {
-	r.page, r.pages = r.run.label(r.b.Layout, n), strconv.Itoa(pages)
+	r.page = r.run.label(r.b.Layout, n)
+	r.pages = ""
+	if pages > 0 {
+		r.pages = strconv.Itoa(pages)
+	}
 	r.section, r.subsection = r.run.heading(n, 1), r.run.heading(n, 2)
 	defer func() { r.page, r.pages, r.section, r.subsection = "", "", "", "" }()
 	st := f.Style

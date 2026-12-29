@@ -23,6 +23,9 @@ type Layout struct {
 	// (or Options.Untagged).
 	Root *Elem
 	Info Info
+	// Warnings are the reading's caveats (Options.Warn), each once:
+	// an OCR engine's per-page warnings on a scan.
+	Warnings []string
 }
 
 // Info is what a PDF says about itself: its Info dictionary's title,
@@ -100,6 +103,7 @@ func ReadLayout(r io.ReaderAt, size int64, opts Options) (lay *Layout, err error
 		return nil, err
 	}
 	lay = &Layout{Info: infoOf(doc)}
+	collectWarnings(&opts, &lay.Warnings)
 	all := doc.Pages()
 	if !opts.Untagged {
 		lay.Root = readStruct(doc, all)

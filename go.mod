@@ -16,6 +16,8 @@ require (
 	gopkg.in/yaml.v3 v3.0.1
 )
 
+require github.com/LaPingvino/tompouce v0.14.0
+
 require (
 	github.com/LaPingvino/inqwire v0.12.0
 	github.com/disintegration/imaging v1.6.2 // indirect

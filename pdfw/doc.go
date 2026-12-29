@@ -19,7 +19,9 @@ import (
 	"bytes"
 	"compress/zlib"
 	"crypto/md5"
+	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"sort"
 	"strconv"
@@ -31,6 +33,21 @@ import (
 // Document is a PDF being made: its pages, fonts, pictures and the rest,
 // written out by Write. A Document is not safe for use by several
 // goroutines at once.
+//
+// One serializer writes it, in one order, whether the pages are kept
+// until Write (resident) or each page's content stream is flushed to
+// the output as the page is finished (streaming: BeginStream,
+// FlushPage): the header, the pages' content streams in page order,
+// the page dictionaries with their shadings and annotations, the pages
+// tree, the fonts (subset from the glyphs used), the pictures, the
+// graphics states, the structure tree, the outline, the metadata, the
+// catalog, the information dictionary and the cross-reference table.
+// Flushing the pages in page order therefore makes the same bytes as
+// keeping them: what streaming drops is each finished page's content,
+// not a different PDF. What stays resident either way is the compact
+// index the tail is written from: the pages' sizes, resources,
+// annotations and marked-content ids, the structure elements, the
+// fonts and pictures, and the outline.
 type Document struct {
 	// Info is the document's information dictionary (and XMP metadata).
 	Info Info
@@ -57,6 +74,11 @@ type Document struct {
 	structs  *StructTree
 	removed  map[*Page]bool
 	nextFont int
+	// sink is the streaming output begun by BeginStream, done that
+	// Write has finished it (a streamed document is written once: its
+	// pages' content is gone)
+	sink *writer
+	done bool
 }
 
 // Info is a document's metadata.
@@ -91,23 +113,33 @@ func (d *Document) RemovePages(keep func(i int) bool) {
 	}
 	for i, p := range d.pages {
 		if !keep(i) {
+			if p.flushed {
+				panic("pdfw: a flushed page cannot be taken out")
+			}
 			d.removed[p] = true
 		}
 	}
 }
 
-// writer writes the PDF's objects and keeps their offsets. Dictionary
-// objects (no stream) are held back and packed into compressed object
-// streams at the end when the document compresses: a book-length
-// tagged document is mostly small dictionaries (structure elements,
-// the parent tree), and written one by one they were two thirds of
-// the file.
+// writer writes the PDF's objects to out as they are made, keeping
+// their cross-reference entries and the hash the trailer's ID is made
+// from. A page's content stream flushed early is written then, and
+// the rest follows in the same order a resident document's is written
+// in. Dictionary objects (no stream) are the exception: when the
+// document compresses they are held back and packed into compressed
+// object streams at the end — a book-length tagged document is mostly
+// small dictionaries (structure elements, the parent tree), and
+// written one by one they were two thirds of the file. They are made
+// in Write's tail, so holding them does not hold the pages.
 type writer struct {
 	d       *Document
-	buf     bytes.Buffer
+	out     io.Writer
+	hash    hash.Hash
+	pos     int64
 	entries []xrefEntry // by object number
 	packed  map[int]string
 	order   []int // packed object numbers, as written
+	err     error
 }
 
 // xrefEntry is one cross-reference entry: kind 0 free, 1 at a byte
@@ -117,13 +149,40 @@ type xrefEntry struct {
 	a, b int
 }
 
+func newWriter(d *Document, out io.Writer) *writer {
+	w := &writer{d: d, out: out, hash: md5.New(), entries: []xrefEntry{{}}}
+	w.writeString("%PDF-1.7\n%\xe2\xe3\xcf\xd3\n")
+	return w
+}
+
+func (w *writer) write(b []byte) {
+	if w.err != nil {
+		return
+	}
+	w.hash.Write(b)
+	n, err := w.out.Write(b)
+	w.pos += int64(n)
+	if err == nil && n < len(b) {
+		err = io.ErrShortWrite
+	}
+	w.err = err
+}
+
+func (w *writer) writeString(s string) { w.write([]byte(s)) }
+
+func (w *writer) printf(format string, args ...any) {
+	w.writeString(fmt.Sprintf(format, args...))
+}
+
 // alloc is a new object's number.
 func (w *writer) alloc() int {
 	w.entries = append(w.entries, xrefEntry{})
 	return len(w.entries) - 1
 }
 
-// obj writes object n, a dictionary (or other non-stream body).
+// obj writes object n, a dictionary (or other non-stream body):
+// packed into an object stream at the end when the document
+// compresses, written now when it does not.
 func (w *writer) obj(n int, dict string) {
 	if w.d.Compress {
 		if w.packed == nil {
@@ -135,8 +194,8 @@ func (w *writer) obj(n int, dict string) {
 		w.packed[n] = dict
 		return
 	}
-	w.entries[n] = xrefEntry{kind: 1, a: w.buf.Len()}
-	fmt.Fprintf(&w.buf, "%d 0 obj\n%s\nendobj\n", n, dict)
+	w.entries[n] = xrefEntry{kind: 1, a: int(w.pos)}
+	w.printf("%d 0 obj\n%s\nendobj\n", n, dict)
 }
 
 // stream writes object n, a stream of data with the dictionary's
@@ -156,45 +215,133 @@ func (w *writer) stream(n int, dict string, data []byte, filtered bool) {
 			dict = "/Filter /FlateDecode " + dict
 		}
 	}
-	w.entries[n] = xrefEntry{kind: 1, a: w.buf.Len()}
-	fmt.Fprintf(&w.buf, "%d 0 obj\n<< %s/Length %d >>\nstream\n", n, dict, len(data))
-	w.buf.Write(data)
-	w.buf.WriteString("\nendstream\nendobj\n")
+	w.entries[n] = xrefEntry{kind: 1, a: int(w.pos)}
+	w.printf("%d 0 obj\n<< %s/Length %d >>\nstream\n", n, dict, len(data))
+	w.write(data)
+	w.writeString("\nendstream\nendobj\n")
 }
 
 func ref(n int) string { return strconv.Itoa(n) + " 0 R" }
 
-// Write writes the PDF to out.
+// BeginStream starts writing the PDF to out now: the header goes out,
+// and FlushPage writes each finished page's content stream as it is
+// finished, dropping it. Write(nil) finishes the document on the
+// same output. The pages must be flushed in page order for the bytes
+// to be a resident document's (Document); a page flushed out of order
+// still makes a sound PDF, numbered as flushed.
+func (d *Document) BeginStream(out io.Writer) error {
+	if d.sink != nil || d.done {
+		return errors.New("pdfw: the document is already being written")
+	}
+	if out == nil {
+		return errors.New("pdfw: BeginStream to no output")
+	}
+	d.sink = newWriter(d, out)
+	return d.sink.err
+}
+
+// Streaming reports whether BeginStream has begun the document and
+// Write has not finished it.
+func (d *Document) Streaming() bool { return d.sink != nil }
+
+// FlushPage writes page p's content stream to the streaming output
+// and drops it: the page is finished, and drawing on it afterwards
+// panics, as a page taken out after flushing does. Its size,
+// resources, annotations and marked-content ids stay for the page
+// dictionary and the structure tree Write makes.
+func (d *Document) FlushPage(p *Page) error {
+	if d.sink == nil {
+		return errors.New("pdfw: FlushPage before BeginStream")
+	}
+	if p == nil || p.doc != d {
+		return errors.New("pdfw: FlushPage of another document's page")
+	}
+	if d.removed[p] {
+		return errors.New("pdfw: FlushPage of a page taken out")
+	}
+	if p.flushed {
+		return errors.New("pdfw: the page is flushed already")
+	}
+	p.FlushText()
+	p.contentObj = d.sink.alloc()
+	d.sink.stream(p.contentObj, "", p.content.Bytes(), false)
+	p.content = bytes.Buffer{} // dropped, its capacity with it
+	p.flushed = true
+	return d.sink.err
+}
+
+// Write writes the PDF to out: a resident document whole, or, when
+// BeginStream began it, the rest of it (out nil then: the output is
+// the stream's). A streamed document is written once. A resident one
+// may be written again, the same bytes while nothing is drawn between.
+//
+// The objects go out as they are made, in the order Document says: an
+// error part way (a font that cannot be embedded, an output that
+// fails) leaves a partial PDF on out, resident and streaming alike.
 func (d *Document) Write(out io.Writer) error {
-	w := &writer{d: d, entries: []xrefEntry{{}}}
-	w.buf.WriteString("%PDF-1.7\n%\xe2\xe3\xcf\xd3\n")
+	var w *writer
+	switch {
+	case d.done:
+		return errors.New("pdfw: the document is written already")
+	case d.sink != nil:
+		if out != nil {
+			return errors.New("pdfw: a streaming document is finished with Write(nil)")
+		}
+		w, d.sink, d.done = d.sink, nil, true
+	case out == nil:
+		return errors.New("pdfw: Write to no output (BeginStream first, for Write(nil))")
+	default:
+		w = newWriter(d, out)
+	}
 	pages := d.written()
-	catalog, pagesObj := w.alloc(), w.alloc()
-	gs := w.number(pages)
-	var structRoot int
-	if d.structs != nil {
-		structRoot = w.alloc()
-		d.structs.number(w)
+	plan := w.number(pages)
+	// the content streams not flushed yet, in page order: in a
+	// resident document, all of them
+	for _, p := range pages {
+		if !p.flushed {
+			p.FlushText()
+			w.stream(p.contentObj, "", p.content.Bytes(), false)
+		}
+	}
+	for _, p := range pages {
+		w.page(p, plan.pagesObj, plan.gs)
 	}
 	kids := make([]string, len(pages))
 	for i, p := range pages {
 		kids[i] = ref(p.obj)
-		w.page(p, pagesObj, gs)
 	}
-	w.obj(pagesObj, fmt.Sprintf("<< /Type /Pages /Kids [%s] /Count %d >>", strings.Join(kids, " "), len(pages)))
-	if err := w.resources(gs); err != nil {
+	w.obj(plan.pagesObj, fmt.Sprintf("<< /Type /Pages /Kids [%s] /Count %d >>", strings.Join(kids, " "), len(pages)))
+	if err := w.resources(plan.gs); err != nil {
 		return err
 	}
-	w.obj(catalog, w.catalog(pages, pagesObj, structRoot))
-	info := w.alloc()
-	w.obj(info, d.Info.dict())
+	if d.structs != nil {
+		d.structs.write(w, plan.structRoot, pages)
+	}
+	outline := w.outlines(pages)
+	mode := d.PageMode
+	if outline != 0 && mode == "" {
+		mode = "UseOutlines"
+	}
+	meta := 0
+	if d.structs != nil || d.Info.Title != "" {
+		meta = w.alloc()
+		w.stream(meta, "/Type /Metadata /Subtype /XML ", d.xmp(), true)
+	}
+	w.obj(plan.catalog, w.catalog(pages, plan.pagesObj, plan.structRoot, outline, mode, meta))
+	w.obj(plan.info, d.Info.dict())
+	if w.err != nil {
+		return w.err
+	}
 
 	w.pack()
+	if w.err != nil {
+		return w.err
+	}
 	// the cross-reference stream
 	xrefObj := w.alloc()
-	xref := w.buf.Len()
+	xref := int(w.pos)
 	w.entries[xrefObj] = xrefEntry{kind: 1, a: xref}
-	id := md5.Sum(w.buf.Bytes())
+	id := w.hash.Sum(nil) // of everything before the xref stream, as it was of the buffer
 	var table bytes.Buffer
 	for i, e := range w.entries {
 		if i == 0 {
@@ -206,9 +353,12 @@ func (d *Document) Write(out io.Writer) error {
 		table.Write([]byte{byte(e.b >> 8), byte(e.b)})
 	}
 	w.stream(xrefObj, fmt.Sprintf("/Type /XRef /Size %d /Root %s /Info %s /ID [<%x> <%x>] /W [1 4 2] ",
-		len(w.entries), ref(catalog), ref(info), id, id), table.Bytes(), false)
-	fmt.Fprintf(&w.buf, "startxref\n%d\n%%%%EOF\n", xref)
-	_, err := out.Write(w.buf.Bytes())
+		len(w.entries), ref(plan.catalog), ref(plan.info), id, id), table.Bytes(), false)
+	if w.err != nil {
+		return w.err
+	}
+	// the trailer is not part of the ID's hash, as it never was
+	_, err := fmt.Fprintf(w.out, "startxref\n%d\n%%%%EOF\n", xref)
 	return err
 }
 
@@ -250,20 +400,39 @@ func (d *Document) written() []*Page {
 	return pages
 }
 
-// number gives the pages, fonts, pictures and graphics states their
-// objects; the graphics states' by their resource names.
-func (w *writer) number(pages []*Page) map[string]int {
+// plan is the object numbers Write's tail is written with, given out
+// before it is written: a page dictionary names its fonts, pictures
+// and graphics states, whose objects are written after it, and an
+// annotation the page it goes to.
+type plan struct {
+	pagesObj, catalog, info, structRoot int
+	gs                                  map[string]int // graphics states, by resource name
+}
+
+// number gives everything Write writes its object, in a fixed order:
+// the content streams not flushed yet (in page order, after the
+// flushed ones), the fonts, pictures and graphics states, the
+// structure tree, the pages with their shadings and annotations, the
+// pages tree, the catalog and the information dictionary. The
+// structure parents are numbered as the page dictionaries have always
+// numbered them: a page's annotations', then the page's.
+func (w *writer) number(pages []*Page) plan {
 	d := w.d
 	// a page taken out, or an annotation not written, has no object: none
 	// is left over from an earlier Write, to name another object now
 	for _, p := range d.pages {
-		p.obj = 0
+		p.obj, p.shadeObjs = 0, nil
+		if !p.flushed {
+			p.contentObj = 0
+		}
 		for _, a := range p.annots {
 			a.obj = 0
 		}
 	}
 	for _, p := range pages {
-		p.obj = w.alloc()
+		if p.contentObj == 0 {
+			p.contentObj = w.alloc()
+		}
 	}
 	for _, f := range d.fonts {
 		f.obj = 0
@@ -281,7 +450,31 @@ func (w *writer) number(pages []*Page) map[string]int {
 	for _, k := range d.gsOrder {
 		gs[d.gstates[k]] = w.alloc()
 	}
-	return gs
+	var structRoot int
+	if d.structs != nil {
+		structRoot = w.alloc()
+		d.structs.number(w)
+	}
+	for _, p := range pages {
+		p.obj = w.alloc()
+	}
+	for _, p := range pages {
+		for range p.shades {
+			p.shadeObjs = append(p.shadeObjs, w.alloc())
+		}
+		for _, a := range p.annots {
+			if _, ok := w.annotAction(a); ok {
+				a.obj = w.alloc()
+				if a.elem != nil && d.structs != nil {
+					a.parent = d.structs.annotParent(a)
+				}
+			}
+		}
+		if d.structs != nil {
+			d.structs.pageParent(p)
+		}
+	}
+	return plan{pagesObj: w.alloc(), catalog: w.alloc(), info: w.alloc(), structRoot: structRoot, gs: gs}
 }
 
 // resources writes the fonts, pictures and graphics states.
@@ -303,21 +496,17 @@ func (w *writer) resources(gs map[string]int) error {
 	for _, k := range d.gsOrder {
 		w.obj(gs[d.gstates[k]], k.dict())
 	}
-	return nil
+	return w.err
 }
 
-// catalog writes what the catalog refers to (outline, structure,
-// metadata) and is the catalog.
-func (w *writer) catalog(pages []*Page, pagesObj, structRoot int) string {
+// catalog is the catalog dictionary: the outline, structure and
+// metadata it refers to are written before it (Write).
+func (w *writer) catalog(pages []*Page, pagesObj, structRoot, outline int, mode string, meta int) string {
 	d := w.d
 	var cat strings.Builder
 	fmt.Fprintf(&cat, "<< /Type /Catalog /Pages %s", ref(pagesObj))
-	mode := d.PageMode
-	if o := w.outlines(pages); o != 0 {
-		fmt.Fprintf(&cat, " /Outlines %s", ref(o))
-		if mode == "" {
-			mode = "UseOutlines"
-		}
+	if outline != 0 {
+		fmt.Fprintf(&cat, " /Outlines %s", ref(outline))
 	}
 	for _, e := range []struct{ k, v string }{{"PageMode", mode}, {"PageLayout", d.PageLayout}} {
 		if e.v != "" {
@@ -331,15 +520,12 @@ func (w *writer) catalog(pages []*Page, pagesObj, structRoot int) string {
 		fmt.Fprintf(&cat, " /Lang %s", textString(d.Lang))
 	}
 	if d.structs != nil {
-		d.structs.write(w, structRoot, pages)
 		fmt.Fprintf(&cat, " /StructTreeRoot %s /MarkInfo << /Marked true >>", ref(structRoot))
 	}
 	if d.Info.Title != "" {
 		cat.WriteString(" /ViewerPreferences << /DisplayDocTitle true >>")
 	}
-	if d.structs != nil || d.Info.Title != "" {
-		meta := w.alloc()
-		w.stream(meta, "/Type /Metadata /Subtype /XML ", d.xmp(), true)
+	if meta != 0 {
 		fmt.Fprintf(&cat, " /Metadata %s", ref(meta))
 	}
 	cat.WriteString(" >>")
