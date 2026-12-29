@@ -7,6 +7,18 @@ releases before it are described by their tags' messages.)
 
 ### Added
 
+- **Structured OCR evidence** (tompouce v0.12.0): a `StructuredOCR`
+  engine's Page is consumed by the reading path, not flattened to
+  hOCR — `pdfread.StructuredLines` keeps word confidence and
+  alternatives (spans), bold/italic/small-caps and ink (runs), rise,
+  region order and kind (lines), and marks a probable spot seen as
+  characters `Suspect` (kept, counted in the bundle's notes).
+  Header/footer-region lines are artifacts, so furniture promotion
+  runs on the engine's evidence as well as on repetition. Engine
+  warnings surface via `Options.Warn`, `Document.Warnings`,
+  `Layout.Warnings` and bundle notes. hOCR stays the border for
+  engines without structured evidence. docs/OCR.md records what
+  still has to be true before the Tesseract CLI dependency can go.
 - **Table cell spans**: a cell's colspan/rowspan is model intention
   (`Block.Spans`; `.dj` writes a covered cell `>` or `^`, `.inqs`
   `:cols`/`:rows`). HTML/EPUB, DOCX (gridSpan/vMerge), ODT
@@ -65,6 +77,17 @@ releases before it are described by their tags' messages.)
   full user manual, itself an InQuire document whose last part is
   the inquire(1) page, is in docs/manual/manual.dj; its `test`
   section now works an example end to end.
+- **Braille (BRF) out**: `inquire convert book.dj book.brf` typesets a
+  braille book (Braille ASCII, title page, TOC with braille page
+  numbers, chapter breaks, endnotes, running page numbers; 40 cells
+  × 25 lines by default). Grade-1 tables for en (UEB), nl, cs, eo, de
+  (0 Basisschrift, 1 Vollschrift digraphs), fr, es, pt and Japanese
+  tenji (kana), proper capital/number signs, `lang=` spans in their
+  own table; `--braille-lang/--braille-grade/--cells/--lines`.
+  Contracted grades are refused, not approximated (docs/BRAILLE.md
+  scopes the grade-2/3 path). Table assignments follow liblouis
+  (LGPL-2.1-or-later data, separated in `braille/tables.go` +
+  `NOTICE`); InQuire stays MIT.
 
 - **Legal sigla citations** (`csl = "legal-sigla"`): `[@CPC, art. 123]` sets
   `(CPC, art. 123)`, the bibliography lists sigla alphabetically with titles

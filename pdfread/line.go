@@ -44,6 +44,15 @@ type Run struct {
 	// Inks are its letters by the colour they are printed in (#rrggbb;
 	// "" black, or so dark it reads as black)
 	Inks map[string]int
+	// Confidence is an OCR engine's mean confidence in its words,
+	// 0..1; 0 means no confidence is claimed (a text layer, an engine
+	// that reports none), never a measured zero.
+	Confidence float64
+	// Suspect: a word in it is probably no word at all — a spot or
+	// rule the OCR saw as characters (low confidence, no letter or
+	// digit shape to it). It is marked, not dropped: what to do with
+	// a suspect run is the reader's call.
+	Suspect bool
 	// Spans are its pieces in one font, size, ink and marked content, in
 	// the order drawn; their texts together are its Text before spaces
 	// were tidied (a span's text may start or end with spaces, or be
@@ -68,6 +77,13 @@ type Span struct {
 	Rise             float64
 	MCID             int
 	Marked, Artifact bool
+	// Confidence and Alternatives are an OCR engine's evidence for
+	// this piece (a word): its confidence 0..1 (0: none claimed) and
+	// the other readings it considered, best first. Suspect is
+	// Run.Suspect's mark on the word itself.
+	Confidence   float64
+	Alternatives []string
+	Suspect      bool
 }
 
 // WideGap is a stretch of spaces in a run: after its first Words words
@@ -99,6 +115,15 @@ type Line struct {
 	// number, a running header or footer)
 	Elem     *Elem
 	Artifact bool
+	// Region is an OCR engine's grouping of the line ("text",
+	// "header", "footer", "caption", "table", …; "" not known): the
+	// engine's evidence, not a structure verdict. A header/footer
+	// region's lines are also Artifact, so the furniture machinery
+	// promotes them to running heads without waiting for repetition
+	// to prove it. Confidence is the line's mean word confidence
+	// (Run.Confidence's scale; 0: none claimed).
+	Region     string
+	Confidence float64
 }
 
 // X is where the line starts, End where it ends.

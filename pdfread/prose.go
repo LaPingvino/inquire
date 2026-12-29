@@ -181,7 +181,12 @@ func proseBody(pages [][]Line) []Line {
 }
 
 // proseSplit is the pages' lines as proseBody's, and those it leaves out
-// (the pages' furniture).
+// (the pages' furniture). A line the reader already knows is furniture
+// (Artifact: a tagged PDF's artifact, an OCR header/footer region) is
+// furniture on that evidence; the rest is proved by repetition at a
+// page's edge, as before — so OCR pages feed the same promotion a text
+// layer does, and a structured engine's regions free the body from
+// having to prove it.
 func proseSplit(pages [][]Line) (body, furniture []Line) {
 	edge := func(p []Line, i int) bool { return i < 2 || i >= len(p)-2 }
 	counts := map[string]int{}
@@ -208,7 +213,7 @@ func proseSplit(pages [][]Line) (body, furniture []Line) {
 	for _, p := range pages {
 		for i, l := range p {
 			t := strings.TrimSpace(l.Text())
-			if edge(p, i) && ((prosePageNumber.MatchString(t) && !heading(l)) || running(l)) {
+			if l.Artifact || edge(p, i) && ((prosePageNumber.MatchString(t) && !heading(l)) || running(l)) {
 				furniture = append(furniture, l)
 				continue
 			}

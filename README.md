@@ -393,6 +393,7 @@ visible instead of accepting them):
 | `.sla`, `.sla.gz` (Scribus 1.6) | yes: frames, linked chains as one flow, masters, styles, pictures; the rest kept (passthrough) | yes |
 | `.sil` (SILE; `.xml` in SILE's XML form) | yes: what maps onto the model, other commands kept as SILE source | yes, for `sile` to typeset (frames, masters, notes, tables) |
 | `.txt` | — | yes: the text, links' addresses after them, notes numbered at the end |
+| `.brf` | — | yes: a braille book (grade 1: en, nl, cs, eo, de, fr, es, pt, ja-tenji; `--braille-lang/--braille-grade/--cells/--lines`, docs/BRAILLE.md) |
 | `.pdf` | yes: a tagged PDF by its structure (InQuire's own, accessible ones), another by how it looks (headings, paragraphs, lists, columns; page numbers and running heads dropped) | yes (render) |
 | `.png` (render) | — | yes |
 
@@ -492,6 +493,11 @@ open it.
 ## Licence
 
 MIT (see LICENSE).
+
+pdfread's built-in OCR engine is tompouce
+(github.com/LaPingvino/tompouce), Apache-2.0; see NOTICE for its
+credits and docs/OCR.md for how the engines are chosen. InQuire
+embeds no trained OCR model.
 
 Some test fixtures are built from OpenStreetMap data (the municipalities in
 `testdata/diagrams/maps/aml-municipalities.geojson`, with `aml-zones.toml` taken from InqWire's

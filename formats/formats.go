@@ -24,6 +24,7 @@ import (
 	"github.com/LaPingvino/inquire/internal/assets"
 	"github.com/LaPingvino/inquire/internal/office"
 	"github.com/LaPingvino/inquire/model"
+	"github.com/LaPingvino/inquire/pdfread"
 )
 
 // Options are how a format is read or written. The zero value reads
@@ -63,6 +64,27 @@ type Options struct {
 	// format's Lossy list names, as they apply): convert says them.
 	// nil: not said.
 	Warn func(loss string)
+	// Braille is how BRF out is typeset (docs/BRAILLE.md).
+	Braille BrailleOptions
+	// OCR reads a scanned PDF's pages (pdfread.OCR; a StructuredOCR's
+	// evidence is used as it stands). Nil: no OCR — a conversion
+	// never silently starts OCRing image pages. A caller that wants
+	// scans read passes pdfread.PreferredOCR(model, lang) (the
+	// installed tesseract where it has the language, else tompouce
+	// with the supplied model); InQuire embeds no model
+	// (docs/OCR.md).
+	OCR pdfread.OCR
+}
+
+// BrailleOptions are BRF out's settings: the language and grade of
+// its table, and the page's size in cells. Zero values: the
+// document's language, grade 1 (German grade 0 letters), 40 cells a
+// line, 25 lines a page.
+type BrailleOptions struct {
+	Lang  string // "cs", "nl", "ja-tenji", …; "" = the document's
+	Grade int    // 0/1 uncontracted; contracted grades are refused, not approximated
+	Cells int    // cells a line
+	Lines int    // lines a page, the page-number line among them
 }
 
 // warn says each loss to opt.Warn.

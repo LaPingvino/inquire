@@ -2,6 +2,7 @@ package pdfread
 
 import (
 	"cmp"
+	"fmt"
 	"io"
 	"math"
 	"regexp"
@@ -66,6 +67,11 @@ func (lay *Layout) Bundle() *bundle.Bundle {
 	b.Files = files
 	b.SetBlocks(blocks)
 	b.Notes = append(b.Notes, lost...)
+	b.Notes = append(b.Notes, lay.Warnings...)
+	if n := suspectWords(lay); n > 0 {
+		b.Notes = append(b.Notes, fmt.Sprintf(
+			"OCR: %d suspect word(s) marked (probably spots seen as characters; kept in the text, Span.Suspect)", n))
+	}
 	if len(frames.AnchoredFrames) > 0 {
 		b.LayoutTOML = frames.Encode()
 		if l, err := layout.Parse(b.LayoutTOML); err == nil {

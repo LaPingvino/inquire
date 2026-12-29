@@ -8,3 +8,6 @@
 *.odp binary
 # The corpus is hashed byte for byte (testdata/corpus/MANIFEST.toml): never convert its line endings
 testdata/corpus/** -text
+
+# The BRF golden is CRLF + form feeds, compared byte for byte
+braille/testdata/** -text

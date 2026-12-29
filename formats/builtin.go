@@ -12,6 +12,7 @@ import (
 
 	"github.com/LaPingvino/inquire/beamer"
 	"github.com/LaPingvino/inquire/biblio"
+	"github.com/LaPingvino/inquire/braille"
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/doc"
 	"github.com/LaPingvino/inquire/epub"
@@ -62,6 +63,9 @@ func init() {
 	Register(Format{Name: "xliff", Title: "XLIFF 2.1 (for translation)", Extensions: []string{".xlf", ".xliff"}, MIME: "application/xliff+xml", Read: readXLIFF, Write: writeXLIFF, Lossy: lossyXLIFF})
 	Register(Format{Name: "text", Title: "Plain text", Extensions: []string{".txt"}, MIME: "text/plain", Write: tocWritten(false, viewed(biblio.Resolve, false, writeText))})
 	Register(Format{Name: "man", Title: "Man page (groff -man; reads -man and -mdoc pages)", Extensions: []string{".1", ".man", ".roff"}, MIME: "text/troff", Read: readMan, Write: viewed(biblio.Resolve, false, writeMan), Lossy: lossyMan})
+	// BRF paginates itself and writes its own TOC (with braille page
+	// numbers), so no tocWritten: the toc div is read by the writer.
+	Register(Format{Name: "brf", Title: "Braille (BRF, grade 1)", Extensions: []string{".brf"}, MIME: "text/plain", Write: viewed(biblio.Resolve, true, writeBRF), Lossy: lossyBRF})
 }
 
 // viewed is a writer given the document as biblio sets it for its
@@ -181,6 +185,23 @@ func readMan(r io.ReaderAt, size int64, _ Options) (*bundle.Bundle, error) { ret
 
 func writeMan(b *bundle.Bundle, w io.Writer, opt Options) error {
 	return roff.Write(b, w, roff.Options{ShowChanges: opt.ShowChanges})
+}
+
+// lossyBRF: what a braille book cannot carry of a document.
+var lossyBRF = []string{
+	"pictures: their alt text only",
+	"table layout: rows of cells, no braille table layout yet",
+	"colour and style beyond emphasis",
+	"diagram blocks: their caption only",
+	"raw content for other formats",
+}
+
+func writeBRF(b *bundle.Bundle, w io.Writer, opt Options) error {
+	return braille.Write(b, w, braille.Options{
+		Lang: opt.Braille.Lang, Grade: opt.Braille.Grade,
+		Cells: opt.Braille.Cells, Lines: opt.Braille.Lines,
+		ShowChanges: opt.ShowChanges, Warn: opt.Warn,
+	})
 }
 
 func writeHTML(b *bundle.Bundle, w io.Writer, opt Options) error {
@@ -466,8 +487,13 @@ func readDoc(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
 // lossyPDF: what a PDF read back does not give.
 var lossyPDF = []string{"styles (a document's look is read as structure only)", "an untagged PDF's structure (guessed)"}
 
-func readPDF(r io.ReaderAt, size int64, _ Options) (*bundle.Bundle, error) {
-	return pdfread.ReadBundle(r, size, pdfread.Options{})
+func readPDF(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {
+	// No OCR by default: converting a PDF must not silently start
+	// OCRing its image pages (slow, and garbage words where a
+	// picture was). A caller that wants scans read passes
+	// Options.OCR — pdfread.PreferredOCR(model, lang) picks the
+	// engine; the choice is the program's (docs/OCR.md).
+	return pdfread.ReadBundle(r, size, pdfread.Options{OCR: opt.OCR, Warn: opt.Warn})
 }
 
 func writePDF(b *bundle.Bundle, w io.Writer, opt Options) error {
