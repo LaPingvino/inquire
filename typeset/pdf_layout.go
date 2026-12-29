@@ -166,7 +166,8 @@ type Placed struct {
 
 // Layout lays a document out on pages of its own size, its text flowing
 // through frames (InQuire's master pages): set, the PDF has no page
-// numbers of its own (Over draws them). Its pages are counted from the
+// numbers of its own (Over draws them, as each page is finished). Its
+// pages are counted from the
 // text's first: a title page (Doc.TitlePage) before it is none of them.
 type Layout struct {
 	// W and H are the pages' size, in points.
@@ -177,9 +178,19 @@ type Layout struct {
 	// Under is what page n has under its text (a master's background,
 	// fixed text that does not need the page count).
 	Under func(n int) []Placed
-	// Over is what page n has over its text, laid out when the number of
-	// pages is known (running feet with the page count).
+	// Over is what page n has over its text (a running head or foot),
+	// laid out as the page is finished, before the next begins, in
+	// both writing modes (PDFOptions.Stream): its glyphs take their
+	// font codes then, so the two modes' bytes agree. pages is the
+	// number of the text's pages when it is known (Pages, from a
+	// laying out before; the last page's own number on the last page),
+	// and 0 when more pages follow and the count is not known yet: an
+	// Over that shows the count is the caller's to settle first
+	// (Pages), as render does for a {{pages}} field.
 	Over func(n, pages int) []Placed
+	// Pages is the number of the text's pages, known from a laying out
+	// before (0: not known): what Over is told, and Labels.
+	Pages int
 	// Overflow is told when text did not fit page n's frames and went on
 	// to the next page without a break asking for it (a slide too full).
 	Overflow func(n int)
@@ -239,7 +250,7 @@ type Layout struct {
 	// Blank is told the pages (from 1) left blank so a block starts on
 	// the side its break asks (BreakRecto, BreakVerso) or to pad the
 	// count (PadTo): nothing is drawn on them, not Under nor Over's
-	// (Over is still asked: it should leave them so)
+	// (Over is still asked as the page is left: it should leave them so)
 	Blank func(n int)
 	// PadTo, over 1, pads the document with blank pages to a multiple of
 	// it (a book's signatures: 4, 8, 16), the title page counted
@@ -364,7 +375,7 @@ func (p *pdfWriter) blankPage() {
 	if p.textPage() > 0 {
 		p.filled()
 	}
-	p.finishPage()
+	p.leavePage(false)
 	p.d.AddPage()
 	p.y, p.atTop, p.usedPage = p.top, true, 0
 	p.tellBlank()
@@ -433,16 +444,41 @@ func (p *pdfWriter) place(ps []Placed) {
 	p.atTop, p.fixed, p.pageFresh = atTop, fixed, fresh
 }
 
-// overPages lays out what is over each page's text.
-func (p *pdfWriter) overPages() {
-	l := p.doc.Layout
-	if l.Over == nil {
+// leavePage finishes the current page, for good: its notes at its
+// foot, the parts of the boxes the text is in that lie on it (drawn
+// under their lines, as the next line on another page would have
+// closed them), what is over its text (Layout.Over: none on a title
+// page, which is none of the text's pages), and, streaming, its
+// content stream flushed and dropped (PDFOptions.Stream). Nothing
+// draws on the page afterwards: the footnotes are placed before it
+// is left, a box's part is closed here rather than at its next line,
+// and links to it are annotations and destinations, written at the
+// end from the index that stays. final: it is the document's last
+// page, so Over is told the count.
+func (p *pdfWriter) leavePage(final bool) {
+	if p.d.PageNo() == 0 {
 		return
 	}
-	n := p.d.PageCount()
-	for i := p.skip + 1; i <= n; i++ {
-		p.d.SetPage(i)
-		p.place(l.Over(i-p.skip, n-p.skip))
+	p.finishPage() // its notes at its foot
+	for _, r := range p.boxStack {
+		if r.part != nil && r.part.page == p.d.PageNo() {
+			r.close(p, false) // cut at the page's foot; the box goes on
+		}
+	}
+	if l := p.doc.Layout; l != nil && l.Over != nil && p.textPage() >= 1 {
+		pages := l.Pages
+		if pages == 0 && final {
+			pages = p.textPage()
+		}
+		p.place(l.Over(p.textPage(), pages))
+	}
+	if p.stream {
+		if err := p.tag.FlushPage(p.d.PageNo()); err != nil && p.flushErr == nil {
+			p.flushErr = err
+		}
+		if p.flushed != nil {
+			p.flushed(p.d.PageNo())
+		}
 	}
 }
 

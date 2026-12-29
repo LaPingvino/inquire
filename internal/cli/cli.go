@@ -59,12 +59,13 @@ func init() {
 		{"reject", "DOC (ID...|--all)", "reject tracked changes by id; comments go", cmdReject},
 		{"styles", "DOC [NAME]", "the resolved styles and where they are used", cmdStyles},
 		{"check", "DOC", "problems: ids, styles, assets, fields, links, notes, overflow", cmdCheck},
-		{"test", "DOC [--spec spec.toml]", "golden assertions on the laid-out document: pages, text on pages, no empty pages, "+
+		{"test", "DOC [--spec spec.toml]", "golden assertions on the laid-out document: pages, text on pages, no empty pages, " +
 			"margins, check's problems (docs/CHECKS.md)", cmdTest},
 		{"diff", "A B", "block-level differences, keyed by id", cmdDiff},
-		{"render", "DOC [-o out.pdf] [--png N] [--scale S] [--report] [--fit N]",
-			"PDF, or one page as PNG; a page report; fail past N pages", cmdRender},
-		{"convert", "IN [OUT] [--to slides|doc] [--like SAMPLE]", "between formats, by extension; a .md ↔ .dj twin without OUT", cmdConvert},
+		{"render", "DOC [-o out.pdf] [--png N] [--report] [--fit N] [--stream|--resident] [--memory 512MB]",
+			"PDF (streamed in bounded memory when long), or one page as PNG; a page report; fail past N pages", cmdRender},
+		{"convert", "IN [OUT] [--to slides|doc] [--like SAMPLE] [--stream|--resident] [--memory 512MB]",
+			"between formats, by extension; a .md ↔ .dj twin without OUT; PDF out streams when long", cmdConvert},
 		{"slots", "SAMPLE [--json]", "where a sample's filler is: slots with id, role, capacity, text around", cmdSlots},
 		{"merge", "[CONTENT] --like SAMPLE [--data ROWS] [--slots MAP] [--by role|order|place] -o OUT",
 			"pour content (and rows) into a sample's slots and fields, the sample's own parts kept", cmdMerge},

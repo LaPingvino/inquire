@@ -33,6 +33,25 @@ releases before it are described by their tags' messages.)
 - `check` warns of an unknown `{{field}}` in a running head or foot or a
   frame's fixed text, not only in the text (handover 116).
 
+- **Streaming PDF for long documents**: `render` and `convert` to PDF
+  estimate the resident size from the words and pictures counted and,
+  past a budget (half the memory available, 256 MB to 2 GB;
+  `--memory 512MB` to say otherwise), write each page as it is
+  finished in bounded memory instead of keeping every page and mark.
+  `--stream` and `--resident` override; one line on stderr (and
+  `memory` in `--json`) says the mode, the estimate, the budget and
+  the peak RSS. The PDF is the same bytes either way, byte for byte
+  (a test pins it on a book with a title page, contents, running
+  head and foot, footnotes, a table, a picture and a boxed div over
+  pages): one serializer writes both, in streamable order, and what
+  is over a page is drawn as the page is finished in both. A
+  2,805-page volume of 9,133 prayers streams at 240 MB peak RSS. A
+  streaming result's drawing has the pages' sizes only, so `check`,
+  `test` and `--png` stay resident. Settling (contents' numbers,
+  `{{pages}}`) measures in passes streamed to nowhere and writes
+  once, one laying out more than before and none of them holding the
+  document.
+
 ### Changed
 
 - **Smaller tagged PDFs**: a paragraph's words are one marked-content
@@ -41,6 +60,16 @@ releases before it are described by their tags' messages.)
   adjustments. The reading order, the structure and where every glyph
   lands are as they were; a 336-page book of short prayers is a
   quarter of its former size.
+
+- **PDF object order**: a PDF's objects are written in the order a
+  streaming writer makes them (content streams first, then page
+  dictionaries, the pages tree, fonts, pictures, structure, outline,
+  catalog), resident and streaming alike, and written as they are
+  made rather than assembled whole in memory first. The document a
+  reader sees is unchanged; the bytes differ from earlier versions,
+  and an error part way leaves a partial PDF on the output (the
+  command line writes beside the output and renames over it, so the
+  file there is only ever the whole of it).
 
 ### Fixed
 

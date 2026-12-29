@@ -290,9 +290,39 @@ func Missing(text, lang string, f PDFFonts) string {
 	return "characters its fonts have not got (" + s + ")"
 }
 
-// WritePDF writes the document as a PDF in fonts f, and gives its pages
-// as drawn.
+// PDFOptions are how WritePDFOpts writes a document.
+type PDFOptions struct {
+	// Stream writes each page's content stream to the output as the
+	// page is finished and drops it, and records no drawing: a long
+	// document is held a page at a time. The bytes are the resident
+	// writing's, byte for byte (one serializer, pdfw; what is over a
+	// page is drawn as it is finished in both). The Drawing given
+	// back has the pages' numbers and sizes only, no marks: a PNG of
+	// a page, or a check of what is drawn on it, needs the resident
+	// writing.
+	//
+	// What stays resident streaming: the document's blocks as lowered
+	// (the caller's model tree behind them), the structure index (an
+	// element a paragraph, a marked-content id a page and element),
+	// the fonts and pictures, the notes as laid out, the links and
+	// outline, and one page's content. The bound is the largest of
+	// those, not the book's pages or words drawn.
+	Stream bool
+	// Flushed, if set, is told each page (from 1, the title page
+	// counted) as its content stream is flushed, streaming only:
+	// progress on a long job, and what a test holds the streaming to.
+	Flushed func(n int)
+}
+
+// WritePDF writes the document as a PDF in fonts f, resident, and
+// gives its pages as drawn.
 func (d *Doc) WritePDF(w io.Writer, f PDFFonts) (canvas.Drawing, error) {
+	return d.WritePDFOpts(w, f, PDFOptions{})
+}
+
+// WritePDFOpts writes the document as a PDF in fonts f, as o says,
+// and gives its pages as drawn (streaming: their numbers and sizes).
+func (d *Doc) WritePDFOpts(w io.Writer, f PDFFonts, o PDFOptions) (canvas.Drawing, error) {
 	f = f.orGo()
 	if d.Layout == nil { // A4, the text an inch inside its edges
 		dd := *d
@@ -300,17 +330,30 @@ func (d *Doc) WritePDF(w io.Writer, f PDFFonts) (canvas.Drawing, error) {
 		d = &dd
 	}
 	doc0 := canvas.NewDocSize(d.Layout.W, d.Layout.H)
-	rec := canvas.NewRecorder(doc0)
-	rec.Fallback = textFallback(rec.Family, canvas.SystemFallback(d.Lang), func(r rune, style string) *pdfw.FontFile {
+	var rec *canvas.Recorder
+	var drawer canvas.Drawer = doc0
+	if !o.Stream {
+		rec = canvas.NewRecorder(doc0)
+		drawer = rec
+	}
+	doc0.Fallback = textFallback(doc0.Family, canvas.SystemFallback(d.Lang), func(r rune, style string) *pdfw.FontFile {
 		return canvas.SystemSansFont(r, strings.Contains(style, "B"), d.Lang)
 	})
-	rec.Tag(d.Lang)
-	rec.SetDeviceCMYK(d.Layout.DeviceCMYK)
-	p := &pdfWriter{d: rec, tag: rec.Doc, f: f, doc: d}
+	doc0.Tag(d.Lang)
+	doc0.SetDeviceCMYK(d.Layout.DeviceCMYK)
+	if !d.Created.IsZero() {
+		doc0.SetCreationDate(d.Created)
+	}
+	if o.Stream {
+		if err := doc0.StreamTo(w); err != nil {
+			return canvas.Drawing{}, err
+		}
+	}
+	p := &pdfWriter{d: drawer, tag: doc0, f: f, doc: d, stream: o.Stream, flushed: o.Flushed}
 	p.setup()
 	p.prepare()
 	if d.Title != "" {
-		rec.SetTitle(d.Title, true)
+		doc0.SetTitle(d.Title, true)
 	}
 	if len(d.TitlePage) > 0 {
 		p.titlePage(d.TitlePage)
@@ -339,19 +382,23 @@ func (d *Doc) WritePDF(w io.Writer, f PDFFonts) (canvas.Drawing, error) {
 			p.blankPage()
 		}
 	}
-	p.finishPage()
+	p.leavePage(true)
+	if p.flushErr != nil {
+		return canvas.Drawing{}, p.flushErr
+	}
 	if p.skip > 0 || d.Layout != nil && (d.Layout.FirstNumber != nil || d.Layout.Labels != nil) {
 		p.pageLabels()
 	}
-	p.overPages()
-	for _, w := range missingWarnings(rec.Missing(), canvas.SystemColourFonts) {
+	for _, w := range missingWarnings(doc0.Missing(), canvas.SystemColourFonts) {
 		d.warn("glyph_missing", w) // (check.CodeGlyphMissing)
 	}
-	var b bytes.Buffer
-	if err := rec.Output(&b); err != nil {
-		return canvas.Drawing{}, err
+	if o.Stream {
+		if err := doc0.Output(nil); err != nil {
+			return canvas.Drawing{}, err
+		}
+		return doc0.Drawing(), nil
 	}
-	if _, err := w.Write(b.Bytes()); err != nil {
+	if err := rec.Output(w); err != nil {
 		return canvas.Drawing{}, err
 	}
 	return rec.Drawing(), nil
@@ -363,10 +410,15 @@ type pdfWriter struct {
 	badgeSaid map[string]bool
 	// drawn are the page floats drawn so far: one on every page (a
 	// header) is the document's text on the first, an artifact after
-	drawn                    map[*Float]bool
-	d                        canvas.Drawer
-	tag                      *canvas.Doc // its structure: what a screen reader reads
-	f                        PDFFonts
+	drawn map[*Float]bool
+	d     canvas.Drawer
+	tag   *canvas.Doc // its structure: what a screen reader reads
+	// stream flushes each page as it is left (leavePage); flushed is
+	// told, flushErr the first flush that failed
+	stream   bool
+	flushed  func(n int)
+	flushErr error
+	f        PDFFonts
 	// roomH is the height of the frame whose blocks are being laid out
 	// (0: the column's, from top to bottom): a drawing's room. roomGrow
 	// is how much wider and taller that frame may grow within its page
@@ -378,8 +430,8 @@ type pdfWriter struct {
 	// grown are frames grown for the drawings in them (their width and
 	// height), grownFrom their drawings' rooms before, growTried the
 	// frames whose growth was settled
-	grown, grownFrom map[*Float][2]float64
-	growTried        map[*Float]bool
+	grown, grownFrom         map[*Float][2]float64
+	growTried                map[*Float]bool
 	doc                      *Doc
 	has                      map[string]func(rune) bool
 	pageW, pageH             float64
@@ -429,13 +481,13 @@ type pdfWriter struct {
 	// tailKeep, for a paragraph kept with the next block, the room that
 	// block's first line needs (its last two lines go with it); cutTold:
 	// the page a fixed frame's overflow was told for
-	mark               string
-	boxes              []string // the Boxes of the blocks being laid out, outer first
+	mark  string
+	boxes []string // the Boxes of the blocks being laid out, outer first
 	// boxStack are the boxes (Box) being laid out, outer first, and inR
 	// what their right insets take off the text's right edge
-	boxStack []*boxRun
-	inR      float64
-	lang               string   // the language of the block's element, opened next
+	boxStack           []*boxRun
+	inR                float64
+	lang               string // the language of the block's element, opened next
 	usedPage, tailKeep float64
 	cutTold            int
 	// inked are the page's own frames' content (a float's box when it is
@@ -912,7 +964,7 @@ func (p *pdfWriter) newPage() {
 	if p.textPage() > 0 {
 		p.filled() // (before its notes go: the room left is above them)
 	}
-	p.finishPage()
+	p.leavePage(false)
 	p.d.AddPage()
 	p.y, p.atTop = p.top, true
 	p.startPage()
@@ -1349,7 +1401,7 @@ type style struct {
 	bold, italic, mono, strike bool
 	smallCaps                  bool
 	href                       string // where it links to ("": nowhere)
-	color canvas.Ink
+	color                      canvas.Ink
 	rise                       float64 // raised by, in points (a note's number)
 	lead                       float64 // a line's height in sizes (0: leading)
 	underline                  bool
@@ -1381,7 +1433,7 @@ type style struct {
 // right, bottom, left) and its corners' radius.
 type highlight struct {
 	on     bool
-	color canvas.Ink
+	color  canvas.Ink
 	pad    [4]float64
 	radius float64
 }
@@ -1461,11 +1513,11 @@ type piece struct {
 	// each of text's; "": text itself
 	actual string
 	w      float64
-	note    *note
-	pic   *pic    // a picture in the line, ph high
-	ph    float64 //
-	off   int     // where its text starts in its paragraph's (in characters: hangingLines)
-	rtl   bool    // printed right to left (a line's run at an odd level)
+	note   *note
+	pic    *pic    // a picture in the line, ph high
+	ph     float64 //
+	off    int     // where its text starts in its paragraph's (in characters: hangingLines)
+	rtl    bool    // printed right to left (a line's run at an odd level)
 	// where its composed marks go (canvas.Shaper.ComposeMarks: the fatha of
 	// لَا on the lam), one for each character of text; nil: not known
 	marks []canvas.MarkPlace

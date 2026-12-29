@@ -25,63 +25,85 @@ func slidesPDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
 	lay := slides.Layout(b)
 	view := *b // the bundle with the slides' layout
 	view.Layout = lay
-	r := &renderer{b: &view, o: o}
-	r.collectNotes(b.Doc.Blocks)
 	ss := slides.Split(b)
 	pw, ph := slides.Size(b)
 
-	var blocks []*typeset.Block
-	for _, s := range ss {
-		master := slides.MasterOf(lay, s.Master)
-		titleFrame, hasTitle := lay.Frame(master, "title")
-		bodyFrame, _ := lay.Frame(master, "body")
-		titleStyle := orStyle(titleFrame.Style, "SlideTitle")
-		bodyStyle := orStyle(bodyFrame.Style, "SlideBody")
-		title := &typeset.Block{Kind: typeset.Para, Look: Look(view.Styles, titleStyle)}
-		title.Look.Break = typeset.BreakPage
-		if s.Title != nil {
-			title.Spans = r.spans(s.Title)
-			title.Tag = "H1" // a tagged PDF's reader knows the title
-			if s.Heading != nil && s.Heading.Kind == model.Heading {
-				title.Tag = "H" + strconv.Itoa(min(max(s.Heading.Level, 1), 6))
+	// write lays the slides out once: pages, when known, is the count
+	// a master's fixed text shows ({{pages}}); stream flushes each
+	// slide's page as it is finished and records no marks.
+	write := func(pages int, out io.Writer, stream bool) (*Result, error) {
+		r := &renderer{b: &view, o: o}
+		r.collectNotes(b.Doc.Blocks)
+		var blocks []*typeset.Block
+		for _, s := range ss {
+			master := slides.MasterOf(lay, s.Master)
+			titleFrame, hasTitle := lay.Frame(master, "title")
+			bodyFrame, _ := lay.Frame(master, "body")
+			titleStyle := orStyle(titleFrame.Style, "SlideTitle")
+			bodyStyle := orStyle(bodyFrame.Style, "SlideBody")
+			title := &typeset.Block{Kind: typeset.Para, Look: Look(view.Styles, titleStyle)}
+			title.Look.Break = typeset.BreakPage
+			if s.Title != nil {
+				title.Spans = r.spans(s.Title)
+				title.Tag = "H1" // a tagged PDF's reader knows the title
+				if s.Heading != nil && s.Heading.Kind == model.Heading {
+					title.Tag = "H" + strconv.Itoa(min(max(s.Heading.Level, 1), 6))
+				}
 			}
+			blocks = append(blocks, title)
+			blocks = append(blocks, r.slideBodies(lay, master, s, bodyStyle, hasTitle)...)
 		}
-		blocks = append(blocks, title)
-		blocks = append(blocks, r.slideBodies(lay, master, s, bodyStyle, hasTitle)...)
+
+		res := &Result{}
+		slide, cont := -1, false
+		masterOfPage := map[int]string{}
+		doc := &typeset.Doc{Title: b.Meta.Title, Lang: b.Meta.Lang, Blocks: blocks, Created: o.Created,
+			Layout: &typeset.Layout{W: pw, H: ph, Pages: pages}}
+		doc.Layout.Frames = func(n int) []typeset.Frame {
+			if !cont || slide < 0 {
+				slide++
+				res.Slides = append(res.Slides, n)
+			}
+			cont = false
+			master := ""
+			if slide < len(ss) {
+				master = slides.MasterOf(lay, ss[slide].Master)
+			}
+			masterOfPage[n] = master
+			return slideFrames(lay, master, pw, ph)
+		}
+		doc.Layout.Overflow = func(n int) {
+			cont = true
+			res.Overflow = append(res.Overflow, n)
+		}
+		doc.Layout.Cut = func(n int) { res.Cut = append(res.Cut, n) }
+		doc.Layout.Under = func(n int) []typeset.Placed { return r.under(masterOfPage[n], pw, ph) }
+		doc.Layout.Over = func(n, pages int) []typeset.Placed { return r.over(masterOfPage[n], n, pages) }
+		r.fonts = notosans.Fonts()
+		flushed := o.Flushed
+		if out == io.Discard {
+			flushed = nil
+		}
+		d, err := doc.WritePDFOpts(out, r.fonts, typeset.PDFOptions{Stream: stream, Flushed: flushed})
+		if err != nil {
+			return nil, err
+		}
+		res.Drawing = d
+		res.Diagrams = r.diagrams()
+		return res, nil
 	}
 
-	res := &Result{}
-	slide, cont := -1, false
-	masterOfPage := map[int]string{}
-	doc := &typeset.Doc{Title: b.Meta.Title, Lang: b.Meta.Lang, Blocks: blocks, Layout: &typeset.Layout{W: pw, H: ph}}
-	doc.Layout.Frames = func(n int) []typeset.Frame {
-		if !cont || slide < 0 {
-			slide++
-			res.Slides = append(res.Slides, n)
+	if fixedShowsPages(lay) {
+		// a master's fixed text shows the count, drawn as each page is
+		// finished: count the pages in a measure pass first, streamed
+		// to nowhere
+		counted, err := write(0, io.Discard, true)
+		if err != nil {
+			return nil, err
 		}
-		cont = false
-		master := ""
-		if slide < len(ss) {
-			master = slides.MasterOf(lay, ss[slide].Master)
-		}
-		masterOfPage[n] = master
-		return slideFrames(lay, master, pw, ph)
+		return write(len(counted.Drawing.Pages), w, o.stream)
 	}
-	doc.Layout.Overflow = func(n int) {
-		cont = true
-		res.Overflow = append(res.Overflow, n)
-	}
-	doc.Layout.Cut = func(n int) { res.Cut = append(res.Cut, n) }
-	doc.Layout.Under = func(n int) []typeset.Placed { return r.under(masterOfPage[n], pw, ph) }
-	doc.Layout.Over = func(n, pages int) []typeset.Placed { return r.over(masterOfPage[n], n, pages) }
-	r.fonts = notosans.Fonts()
-	d, err := doc.WritePDF(w, r.fonts)
-	if err != nil {
-		return nil, err
-	}
-	res.Drawing = d
-	res.Diagrams = r.diagrams()
-	return res, nil
+	return write(0, w, o.stream)
 }
 
 // slideBodies are a slide's body blocks frame by frame: the first body

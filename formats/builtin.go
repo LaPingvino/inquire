@@ -454,7 +454,11 @@ func readPDF(r io.ReaderAt, size int64, _ Options) (*bundle.Bundle, error) {
 }
 
 func writePDF(b *bundle.Bundle, w io.Writer, opt Options) error {
-	_, err := render.PDF(b, w, render.Options{Final: !opt.ShowChanges})
+	res, err := render.PDF(b, w, render.Options{Final: !opt.ShowChanges,
+		Stream: opt.Stream, Resident: opt.Resident, Memory: opt.Memory})
+	if err == nil && opt.MemoryReport != nil {
+		opt.MemoryReport(res.Memory)
+	}
 	return err
 }
 

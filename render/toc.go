@@ -1,7 +1,6 @@
 package render
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"fmt"
 	"io"
@@ -378,30 +377,65 @@ func (rn *running) tocLabels(l *layout.Layout) map[string]string {
 	return out
 }
 
-// pass is one laying out of a document with what earlier ones found: its
-// result and its PDF.
-type pass func(o Options) (*Result, []byte, error)
-
-// settle lays a document out until what its page frames and table of
-// contents show stays the same: the number of pages ({{pages}}), the
-// headings' pages. The last pass is the one used; settled false when
-// maxPasses were not enough (the entries that kept changing in moved).
-func settle(o Options, toc bool, lay pass) (res *Result, pdf []byte, settled bool, moved []string, err error) {
+// settled lays out a document whose page frames or table of contents
+// need the pages first, and writes it once they are known: measure
+// passes (streamed to nowhere, nothing kept but the numbers: the
+// pages, the headings' pages) until what they show stays the same —
+// the number of pages ({{pages}}), the headings' pages — then the
+// writing pass with those numbers, resident or streaming as chosen.
+// The writing pass is one laying out more than the old settling took
+// (its last pass was the confirming one, kept whole in memory): what
+// it buys is that no pass holds the document, so a settled book
+// streams in the same bound as an unsettled one.
+// settleMeasure lays a document out in measure passes until the
+// numbers they show stay the same, and is the options the writing
+// pass is laid out with (the confirming pass's own, when settled):
+// settled false when maxPasses were not enough, the entries that kept
+// changing in moved.
+func settleMeasure(o Options, toc bool, lay func(o Options) (*Result, error)) (Options, bool, []string, error) {
 	o.pages = -1 // (a first laying out: no numbers known)
+	var moved []string
 	for i := 0; i < maxPasses; i++ {
-		res, pdf, err = lay(o)
+		res, err := lay(o)
 		if err != nil {
-			return nil, nil, false, nil, err
+			return o, false, nil, err
 		}
 		pages := max(len(res.Pages), 1)
 		labels := res.toc
 		if i > 0 && pages == o.pages && (!toc || maps.Equal(labels, o.toc)) {
-			return res, pdf, true, nil, nil
+			return o, true, nil, nil
 		}
 		moved = changed(o.toc, labels)
 		o.pages, o.prev, o.toc = pages, res.run, labels
 	}
-	return res, pdf, false, moved, nil
+	return o, false, moved, nil
+}
+
+func settled(b *bundle.Bundle, w io.Writer, o Options, toc bool) (*Result, error) {
+	o, ok, moved, err := settleMeasure(o, toc, func(o Options) (*Result, error) {
+		o.measure = true
+		return once(b, io.Discard, o)
+	})
+	if err != nil {
+		return nil, err
+	}
+	res, err := once(b, w, o)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		msg := "the page numbers did not settle in " + strconv.Itoa(maxPasses) + " layings out"
+		if toc && len(moved) > 0 {
+			if len(moved) > 5 {
+				moved = append(moved[:5], "…")
+			}
+			msg = "the table of contents' page numbers did not settle in " + strconv.Itoa(maxPasses) +
+				" layings out (an entry's page moving the pages after it): still changing " + strings.Join(moved, ", ") +
+				"; the last laying out is printed"
+		}
+		res.Warnings = append(res.Warnings, Warning{Code: "toc_unsettled", Message: msg})
+	}
+	return res, nil
 }
 
 // changed are the ids whose labels differ between a and b, sorted.
@@ -419,36 +453,4 @@ func changed(a, b map[string]string) []string {
 	}
 	sort.Strings(out)
 	return out
-}
-
-// settled lays out a document whose page frames or table of contents
-// need the pages first, and writes the last pass.
-func settled(b *bundle.Bundle, w io.Writer, o Options, toc bool) (*Result, error) {
-	res, pdf, ok, moved, err := settle(o, toc, func(o Options) (*Result, []byte, error) {
-		var buf bytes.Buffer
-		res, err := once(b, &buf, o)
-		if err != nil {
-			return nil, nil, err
-		}
-		return res, buf.Bytes(), nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	if !ok {
-		msg := "the page numbers did not settle in " + strconv.Itoa(maxPasses) + " layings out"
-		if toc && len(moved) > 0 {
-			if len(moved) > 5 {
-				moved = append(moved[:5], "…")
-			}
-			msg = "the table of contents' page numbers did not settle in " + strconv.Itoa(maxPasses) +
-				" layings out (an entry's page moving the pages after it): still changing " + strings.Join(moved, ", ") +
-				"; the last laying out is printed"
-		}
-		res.Warnings = append(res.Warnings, Warning{Code: "toc_unsettled", Message: msg})
-	}
-	if _, err := w.Write(pdf); err != nil {
-		return nil, err
-	}
-	return res, nil
 }

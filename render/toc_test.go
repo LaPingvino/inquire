@@ -64,25 +64,26 @@ func TestTOCPages(t *testing.T) {
 	}
 }
 
-// settle stops once nothing changes, and says so when the numbers keep
-// moving.
+// settleMeasure stops once nothing changes, and says so when the
+// numbers keep moving: the writing pass then lays out once more with
+// the confirming pass's numbers.
 func TestTOCSettle(t *testing.T) {
 	flip := 0
-	lay := func(o Options) (*Result, []byte, error) {
+	lay := func(o Options) (*Result, error) {
 		flip++
-		return &Result{Pages: make([]Page, 3), toc: map[string]string{"a": fmt.Sprint(flip % 2)}}, nil, nil
+		return &Result{Pages: make([]Page, 3), toc: map[string]string{"a": fmt.Sprint(flip % 2)}}, nil
 	}
-	_, _, ok, moved, err := settle(Options{}, true, lay)
+	_, ok, moved, err := settleMeasure(Options{}, true, lay)
 	if err != nil || ok || len(moved) != 1 || moved[0] != "a" || flip != maxPasses {
 		t.Errorf("flipping: settled %v moved %v after %d passes", ok, moved, flip)
 	}
 	n := 0
-	steady := func(o Options) (*Result, []byte, error) {
+	steady := func(o Options) (*Result, error) {
 		n++
-		return &Result{Pages: make([]Page, 3), toc: map[string]string{"a": "1"}}, nil, nil
+		return &Result{Pages: make([]Page, 3), toc: map[string]string{"a": "1"}}, nil
 	}
-	if _, _, ok, _, _ := settle(Options{}, true, steady); !ok || n != 2 {
-		t.Errorf("steady: settled %v after %d passes, want 2", ok, n)
+	if o, ok, _, _ := settleMeasure(Options{}, true, steady); !ok || n != 2 || o.pages != 3 {
+		t.Errorf("steady: settled %v after %d passes with %d pages, want 2 and 3", ok, n, o.pages)
 	}
 }
 

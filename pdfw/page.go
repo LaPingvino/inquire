@@ -16,15 +16,20 @@ import (
 type Page struct {
 	W, H float64
 
-	doc     *Document
-	index   int
-	obj     int
-	content bytes.Buffer
-	fonts   map[string]int // resource names used: font
-	xobjs   map[string]bool
-	gs      map[string]bool
-	shades  []string // the shadings' dictionaries, named Sh1, Sh2, … on the page
-	annots  []*Annot
+	doc   *Document
+	index int
+	obj   int
+	// contentObj is the content stream's object (flushed, or numbered
+	// by Write); flushed: it is written and dropped (FlushPage)
+	contentObj int
+	flushed    bool
+	shadeObjs  []int // the shadings' objects, numbered by Write
+	content    bytes.Buffer
+	fonts      map[string]int // resource names used: font
+	xobjs      map[string]bool
+	gs         map[string]bool
+	shades     []string // the shadings' dictionaries, named Sh1, Sh2, … on the page
+	annots     []*Annot
 	// tagged content: the structure elements of the page's marked
 	// content, by MCID
 	mcids  []*StructElem
@@ -52,9 +57,23 @@ func (p *Page) Index() int { return p.index }
 // Doc is the page's document.
 func (p *Page) Doc() *Document { return p.doc }
 
+// Flushed reports whether the page's content stream is written and
+// dropped (Document.FlushPage): the page is finished.
+func (p *Page) Flushed() bool { return p.flushed }
+
+// check is the finished page's guard: drawing on a flushed page is a
+// programming error, said at once rather than drawn into a buffer
+// nothing writes.
+func (p *Page) check() {
+	if p.flushed {
+		panic("pdfw: drawing on a flushed page")
+	}
+}
+
 // op writes an operator: a pending text run first, so that it is drawn
 // before it (a colour, a path, marked content, q and Q alike).
 func (p *Page) op(format string, args ...any) {
+	p.check()
 	if !p.inText {
 		p.FlushText()
 	}
@@ -67,6 +86,7 @@ func (p *Page) y(y float64) float64 { return p.H - y }
 
 // Raw writes s into the page's content as it is.
 func (p *Page) Raw(s string) {
+	p.check()
 	p.FlushText()
 	p.content.WriteString(s)
 	p.content.WriteByte('\n')
@@ -114,6 +134,7 @@ func cmyk(c, m, y, k float64) string {
 // ("DeviceRGB": 3 channels each, 0–1; "DeviceCMYK": 4), extended past
 // both ends.
 func (p *Page) AxialShading(space string, x0, y0, x1, y1 float64, offsets []float64, colors [][]float64) {
+	p.check()
 	if len(offsets) < 2 || len(offsets) != len(colors) {
 		return
 	}
@@ -179,6 +200,7 @@ func (p *Page) SetDash(pattern []float64, phase float64) {
 // SetAlpha sets the opacity of what is filled and stroked, and the blend
 // mode ("" or "Normal", "Multiply", …).
 func (p *Page) SetAlpha(fill, stroke float64, blend string) {
+	p.check()
 	if blend == "" {
 		blend = "Normal"
 	}
@@ -259,6 +281,7 @@ func (p *Page) Transform(a, b, c, d, e, f float64) {
 // DrawImage draws a picture in the rectangle x, y, w, h (top left corner
 // and size).
 func (p *Page) DrawImage(im *Image, x, y, w, h float64) {
+	p.check()
 	if p.xobjs == nil {
 		p.xobjs = map[string]bool{}
 	}
@@ -441,6 +464,7 @@ func (p *Page) FlushText() {
 // y (the baseline). A glyph whose advance differs from its natural one
 // moves what follows by the difference.
 func (p *Page) ShowGlyphs(f *Font, size, x, y float64, glyphs []Glyph, o TextOptions) {
+	p.check()
 	if len(glyphs) == 0 {
 		return
 	}
@@ -497,6 +521,7 @@ func (p *Page) ShowGlyphs(f *Font, size, x, y float64, glyphs []Glyph, o TextOpt
 // ShowStd shows text in a standard font: s in WinAnsi (code page 1252)
 // bytes, at size points from x, y (the baseline).
 func (p *Page) ShowStd(f *StdFont, size, x, y float64, s string, o TextOptions) {
+	p.check()
 	if s == "" {
 		return
 	}
@@ -585,6 +610,7 @@ func (p *Page) BeginArtifact(typ, subtype string) {
 // page (its tag, with the next marked-content ID): what is drawn until
 // EndMarked is e's, in reading order.
 func (p *Page) BeginContent(e *StructElem) {
+	p.check()
 	mcid := len(p.mcids)
 	p.mcids = append(p.mcids, e)
 	e.kids = append(e.kids, structKid{page: p, mcid: mcid})
@@ -616,6 +642,7 @@ type Dest struct {
 
 // LinkURI puts a link to uri over a rectangle.
 func (p *Page) LinkURI(x, y, w, h float64, uri string) *Annot {
+	p.check()
 	a := &Annot{X: x, Y: y, W: w, H: h, URI: uri}
 	p.annots = append(p.annots, a)
 	return a
@@ -624,6 +651,7 @@ func (p *Page) LinkURI(x, y, w, h float64, uri string) *Annot {
 // LinkDest puts a link to a place in the document over a rectangle (the
 // place may be set later, until the document is written).
 func (p *Page) LinkDest(x, y, w, h float64, dest *Dest) *Annot {
+	p.check()
 	a := &Annot{X: x, Y: y, W: w, H: h, Dest: dest}
 	p.annots = append(p.annots, a)
 	return a
@@ -638,13 +666,27 @@ func (w *writer) destArray(d *Dest) string {
 	return fmt.Sprintf("[%s /XYZ 0 %s null]", ref(d.Page.obj), num(d.Page.H-d.Y))
 }
 
-// page writes the page object, its content and annotations.
+// annotAction is a link annotation's action or destination as the
+// PDF writes it, and whether it is written at all (a destination on a
+// page taken out, or never set, is not).
+func (w *writer) annotAction(a *Annot) (string, bool) {
+	switch {
+	case a.URI != "":
+		return "/A << /S /URI /URI " + literal(a.URI) + " >>", true
+	case a.Dest != nil:
+		if d := w.destArray(a.Dest); d != "" {
+			return "/Dest " + d, true
+		}
+	}
+	return "", false
+}
+
+// page writes the page's shadings, annotations and dictionary: its
+// content stream is written already (flushed, or just before the
+// dictionaries), and everything it names is numbered (writer.number).
 //
 //nolint:gocyclo,funlen // the page dictionary, one optional entry a case
 func (w *writer) page(p *Page, parent int, gs map[string]int) {
-	p.FlushText()
-	content := w.alloc()
-	w.stream(content, "", p.content.Bytes(), false)
 	var res strings.Builder
 	res.WriteString("<< /ProcSet [/PDF /Text /ImageB /ImageC /ImageI]")
 	if len(p.fonts) > 0 {
@@ -671,35 +713,23 @@ func (w *writer) page(p *Page, parent int, gs map[string]int) {
 	if len(p.shades) > 0 {
 		res.WriteString(" /Shading <<")
 		for i, sh := range p.shades {
-			o := w.alloc()
-			w.obj(o, sh)
-			fmt.Fprintf(&res, " /Sh%d %s", i+1, ref(o))
+			w.obj(p.shadeObjs[i], sh)
+			fmt.Fprintf(&res, " /Sh%d %s", i+1, ref(p.shadeObjs[i]))
 		}
 		res.WriteString(" >>")
 	}
 	res.WriteString(" >>")
 	var annots []string
 	for _, a := range p.annots {
-		var action string
-		switch {
-		case a.URI != "":
-			action = "/A << /S /URI /URI " + literal(a.URI) + " >>"
-		case a.Dest != nil:
-			d := w.destArray(a.Dest)
-			if d == "" {
-				continue
-			}
-			action = "/Dest " + d
-		default:
-			continue
+		if a.obj == 0 {
+			continue // not written (writer.number)
 		}
-		a.obj = w.alloc()
+		action, _ := w.annotAction(a)
 		extra := ""
 		if a.Contents != "" {
 			extra += " /Contents " + textString(a.Contents)
 		}
 		if a.elem != nil && w.d.structs != nil {
-			a.parent = w.d.structs.annotParent(a)
 			extra += " /StructParent " + strconv.Itoa(a.parent)
 		}
 		w.obj(a.obj, fmt.Sprintf("<< /Type /Annot /Subtype /Link /Rect [%s %s %s %s] /Border [0 0 0] %s%s >>",
@@ -708,7 +738,7 @@ func (w *writer) page(p *Page, parent int, gs map[string]int) {
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "<< /Type /Page /Parent %s /MediaBox [0 0 %s %s] /Resources %s /Contents %s",
-		ref(parent), num(p.W), num(p.H), res.String(), ref(content))
+		ref(parent), num(p.W), num(p.H), res.String(), ref(p.contentObj))
 	if len(annots) > 0 {
 		fmt.Fprintf(&b, " /Annots [%s]", strings.Join(annots, " "))
 	}
@@ -754,6 +784,7 @@ func (p *Page) Len() int {
 // between them: under it. at must be between two operators, outside a
 // text object and marked content.
 func (p *Page) Splice(at, from int) {
+	p.check()
 	p.FlushText()
 	b := p.content.Bytes()
 	if at < 0 || from <= at || from > len(b) {

@@ -42,6 +42,7 @@ func TestLayoutFramesAndLooks(t *testing.T) {
 		},
 		Layout: &Layout{
 			W: 960, H: 540,
+			Pages:  2, // known from a laying out before: Over shows the count
 			Frames: func(int) []Frame { return []Frame{{50, 30, 860, 80}, {50, 150, 860, 350}} },
 			Over: func(n, pages int) []Placed {
 				num := "p" + string(rune('0'+n)) + "/" + string(rune('0'+pages))

@@ -24,6 +24,7 @@ import (
 	"github.com/LaPingvino/inquire/internal/assets"
 	"github.com/LaPingvino/inquire/internal/office"
 	"github.com/LaPingvino/inquire/model"
+	"github.com/LaPingvino/inquire/render"
 )
 
 // Options are how a format is read or written. The zero value reads
@@ -63,6 +64,15 @@ type Options struct {
 	// format's Lossy list names, as they apply): convert says them.
 	// nil: not said.
 	Warn func(loss string)
+	// Stream, Resident and Memory are PDF out's writing mode and
+	// resident budget (render.Options): streaming flushes each page
+	// as it is finished, in bounded memory, the same bytes; neither
+	// set, the estimate chooses against the budget.
+	Stream, Resident bool
+	Memory           int64
+	// MemoryReport, if set, is told how a PDF was written and what
+	// it was expected to cost (render.MemoryReport).
+	MemoryReport func(render.MemoryReport)
 }
 
 // warn says each loss to opt.Warn.
@@ -260,22 +270,37 @@ func WriteFile(b *bundle.Bundle, path string, opt Options) error {
 		into := assets.Into(filepath.Dir(path))
 		opt.WriteAsset = func(name string, data []byte) (string, error) { return "", into(name, data) }
 	}
-	var buf bytes.Buffer
-	if err := f.Write(b, &buf, opt); err != nil {
+	// written to a file beside the output and renamed over it once
+	// made: the output is only ever the whole of it, and a long PDF
+	// streams to disk instead of being held whole
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".inquire-*")
+	if err != nil {
 		return err
 	}
+	defer os.Remove(tmp.Name()) // (gone once renamed)
+	var out io.Writer = tmp
+	var z *gzip.Writer
 	if strings.EqualFold(filepath.Ext(path), ".gz") { // .sla.gz: compressed as its extension says
-		var z bytes.Buffer
-		zw := gzip.NewWriter(&z)
-		if _, err := zw.Write(buf.Bytes()); err != nil {
-			return err
-		}
-		if err := zw.Close(); err != nil {
-			return err
-		}
-		buf = z
+		z = gzip.NewWriter(tmp)
+		out = z
 	}
-	return os.WriteFile(path, buf.Bytes(), 0o644)
+	if err := f.Write(b, out, opt); err != nil {
+		tmp.Close()
+		return err
+	}
+	if z != nil {
+		if err := z.Close(); err != nil {
+			tmp.Close()
+			return err
+		}
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Chmod(tmp.Name(), 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
 }
 
 // Convert reads in and writes out, each by its extension.

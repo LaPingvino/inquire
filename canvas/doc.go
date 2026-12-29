@@ -73,6 +73,7 @@ type Doc struct {
 	footer      func()
 	inFooter    bool
 	closed      bool
+	streaming   bool // StreamTo: pages flushed as finished, Output(nil) ends it
 	acceptBreak func() bool
 
 	links         []*pdfw.Dest // internal links, by AddLink's id - 1
@@ -1670,8 +1671,67 @@ func (d *Doc) PlaceImage(name string, x, y, w, h float64) {
 	}
 }
 
-// Output writes the PDF.
+// StreamTo starts writing the PDF to w now (pdfw.Document.BeginStream):
+// FlushPage writes each finished page's content stream and drops it,
+// so a long document is held a page at a time, and Output(nil)
+// finishes it. The bytes are a resident document's, the pages flushed
+// in page order. A header or footer function draws on a page as it
+// starts or ends: flush a page only after its footer has drawn (the
+// typesetter, which has neither, flushes as it leaves a page).
+func (d *Doc) StreamTo(w io.Writer) error {
+	if d.err != nil {
+		return d.err
+	}
+	if err := d.pdf.BeginStream(w); err != nil {
+		return err
+	}
+	d.streaming = true
+	return nil
+}
+
+// FlushPage writes page n's (from 1) content stream to the streaming
+// output and drops it, with its recorded marks if recording: the page
+// is finished, and drawing on it afterwards panics. What stays is its
+// size, resources, annotations and marked-content ids, for the tail
+// Output(nil) writes.
+func (d *Doc) FlushPage(n int) error {
+	if d.err != nil {
+		return d.err
+	}
+	if n < 1 || n > len(d.pdf.Pages()) {
+		return fmt.Errorf("pdf: no page %d to flush", n)
+	}
+	p := d.pdf.Pages()[n-1]
+	if d.tags != nil && d.tags.openPage == p {
+		d.closeMarked() // a page's marked content ends on it
+	}
+	if err := d.pdf.FlushPage(p); err != nil {
+		return err
+	}
+	delete(d.contentStates, p)
+	if d.record && n <= len(d.drawing.Pages) {
+		d.drawing.Pages[n-1].Marks = nil
+	}
+	return nil
+}
+
+// Drawing is the document's pages as sizes only: what an unrecorded
+// (streaming) document keeps of them. A Recorder's Drawing has the
+// marks too, for the pages not flushed.
+func (d *Doc) Drawing() Drawing {
+	out := Drawing{RGB: d.paintedRGB, Unembedded: d.pdf.StdFontNames()}
+	for i, p := range d.pdf.Pages() {
+		out.Pages = append(out.Pages, DrawnPage{Number: i + 1, Width: p.W, Height: p.H})
+	}
+	return out
+}
+
+// Output writes the PDF: to w, or, streaming (StreamTo), the rest of
+// it to the stream's output, w nil.
 func (d *Doc) Output(w io.Writer) error {
+	if d.streaming && w != nil {
+		return fmt.Errorf("pdf: a streaming document is finished with Output(nil)")
+	}
 	if d.err != nil {
 		return d.err
 	}

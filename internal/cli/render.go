@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -19,8 +20,8 @@ import (
 
 func init() {
 	renderProblems = func(b *bundle.Bundle, s check.Settings) []check.Problem {
-		var buf bytes.Buffer
-		res, err := render.PDF(b, &buf, render.Options{})
+		// resident: printcheck reads what is drawn on each page
+		res, err := render.PDF(b, io.Discard, render.Options{Resident: true})
 		if err != nil {
 			return []check.Problem{{Severity: check.Error, Code: "render_failed", Message: err.Error()}}
 		}
@@ -101,23 +102,69 @@ func cmdRender(e *Env, c *ctx) error {
 	final := c.flags.Bool("final", false, "accept tracked changes, leave comments out")
 	report := c.flags.Bool("report", false, "say what each page holds: the block it starts with, how full it is")
 	fit := c.flags.Int("fit", 0, "fail (exit 1) when the document takes more than N pages (slides: N slides), saying by how much")
+	mem := addMemoryFlags(c)
 	if err := c.parse(1, 1); err != nil {
 		return err
+	}
+	stream, resident, memory, err := mem.options()
+	if err != nil {
+		return err
+	}
+	if *pngPage > 0 && stream {
+		return usage("--png needs the pages drawn in memory: leave out --stream (or give --resident)")
 	}
 	b, err := load(c.args[0])
 	if err != nil {
 		return err
 	}
-	var pdfBuf bytes.Buffer
-	res, err := render.PDF(b, &pdfBuf, render.Options{Final: *final})
-	if err != nil {
-		return err
+	base := strings.TrimSuffix(filepath.Clean(c.args[0]), filepath.Ext(c.args[0]))
+	out := c.out
+	if *pngPage > 0 {
+		if out == "" {
+			out = base + "-" + strconv.Itoa(*pngPage) + ".png"
+		} else if ext := strings.ToLower(filepath.Ext(out)); ext != ".png" {
+			return usage("-o %s: --png writes a PNG; name it .png (or leave out --png for the PDF)", out)
+		}
+		resident = true // a PNG is drawn from the marks
+	} else if out == "" {
+		out = base + ".pdf"
 	}
+	opts := render.Options{Final: *final, Stream: stream, Resident: resident, Memory: memory}
+	var res *render.Result
+	if *pngPage > 0 || c.dryrun {
+		res, err = render.PDF(b, io.Discard, opts)
+		if err != nil {
+			return err
+		}
+	} else {
+		// the PDF streams to a file beside the output and is renamed
+		// over it once made: a long book is never held whole, and the
+		// output is only ever the whole of it
+		tmp, terr := os.CreateTemp(filepath.Dir(out), ".inquire-*")
+		if terr != nil {
+			return terr
+		}
+		defer os.Remove(tmp.Name()) // (gone once renamed)
+		res, err = render.PDF(b, tmp, opts)
+		if cerr := tmp.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil {
+			return err
+		}
+		if err := os.Chmod(tmp.Name(), 0o644); err != nil {
+			return err
+		}
+		if err := os.Rename(tmp.Name(), out); err != nil {
+			return err
+		}
+	}
+	fmt.Fprint(e.Stderr, memoryLine(res.Memory))
 	var fitRes *fitResult
 	if *fit > 0 {
 		fitRes = fitOf(res, *fit)
 	}
-	result := map[string]any{"pages": len(res.Drawing.Pages), "words": res.Words}
+	result := map[string]any{"pages": len(res.Drawing.Pages), "words": res.Words, "memory": res.Memory}
 	if len(res.Slides) > 0 {
 		result["slides"] = len(res.Slides)
 		result["overflow"] = res.Overflow
@@ -130,25 +177,32 @@ func cmdRender(e *Env, c *ctx) error {
 	if fitRes != nil {
 		result["fit"] = fitRes
 	}
-	out, data, err := renderOutput(c, res, &pdfBuf, *pngPage, *scale)
-	if err != nil {
-		return err
-	}
 	var text strings.Builder
 	if *pngPage > 0 {
+		n := *pngPage
+		if len(res.Slides) > 0 { // N is a slide: its first page
+			if n > len(res.Slides) {
+				return fmt.Errorf("no slide %d: the presentation has %d", n, len(res.Slides))
+			}
+			n = res.Slides[n-1]
+		}
+		var buf bytes.Buffer
+		if err := render.PNG(res, n, *scale, &buf); err != nil {
+			return err
+		}
+		if !c.dryrun {
+			if err := os.WriteFile(out, buf.Bytes(), 0o644); err != nil {
+				return err
+			}
+		}
 		text.WriteString(out + "\n")
 	} else {
 		fmt.Fprintf(&text, "%s (%d pages, %d words)\n", out, len(res.Drawing.Pages), res.Words)
 	}
-	result["out"], result["written"] = out, false
+	result["out"], result["written"] = out, !c.dryrun
 	if c.dryrun {
 		text.Reset()
 		fmt.Fprintf(&text, "would write %s (%d pages, %d words)\n", out, len(res.Drawing.Pages), res.Words)
-	} else {
-		if err := os.WriteFile(out, data, 0o644); err != nil {
-			return err
-		}
-		result["written"] = true
 	}
 	if *report {
 		text.WriteString(pageReport(res))
@@ -171,36 +225,6 @@ func cmdRender(e *Env, c *ctx) error {
 		return errProblems
 	}
 	return nil
-}
-
-// renderOutput is where render writes and what: the PDF, or page N as a
-// PNG.
-func renderOutput(c *ctx, res *render.Result, pdfBuf *bytes.Buffer, pngPage int, scale float64) (string, []byte, error) {
-	base := strings.TrimSuffix(filepath.Clean(c.args[0]), filepath.Ext(c.args[0]))
-	out := c.out
-	if pngPage > 0 {
-		n := pngPage
-		if len(res.Slides) > 0 { // N is a slide: its first page
-			if n > len(res.Slides) {
-				return "", nil, fmt.Errorf("no slide %d: the presentation has %d", n, len(res.Slides))
-			}
-			n = res.Slides[n-1]
-		}
-		if out == "" {
-			out = base + "-" + strconv.Itoa(pngPage) + ".png"
-		} else if ext := strings.ToLower(filepath.Ext(out)); ext != ".png" {
-			return "", nil, fmt.Errorf("-o %s: --png writes a PNG; name it .png (or leave out --png for the PDF)", out)
-		}
-		var buf bytes.Buffer
-		if err := render.PNG(res, n, scale, &buf); err != nil {
-			return "", nil, err
-		}
-		return out, buf.Bytes(), nil
-	}
-	if out == "" {
-		out = base + ".pdf"
-	}
-	return out, pdfBuf.Bytes(), nil
 }
 
 // pageReport is what each page holds, a line a page.

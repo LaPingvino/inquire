@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/LaPingvino/inquire/djot"
 	"github.com/LaPingvino/inquire/layout"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
@@ -289,4 +290,41 @@ func (r *renderer) braces(warn func(code, msg string)) {
 			warn("field_braces", fmt.Sprintf("[page] %s = %q: {%s} prints as written; the field is {{%s}}", kv[0], kv[1], m[2], m[2]))
 		}
 	}
+}
+
+// fixedShowsPages reports whether a running head or foot, or a
+// master's fixed-text frame, shows {{pages}}: what is over a page is
+// drawn as the page is finished, so the count must be known by then
+// and the document settles first (settled). {{page}}, {{section}} and
+// a part's numbering need no settling there: the page's own laying
+// out has told them by the time it is left. An anchored page frame's
+// fields are noteFields' (frames.go): it is drawn as its page starts.
+func fixedShowsPages(l *layout.Layout) bool {
+	if l == nil {
+		return false
+	}
+	pg := l.Page
+	texts := []string{pg.Header, pg.Footer, pg.HeaderRecto, pg.HeaderVerso, pg.FooterRecto, pg.FooterVerso}
+	for name := range l.Masters {
+		for _, f := range l.Frames(name) { // a master's own and its based-on's
+			texts = append(texts, f.Text)
+		}
+	}
+	for _, text := range texts {
+		found := false
+		var walk func(ins []model.Inline)
+		walk = func(ins []model.Inline) {
+			for _, in := range ins {
+				if in.Kind == model.Field && in.Text == "pages" {
+					found = true
+				}
+				walk(in.Children)
+			}
+		}
+		walk(djot.ParseInlines(text))
+		if found {
+			return true
+		}
+	}
+	return false
 }
