@@ -100,8 +100,13 @@ duplicated, nothing breaks; the `.md` twin drops the intention the
 same reported way. `check` warns on a span that overruns its table,
 two spans that overlap, or text standing in a covered cell
 (`span_overrun`, `span_overlap`, `span_covered_text`). The PDF layout
-spreads a column span over its columns; a row span is kept as
-intention and printed at one row's height.
+spreads a column span over its columns and a row span over its rows:
+the cell's content is shared over its rows (what they lack is added
+to them evenly), its box spans them, and the rows it spans over are
+kept on one page when they fit one. A span's rows taller together
+than a page are split at the break instead: the cell is drawn in
+segments, a piece on each of its rows, its lines flowing from row to
+row (a right-to-left table's span is drawn whole, as one tall cell).
 
 ```djot
 # Proposal for {{data.client}} {#title}
@@ -495,7 +500,13 @@ its heading's), `page-numbers` (no `{{page}}` left unfilled),
 TODO, Lorem ipsum, XXX or unfilled `{{…}}`), `duplicates` (no two
 identical body paragraphs), `table-headers` (a split table repeats
 its header row), `widows` and `orphans` (the least lines that may
-stand alone over a break).
+stand alone over a break), `crossrefs` (every `{{pageref:id}}`
+prints the page its block is on), `footnotes` (every note at a
+page's foot is set on its call's page — a document whose notes print
+at a chapter's or the document's end is exempt, and the outcome says
+so), `hyphens` (at most this many hyphenated lines in a row in any
+paragraph), and `fonts` (no font substituted, and every font the
+pages use embedded in the PDF).
 
 A `[[anchor]]` table holds one named block to a rule: `before` or
 `after` another in the document's order; `near` another, at most
@@ -555,6 +566,16 @@ ok   anchor "Tickets" section-words: 10 words
 ok   class .warning: also carries .reviewed: 1 blocks
 ok   every page filled 5% in "Harbour Notes"
 11 passed, 0 failed
+```
+
+A book's spec holds its references, notes, hyphens and fonts the
+same way:
+
+```toml
+crossrefs = true   # every {{pageref:id}} prints its block's page
+footnotes = true   # every note on the page of its call
+hyphens = 2        # never three hyphenated lines in a row
+fonts = true       # no font substituted; every font used embedded
 ```
 
 ## diff
@@ -662,7 +683,11 @@ be embedded the same way. A field in the text, `{{data.client}}` (or
 `{{client}}` for a top-level value), is filled wherever the document
 is rendered or converted; a field with no value is an `unknown_field`
 warning. In a running head or foot, `{{title}}`, `{{page}}` and
-`{{pages}}` are the document's title and the page numbers.
+`{{pages}}` are the document's title and the page numbers. In the
+text, `{{pageref:id}}` is the page of the block with that id, as
+printed — a "see page X" that stays right as the text moves, its
+number settled over layings out like a contents page's; a reference
+to no block of the document is a `broken_link` in `check`.
 
 Layout (`layout.toml`, or the front matter's `[layout.…]`) gives the
 page its paper and margins, columns, and master pages whose frames

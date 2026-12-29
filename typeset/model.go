@@ -102,10 +102,12 @@ type Block struct {
 // those (Share, a weight), or (all 0) as wide as their text needs.
 // CellSpan is a table cell's span: how many columns (Cols) and rows
 // (Rows) the cell at its origin covers; the zero value is 1×1. Cols is
-// laid out (the cell is set across its columns); Rows is kept as the
-// document's intention and printed as one row's height (a row does
-// not break, and a span over rows that part across pages could not be
-// kept whole).
+// laid out (the cell is set across its columns); Rows is laid out too:
+// the cell's content is shared over its rows (what they lack is added
+// to them evenly), its box spans them, and a group of rows one cell
+// spans over is kept on one page when it fits one — a group taller
+// than a page is split at the break, the cell drawn in segments, a
+// piece on each of its rows, its lines flowing from row to row.
 type CellSpan struct {
 	Cols, Rows int
 }

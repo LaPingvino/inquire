@@ -51,6 +51,10 @@ type Options struct {
 	// toc are the headings' pages a laying out found, as printed, by id
 	// (a table of contents' numbers; nil: none known yet)
 	toc map[string]string
+	// refPages are the pages blocks with an id were laid out on, as
+	// printed, by id (a {{pageref:id}} field's numbers; nil: none
+	// known yet)
+	refPages map[string]string
 	// diagrams keeps the diagrams drawn, across layings out
 	diagrams *diagram.Cache
 }
@@ -89,12 +93,40 @@ type Result struct {
 	// Lines are the document's lines as laid out, in the order drawn
 	// (lines.go): what layout did, for check's layout report
 	Lines []Line
-	run   *running
-	toc   map[string]string // the headings' pages, as printed, by id
-	fits  map[int]fit       // the writing lines fitted to their line, by place (writingline.go)
+	// Refs are the page references ({{pageref:id}}) the document
+	// printed: each one's target and the number it printed
+	Refs []Ref
+	// RefPages are the pages the blocks with an id were laid out on,
+	// as printed, by id: what a page reference to one should print
+	RefPages map[string]string
+	// Notes are the notes set at pages' feet: each one's label, the
+	// page its call is on and the page it is set on (a carried note's
+	// differ); NotesPlaced says the document sets its notes at pages'
+	// feet at all (else they print at a chapter's or the document's
+	// end, and Notes is empty)
+	Notes       []NotePage
+	NotesPlaced bool
+	run         *running
+	toc         map[string]string // the headings' pages, as printed, by id
+	fits        map[int]fit       // the writing lines fitted to their line, by place (writingline.go)
 	// Diagrams are the diagram blocks as drawn, in the document's order
 	// (InqWire's results: problems, assertions, the fit; diagrams.go)
 	Diagrams []Diagram
+}
+
+// Ref is a page reference the document printed ({{pageref:id}}): its
+// target block's id and the page number it printed for it.
+type Ref struct {
+	Target  string
+	Printed string
+}
+
+// NotePage is a note set at a page's foot: its label (its reference's
+// text), the page its call is on and the page it is set on.
+type NotePage struct {
+	Label string
+	Call  int
+	Page  int
 }
 
 // Warning is something drawn otherwise than the document asks: its
@@ -214,8 +246,8 @@ func PDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
 	r := &renderer{b: b, o: o}
 	doc := r.document()
 	// a page's frame shows {{pages}}, a table of contents the headings'
-	// pages: laid out until they settle
-	if (r.needPages || r.needFirst || r.hasTOC) && o.pages == 0 {
+	// pages, a page reference its block's: laid out until they settle
+	if (r.needPages || r.needFirst || r.hasTOC || r.hasRefs) && o.pages == 0 {
 		return settled(b, w, o, r.hasTOC)
 	}
 	return r.once(doc, w)
@@ -286,6 +318,18 @@ func (r *renderer) once(doc *typeset.Doc, w io.Writer) (*Result, error) {
 			res.fits[k] = fit{n, natural, width, size}
 		}
 	}
+	res.NotesPlaced = doc.NotesAt == typeset.NotesAtPageFoot
+	if res.NotesPlaced {
+		byFirst := map[*typeset.Block]string{}
+		for label, bs := range r.lowNotes {
+			if len(bs) > 0 {
+				byFirst[bs[0]] = label
+			}
+		}
+		doc.Layout.NotePlaced = func(first *typeset.Block, call, set int) {
+			res.Notes = append(res.Notes, NotePage{Label: byFirst[first], Call: call, Page: set})
+		}
+	}
 	fonts := docFonts(o)
 	r.fonts = fonts
 	d, err := doc.WritePDF(w, fonts)
@@ -295,6 +339,19 @@ func (r *renderer) once(doc *typeset.Doc, w io.Writer) (*Result, error) {
 	res.Drawing = d
 	res.Diagrams = r.diagrams()
 	res.Boxes = placed.rounded()
+	res.Refs = r.refs
+	// the page of each block with an id, as printed (a page
+	// reference's number): the block's first box; a cell's or margin
+	// box (its id has a / in it) is not the block's place
+	res.RefPages = map[string]string{}
+	for _, bx := range res.Boxes {
+		if strings.Contains(bx.ID, "/") {
+			continue
+		}
+		if _, ok := res.RefPages[bx.ID]; !ok {
+			res.RefPages[bx.ID] = r.run.label(b.Layout, bx.Page)
+		}
+	}
 	res.Lines = traced.list
 	r.blankFrames(warned.warn)
 	r.braces(warned.warn)
@@ -409,6 +466,11 @@ type renderer struct {
 	// each page they are on; needPages: one shows {{pages}}
 	numbered  map[*typeset.Float]*model.Block
 	needPages bool
+	// hasRefs: the text has a page reference ({{pageref:id}}), whose
+	// number only a laying out knows; refs are the ones printed, in
+	// the order printed
+	hasRefs bool
+	refs    []Ref
 	// needFirst: a page frame shows what only a first laying out knows
 	// (the section on its page, a part's numbers); run is what this one
 	// finds (running.go); section and subsection the headings a fixed

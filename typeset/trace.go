@@ -54,6 +54,9 @@ type Trace struct {
 	// Broken: the line ends inside a word too long for it, broken to
 	// fit; what of the word is on the line
 	Broken string
+	// Hyphen: the line ends at a hyphen the typesetter put in (the
+	// word goes on on the next line)
+	Hyphen bool
 	// Past is how far the line's own content (its text, a picture) goes
 	// past the right edge of its box, in points (0: inside it)
 	Past float64

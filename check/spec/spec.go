@@ -84,6 +84,18 @@ type Spec struct {
 	Orphans *int `toml:"orphans,omitempty"`
 	// MinDPI is the least effective resolution of a picture (dpi)
 	MinDPI float64 `toml:"min-dpi,omitempty"`
+	// Crossrefs: every page reference ({{pageref:id}}) printed the
+	// page its block is on
+	Crossrefs bool `toml:"crossrefs,omitempty"`
+	// Footnotes: every note at a page's foot is set on its call's page
+	// (a document whose notes print at a chapter's or the document's
+	// end is exempt: the outcome says so)
+	Footnotes bool `toml:"footnotes,omitempty"`
+	// Hyphens: the most hyphenated lines in a row in any paragraph
+	Hyphens *int `toml:"hyphens,omitempty"`
+	// Fonts: no font was substituted, and every font the pages use is
+	// embedded in the PDF
+	Fonts bool `toml:"fonts,omitempty"`
 }
 
 // Text asks for strings on a page (or a range of them, on one of them),
@@ -152,6 +164,9 @@ func Parse(src string) (Spec, error) {
 		if _, err := parseSelector(s.In); err != nil {
 			return s, fmt.Errorf("in: %w", err)
 		}
+	}
+	if s.Hyphens != nil && *s.Hyphens < 0 {
+		return s, fmt.Errorf("hyphens: %d is not a count", *s.Hyphens)
 	}
 	for _, f := range []struct {
 		name string
@@ -360,6 +375,18 @@ func Run(d Doc, s Spec) []Outcome {
 	}
 	if s.MinDPI > 0 {
 		out = append(out, minDPIOutcome(d, s))
+	}
+	if s.Crossrefs {
+		out = append(out, crossrefsOutcome(d))
+	}
+	if s.Footnotes {
+		out = append(out, footnotesOutcome(d))
+	}
+	if s.Hyphens != nil {
+		out = append(out, hyphensOutcome(d, *s.Hyphens))
+	}
+	if s.Fonts {
+		out = append(out, fontsOutcome(d))
 	}
 	return out
 }

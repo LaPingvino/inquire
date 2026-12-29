@@ -239,7 +239,13 @@ func checkInlines(b *bundle.Bundle, ins []model.Inline, at string, ids, refs map
 			}
 			switch in.Kind {
 			case model.Field:
-				if !Builtin[in.Text] {
+				if target, ok := strings.CutPrefix(in.Text, "pageref:"); ok {
+					// a page reference prints its target's page: the
+					// target must be a block of the document
+					if !ids[target] {
+						add(Error, "broken_link", at, "page reference to #%s: no such id", target)
+					}
+				} else if !Builtin[in.Text] {
 					if _, ok := b.Field(in.Text); !ok {
 						add(Warning, "unknown_field", at, "{{%s}} has no value in data", in.Text)
 					}

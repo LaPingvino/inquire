@@ -248,6 +248,11 @@ type Layout struct {
 	// its cells' and floats' too) where it is drawn, what it is and
 	// where in its block (trace.go)
 	Trace func(Trace)
+	// NotePlaced, if set, is told each note set at a page's foot when
+	// the writing is done: its first block, the page its call is on
+	// and the page its first line is set on (a note carried over
+	// differs in the two)
+	NotePlaced func(first *Block, callPage, setPage int)
 	// Begun is told the page (from 1) a block with Tell set starts on,
 	// and whether it starts at the top of the page's first frame
 	Begun func(b *Block, n int, top bool)

@@ -1,6 +1,8 @@
 package render
 
 import (
+	"strings"
+
 	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/inquire/typeset"
 
@@ -215,6 +217,21 @@ func (r *renderer) withProps(f fmtState, p style.Props) fmtState {
 // field is a field's value: the page's number in a fixed frame, data's
 // values, else the field as written.
 func (r *renderer) field(name string) string {
+	if target, ok := strings.CutPrefix(name, "pageref:"); ok && target != "" {
+		// a page reference: the page of the block with that id, as
+		// printed, from an earlier laying out (0 until one is known);
+		// in the text (not a page's frame) it is recorded, so a test
+		// can hold the printed number against the block's page
+		printed := r.o.refPages[target]
+		if printed == "" {
+			printed = "0"
+		}
+		if r.page == "" {
+			r.hasRefs = true
+			r.refs = append(r.refs, Ref{Target: target, Printed: printed})
+		}
+		return printed
+	}
 	switch name {
 	case "page":
 		if r.page != "" {
