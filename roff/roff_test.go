@@ -150,6 +150,27 @@ func TestWriteLinkBlock(t *testing.T) {
 	}
 }
 
+// A long table cell is wrapped in T{ … T} so tbl can fold it (a bare
+// long cell would set its column's width and run the table past the
+// line); a short cell stands bare.
+func TestWriteTableLongCell(t *testing.T) {
+	b, err := bundle.Parse("| Part | Note |\n|---|---|\n| gear | a note of some length, well over forty characters of text |\n| spring | short |\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := Write(b, &out, Options{Date: "December 2026"}); err != nil {
+		t.Fatal(err)
+	}
+	s := out.String()
+	if !strings.Contains(s, "T{\na note of some length, well over forty characters of text\nT}") {
+		t.Errorf("long cell not wrapped:\n%s", s)
+	}
+	if strings.Contains(s, "T{\nshort\nT}") || !strings.Contains(s, "\tshort\n") {
+		t.Errorf("short cell wrapped:\n%s", s)
+	}
+}
+
 func TestEscape(t *testing.T) {
 	for in, want := range map[string]string{
 		`back\slash`:  `back\eslash`,
@@ -157,7 +178,7 @@ func TestEscape(t *testing.T) {
 		".TH is text": `\&.TH is text`,
 		"'quoted":     "\\&'quoted",
 
-		"plain":       "plain",
+		"plain": "plain",
 	} {
 		if got := Escape(in); got != want {
 			t.Errorf("Escape(%q) = %q, want %q", in, got, want)

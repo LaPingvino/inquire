@@ -65,7 +65,7 @@ func init() {
 	// BRF paginates itself and writes its own TOC (with braille page
 	// numbers), so no tocWritten: the toc div is read by the writer.
 	Register(Format{Name: "brf", Title: "Braille (BRF, grade 1)", Extensions: []string{".brf"}, MIME: "text/plain", Write: viewed(biblio.Resolve, true, writeBRF), Lossy: lossyBRF})
-	Register(Format{Name: "man", Title: "Man page (groff -man; reads -man pages)", Extensions: []string{".1", ".man", ".roff"}, MIME: "text/troff", Read: readMan, Write: viewed(biblio.Resolve, false, writeMan), Lossy: lossyMan})
+	Register(Format{Name: "man", Title: "Man page (groff -man; reads -man and -mdoc pages)", Extensions: []string{".1", ".man", ".roff"}, MIME: "text/troff", Read: readMan, Write: viewed(biblio.Resolve, false, writeMan), Lossy: lossyMan})
 }
 
 // viewed is a writer given the document as biblio sets it for its
