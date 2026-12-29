@@ -68,8 +68,9 @@ func TestShowGlyphsMergesWords(t *testing.T) {
 	}
 }
 
-// What does not merge: another baseline, another size, an operator
-// between (a rect, marked content).
+// What does not merge: another size, an operator between (a rect,
+// marked content). Another baseline merges, a Td inside the text
+// object (a paragraph's lines are one text object).
 func TestShowGlyphsDoesNotMerge(t *testing.T) {
 	ff := systemFont(t, "../hostfonts/NotoSans-Regular.ttf")
 	d := New()
@@ -79,7 +80,7 @@ func TestShowGlyphsDoesNotMerge(t *testing.T) {
 		p.ShowGlyphs(f, size, x, y, f.Glyphs("word"), TextOptions{})
 	}
 	show(11, 72, 100)
-	show(11, 140, 120) // another baseline
+	show(11, 140, 120) // another baseline: merges, Td inside
 	show(12, 72, 120)  // another size
 	p.Rect(72, 130, 50, 2, Fill)
 	show(12, 140, 120) // a rect between
@@ -88,8 +89,8 @@ func TestShowGlyphsDoesNotMerge(t *testing.T) {
 	p.EndMarked()
 	show(12, 260, 120)
 	c := string(p.Content())
-	if n := strings.Count(c, "BT "); n != 6 {
-		t.Errorf("%d text objects, want 6:\n%s", n, c)
+	if n := strings.Count(c, "BT "); n != 5 {
+		t.Errorf("%d text objects, want 5:\n%s", n, c)
 	}
 }
 
