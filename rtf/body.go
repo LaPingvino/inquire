@@ -29,6 +29,8 @@ type paras struct {
 	pnOrd   bool
 	pnLevel int
 	pnStart int
+	li      int // \li: left indent (twips)
+	fi      int // \fi: first-line indent (twips, negative: hanging)
 	align   string
 }
 
@@ -198,6 +200,8 @@ func init() {
 		},
 		"s":            func(_ *emitter, w *node, st *state) { st.p.style = w.param },
 		"ls":           func(_ *emitter, w *node, st *state) { st.p.ls = w.param },
+		"li":           func(_ *emitter, w *node, st *state) { st.p.li = w.param },
+		"fi":           func(_ *emitter, w *node, st *state) { st.p.fi = w.param },
 		"ilvl":         func(_ *emitter, w *node, st *state) { st.p.ilvl = w.param },
 		"intbl":        func(_ *emitter, _ *node, st *state) { st.p.intbl = true },
 		"itap":         func(_ *emitter, w *node, st *state) { st.p.itap = w.param; st.p.intbl = w.param > 0 },

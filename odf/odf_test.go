@@ -85,7 +85,7 @@ func TestOwnRoundTrip(t *testing.T) {
 
 func TestPandocReadsExport(t *testing.T) {
 	md := officetest.Pandoc(t, export(t, officetest.Rich(t)), "odt", "markdown", "--wrap=none")
-	for _, want := range []string{"Proposal", "*six weeks*", "Ana Souza", "[^1]", "Costs are in the appendix", "- nested",
+	for _, want := range []string{"Proposal", "*six weeks*", "Ana Souza", "[^1]", "Costs are in the appendix", "-   nested", // pandoc pads bullet markers to four columns
 		"3.  third", "> quoted", "Pilot", "Pictures/cost.png", "fmt.Println", "[the site](https://example.org)", "H~2~O", "x^2^",
 		"~~struck~~"} {
 		if !strings.Contains(md, want) {
@@ -188,7 +188,7 @@ func TestInsertAndDelete(t *testing.T) {
 		t.Errorf("removed %v\nadded %v", removed, added)
 	}
 	md := officetest.Pandoc(t, out, "odt", "markdown", "--wrap=none")
-	for _, want := range []string{"A new paragraph with [a link](https://inquire.example)", "The new note.", "- new list",
+	for _, want := range []string{"A new paragraph with [a link](https://inquire.example)", "The new note.", "-   new list",
 		"A footnote with *emphasis*", "Added"} {
 		if !strings.Contains(md, want) {
 			t.Errorf("lacks %q:\n%s", want, md)
@@ -255,7 +255,7 @@ func TestFromDocx(t *testing.T) {
 	}
 	out := export(t, b)
 	md := officetest.Pandoc(t, out, "odt", "markdown", "--wrap=none")
-	for _, want := range []string{"Introduction", "- Second finding", "1.  detail one", "North", "A footnote with *emphasis*"} {
+	for _, want := range []string{"Introduction", "-   Second finding", "1.  detail one", "North", "A footnote with *emphasis*"} {
 		if !strings.Contains(md, want) {
 			t.Errorf("lacks %q:\n%s", want, md)
 		}

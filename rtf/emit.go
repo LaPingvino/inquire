@@ -171,6 +171,12 @@ func (em *emitter) endPara(st *state) {
 		em.code(runs)
 		return
 	}
+	// A list with no list structure — pandoc's RTF writer makes these:
+	// a hanging indent and the marker as literal text before a tab.
+	fake, fakeDepth, fakeOK := listLevel{}, 0, false
+	if level == 0 && st.p.ls == 0 && !st.p.pn && (class == "" || isListStyle(name)) {
+		fake, fakeDepth, runs, fakeOK = fakeList(runs, st)
+	}
 	ins := em.inlines(runs, st, level > 0)
 	if len(ins) == 0 {
 		return
@@ -178,7 +184,7 @@ func (em *emitter) endPara(st *state) {
 	bl := &model.Block{Kind: model.Para, Inlines: ins}
 	if level > 0 {
 		bl.Kind, bl.Level = model.Heading, level
-	} else if class != "" && !isListStyle(name) {
+	} else if class != "" && !isListStyle(name) && !fakeOK {
 		bl.Attr.Classes = []string{class}
 		em.rd.used[style.Paragraph+"/"+class] = sd
 	}
@@ -191,6 +197,8 @@ func (em *emitter) endPara(st *state) {
 		em.item(bl, st.p.ls, st.p.ilvl, lv)
 	case bl.Kind == model.Para && st.p.pn:
 		em.item(bl, -1, st.p.pnLevel, listLevel{ordered: st.p.pnOrd, start: st.p.pnStart})
+	case bl.Kind == model.Para && fakeOK:
+		em.item(bl, -2, fakeDepth, fake)
 	default:
 		em.add(bl)
 	}
@@ -312,7 +320,7 @@ func isQuote(class string) bool {
 // there.
 func (em *emitter) item(bl *model.Block, id, depth int, lv listLevel) {
 	depth = min(max(depth, 0), 8)
-	if len(em.lists) == 0 || depth == 0 && em.listID != id {
+	if len(em.lists) == 0 || depth == 0 && (em.listID != id || em.lists[0].Ordered != lv.ordered) {
 		em.lists = nil
 		em.listID = id
 		top := newList(lv)
@@ -380,6 +388,46 @@ func newList(lv listLevel) *model.Block {
 		l.Marker, l.Start, l.Number = cmp.Or(lv.marker, "."), max(lv.start, 1), lv.number
 	}
 	return l
+}
+
+// fakeList recognises a list item with no list structure: a hanging
+// indent (\li with a negative \fi) and a literal marker — a bullet
+// glyph or a number — before a tab, as pandoc's RTF writer emits.
+// The level is the indent in 360-twip steps. The marker and tab are
+// stripped from the runs it returns.
+func fakeList(runs []run, st *state) (listLevel, int, []run, bool) {
+	if st.p.li <= 0 || st.p.fi >= 0 || len(runs) == 0 || runs[0].special != nil {
+		return listLevel{}, 0, runs, false
+	}
+	text := runs[0].text
+	tab := strings.IndexByte(text, '\t')
+	if tab < 0 {
+		return listLevel{}, 0, runs, false
+	}
+	marker := strings.TrimSpace(text[:tab])
+	lv := listLevel{start: 1}
+	switch {
+	case len([]rune(marker)) == 1 && strings.ContainsRune("•◦▪·–—-*+", []rune(marker)[0]):
+	case len(marker) > 1 && (strings.HasSuffix(marker, ".") || strings.HasSuffix(marker, ")")):
+		n, err := strconv.Atoi(marker[:len(marker)-1])
+		if err != nil {
+			return listLevel{}, 0, runs, false
+		}
+		lv = listLevel{ordered: true, start: n, marker: marker[len(marker)-1:]}
+	default:
+		return listLevel{}, 0, runs, false
+	}
+	rest := text[tab+1:]
+	out := runs
+	if rest == "" {
+		out = runs[1:]
+	} else {
+		out = append([]run{{c: runs[0].c, text: rest}}, runs[1:]...)
+	}
+	if len(out) == 0 {
+		return listLevel{}, 0, runs, false
+	}
+	return lv, max(st.p.li/360-1, 0), out, true
 }
 
 // endCell ends a table cell.

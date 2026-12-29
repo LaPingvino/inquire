@@ -100,7 +100,7 @@ func TestPandocReadsExport(t *testing.T) {
 	data := export(t, officetest.Rich(t))
 	md := officetest.Pandoc(t, data, "docx", "markdown", "--track-changes=all", "--wrap=none")
 	for _, want := range []string{"# Proposal", "## Summary", "*six weeks*", "For Ana Souza", "[^1]", "Costs are in the appendix",
-		`{.insertion author="Muse"`, `{.deletion author="Muse"`, `.comment-start`, "is it final?", "- nested", "3.  third",
+		`{.insertion author="Muse"`, `{.deletion author="Muse"`, `.comment-start`, "is it final?", "-   nested", // pandoc pads bullet markers to four columns "3.  third",
 		"> quoted", "Pilot", "![Cost]", "fmt.Println", "[the site](https://example.org)", "H~2~O", "x^2^", "~~struck~~"} {
 		if !strings.Contains(md, want) {
 			t.Errorf("pandoc's reading lacks %q:\n%s", want, md)

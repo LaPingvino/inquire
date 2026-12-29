@@ -52,7 +52,8 @@ func TestInsertAndDelete(t *testing.T) {
 	}
 	md := officetest.Pandoc(t, out, "docx", "markdown", "--track-changes=all", "--wrap=none")
 	for _, want := range []string{"A new paragraph with [a link](https://inquire.example)", "The new note.", "Check this",
-		"- new list", "A footnote with *emphasis*"} {
+		"-   new list", // pandoc pads bullet markers to four columns
+		"A footnote with *emphasis*"} {
 		if !strings.Contains(md, want) {
 			t.Errorf("lacks %q:\n%s", want, md)
 		}
@@ -108,7 +109,7 @@ func TestOtherFormatFresh(t *testing.T) {
 	delete(b.Files, Source)
 	out := export(t, b)
 	md := officetest.Pandoc(t, out, "docx", "markdown", "--wrap=none")
-	for _, want := range []string{"# Introduction", "- Second finding", "1.  detail one", "North", "A footnote with *emphasis*"} {
+	for _, want := range []string{"# Introduction", "-   Second finding", "1.  detail one", "North", "A footnote with *emphasis*"} {
 		if !strings.Contains(md, want) {
 			t.Errorf("lacks %q:\n%s", want, md)
 		}
