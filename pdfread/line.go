@@ -84,6 +84,14 @@ type Span struct {
 	Confidence   float64
 	Alternatives []string
 	Suspect      bool
+	// Weight and Shear are a structured OCR engine's primary style
+	// evidence: stroke width relative to the page's typical word
+	// (1 = typical; a page set entirely in bold reads ~1 throughout,
+	// so it is page-relative, never absolute) and italic shear
+	// (~0 upright, ~0.2 typical italic). 0 = unmeasured. Run.Bold
+	// and Run.Italic are InQuire's thresholds on them (structured.go),
+	// not the engine's named Style call.
+	Weight, Shear float64
 }
 
 // WideGap is a stretch of spaces in a run: after its first Words words
@@ -124,6 +132,37 @@ type Line struct {
 	// (Run.Confidence's scale; 0: none claimed).
 	Region     string
 	Confidence float64
+	// Role is a structured OCR engine's measured shape for the line's
+	// block ("body", "heading", "dialogue", "header", "footer",
+	// "caption", "table", "figure", "music"; "" not known), and
+	// RoleConfidence its score for that call (0: none claimed). The
+	// score is an uncalibrated heuristic, not a probability: compare
+	// within a page, threshold loosely, never average it as truth.
+	// "dialogue" is a narrow indented measure only — a block quote
+	// or verse shares the shape. Evidence, not a verdict: the
+	// guesser weighs it with size, weight and place, and a
+	// low-score role alone decides nothing (the thresholds are in
+	// structured.go and prose.go).
+	Role           string
+	RoleConfidence float64
+	// Block is the engine structure block the line stands in, by its
+	// suggested reading-order place on the page, from 1 (0: not
+	// known): lines of one block are one paragraph, heading, dialogue
+	// measure or table as the engine grouped them. Column is the
+	// text column it stands in, from 1, left to right (0: spanning
+	// or not known). CellRow and CellColumn are a table line's cell,
+	// from 1 (0: not a table cell the engine placed).
+	Block, Column       int
+	CellRow, CellColumn int
+	// CellWidth is a monospace line's character-cell width in inches
+	// (0: proportional or not measured): a typewriter/screenplay
+	// grid, a table's columns. XHeight and CapHeight are the line's
+	// measured x-height and cap height in points (0: none to
+	// measure); a run's Size is derived from them under typical
+	// Latin proportions, so they are the evidence to recalibrate by
+	// where those proportions do not hold.
+	CellWidth          float64
+	XHeight, CapHeight float64
 }
 
 // X is where the line starts, End where it ends.

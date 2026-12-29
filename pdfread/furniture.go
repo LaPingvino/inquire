@@ -26,7 +26,13 @@ import (
 
 // furniture are the frames the furniture lines make (lay's pages
 // numbered from 1, n of them), their blocks (a div each, frame= its
-// name) and what of the lines they leave out, said.
+// name) and what of the lines they leave out, said. A line a
+// structured OCR engine placed in a header/footer block groups by
+// role and place, not by its exact text — OCR reads a running head
+// a little differently on every page, and grouping by text left
+// those lines said-lost however sure the engine was — and such a
+// group on half the pages or more is the running furniture, its
+// frame text the reading most pages agree on.
 //
 //nolint:gocyclo,funlen // one pass: the running lines, the first page's, the rest said
 func furniture(lines []Line, n int, lay *layout.Layout) (blocks []*model.Block, lost []string) {
@@ -54,8 +60,10 @@ func furniture(lines []Line, n int, lay *layout.Layout) (blocks []*model.Block, 
 		for _, l := range ls {
 			pages[l.Page] = true
 		}
+		roleKey := strings.HasPrefix(k, "role:")
 		switch {
-		case len(pages) >= 2 && (len(pages) == n || len(pages) == n-1 && !pages[1]):
+		case len(pages) >= 2 && (len(pages) == n || len(pages) == n-1 && !pages[1] ||
+			roleKey && len(pages)*2 >= n):
 			from := 1
 			if !pages[1] {
 				from = 2
@@ -63,7 +71,9 @@ func furniture(lines []Line, n int, lay *layout.Layout) (blocks []*model.Block, 
 			if runFrom == 0 || runFrom == from {
 				runFrom = from
 				running[k] = true
-				run = append(run, ls[0])
+				rep := representative(ls)
+				byKey[k] = append([]Line{rep}, ls...)
+				run = append(run, rep)
 				runKeys = append(runKeys, k)
 				continue
 			}
@@ -161,9 +171,32 @@ func furniture(lines []Line, n int, lay *layout.Layout) (blocks []*model.Block, 
 }
 
 // furnitureKey is a line's text without its numbers, and about where it
-// is on the page.
+// is on the page. A header/footer-role line (a structured engine's
+// evidence, already Artifact) keys by role and place instead: its
+// text is what OCR made of the running head that page, and varies.
 func furnitureKey(l Line) string {
+	if l.Artifact && (l.Role == "header" || l.Role == "footer") {
+		return fmt.Sprintf("role:%s@%d,%d", l.Role,
+			int(math.Round(l.Y*2)), int(math.Round(l.X()*2)))
+	}
 	return fmt.Sprintf("%s@%d", digits.ReplaceAllString(l.Text(), "#"), int(math.Round(l.Y*4)))
+}
+
+// representative is the line whose text most of ls agree on (the
+// first, where none repeats): a running frame's text, read the way
+// most pages read it.
+func representative(ls []Line) Line {
+	counts := map[string]int{}
+	for _, l := range ls {
+		counts[digits.ReplaceAllString(l.Text(), "#")]++
+	}
+	best, n := ls[0], 0
+	for _, l := range ls {
+		if c := counts[digits.ReplaceAllString(l.Text(), "#")]; c > n {
+			best, n = l, c
+		}
+	}
+	return best
 }
 
 var digits = regexp.MustCompile(`[0-9]+`)

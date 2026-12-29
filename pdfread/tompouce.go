@@ -39,6 +39,15 @@ type BuiltinOCR struct {
 	// a correction flow needs the runner-up, and beam decoding is
 	// already engaged by the model's own dictionary. 0 asks for none.
 	Alternatives int
+	// SkipFurniture does not recognise header/footer blocks at all
+	// (tompouce RegionHints Skip): the body is freed of their junk
+	// and the read is a little cheaper, but no running head or page
+	// number text is kept, so no furniture frame can be promoted
+	// from it. The default keeps them — read without the dictionary,
+	// so edge junk is not forced into dictionary words — and the
+	// furniture machinery promotes them to frames (or says them
+	// lost). Set it where furniture text is worth nothing.
+	SkipFurniture bool
 }
 
 // NewBuiltinOCR is a BuiltinOCR reading language (a BCP 47 tag, or
@@ -66,7 +75,31 @@ func (b *BuiltinOCR) HOCRAt(ctx context.Context, img image.Image, dpi float64) (
 // StructuredLines); callers asserting StructuredOCR get the Page
 // itself, regions and warnings included.
 func (b *BuiltinOCR) ReadPage(ctx context.Context, img image.Image, dpi float64) (*tompouce.Page, error) {
-	return b.engine.Read(ctx, img, &tompouce.Options{DPI: dpi, Alternatives: b.Alternatives})
+	return b.engine.Read(ctx, img, &tompouce.Options{DPI: dpi, Alternatives: b.Alternatives,
+		RegionHints: regionHints(b.SkipFurniture)})
+}
+
+// regionHints is InQuire's per-block decoding policy on the
+// structure stage's evidence. Header/footer blocks at 0.5 or more
+// are furniture: skipped outright when the caller wants no
+// furniture text (SkipFurniture), else read without the dictionary
+// — a page number and a running head are not dictionary prose, and
+// edge junk forced into dictionary words makes furniture text that
+// varies page to page and cannot be promoted. Every other block
+// reads at page defaults: no other hint measured a clear win (a
+// heading charset would break mixed-case headings, table cells hold
+// ordinary words as often as numbers), and no hints is the
+// engine's previous text exactly.
+func regionHints(skipFurniture bool) func(tompouce.StructureBlock) *tompouce.RegionOptions {
+	return func(b tompouce.StructureBlock) *tompouce.RegionOptions {
+		if (b.Role == tompouce.BlockHeader || b.Role == tompouce.BlockFooter) && b.Confidence >= 0.5 {
+			if skipFurniture {
+				return &tompouce.RegionOptions{Skip: true}
+			}
+			return &tompouce.RegionOptions{NoDictionary: true}
+		}
+		return nil
+	}
 }
 
 // Info describes the engine and model, for cache keys and about

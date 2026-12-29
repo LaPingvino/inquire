@@ -8,6 +8,7 @@ import (
 	"os"
 
 	"github.com/LaPingvino/inquire/pdfparse"
+	"github.com/LaPingvino/tompouce"
 )
 
 // Options for reading a PDF's pages.
@@ -214,7 +215,7 @@ func ocrPage(ctx context.Context, i int, p pdfparse.Page, width float64, opts Op
 			return nil, err
 		}
 		if opts.Warn != nil {
-			for _, w := range page.Warnings {
+			for _, w := range pageWarnings(page) {
 				opts.Warn(fmt.Sprintf("page %d: OCR: %s", i, w))
 			}
 		}
@@ -230,6 +231,27 @@ func ocrPage(ctx context.Context, i int, p pdfparse.Page, width float64, opts Op
 		mirror(ls, width, false)
 	}
 	return ls, nil
+}
+
+// pageWarnings are an OCR page's caveats worth surfacing: the
+// structured WarningDetails where the engine gives them, filtered
+// by kind — "info" is engine/structure narration (which engine ran,
+// how many blocks it found, that hints tuned a block), not a caveat
+// on the text, and a document's notes are no place for it. Counts
+// that qualify the text (junk suppressed, deskew, dictionary) keep
+// their own kinds and stay. An engine without details keeps its
+// warnings as they stand.
+func pageWarnings(p *tompouce.Page) []string {
+	if len(p.WarningDetails) == 0 {
+		return p.Warnings
+	}
+	var out []string
+	for _, w := range p.WarningDetails {
+		if w.Kind != "info" {
+			out = append(out, w.Text)
+		}
+	}
+	return out
 }
 
 // EachPage gives do every page of the PDF file at path, numbered from 1

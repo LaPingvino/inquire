@@ -27,19 +27,69 @@ func guessed(lay *Layout, files map[string][]byte) []*model.Block {
 	byPlace(pics)
 	var out []*model.Block
 	var list *model.Block
-	picture := func(p Picture) {
-		if name := addPicture(files, p); name != "" {
+	// a caption block held for the picture it belongs to (above or
+	// below it, within half an inch on its page); one no picture
+	// claims is a caption paragraph of its own
+	var caption *Block
+	flushCaption := func() {
+		if caption != nil {
 			list = nil
-			out = append(out, &model.Block{Kind: model.Para, Inlines: []model.Inline{{Kind: model.Image, URL: name}}})
+			out = append(out, &model.Block{Kind: model.Para,
+				Attr:    model.Attr{Classes: []string{"caption"}},
+				Inlines: []model.Inline{model.T(unpresent(caption.Text))}})
+			caption = nil
 		}
 	}
-	for _, b := range proseOf(pages) {
+	nearCaption := func(p Picture, b *Block) bool {
+		return b != nil && b.Page == p.Page &&
+			b.Y > p.Box.Top-0.6 && b.Y < p.Box.Bottom+0.6
+	}
+	picture := func(p Picture, next *Block) bool { // next consumed as its caption
+		name := addPicture(files, p)
+		if name == "" {
+			return false
+		}
+		list = nil
+		img := model.Inline{Kind: model.Image, URL: name}
+		consumed := false
+		switch {
+		case nearCaption(p, caption):
+			img.Title = unpresent(caption.Text)
+			caption = nil
+		case next != nil && next.Role == "caption" && nearCaption(p, next):
+			img.Title = unpresent(next.Text)
+			consumed = true
+		default:
+			flushCaption()
+		}
+		out = append(out, &model.Block{Kind: model.Para, Inlines: []model.Inline{img}})
+		return consumed
+	}
+	blocks := proseOf(pages)
+	for i := range blocks {
+		b := blocks[i]
+		consumed := false
 		for len(pics) > 0 && (pics[0].Page < b.Page || pics[0].Page == b.Page && pics[0].Box.Top < b.Y) {
-			picture(pics[0])
+			if picture(pics[0], &b) {
+				consumed = true
+			}
 			pics = pics[1:]
 		}
+		if consumed {
+			continue
+		}
+		if b.Role == "caption" {
+			flushCaption()
+			held := b
+			caption = &held
+			continue
+		}
+		flushCaption()
 		ins := []model.Inline{model.T(unpresent(b.Text))}
 		switch {
+		case len(b.Rows) > 0:
+			list = nil
+			out = append(out, tableBlock(b.Rows))
 		case b.Heading > 0:
 			list = nil
 			out = append(out, &model.Block{Kind: model.Heading, Level: min(b.Heading, 6), Inlines: ins})
@@ -65,9 +115,32 @@ func guessed(lay *Layout, files map[string][]byte) []*model.Block {
 		}
 	}
 	for _, p := range pics {
-		picture(p)
+		picture(p, nil)
 	}
+	flushCaption()
 	return out
+}
+
+// tableBlock is a guessed table's rows as a model table: no header
+// is evidenced, so the model's first row is an empty header (as a
+// tagged table with no TH cells is read), the rows under it.
+func tableBlock(rows [][]string) *model.Block {
+	width := 0
+	for _, r := range rows {
+		width = max(width, len(r))
+	}
+	tb := &model.Block{Kind: model.Table, Header: true, Align: make([]string, width)}
+	tb.Rows = append(tb.Rows, make([][]model.Inline, width))
+	for _, r := range rows {
+		row := make([][]model.Inline, width)
+		for j, c := range r {
+			if c != "" {
+				row[j] = []model.Inline{model.T(unpresent(c))}
+			}
+		}
+		tb.Rows = append(tb.Rows, row)
+	}
+	return tb
 }
 
 // looks tells a heading by how it is set: larger than the text (its

@@ -20,9 +20,11 @@ func structuredFixture() *tompouce.Page {
 	}
 	heading := word("Chapter", 300, 300, 300, 60, 0.97)
 	heading.Style = tompouce.Style{Bold: true, Confidence: 0.9}
+	heading.Weight = 1.6 // the primary evidence InQuire thresholds
 	heading.Ink = "#2040c0"
 	one := word("One", 630, 300, 150, 60, 0.96)
 	one.Style = tompouce.Style{Bold: true, Confidence: 0.9}
+	one.Weight = 1.6
 	one.Ink = "#2040c0"
 	speck := word("~", 300, 600, 30, 30, 0.21)
 	real := word("wrld", 360, 600, 150, 45, 0.42)

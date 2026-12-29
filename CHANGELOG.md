@@ -7,18 +7,30 @@ releases before it are described by their tags' messages.)
 
 ### Added
 
-- **Structured OCR evidence** (tompouce v0.12.0): a `StructuredOCR`
+- **Structured OCR evidence** (tompouce v0.14.0): a `StructuredOCR`
   engine's Page is consumed by the reading path, not flattened to
   hOCR — `pdfread.StructuredLines` keeps word confidence and
-  alternatives (spans), bold/italic/small-caps and ink (runs), rise,
-  region order and kind (lines), and marks a probable spot seen as
-  characters `Suspect` (kept, counted in the bundle's notes).
-  Header/footer-region lines are artifacts, so furniture promotion
-  runs on the engine's evidence as well as on repetition. Engine
-  warnings surface via `Options.Warn`, `Document.Warnings`,
-  `Layout.Warnings` and bundle notes. hOCR stays the border for
-  engines without structured evidence. docs/OCR.md records what
-  still has to be true before the Tesseract CLI dependency can go.
+  alternatives, rise, ink and the primary style evidence (Weight,
+  Shear) on spans, bold/italic on runs thresholded in InQuire from
+  that evidence, and a line's region, role, structure block, column,
+  table cell, cell width and x/cap height. The structure stage's
+  roles are evidence at stated thresholds, not verdicts:
+  header/footer blocks are artifacts and promote to furniture
+  frames grouped by role and place (repetition still proves
+  furniture for hOCR engines); size-called heading blocks
+  strengthen heading detection; a dialogue measure is its own
+  marked prose block; table cells become table blocks; a caption
+  attaches to the picture beside it. A word mostly covered by
+  spot-classified ink is `Suspect` (kept, counted in the bundle's
+  notes), as is a shapeless low-confidence word. Column pages read
+  in the suggested column-major order. Header/footer blocks decode
+  without the dictionary (`BuiltinOCR.SkipFurniture` skips them
+  outright where furniture text is worth nothing); engine warnings
+  surface via `Options.Warn`, `Document.Warnings`,
+  `Layout.Warnings` and bundle notes, `info` narration filtered by
+  kind. hOCR stays the border for engines without structured
+  evidence. docs/OCR.md records what still has to be true before
+  the Tesseract CLI dependency can go.
 - **Table cell spans**: a cell's colspan/rowspan is model intention
   (`Block.Spans`; `.dj` writes a covered cell `>` or `^`, `.inqs`
   `:cols`/`:rows`). HTML/EPUB, DOCX (gridSpan/vMerge), ODT
