@@ -5,6 +5,32 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+### Changed
+
+- **Fonts are the host's; core embeds none.** Courier Badi, Noto Sans
+  and the Devanagari/Hebrew script subsets moved out of core
+  (`font`, `typeset/notosans`, `typeset/fonts` are gone) into
+  `hostfonts` (Courier Badi in `hostfonts/courierbadi`, same API the
+  `font` package had). A host registers its faces once
+  (`typeset.RegisterHostFonts`, or `render.Options.Fonts` per
+  document): the command line registers `hostfonts` at startup, so
+  CLI output is unchanged; a browser host fetches a face per script
+  and registers those, carrying no font weight it did not choose.
+  `PDFFonts` gained `Mono*` (the code face), `Scripts` (per-script
+  faces) and `FaceForScript` (asked by ISO 15924 script and
+  language, weight and slant — Serif for Latn, Naskh for Arab in one
+  book; `render.FaceForScript` is the same hook as a variable).
+  With no face given and none registered, PDF writing refuses
+  (`typeset.ErrNoFace`) instead of falling back to an embedded
+  face. A test pins the split: no font files in core, no core
+  package imports `hostfonts` (only `internal/cli` and tests).
+- **InQuire compiles to js/wasm.** The one blocker was Graphviz
+  (render → diagram → inqwire/gv → go-graphviz → go-findfont, no js
+  build): on js the DOT engine is nil, so a DOT diagram is the
+  placeholder box saying why (`inqwire.ErrNoDOT`, reported like any
+  diagram problem) while map diagrams draw as natively, and the
+  Graphviz/wazero weight stays out of the browser build.
+
 ### Added
 
 - **Braille (BRF) out**: `inquire convert book.dj book.brf` typesets a

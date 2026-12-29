@@ -1,4 +1,6 @@
-package font
+// SPDX-License-Identifier: MIT OR GPL-3.0-or-later
+
+package courierbadi
 
 import (
 	"bytes"

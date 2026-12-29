@@ -10,7 +10,7 @@ import (
 	gofont "github.com/go-text/typesetting/font"
 	"golang.org/x/image/font/sfnt"
 
-	"github.com/LaPingvino/inquire/font"
+	font "github.com/LaPingvino/inquire/hostfonts/courierbadi"
 	"github.com/LaPingvino/inquire/lekhan"
 )
 

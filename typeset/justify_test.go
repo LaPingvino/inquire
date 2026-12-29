@@ -64,7 +64,7 @@ func TestJustify(t *testing.T) {
 // word moved on) still reaches the edge: spaces grow as far as needed,
 // up to four times their width.
 func TestJustifyWide(t *testing.T) {
-	text := "um dois tres quatro cinco seis sete oito 1234567890 onze doze"
+	text := "um dois tres quatro cinco seis sete 1234567890 onze doze"
 	ragged := firstLineEnd(t, AlignLeft, text)
 	justified := firstLineEnd(t, AlignJustify, text)
 	if ragged > 230 {
@@ -77,7 +77,7 @@ func TestJustifyWide(t *testing.T) {
 
 // A line ending in a hard break is set as written, as a last line is.
 func TestJustifyHardBreak(t *testing.T) {
-	spans := []Span{{Text: "um dois tres quatro cinco seis sete oito nov"}, {Break: true}, {Text: "1234567890 onze doze"}}
+	spans := []Span{{Text: "um dois tres quatro cinco seis sete"}, {Break: true}, {Text: "1234567890 onze doze"}}
 	ragged := firstLineEndSpans(t, AlignLeft, spans)
 	justified := firstLineEndSpans(t, AlignJustify, spans)
 	if justified != ragged {

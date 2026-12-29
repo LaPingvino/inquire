@@ -116,7 +116,7 @@ func TestArabicGlyphs(t *testing.T) {
 // it, so it could be printed as glyphs too, but Compose and CellRTL,
 // which Lexington prints through, are as they were: presentation forms.
 func TestComposeUnchanged(t *testing.T) {
-	data, err := os.ReadFile("../font/CourierBadi-Regular.ttf")
+	data, err := os.ReadFile("../hostfonts/courierbadi/CourierBadi-Regular.ttf")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -14,7 +14,7 @@ import (
 // outlined, a picture, a transparency and a shading, three pages.
 func streamDoc(t *testing.T, stream bool) []byte {
 	t.Helper()
-	ff, err := pdfw.CachedFont(mustRead(t, "../typeset/notosans/NotoSans-Regular.ttf"), 0)
+	ff, err := pdfw.CachedFont(mustRead(t, "../hostfonts/NotoSans-Regular.ttf"), 0)
 	if err != nil {
 		t.Fatal(err)
 	}

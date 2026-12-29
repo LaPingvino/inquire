@@ -15,7 +15,7 @@ import (
 	"golang.org/x/image/font/sfnt"
 	"golang.org/x/image/math/fixed"
 
-	"github.com/LaPingvino/inquire/font"
+	font "github.com/LaPingvino/inquire/hostfonts/courierbadi"
 )
 
 // TestArabicShapedAsHarfBuzz is the proof of the shaping: for every line

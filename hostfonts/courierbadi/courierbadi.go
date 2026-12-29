@@ -1,13 +1,21 @@
-// Package font provides embedded font files for PDF generation.
+// SPDX-License-Identifier: MIT OR GPL-3.0-or-later
+
+// Package courierbadi is Courier Badi's four faces, embedded for a
+// host that prints code (or screenplays) in it: Lexington's face,
+// embedded by the host that chose it. InQuire core embeds no font
+// (typeset.RegisterHostFonts); this package is what a host imports
+// to supply Courier Badi, as the command line does through
+// hostfonts.
 //
-// The fonts are Courier Badi's unhinted static TTFs (its build's
+// The files are Courier Badi's unhinted static TTFs (its build's
 // fonts/unhinted/ttf): the installable fonts' outlines, metrics and
-// OpenType tables without the TrueType hinting, which go-text (Accolade's
-// editor, Lexington's shaping), poppler and pdf.js do not run (Ghostscript
-// does: a PDF's glyph edges move there by a fraction of a pixel); the
-// hinting was about 1.5 MB of each style's 4 MB. For hinted PDFs, put
-// Courier Badi's fonts/ttf here instead.
-package font
+// OpenType tables without the TrueType hinting, which go-text
+// (Accolade's editor, Lexington's shaping), poppler and pdf.js do
+// not run (Ghostscript does: a PDF's glyph edges move there by a
+// fraction of a pixel); the hinting was about 1.5 MB of each
+// style's 4 MB. For hinted PDFs, put Courier Badi's fonts/ttf here
+// instead. SIL Open Font License 1.1: OFL.txt.
+package courierbadi
 
 import (
 	_ "embed"
@@ -20,7 +28,7 @@ const (
 	CourierName      = "Courier"
 )
 
-// Embedded font files using Go 1.16+ embed directive
+// Embedded font files
 //
 //go:embed CourierBadi-Regular.ttf
 var CourierBadiRegular []byte

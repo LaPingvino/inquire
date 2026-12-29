@@ -20,7 +20,7 @@ import (
 // font for Han, Thai or Hangul shows them all as .notdef; its PDF read
 // "这这这这").
 func TestOneGlyphManyTexts(t *testing.T) {
-	fonts := []string{"../typeset/notosans/NotoSans-Regular.ttf"} // TrueType, in the repository
+	fonts := []string{"../hostfonts/NotoSans-Regular.ttf"} // TrueType, in the repository
 	// a CFF one, if the computer has one
 	for _, p := range []string{
 		"/usr/share/fonts/adobe-source-code-pro/SourceCodePro-Regular.otf",

@@ -9,7 +9,6 @@ import (
 	"github.com/LaPingvino/inquire/render"
 	"github.com/LaPingvino/inquire/style"
 	"github.com/LaPingvino/inquire/typeset"
-	"github.com/LaPingvino/inquire/typeset/notosans"
 )
 
 // measure lays the sample out (render) for its slots' boxes, and
@@ -172,7 +171,7 @@ func fitLook(look *typeset.Look, wd, h float64) (lines, perLine, words int) {
 		Boxes: []string{"m"}}}}
 	doc.Layout = &typeset.Layout{W: wd, H: 100000, Frames: func(int) []typeset.Frame { return []typeset.Frame{{W: wd, H: 100000}} },
 		Placed: func(_ string, _ int, _, _, _, lh float64) { heights = append(heights, lh) }}
-	fonts := notosans.Fonts()
+	fonts, _ := typeset.HostFonts() // the host's faces; none: no capacity measured
 	fonts.Family = render.Family
 	fonts.Face = render.Face
 	if _, err := doc.WritePDF(io.Discard, fonts); err != nil || len(heights) == 0 {

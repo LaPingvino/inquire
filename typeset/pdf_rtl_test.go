@@ -126,7 +126,7 @@ func TestVisualOrder(t *testing.T) {
 	p := &pdfWriter{doc: &Doc{}}
 	rec := canvas.NewRecorder(canvas.NewDoc("P", "pt", "A4"))
 	p.d = rec
-	p.f = PDFFonts{}.orGo()
+	p.f = PDFFonts{}.orHost()
 	p.setup()
 	p.d.AddPage()
 	shown := func(text string) string {

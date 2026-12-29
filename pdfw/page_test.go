@@ -34,7 +34,7 @@ func tjAdjustments(t *testing.T, c string) []float64 {
 // object, the gaps TJ adjustments that place each word where its own
 // Td would have.
 func TestShowGlyphsMergesWords(t *testing.T) {
-	ff := systemFont(t, "../typeset/notosans/NotoSans-Regular.ttf")
+	ff := systemFont(t, "../hostfonts/NotoSans-Regular.ttf")
 	d := New()
 	p := d.AddPage(595, 842)
 	f := d.AddFont(ff)
@@ -71,7 +71,7 @@ func TestShowGlyphsMergesWords(t *testing.T) {
 // What does not merge: another baseline, another size, an operator
 // between (a rect, marked content).
 func TestShowGlyphsDoesNotMerge(t *testing.T) {
-	ff := systemFont(t, "../typeset/notosans/NotoSans-Regular.ttf")
+	ff := systemFont(t, "../hostfonts/NotoSans-Regular.ttf")
 	d := New()
 	p := d.AddPage(595, 842)
 	f := d.AddFont(ff)
@@ -96,7 +96,7 @@ func TestShowGlyphsDoesNotMerge(t *testing.T) {
 // A glyph's YOff rise is reset for the next word merged after it, in
 // the same text object.
 func TestShowGlyphsMergeRise(t *testing.T) {
-	ff := systemFont(t, "../typeset/notosans/NotoSans-Regular.ttf")
+	ff := systemFont(t, "../hostfonts/NotoSans-Regular.ttf")
 	d := New()
 	p := d.AddPage(595, 842)
 	f := d.AddFont(ff)

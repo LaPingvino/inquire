@@ -22,7 +22,6 @@ import (
 	"github.com/LaPingvino/inquire/internal/office"
 	"github.com/LaPingvino/inquire/pdfw/sysfont"
 	"github.com/LaPingvino/inquire/typeset"
-	"github.com/LaPingvino/inquire/typeset/notosans"
 
 	"github.com/LaPingvino/inquire/biblio"
 	"github.com/LaPingvino/inquire/bundle"
@@ -30,6 +29,7 @@ import (
 	"github.com/LaPingvino/inquire/djot"
 	"github.com/LaPingvino/inquire/edit"
 	"github.com/LaPingvino/inquire/layout"
+	"github.com/LaPingvino/inquire/metafile"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
 	"github.com/LaPingvino/inquire/units"
@@ -313,10 +313,13 @@ func PDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
 	return res, nil
 }
 
-// docFonts are the faces a document prints in: Options' (Noto Sans,
-// the PDF's own, if none), a family's from the computer (Face, Family).
+// docFonts are the faces a document prints in: Options' if given,
+// else the host's registered faces (typeset.RegisterHostFonts: the
+// command line's hostfonts, a browser host's fetched faces — core
+// embeds none), a family's from the computer (Face, Family), and a
+// script's from the host (FaceForScript).
 func docFonts(o Options) typeset.PDFFonts {
-	fonts := notosans.Fonts()
+	fonts, _ := typeset.HostFonts()
 	if o.Fonts != nil {
 		fonts = *o.Fonts
 	}
@@ -325,6 +328,9 @@ func docFonts(o Options) typeset.PDFFonts {
 	}
 	if fonts.Family == nil {
 		fonts.Family = Family
+	}
+	if fonts.FaceForScript == nil {
+		fonts.FaceForScript = FaceForScript
 	}
 	return fonts
 }
@@ -808,12 +814,23 @@ func (r *renderer) collectNotes(bs []*model.Block) {
 	})
 }
 
+// ownFamily is the family the host's text face is ("Noto Sans" for
+// the command line's hostfonts, a browser host's Serif for
+// holywritings), "" when no host face is registered: a style naming
+// that family prints in the PDF's own face.
+func ownFamily() string {
+	if h, ok := typeset.HostFonts(); ok && h.Regular != nil {
+		return metafile.FaceFamily(h.Regular, 0)
+	}
+	return ""
+}
+
 // Family is the face a family prints in, the computer's (or its
-// metric-compatible stand-in's); nil for Noto Sans, the PDF's own face,
-// and for a family the computer has not got. (A variable: the tests set
-// their own.)
+// metric-compatible stand-in's); nil for the PDF's own face's family
+// (ownFamily) and for a family the computer has not got. (A variable:
+// the host and the tests set their own.)
 var Family = func(name string, bold, italic bool) []byte {
-	if strings.EqualFold(name, "Noto Sans") {
+	if own := ownFamily(); own != "" && strings.EqualFold(name, own) {
 		return nil
 	}
 	return canvas.SystemFamily(name, bold, italic)
@@ -821,14 +838,15 @@ var Family = func(name string, bold, italic bool) []byte {
 
 // Face is the face a family prints in at a weight and slant (the
 // computer's, or its metric-compatible stand-in's: canvas.SystemFace),
-// and which face that is; Noto Sans at 400 or 700 is the PDF's own face
-// (Data nil). (A variable: the tests set their own.)
+// and which face that is; the PDF's own face's family at 400 or 700
+// is the PDF's own face (Data nil). (A variable: the host and the
+// tests set their own.)
 var Face = func(name string, weight int, italic bool) (typeset.FaceFound, bool) {
 	base, named, _ := sysfont.SplitStyle(name)
 	if weight == 0 {
 		weight = named
 	}
-	if strings.EqualFold(base, "Noto Sans") && (weight == 0 || weight == 400 || weight == 700) {
+	if own := ownFamily(); own != "" && strings.EqualFold(base, own) && (weight == 0 || weight == 400 || weight == 700) {
 		return typeset.FaceFound{}, true
 	}
 	data, f, ok := canvas.SystemFace(name, weight, italic)
@@ -837,6 +855,16 @@ var Face = func(name string, weight int, italic bool) (typeset.FaceFound, bool) 
 	}
 	return typeset.FaceFound{Data: data, Family: f.Family, Sub: f.Sub, Weight: f.Weight, Italic: f.Italic, StandIn: f.StandIn}, true
 }
+
+// FaceForScript is the face a script prints in (ISO 15924: "Arab",
+// "Deva", "Hans", …) in a language at a weight and slant: the
+// per-script registration a mixed-script book needs, which Face,
+// asked by family name alone, cannot express (Serif for Latn, Naskh
+// for Arab). Nil: no per-script faces; Arabic then prints in a
+// proportional face of the computer's, else the mono face. A host
+// sets it (or PDFFonts.FaceForScript per document); bold and italic
+// faces are asked for by weight and slant, as Face is.
+var FaceForScript func(script, lang string, weight int, italic bool) (typeset.FaceFound, bool)
 
 // Look is the PDF look a paragraph style resolves to.
 func Look(sheet *style.Sheet, name string) *typeset.Look {
