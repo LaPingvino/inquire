@@ -49,6 +49,9 @@ type Page struct {
 type textState struct {
 	hscale, charSpacing, wordSpacing, rise float64
 	render                                 int
+	fontRes                                string  // the Tf last set, and its size: text
+	fontSize                               float64 // state outlasts BT … ET
+	leading                                float64 // the TL last set
 }
 
 // Index is the page's place in the document, from 0.
@@ -302,8 +305,15 @@ type TextOptions struct {
 	Rise float64
 }
 
-func (p *Page) beginText(res string, size float64, x, y float64, o TextOptions) {
+func (p *Page) beginText(res string, size float64, x, y float64, o TextOptions, leading float64) {
+	// Tf and TL are set in every text object, though text state
+	// outlasts BT … ET: Splice moves content earlier in the stream
+	// (under what was written before it), and a text object that
+	// relied on an earlier Tf would land before the font was set.
 	p.op("BT /%s %s Tf %s %s Td", res, pos(size), pos(x), pos(p.y(y)))
+	if leading != 0 {
+		p.op("%s TL", pos(leading))
+	}
 	if o.HScale == 0 {
 		o.HScale = 100
 	}
@@ -325,8 +335,12 @@ func (p *Page) beginText(res string, size float64, x, y float64, o TextOptions) 
 	if o.Rise != p.ts.rise {
 		p.op("%s Ts", num(o.Rise))
 	}
+	lead := p.ts.leading
+	if leading != 0 {
+		lead = leading
+	}
 	p.ts = textState{hscale: o.HScale, charSpacing: o.CharSpacing, wordSpacing: o.WordSpacing,
-		rise: o.Rise, render: o.Render}
+		rise: o.Rise, render: o.Render, fontRes: res, fontSize: size, leading: lead}
 }
 
 // Glyph is a glyph placed: its ID in its font, its advance and offsets
@@ -366,16 +380,21 @@ type pendingText struct {
 	font      *Font    // the font shown, or std
 	std       *StdFont //
 	size      float64
-	x, y      float64 // the first call's origin (the baseline)
+	x, y      float64 // the current line's origin (the baseline)
+	sx, sy    float64 // the first line's origin, where BT puts it
+	adjErr    float64 // glyph adjustments held back as too small to write, thousandths
 	o         TextOptions
-	body      strings.Builder // the TJ array being built, "[" first
-	inStr     bool            // a glyph string is open in body
-	rise      float64         // the rise as body last set it
-	pen       float64         // where the pen is, in points from the page's left
-	sizeEff   float64         // size as written (pos), and the spacings as written (num):
-	hscale    float64         // what a reader advances the pen by, so a gap
-	tc, tw    float64         // adjustment places the next word where its Td would
-	mergeable bool            // size and scaling a gap can be reckoned in
+	body      bytes.Buffer // the TJ array being built, "[" first
+	segStart  int          // where the current line's segment begins in body
+	segClean  bool         // the segment is one string, no adjustments: Tj, not TJ
+	leading   float64      // the line spacing T* moves by, once a line sets it
+	inStr     bool         // a glyph string is open in body
+	rise      float64      // the rise as body last set it
+	pen       float64      // where the pen is, in points from the page's left
+	sizeEff   float64      // size as written (pos), and the spacings as written (num):
+	hscale    float64      // what a reader advances the pen by, so a gap
+	tc, tw    float64      // adjustment places the next word where its Td would
+	mergeable bool         // size and scaling a gap can be reckoned in
 }
 
 // maxPendingText bounds a gathered run: past it the next call starts a
@@ -399,23 +418,25 @@ func normOptions(o TextOptions) TextOptions {
 // startText begins a pending run at x, y; the caller has flushed any
 // run before it.
 func (p *Page) startText(res string, font *Font, std *StdFont, size, x, y float64, o TextOptions) *pendingText {
-	r := &pendingText{res: res, font: font, std: std, size: size, x: x, y: y, o: o,
+	r := &pendingText{res: res, font: font, std: std, size: size, x: x, y: y, sx: x, sy: y, o: o,
 		rise: o.Rise, pen: written(pos(x)), sizeEff: written(pos(size)),
 		hscale: written(num(o.HScale)) / 100, tc: written(num(o.CharSpacing)),
 		tw: written(num(o.WordSpacing))}
 	r.mergeable = r.sizeEff > 0 && r.hscale > 0 &&
 		!math.IsInf(r.sizeEff, 0) && !math.IsInf(r.hscale, 0)
 	r.body.WriteByte('[')
+	r.segClean = true
 	p.run = r
 	return r
 }
 
-// joins reports whether a call in font (or std) at size on baseline y
-// with options o joins the pending run.
+// joins reports whether a call in font (or std) at size with options o
+// joins the pending run (another baseline of the same paragraph joins
+// too: a Td inside the text object, not a new BT … ET a line).
 func (p *Page) joins(font *Font, std *StdFont, size, y float64, o TextOptions) bool {
 	r := p.run
 	return r != nil && r.mergeable && r.font == font && r.std == std &&
-		r.size == size && r.y == y && r.o == o && r.body.Len() < maxPendingText
+		r.size == size && r.o == o && r.body.Len() < maxPendingText
 }
 
 // gap moves the pending run's pen to x, a TJ adjustment in its array:
@@ -426,19 +447,88 @@ func (p *Page) joins(font *Font, std *StdFont, size, y float64, o TextOptions) b
 // adjustment's thousandths of a thousandth of the size.
 func (r *pendingText) gap(x float64) {
 	target := written(pos(x))
-	adj := -(target - r.pen) * 1000 / (r.sizeEff * r.hscale)
-	if s := num(adj); s != "0" {
-		r.closeStr()
-		r.body.WriteString(s)
-		r.body.WriteByte(' ')
+	// A gap the pen has already covered to within a fiftieth of a
+	// point is the typesetter's rounding, not positioning: writing it
+	// would break the glyph string for an adjustment no eye or reader
+	// can see (a word's own space glyph is already in the string).
+	// The pen is taken to be at the target either way, so the error
+	// stays bounded by the threshold, never accumulating.
+	if math.Abs(target-r.pen) >= 0.02 {
+		adj := math.Round(-(target - r.pen) * 1000 / (r.sizeEff * r.hscale))
+		if adj != 0 {
+			r.segClean = false
+			r.closeStr()
+			r.body.WriteString(strconv.FormatFloat(adj, 'f', 0, 64))
+			r.body.WriteByte(' ')
+		}
 	}
 	r.pen = target
 }
 
+// endSeg ends the current line's segment: Tj where it is one string
+// with no adjustments (the common line), TJ where positioning rides
+// in the array.
+func (r *pendingText) endSeg() {
+	r.closeStr()
+	if r.segClean {
+		buf := r.body.Bytes()
+		copy(buf[r.segStart:], buf[r.segStart+1:])
+		r.body.Truncate(len(buf) - 1)
+		r.body.WriteString(" Tj")
+	} else {
+		r.body.WriteString("] TJ")
+	}
+}
+
+// newSeg begins a segment after an operator inside the text object.
+func (r *pendingText) newSeg() {
+	r.body.WriteString("\n[")
+	r.segStart = r.body.Len() - 1
+	r.segClean = true
+}
+
+// line moves the pending run to a new baseline x, y inside the same
+// text object: T* where the move is the leading straight down, a Td
+// from the previous line's start otherwise.
+func (r *pendingText) line(x, y float64) {
+	r.endSeg()
+	dx, dy := written(pos(x-r.x)), written(pos(r.y-y))
+	switch {
+	case dx == 0 && dy < 0 && (r.leading == 0 || dy == -r.leading):
+		r.leading = -dy
+		r.body.WriteString("\nT*")
+	default:
+		r.body.WriteString("\n" + pos(dx) + " " + pos(dy) + " Td")
+	}
+	r.newSeg()
+	r.x, r.y = x, y
+	r.pen = written(pos(x))
+	r.adjErr = 0
+}
+
 func (r *pendingText) closeStr() {
 	if r.inStr {
-		r.body.WriteByte('>')
+		r.body.WriteByte(')')
 		r.inStr = false
+	}
+}
+
+// glyphByte writes one byte of a glyph code in the open literal
+// string: the code's two bytes as they are, not four hex digits —
+// half the bytes before compression, and the stream compresses
+// smaller for it. The bytes a literal string cannot hold raw are
+// escaped (a raw CR or LF would read back as LF alone).
+func (r *pendingText) glyphByte(c byte) {
+	switch c {
+	case '(', ')', '\\':
+		r.body.WriteByte('\\')
+		r.body.WriteByte(c)
+	case '\r':
+		r.body.WriteString(`\r`)
+	case '\n':
+		r.body.WriteString(`\n`)
+	default:
+		r.body.WriteByte(c)
 	}
 }
 
@@ -452,11 +542,11 @@ func (p *Page) FlushText() {
 	}
 	p.run = nil
 	p.inText = true
-	p.beginText(r.res, r.size, r.x, r.y, r.o)
+	p.beginText(r.res, r.size, r.sx, r.sy, r.o, r.leading)
 	p.inText = false
-	r.closeStr()
-	r.body.WriteString("] TJ ET\n")
-	p.content.WriteString(r.body.String())
+	r.endSeg()
+	r.body.WriteString(" ET\n")
+	p.content.Write(r.body.Bytes())
 	p.ts.rise = r.rise
 }
 
@@ -473,9 +563,13 @@ func (p *Page) ShowGlyphs(f *Font, size, x, y float64, glyphs []Glyph, o TextOpt
 	var r *pendingText
 	if p.joins(f, nil, size, y, o) {
 		r = p.run
+		if y != r.y {
+			r.line(x, y)
+		}
 		if r.rise != o.Rise { // a mark's rise does not carry to the next word
-			r.closeStr()
-			r.body.WriteString("] TJ\n" + num(o.Rise) + " Ts\n[")
+			r.endSeg()
+			r.body.WriteString("\n" + num(o.Rise) + " Ts")
+			r.newSeg()
 			r.rise = o.Rise
 		}
 		r.gap(x)
@@ -485,11 +579,20 @@ func (p *Page) ShowGlyphs(f *Font, size, x, y float64, glyphs []Glyph, o TextOpt
 	}
 	b := &r.body
 	adjust := func(v float64) { // a move back by v thousandths (TJ's sense)
-		if v == 0 {
+		// Held back until it is worth writing: adjustments are
+		// integers of a thousandth of the size (a hundredth of a
+		// point at text sizes), and a smaller one rides along in
+		// adjErr until the sum crosses that, so glyphs stay in one
+		// string and the position error stays under the threshold.
+		r.adjErr += v
+		if math.Abs(r.adjErr) < 2 {
 			return
 		}
+		emit := math.Round(r.adjErr)
+		r.adjErr -= emit
+		r.segClean = false
 		r.closeStr()
-		b.WriteString(num(v))
+		b.WriteString(strconv.FormatFloat(emit, 'f', 0, 64))
 		b.WriteByte(' ')
 	}
 	for _, g := range glyphs {
@@ -498,17 +601,19 @@ func (p *Page) ShowGlyphs(f *Font, size, x, y float64, glyphs []Glyph, o TextOpt
 		if g.YOff != 0 || r.rise != o.Rise {
 			want := o.Rise + g.YOff*size/1000
 			if want != r.rise {
-				r.closeStr()
-				b.WriteString("] TJ\n" + num(want) + " Ts\n[")
+				r.endSeg()
+				b.WriteString("\n" + num(want) + " Ts")
+				r.newSeg()
 				r.rise = want
 			}
 		}
 		adjust(-g.XOff)
 		if !r.inStr {
-			b.WriteByte('<')
+			b.WriteByte('(')
 			r.inStr = true
 		}
-		fmt.Fprintf(b, "%04X", code)
+		r.glyphByte(byte(code >> 8))
+		r.glyphByte(byte(code))
 		adjust(nat - g.Advance + g.XOff)
 		// the pen: the glyph's advance and the char spacing, scaled
 		r.pen += (g.Advance/1000*r.sizeEff + r.tc) * r.hscale
@@ -530,6 +635,9 @@ func (p *Page) ShowStd(f *StdFont, size, x, y float64, s string, o TextOptions) 
 	var r *pendingText
 	if p.joins(nil, f, size, y, o) {
 		r = p.run
+		if y != r.y {
+			r.line(x, y)
+		}
 		r.gap(x)
 	} else {
 		p.FlushText()
@@ -614,7 +722,7 @@ func (p *Page) BeginContent(e *StructElem) {
 	mcid := len(p.mcids)
 	p.mcids = append(p.mcids, e)
 	e.kids = append(e.kids, structKid{page: p, mcid: mcid})
-	p.op("%s << /MCID %s >> BDC", name(e.Type), strconv.Itoa(mcid))
+	p.op("%s<</MCID %s>>BDC", name(e.Type), strconv.Itoa(mcid))
 	p.marked = append(p.marked, true)
 }
 

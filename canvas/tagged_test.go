@@ -33,7 +33,8 @@ func pageContent(d *Doc, i int) string {
 }
 
 // A paragraph's words share one MCID (its underline rects artifacts
-// inside it), and a line's words one text object: not one of each a word.
+// inside it), and a paragraph's lines one text object (T* between
+// them): not one of each a word, nor one a line.
 func TestTaggedParagraphCoalesces(t *testing.T) {
 	d := taggedDoc()
 	d.OpenStruct("P")
@@ -52,10 +53,11 @@ func TestTaggedParagraphCoalesces(t *testing.T) {
 	if n := strings.Count(c, "/MCID"); n != 2 {
 		t.Errorf("%d MCIDs, want 2 (one a paragraph):\n%s", n, c)
 	}
-	// two plain lines, then an underlined word a text object (its rect
-	// between them is another operator)
-	if n := strings.Count(c, "BT "); n != 5 {
-		t.Errorf("%d text objects, want 5 (one a plain line, one an underlined word):\n%s", n, c)
+	// the plain paragraph's two lines in one text object, then an
+	// underlined word a text object (its rect between them is
+	// another operator)
+	if n := strings.Count(c, "BT "); n != 4 {
+		t.Errorf("%d text objects, want 4 (one the plain paragraph, one an underlined word):\n%s", n, c)
 	}
 	if n := strings.Count(c, "/Artifact BMC"); n != 3 {
 		t.Errorf("%d artifacts, want the 3 underline rects:\n%s", n, c)

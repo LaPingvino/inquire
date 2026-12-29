@@ -56,7 +56,7 @@ type Document struct {
 	Lang string
 	// Compress compresses the streams (on by New).
 	Compress bool
-	// CompressLevel is zlib's level for the streams (zlib.DefaultCompression by New).
+	// CompressLevel is zlib's level for the streams (zlib.BestCompression by New).
 	CompressLevel int
 	// PageLayout and PageMode as the PDF names them ("", "OneColumn",
 	// "UseOutlines"); "" leaves them out. PageMode is UseOutlines when
@@ -91,7 +91,7 @@ type Info struct {
 
 // New is an empty document, its streams compressed.
 func New() *Document {
-	return &Document{Compress: true, CompressLevel: zlib.DefaultCompression, gstates: map[gstateKey]string{}}
+	return &Document{Compress: true, CompressLevel: zlib.BestCompression, gstates: map[gstateKey]string{}}
 }
 
 // Pages are the document's pages, in order.
@@ -672,12 +672,15 @@ func num(f float64) string {
 	return s
 }
 
-// pos is a position or length in a page's content: in hundredths of a
-// point, as fixed as PDF writers have long written them.
+// pos is a position or length in a page's content: hundredths of a
+// point, trailing zeros dropped (72, not 72.00).
 func pos(f float64) string {
 	s := strconv.FormatFloat(f, 'f', 2, 64)
-	if s == "-0.00" {
-		s = "0.00"
+	if strings.IndexByte(s, '.') >= 0 {
+		s = strings.TrimRight(strings.TrimRight(s, "0"), ".")
+	}
+	if s == "-0" {
+		s = "0"
 	}
 	return s
 }
