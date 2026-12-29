@@ -235,7 +235,8 @@ func TestPandocReads(t *testing.T) {
 	}
 	md := string(out)
 	for _, want := range []string{"# Heading one", "*emph*", "**strong**", "~~struck~~", "[link](https://example.org)",
-		"Unicode ĉ €", "quoted", "- one", "- nested", "- three", "3.  third", "[^1]", "The note text.", "code line 1", "ü"} {
+		"Unicode ĉ €", "quoted", "-   one", "-   nested", "-   three", // pandoc pads bullet markers to four columns
+		"3.  third", "[^1]", "The note text.", "code line 1", "ü"} {
 		if !strings.Contains(md, want) {
 			t.Errorf("pandoc's reading lacks %q:\n%s", want, md)
 		}
@@ -270,6 +271,29 @@ code line 3
 
 [^1]: The note text.
 `
+
+// A list with no list structure — pandoc's RTF writer emits a hanging
+// indent and the marker as literal text before a tab — reads as a list,
+// nesting by indent, an ordered list after a bullet one its own list.
+func TestReadFakeList(t *testing.T) {
+	src := `{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}}` + "\n" +
+		`{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab one\par}` + "\n" +
+		`{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab two\par}` + "\n" +
+		`{\pard \ql \f0 \sa0 \li720 \fi-360 \endash \tx360\tab nested\sa180\par}` + "\n" +
+		`{\pard \ql \f0 \sa0 \li360 \fi-360 \bullet \tx360\tab three\sa180\par}` + "\n" +
+		`{\pard \ql \f0 \sa0 \li360 \fi-360 3.\tx360\tab third\par}` + "\n" +
+		`{\pard \ql \f0 \sa0 \li360 \fi-360 4.\tx360\tab fourth\sa180\par}` + "\n" +
+		// No marker, and a marker with no hanging indent: paragraphs.
+		`{\pard \ql \f0 \li360 \fi-360 Just hanging text\par}` + "\n" +
+		`{\pard \ql \f0 \bullet\tab Not a list\par}` + "\n}"
+	b := read(t, src)
+	for _, want := range []string{"- one\n- two\n  - nested\n- three", "3. third\n4. fourth",
+		"Just hanging text", "•\tNot a list"} {
+		if !strings.Contains(b.Content, want) {
+			t.Errorf("lacks %q:\n%s", want, b.Content)
+		}
+	}
+}
 
 // Read takes pandoc's RTF.
 func TestReadPandoc(t *testing.T) {

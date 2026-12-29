@@ -33,6 +33,13 @@ releases before it are described by their tags' messages.)
 
 ### Added
 
+- **RTF lists with no list structure read as lists.** Pandoc's RTF
+  writer emits a hanging indent and the marker as literal text before
+  a tab (`\li360 \fi-360 \bullet\tab one`); the reader now recognises
+  that shape — bullet glyph or number, nesting by indent — instead of
+  leaving bullet paragraphs. (The pandoc cross-check tests also now
+  expect pandoc's own markdown spelling, bullet markers padded to
+  four columns; with pandoc present the gate is green end to end.)
 - **Braille (BRF) out**: `inquire convert book.dj book.brf` typesets a
   braille book (Braille ASCII, title page, TOC with braille page
   numbers, chapter breaks, endnotes, running page numbers; 40 cells
