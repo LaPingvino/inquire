@@ -30,6 +30,7 @@ import (
 	"github.com/LaPingvino/inquire/plaintext"
 	"github.com/LaPingvino/inquire/pptx"
 	"github.com/LaPingvino/inquire/render"
+	"github.com/LaPingvino/inquire/roff"
 	"github.com/LaPingvino/inquire/rtf"
 	"github.com/LaPingvino/inquire/sile"
 	"github.com/LaPingvino/inquire/sla"
@@ -64,6 +65,7 @@ func init() {
 	// BRF paginates itself and writes its own TOC (with braille page
 	// numbers), so no tocWritten: the toc div is read by the writer.
 	Register(Format{Name: "brf", Title: "Braille (BRF, grade 1)", Extensions: []string{".brf"}, MIME: "text/plain", Write: viewed(biblio.Resolve, true, writeBRF), Lossy: lossyBRF})
+	Register(Format{Name: "man", Title: "Man page (groff -man; reads -man pages)", Extensions: []string{".1", ".man", ".roff"}, MIME: "text/troff", Read: readMan, Write: viewed(biblio.Resolve, false, writeMan), Lossy: lossyMan})
 }
 
 // viewed is a writer given the document as biblio sets it for its
@@ -185,6 +187,19 @@ func writeBRF(b *bundle.Bundle, w io.Writer, opt Options) error {
 		Cells: opt.Braille.Cells, Lines: opt.Braille.Lines,
 		ShowChanges: opt.ShowChanges, Warn: opt.Warn,
 	})
+// lossyMan: what a man page cannot carry of a document.
+var lossyMan = []string{
+	"styles (a man page has none of its own: sections, paragraphs, lists, quotes and tables only)",
+	"pictures (their alt text is kept)",
+	"table cell styles and spans (the table is set with tbl)",
+	"footnote places (the notes are gathered at the end, under FOOTNOTES)",
+	"tracked changes (accepted) and comments",
+}
+
+func readMan(r io.ReaderAt, size int64, _ Options) (*bundle.Bundle, error) { return roff.Read(r, size) }
+
+func writeMan(b *bundle.Bundle, w io.Writer, opt Options) error {
+	return roff.Write(b, w, roff.Options{ShowChanges: opt.ShowChanges})
 }
 
 func writeHTML(b *bundle.Bundle, w io.Writer, opt Options) error {
