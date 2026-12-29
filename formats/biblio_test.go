@@ -113,7 +113,7 @@ func TestCitationsSourcesLang(t *testing.T) {
 		format, part string
 		lang         []string
 	}{
-		{"html", "", []string{`<blockquote lang="en" xml:lang="en">`}},
+		{"html", "", []string{`<blockquote lang="en" xml:lang="en" dir="ltr">`}},
 		{"epub", "*", []string{`lang="en"`}},
 		{"docx", "word/document.xml", []string{`<w:lang w:val="en"/>`}},
 		{"odt", "content.xml", []string{`fo:language="en"`}},

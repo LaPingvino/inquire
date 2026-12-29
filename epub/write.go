@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/direction"
 	"github.com/LaPingvino/inquire/html"
 	"github.com/LaPingvino/inquire/internal/metaview"
 	"github.com/LaPingvino/inquire/model"
@@ -135,7 +136,9 @@ func Write(b *bundle.Bundle, w io.Writer, opt Options) error {
 	own := map[string]string{
 		navFile: navXHTML(lang, toc),
 		ncxFile: ncx(id, title, toc),
-		cssFile: html.CSS(b.Styles),
+		// Long unbroken words (an identifier, a URL) wrap instead of
+		// running off a narrow page.
+		cssFile: html.CSS(b.Styles) + "body { overflow-wrap: anywhere; }\n",
 		opfFile: opf(b, opt, id, title, chs, files),
 	}
 	for _, name := range []string{opfFile, navFile, ncxFile, cssFile} {
@@ -196,10 +199,14 @@ const containerXML = `<?xml version="1.0" encoding="UTF-8"?>
 `
 
 func xhtmlHead(lang, title, extra string) string {
+	dir := "ltr"
+	if direction.LangRTL(lang) {
+		dir = "rtl"
+	}
 	return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="` + html.Esc(lang) +
-		`" xml:lang="` + html.Esc(lang) + `">
+		`" xml:lang="` + html.Esc(lang) + `" dir="` + dir + `">
 <head>
 <meta charset="utf-8"/>
 <title>` + html.Esc(title) + `</title>
@@ -438,9 +445,16 @@ func opf(b *bundle.Bundle, opt Options, id, title string, chs []chapter, files [
 		s.WriteString("<dc:date>" + html.Esc(strings.TrimSpace(b.Meta.Date)) + "</dc:date>\n")
 	}
 	s.WriteString(`<meta property="dcterms:modified">` + mod.UTC().Format("2006-01-02T15:04:05Z") + "</meta>\n")
+	// A reflowable book, said out loud: a reader (a Kindle converting
+	// to Enhanced Typesetting) need not guess the layout.
+	s.WriteString("<meta property=\"rendition:layout\">reflowable</meta>\n")
+	s.WriteString("<meta property=\"rendition:orientation\">auto</meta>\n")
 	cover := ""
 	for _, bf := range files {
-		if strings.HasPrefix(path.Base(bf.path), "cover.") && strings.HasPrefix(html.MediaType(bf.path), "image/") {
+		// The cover is a raster image: an SVG cover stops a Kindle
+		// converting the book to Enhanced Typesetting, so a cover.svg
+		// is carried as a picture but never declared the cover.
+		if strings.HasPrefix(path.Base(bf.path), "cover.") && rasterCover(html.MediaType(bf.path)) {
 			cover = bf.path
 			s.WriteString(`<meta name="cover" content="` + itemID(bf.path) + "\"/>\n")
 			break
@@ -462,12 +476,26 @@ func opf(b *bundle.Bundle, opt Options, id, title string, chs []chapter, files [
 		s.WriteString(`<item id="` + itemID(name) + `" href="` + html.Esc(name) + `" media-type="` + html.MediaType(name) + `"` +
 			props + "/>\n")
 	}
-	s.WriteString("</manifest>\n<spine toc=\"ncx\">\n")
+	if direction.LangRTL(lang) {
+		s.WriteString("</manifest>\n<spine toc=\"ncx\" page-progression-direction=\"rtl\">\n")
+	} else {
+		s.WriteString("</manifest>\n<spine toc=\"ncx\">\n")
+	}
 	for _, ch := range chs {
 		s.WriteString(`<itemref idref="` + itemID(ch.file) + "\"/>\n")
 	}
 	s.WriteString("</spine>\n</package>\n")
 	return s.String()
+}
+
+// rasterCover tells whether a media type may be declared the cover:
+// PNG, JPEG or GIF. SVG may not (see opf).
+func rasterCover(mediaType string) bool {
+	switch mediaType {
+	case "image/png", "image/jpeg", "image/gif":
+		return true
+	}
+	return false
 }
 
 // itemID is a manifest id for a file: an XML name.

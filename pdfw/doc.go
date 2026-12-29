@@ -96,22 +96,46 @@ func (d *Document) RemovePages(keep func(i int) bool) {
 	}
 }
 
-// writer writes the PDF's objects and keeps their offsets.
+// writer writes the PDF's objects and keeps their offsets. Dictionary
+// objects (no stream) are held back and packed into compressed object
+// streams at the end when the document compresses: a book-length
+// tagged document is mostly small dictionaries (structure elements,
+// the parent tree), and written one by one they were two thirds of
+// the file.
 type writer struct {
 	d       *Document
 	buf     bytes.Buffer
-	offsets []int // by object number; 0: not written
+	entries []xrefEntry // by object number
+	packed  map[int]string
+	order   []int // packed object numbers, as written
+}
+
+// xrefEntry is one cross-reference entry: kind 0 free, 1 at a byte
+// offset, 2 in object stream a at index b.
+type xrefEntry struct {
+	kind byte
+	a, b int
 }
 
 // alloc is a new object's number.
 func (w *writer) alloc() int {
-	w.offsets = append(w.offsets, 0)
-	return len(w.offsets) - 1
+	w.entries = append(w.entries, xrefEntry{})
+	return len(w.entries) - 1
 }
 
-// obj starts object n.
+// obj writes object n, a dictionary (or other non-stream body).
 func (w *writer) obj(n int, dict string) {
-	w.offsets[n] = w.buf.Len()
+	if w.d.Compress {
+		if w.packed == nil {
+			w.packed = map[int]string{}
+		}
+		if _, seen := w.packed[n]; !seen {
+			w.order = append(w.order, n)
+		}
+		w.packed[n] = dict
+		return
+	}
+	w.entries[n] = xrefEntry{kind: 1, a: w.buf.Len()}
 	fmt.Fprintf(&w.buf, "%d 0 obj\n%s\nendobj\n", n, dict)
 }
 
@@ -132,7 +156,7 @@ func (w *writer) stream(n int, dict string, data []byte, filtered bool) {
 			dict = "/Filter /FlateDecode " + dict
 		}
 	}
-	w.offsets[n] = w.buf.Len()
+	w.entries[n] = xrefEntry{kind: 1, a: w.buf.Len()}
 	fmt.Fprintf(&w.buf, "%d 0 obj\n<< %s/Length %d >>\nstream\n", n, dict, len(data))
 	w.buf.Write(data)
 	w.buf.WriteString("\nendstream\nendobj\n")
@@ -142,7 +166,7 @@ func ref(n int) string { return strconv.Itoa(n) + " 0 R" }
 
 // Write writes the PDF to out.
 func (d *Document) Write(out io.Writer) error {
-	w := &writer{d: d, offsets: []int{0}}
+	w := &writer{d: d, entries: []xrefEntry{{}}}
 	w.buf.WriteString("%PDF-1.7\n%\xe2\xe3\xcf\xd3\n")
 	pages := d.written()
 	catalog, pagesObj := w.alloc(), w.alloc()
@@ -165,17 +189,50 @@ func (d *Document) Write(out io.Writer) error {
 	info := w.alloc()
 	w.obj(info, d.Info.dict())
 
-	// the cross-reference table
+	w.pack()
+	// the cross-reference stream
+	xrefObj := w.alloc()
 	xref := w.buf.Len()
-	fmt.Fprintf(&w.buf, "xref\n0 %d\n0000000000 65535 f \n", len(w.offsets))
-	for _, off := range w.offsets[1:] {
-		fmt.Fprintf(&w.buf, "%010d 00000 n \n", off)
-	}
+	w.entries[xrefObj] = xrefEntry{kind: 1, a: xref}
 	id := md5.Sum(w.buf.Bytes())
-	fmt.Fprintf(&w.buf, "trailer\n<< /Size %d /Root %s /Info %s /ID [<%x> <%x>] >>\nstartxref\n%d\n%%%%EOF\n",
-		len(w.offsets), ref(catalog), ref(info), id, id, xref)
+	var table bytes.Buffer
+	for i, e := range w.entries {
+		if i == 0 {
+			table.Write([]byte{0, 0, 0, 0, 0, 0xff, 0xff})
+			continue
+		}
+		table.WriteByte(e.kind)
+		table.Write([]byte{byte(e.a >> 24), byte(e.a >> 16), byte(e.a >> 8), byte(e.a)})
+		table.Write([]byte{byte(e.b >> 8), byte(e.b)})
+	}
+	w.stream(xrefObj, fmt.Sprintf("/Type /XRef /Size %d /Root %s /Info %s /ID [<%x> <%x>] /W [1 4 2] ",
+		len(w.entries), ref(catalog), ref(info), id, id), table.Bytes(), false)
+	fmt.Fprintf(&w.buf, "startxref\n%d\n%%%%EOF\n", xref)
 	_, err := out.Write(w.buf.Bytes())
 	return err
+}
+
+// pack writes the held-back dictionary objects into compressed object
+// streams, a few hundred at a time, and points their cross-reference
+// entries at them.
+func (w *writer) pack() {
+	const perStream = 200
+	for start := 0; start < len(w.order); start += perStream {
+		chunk := w.order[start:min(start+perStream, len(w.order))]
+		var header, bodies strings.Builder
+		for _, n := range chunk {
+			fmt.Fprintf(&header, "%d %d ", n, bodies.Len())
+			bodies.WriteString(w.packed[n])
+			bodies.WriteByte('\n')
+		}
+		objStm := w.alloc()
+		for i, n := range chunk {
+			w.entries[n] = xrefEntry{kind: 2, a: objStm, b: i}
+		}
+		w.stream(objStm, fmt.Sprintf("/Type /ObjStm /N %d /First %d ",
+			len(chunk), header.Len()), []byte(header.String()+bodies.String()), false)
+	}
+	w.packed, w.order = nil, nil
 }
 
 // written are the pages written: those not removed (a blank Letter page

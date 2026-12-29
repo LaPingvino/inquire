@@ -77,6 +77,7 @@ func TestPageTreeWalks(t *testing.T) {
 // /Count off by one, a reference to an object not written.
 func TestPageTreeCheckFinds(t *testing.T) {
 	d := pdfw.New()
+	d.Compress = false // plain objects, so the faults below can be spelled in
 	d.AddPage(300, 400)
 	d.AddPage(300, 400)
 	var b bytes.Buffer

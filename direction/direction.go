@@ -3,7 +3,11 @@
 // letter, as editors and the PDF writers read it.
 package direction
 
-import "golang.org/x/text/unicode/bidi"
+import (
+	"strings"
+
+	"golang.org/x/text/unicode/bidi"
+)
 
 // A line's direction can be set with a mark at its start, which other
 // apps read the same way: right to left (RLM) or left to right (LRM).
@@ -50,4 +54,26 @@ func LineRTL(line string, rtl bool) bool {
 // (Courier Badi gives each a blank cell).
 func IsControl(r rune) bool {
 	return r == LRM || r == RLM || r == 0x061C || r >= 0x202A && r <= 0x202E || r >= 0x2066 && r <= 0x2069
+}
+
+// LangRTL tells whether a language (a BCP 47 tag) is written right to
+// left: by its script subtag when it has one (az-Arab, dv-Thaa), else
+// by its primary subtag. A language this does not know reads left to
+// right.
+func LangRTL(lang string) bool {
+	parts := strings.Split(strings.ToLower(strings.TrimSpace(lang)), "-")
+	for _, p := range parts[1:] {
+		switch p {
+		case "arab", "hebr", "thaa", "nkoo", "syrc", "mand", "samr":
+			return true
+		case "latn", "cyrl", "grek", "armn", "geor", "deva", "beng", "taml", "thai", "laoo", "khmr", "mymr", "ethi", "hani", "hans", "hant", "jpan", "kore", "hang", "mong", "tibt", "sinh", "mlym", "knda", "telu", "gujr", "guru", "orya":
+			return false
+		}
+	}
+	switch parts[0] {
+	case "ar", "fa", "ur", "he", "ps", "ckb", "sd", "ug", "yi", "dv",
+		"bal", "brh", "kas", "snd", "pus", "tuk", "raj", "nqo", "syr":
+		return true
+	}
+	return false
 }

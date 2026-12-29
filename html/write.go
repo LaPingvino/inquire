@@ -23,6 +23,7 @@ import (
 	"strings"
 
 	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/direction"
 	"github.com/LaPingvino/inquire/internal/metaview"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
@@ -46,7 +47,11 @@ func Write(b *bundle.Bundle, w io.Writer, opt Options) error {
 		lang = "en"
 	}
 	s.WriteString("<!DOCTYPE html>\n")
-	s.WriteString(`<html xmlns="http://www.w3.org/1999/xhtml" lang="` + Esc(lang) + `" xml:lang="` + Esc(lang) + "\">\n<head>\n")
+	dir := "ltr"
+	if direction.LangRTL(lang) {
+		dir = "rtl"
+	}
+	s.WriteString(`<html xmlns="http://www.w3.org/1999/xhtml" lang="` + Esc(lang) + `" xml:lang="` + Esc(lang) + `" dir="` + dir + "\">\n<head>\n")
 	s.WriteString("<meta charset=\"utf-8\"/>\n")
 	s.WriteString("<meta name=\"generator\" content=\"InQuire\"/>\n")
 	title := b.Meta.Title
@@ -201,8 +206,12 @@ func attrs(a model.Attr, id string, extra ...string) string {
 		if !validName(kv.Key) {
 			continue
 		}
-		if kv.Key == "lang" { // the element's language (polyglot: both)
-			b.WriteString(` lang="` + Esc(kv.Value) + `" xml:lang="` + Esc(kv.Value) + `"`)
+		if kv.Key == "lang" { // the element's language (polyglot: both), and its direction
+			dir := "ltr"
+			if direction.LangRTL(kv.Value) {
+				dir = "rtl"
+			}
+			b.WriteString(` lang="` + Esc(kv.Value) + `" xml:lang="` + Esc(kv.Value) + `" dir="` + dir + `"`)
 			continue
 		}
 		b.WriteString(` data-` + kv.Key + `="` + Esc(kv.Value) + `"`)

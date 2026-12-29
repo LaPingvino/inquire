@@ -2,7 +2,9 @@ package cli
 
 import (
 	"bytes"
+	"compress/zlib"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -107,8 +109,24 @@ func TestFeastProgram(t *testing.T) {
 	if p := res.Pages[1]; p.First != "#social" || p.Continues != "" {
 		t.Errorf("page 2 starts with %q (continues %q)", p.First, p.Continues)
 	}
+	// /Lang entries live in dictionary objects, packed into object
+	// streams: search the inflated streams too.
+	haystack := pdf.Bytes()
+	for rest := haystack; ; {
+		i := bytes.Index(rest, []byte("stream\n"))
+		if i < 0 {
+			break
+		}
+		rest = rest[i+len("stream\n"):]
+		if zr, err := zlib.NewReader(bytes.NewReader(rest)); err == nil {
+			if data, err := io.ReadAll(zr); err == nil {
+				haystack = append(haystack, data...)
+			}
+			zr.Close()
+		}
+	}
 	for _, want := range []string{"/Lang (pt-PT)", "/Lang (en)"} {
-		if !bytes.Contains(pdf.Bytes(), []byte(want)) {
+		if !bytes.Contains(haystack, []byte(want)) {
 			t.Errorf("the PDF has no %s", want)
 		}
 	}
