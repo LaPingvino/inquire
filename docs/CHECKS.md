@@ -270,7 +270,11 @@ anyway, for overflow) and looks at what is drawn.
 | `past_trim` | print | warning | a frame running past the page's edge (the trim and its bleed): what is there is cut off |
 | `font_stand_in` | print | warning | under a print profile any font substitution is a warning, a metric-compatible stand-in too |
 | `font_not_embedded` | print | error | a font the PDF uses without embedding it (one of PDF's standard fonts: Helvetica, Times, Courier), which a press, KDP among them, turns down. InQuire embeds every face it prints in, a picture's text too (an SVG's generic `sans-serif`, `serif`, `monospace` prints in the document's own face of that kind, else the computer's, else the Go fonts built in), so this finds only a writer of its own asking for a standard font |
-| `gutter_too_small` | kdp | warning | an inside margin under KDP's least gutter for the page count |
+| `gutter_too_small` | kdp, ingram, lulu | warning | an inside margin under the house's least (Lulu: recommended) gutter for the page count, from the houses registry |
+| `custom_trim` | kdp | warning | a custom trim size: it prints, but distribution is narrower (KDP: Amazon only, no Expanded Distribution; a 16×23cm book there is the case) |
+| `total_ink_exceeded` | fogra39, fogra47, ingram, lulu, pt-* | warning | a page's most total ink over the limit (300% coated, 260% uncoated, Ingram 240%, Lulu 270%), the page and coverage named |
+| `out_of_gamut` | fogra39, fogra47, ingram, pt-* | warning | a picture with colours outside the press gamut (over 1% of its pixels): separation will move them; said of the converted picture, or estimated of an RGB one before separation |
+| `rich_black_text` | fogra39, fogra47, ingram, lulu, pt-* | warning | text in a rich black (chromatic inks under a heavy black): small text so printed misregisters; black text belongs on K alone |
 | `rgb_color` | print (not kdp) | warning | the PDF paints colours in RGB, which a press converts by its own profile (a black into all four inks): once when it paints any fill, stroke or gradient of its own in RGB (none under `[layout.page] color-space = "cmyk"`), naming the colours the document gives in RGB (styles, frames, masters, the page, blocks and spans) to give as `cmyk(…)`; once per RGB picture (CMYK and grey ones are not), color-space or not. An EMF/WMF picture's vectors are not looked at. KDP takes RGB and converts it itself |
 
 **Ink, not boxes.** The safe margin is checked against the ink as it
@@ -323,6 +327,35 @@ Designed, not built:
   warned unless `[check] barcode = false` (the cover has its own).
 * **Least page count** (24) and **trim sizes** KDP takes.
 
+## Press profiles and the houses registry
+
+`[layout.page] color-space` paints the PDF for a press:
+`"cmyk"` (device CMYK, naive conversion), `"fogra39"` (coated) or
+`"fogra47"` (uncoated), with `color-intent = "perceptual"` (the
+default, for paintings), `"relative"`, `"saturation"` or
+`"absolute"`. A fogra document separates its RGB colours and opaque
+pictures to CMYK, keeps black and greys on K alone (K100 text stays
+K100), limits total ink (300% coated, 260% uncoated), and embeds an
+output intent naming the condition. The conversion is a parametric
+model of the FOGRA39/47 class (package `press`), honestly labelled:
+not a measured ICC profile, and the output intent alone is not a
+PDF/X claim (no XMP pdfxid, no TrimBox yet). A printer who wants its
+own measured profile still gets device CMYK it can re-separate, and
+the proof checks below still measure the ink.
+
+Editing houses are data (package `houses`, each entry with its
+source and checked date, unverified fields flagged rather than
+guessed): trim sizes (a custom trim carries its distribution
+trade-off), bleed, safe margins, gutter by page count, page-count
+limits, colour, ink limit, spine factors, spine-text minimum,
+barcode, file requirements. The check profiles `kdp`, `ingram`,
+`lulu`, `pt-academic` (16×23cm, FOGRA39, legal deposit) and
+`pt-editora` derive from the registry; `fogra39`/`fogra47` proof a
+press condition without a house. KDP and Lulu take RGB and convert
+it themselves, so `rgb_color` is not said under them; IngramSpark
+and the Portuguese norms are CMYK-only, so it is, with Ingram's ink
+limit 240% and Lulu's 270% proofed either way.
+
 ## `inquire test`: golden assertions on the laid-out document
 
 `check` says what may be wrong; `inquire test` says whether the
@@ -371,6 +404,18 @@ fail-on = "warning"      # the least severity that fails: error (the default), w
                          # info, none
 deny = ["cell_overflow", "svg_labels"]   # these fail whatever their severity
 allow = ["sparse_page"]                  # these never do
+
+# print and colour assertions (each scopeable with `in = "Cover"`):
+house = "ingram"         # a house preset (kdp, ingram, lulu, pt-academic,
+                         # pt-editora): the colour assertions its registry
+                         # entry implies, each overridable below
+color-space = "fogra39"  # rgb, cmyk, fogra39 or fogra47: what the PDF paints
+max-ink = 240            # most total ink on a page, in percent
+black-text = true        # no rich-black text; black on K alone
+output-intent = "fogra39"  # true, or the condition it must name
+images-cmyk = true       # every picture CMYK or grey
+max-gamut = 5            # at most this share of a picture's colours, in
+                         # percent, outside the press gamut
 ```
 
 ### Naming blocks: selectors

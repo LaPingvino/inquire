@@ -212,7 +212,8 @@ func (d *Doc) FillGradient(x, y, w, h, r float64, g Gradient) {
 	for i, s := range g.Stops {
 		offsets[i] = s.At
 		if cmyk {
-			c := s.Ink.Device()
+			c := d.painted(s.Ink)
+			d.noteInk(c.C + c.M + c.Y + c.K)
 			colors[i] = []float64{c.C, c.M, c.Y, c.K}
 		} else {
 			colors[i] = []float64{float64(s.Ink.R) / 255, float64(s.Ink.G) / 255, float64(s.Ink.B) / 255}

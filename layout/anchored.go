@@ -145,6 +145,7 @@ func (l *Layout) Encode() string {
 		}
 		kv(&b, "background", l.Page.Background)
 		kv(&b, "color-space", l.Page.ColorSpace)
+		kv(&b, "color-intent", l.Page.ColorIntent)
 		kv(&b, "margin-notes", l.Page.MarginNotes)
 		if l.Page.MarginNoteGap > 0 {
 			kv(&b, "margin-note-gap", Cm(l.Page.MarginNoteGap))

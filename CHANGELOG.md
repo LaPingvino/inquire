@@ -5,6 +5,23 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+### Added
+
+- **CMYK print: press profiles, proof checks, a houses registry.**
+  `[layout.page] color-space = "fogra39"`/`"fogra47"` (with
+  `color-intent`) separates RGB colours and opaque pictures to
+  CMYK for coated/uncoated paper: K100 text preserved, total ink
+  limited (300%/260%), an output intent embedded. The conversion is
+  a parametric model, labelled as such — not a measured ICC profile,
+  and the intent is not a PDF/X claim. Check profiles `fogra39`,
+  `fogra47`, `ingram`, `lulu`, `pt-academic`, `pt-editora` (the
+  houses deriving from a sourced registry, package `houses`: trims
+  with custom-trim distribution trade-offs, bleed, gutters, spine
+  factors, ink limits) proof `total_ink_exceeded`, `out_of_gamut`,
+  `rich_black_text` and `custom_trim`. `inquire test` gains
+  `house`, `color-space`, `max-ink`, `black-text`, `output-intent`,
+  `images-cmyk` and `max-gamut` assertions.
+
 ### Changed
 
 - **PDF content streams shrink by a third at book scale.** Per-word

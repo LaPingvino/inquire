@@ -16,6 +16,8 @@ import (
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/inquire/check"
+	"github.com/LaPingvino/inquire/houses"
+	"github.com/LaPingvino/inquire/press"
 	"github.com/LaPingvino/inquire/render"
 )
 
@@ -43,9 +45,9 @@ func geometryOf(s check.Settings) geometry {
 	}
 	if g.safe <= 0 {
 		g.safe = 0.125 * inch
-		if s.Profile == "kdp" { // KDP's least outside, top and bottom margins
-			g.safe = 0.25 * inch
-			if g.bleed > 0 {
+		if h, ok := check.House(s); ok { // the house's safe margin (registry)
+			g.safe = h.SafeMargin * inch
+			if s.Profile == "kdp" && g.bleed > 0 { // KDP's, with bleed
 				g.safe = 0.375 * inch
 			}
 		}
@@ -64,18 +66,36 @@ func Run(b *bundle.Bundle, res *render.Result, s check.Settings) []check.Problem
 		return nil
 	}
 	g := geometryOf(s)
-	if s.Profile == "kdp" && len(res.Drawing.Pages) > 1 {
-		g.inside = kdpGutter(len(res.Drawing.Pages))
+	house, isHouse := check.House(s)
+	if isHouse && len(res.Drawing.Pages) > 1 {
+		if inside, ok := house.GutterFor(len(res.Drawing.Pages)); ok {
+			g.inside = inside * inch
+		}
 	}
 	var ps []check.Problem
 	ps = append(ps, resolution(res.Drawing, g)...)
 	ps = append(ps, ink(res.Drawing, g)...)
 	ps = append(ps, pastTrim(res, g)...)
 	ps = append(ps, unembedded(res.Drawing)...)
-	if s.Profile == "kdp" {
-		ps = append(ps, gutter(b, len(res.Drawing.Pages))...)
-	} else { // (KDP takes RGB and converts it itself)
-		ps = append(ps, rgbColors(b, res.Drawing)...)
+	if isHouse {
+		ps = append(ps, gutter(b, house, len(res.Drawing.Pages))...)
+		ps = append(ps, customTrim(res.Drawing, house, g)...)
+	}
+	if !isHouse || house.Colour == "cmyk" { // (KDP and Lulu take RGB and convert it themselves)
+		if s.Profile != "kdp" {
+			ps = append(ps, rgbColors(b, res.Drawing)...)
+		}
+	}
+	if prof, ok := press.Of(check.PressProfile(s)); ok {
+		limit := prof.InkLimit
+		if isHouse && house.InkLimit > 0 {
+			limit = house.InkLimit / 100
+		}
+		ps = append(ps, pressProof(b, res.Drawing, prof, limit, true)...)
+	} else if isHouse && house.InkLimit > 0 {
+		// a house that converts RGB itself (Lulu): its ink limit and
+		// rich black still proof, its gamut is its converter's
+		ps = append(ps, pressProof(b, res.Drawing, press.FOGRA39, house.InkLimit/100, false)...)
 	}
 	return ps
 }
@@ -300,36 +320,58 @@ func pastTrim(res *render.Result, g geometry) []check.Problem {
 	return ps
 }
 
-// kdpGutter is KDP's least inside margin (gutter) for a paperback of n
-// pages (KDP's help, "Set trim size, bleed, and margins").
-func kdpGutter(n int) float64 {
-	switch {
-	case n <= 150:
-		return 0.375 * inch
-	case n <= 300:
-		return 0.5 * inch
-	case n <= 500:
-		return 0.625 * inch
-	case n <= 700:
-		return 0.75 * inch
+// customTrim: a trim the house prints as a custom size, with the
+// distribution trade-off the registry records for it (KDP: Amazon
+// only, no Expanded Distribution). A size the house does not list
+// at all, where it takes custom sizes, is the same trade-off.
+func customTrim(d canvas.Drawing, house houses.House, g geometry) []check.Problem {
+	if len(d.Pages) == 0 {
+		return nil
 	}
-	return 0.875 * inch
+	var custom *houses.Trim
+	for i := range house.Trims {
+		if house.Trims[i].Custom {
+			custom = &house.Trims[i]
+		}
+	}
+	if custom == nil {
+		return nil
+	}
+	pg := d.Pages[0]
+	w := (pg.Width - g.bleed) / inch
+	h := (pg.Height - 2*g.bleed) / inch
+	tr, ok := house.TrimOf(w, h)
+	if ok && !tr.Custom {
+		return nil
+	}
+	note := custom.Distribution
+	if ok {
+		note = tr.Distribution
+	}
+	return []check.Problem{{Severity: check.Warning, Code: check.CodeCustomTrim,
+		Message: fmt.Sprintf("the trim %.2f×%.2fin is a custom size for %s: %s; a standard trim keeps the wider distribution",
+			w, h, house.Label, note)}}
 }
 
-// gutter: the inside margin against KDP's least for the page count.
-func gutter(b *bundle.Bundle, pages int) []check.Problem {
+// gutter: the inside margin against the house's least (or
+// recommended) gutter for the page count, from the registry.
+func gutter(b *bundle.Bundle, house houses.House, pages int) []check.Problem {
 	if pages < 2 { // a cover (one page, or a spread): no binding
 		return nil
 	}
+	insideIn, ok := house.GutterFor(pages)
+	if !ok {
+		return nil
+	}
 	inside, how := render.InsideMargin(b)
-	need := kdpGutter(pages)
+	need := insideIn * inch
 	if inside+0.01 >= need {
 		return nil
 	}
 	return []check.Problem{{Severity: check.Warning, Code: check.CodeGutter,
-		Message: fmt.Sprintf("the inside margin is %s (%s), under KDP's least gutter of %s for %d pages: KDP turns the "+
-			"file down (\"insufficient gutter\"); set layout.toml's [page] margins, or mirror-margins and gutter",
-			length(inside), how, length(need), pages)}}
+		Message: fmt.Sprintf("the inside margin is %s (%s), under %s's least gutter of %s for %d pages; "+
+			"set layout.toml's [page] margins, or mirror-margins and gutter",
+			length(inside), how, house.Label, length(need), pages)}}
 }
 
 // length is a length in inches and points: "0.25in (18pt)".

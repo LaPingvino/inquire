@@ -758,7 +758,7 @@ func cmdCheck(e *Env, c *ctx) error {
 	strict := c.flags.Bool("strict", false, "warnings fail too (exit 1); over layout.toml's [check] strict")
 	raise := c.flags.String("error", "", "codes (comma-separated) that are errors; over [check] error")
 	ignore := c.flags.String("ignore", "", "codes (comma-separated) to leave out; over [check] ignore")
-	profile := c.flags.String("profile", "", "heavier checks: layout, print, kdp (docs/CHECKS.md); over [check] profile")
+	profile := c.flags.String("profile", "", "heavier checks: layout, print, fogra39, fogra47, kdp, ingram, lulu, pt-academic, pt-editora (docs/CHECKS.md); over [check] profile")
 	if err := c.parse(1, 1); err != nil {
 		return err
 	}

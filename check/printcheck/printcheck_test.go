@@ -11,6 +11,7 @@ import (
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/inquire/check"
+	"github.com/LaPingvino/inquire/houses"
 	"github.com/LaPingvino/inquire/render"
 )
 
@@ -132,11 +133,13 @@ func TestInkPastSafe(t *testing.T) {
 	}
 }
 
-// KDP's gutter: the least inside margin by page count.
+// KDP's gutter: the least inside margin by page count, from the
+// houses registry the profile derives from.
 func TestKDPGutter(t *testing.T) {
 	for n, want := range map[int]float64{24: 27, 150: 27, 151: 36, 300: 36, 301: 45, 501: 54, 701: 63} {
-		if got := kdpGutter(n); got != want {
-			t.Errorf("kdpGutter(%d) = %v, want %v", n, got, want)
+		got, ok := houses.KDP.GutterFor(n)
+		if !ok || got*72 != want {
+			t.Errorf("kdp gutter(%d) = %vpt, want %v", n, got*72, want)
 		}
 	}
 	src := "+++\n[styles.paragraph.Break]\npage-break-before = true\n[layout.page]\npaper = \"432pt×648pt\"\nmargins = \"36pt 36pt 36pt 18pt\"\n+++\nOne.\n\n{.Break}\nTwo.\n"

@@ -17,6 +17,7 @@ import (
 	"golang.org/x/text/encoding/charmap"
 
 	"github.com/LaPingvino/inquire/pdfw"
+	"github.com/LaPingvino/inquire/press"
 )
 
 // Doc is a PDF laid out as the writers (typeset, Lexington's screenplay)
@@ -60,8 +61,14 @@ type Doc struct {
 	underline       bool
 	render          int
 	draw, fill, txt Ink
-	deviceCMYK      bool // every colour painted in device CMYK (SetDeviceCMYK)
-	paintedRGB      bool // an RGB colour painted (Drawing.RGB)
+	deviceCMYK      bool           // every colour painted in device CMYK (SetDeviceCMYK)
+	paintedRGB      bool           // an RGB colour painted (Drawing.RGB)
+	press           *press.Profile // the press condition painted for (SetPressProfile)
+	pressIntent     press.Intent
+	pageInk         map[int]float64 // most total ink a page (Drawing.PageInk)
+	richBlack       map[int]Ink     // a page's rich-black text ink (Drawing.RichBlack)
+	imageProof      map[string]press.Stats
+	imageInk        map[string]float64 // a picture's most total ink, for PageInk
 	alpha           float64
 	blend           string
 
@@ -799,6 +806,7 @@ func (d *Doc) SetCharSpacing(cs float64) { d.cs = cs }
 func (d *Doc) show(x, y float64, text string, width float64) {
 	p := d.cur()
 	f := d.font
+	d.noteTextInk()
 	if d.linking() != nil && d.render != 3 && d.render != 7 {
 		d.tags.link.WriteString(text)
 	}
@@ -1629,6 +1637,19 @@ func (d *Doc) RegisterImage(name string, img image.Image, data []byte) {
 	if _, ok := d.images[name]; ok {
 		return
 	}
+	if d.press != nil {
+		if cmyk, st, converted := d.press.ConvertImage(img, d.pressIntent); converted && press.Opaque(img) {
+			// a press picture: separated here, its proof kept; the
+			// JPEG as it is would be RGB in a CMYK file
+			img, data = cmyk, nil
+			if d.imageProof == nil {
+				d.imageProof = map[string]press.Stats{}
+				d.imageInk = map[string]float64{}
+			}
+			d.imageProof[name] = st
+			d.imageInk[name] = st.MaxInk
+		}
+	}
 	var im *pdfw.Image
 	if len(data) > 0 && bytes.HasPrefix(data, []byte("\xff\xd8")) {
 		if _, err := jpeg.DecodeConfig(bytes.NewReader(data)); err == nil {
@@ -1641,6 +1662,14 @@ func (d *Doc) RegisterImage(name string, img image.Image, data []byte) {
 		im = d.pdf.AddImage(img)
 	}
 	d.images[name] = im
+	if _, ok := d.imageInk[name]; !ok {
+		if ink, ok := pictureInk(img); ok {
+			if d.imageInk == nil {
+				d.imageInk = map[string]float64{}
+			}
+			d.imageInk[name] = ink
+		}
+	}
 	if d.record {
 		d.drawing.Images[name] = img
 	}
@@ -1662,6 +1691,9 @@ func (d *Doc) PlaceImage(name string, x, y, w, h float64) {
 		w = h * px / py
 	case h == 0:
 		h = w * py / px
+	}
+	if ink, ok := d.imageInk[name]; ok {
+		d.noteInk(ink)
 	}
 	figure := d.tags != nil && d.tags.cur != nil && d.tags.cur.Type == "Figure"
 	d.content(figure, func() { p.DrawImage(im, x*d.k, y*d.k, w*d.k, h*d.k) })
@@ -1720,6 +1752,7 @@ func (d *Doc) FlushPage(n int) error {
 // marks too, for the pages not flushed.
 func (d *Doc) Drawing() Drawing {
 	out := Drawing{RGB: d.paintedRGB, Unembedded: d.pdf.StdFontNames()}
+	d.proofInto(&out)
 	for i, p := range d.pdf.Pages() {
 		out.Pages = append(out.Pages, DrawnPage{Number: i + 1, Width: p.W, Height: p.H})
 	}

@@ -34,6 +34,10 @@ const (
 	CodePastTrim          = "past_trim"
 	CodeGutter            = "gutter_too_small"
 	CodeRGBColor          = "rgb_color"
+	CodeTotalInk          = "total_ink_exceeded"
+	CodeCustomTrim        = "custom_trim"
+	CodeOutOfGamut        = "out_of_gamut"
+	CodeRichBlack         = "rich_black_text"
 	CodeFontNotEmbedded   = "font_not_embedded"
 	CodeKeepTooTall       = "keep_too_tall"
 	CodeFrameOnBlankPage  = "frame_on_blank_page"
@@ -133,10 +137,14 @@ var Codes = func() map[string]CodeInfo {
 		{CodeInBleed, Warning, "print", "ink in the bleed that does not reach the trim (cut off, or a hairline left)"},
 		{CodeOutsideSafe, Warning, "print", "ink between the trim and the safe margin, which a cut may take"},
 		{CodePastTrim, Warning, "print", "a frame running past the trim (and its bleed)"},
-		{CodeGutter, Warning, "kdp", "an inside margin under KDP's least gutter for the page count"},
+		{CodeGutter, Warning, "kdp", "an inside margin under the house's least gutter for the page count (package houses)"},
 		{CodeFontNotEmbedded, Error, "print", "a font the PDF uses without embedding it (a standard font: Helvetica, Times…), " +
 			"which a press, KDP among them, turns down"},
 		{CodeRGBColor, Warning, "print", "colours a press PDF paints in RGB: the document's (no color-space = \"cmyk\"), its RGB pictures"},
+		{CodeCustomTrim, Warning, "kdp", "a custom trim size: it prints, but distribution is narrower (KDP: Amazon only, no Expanded Distribution)"},
+		{CodeTotalInk, Warning, "fogra39", "a page's most total ink over the limit (300% coated, 260% uncoated, a house's own: Ingram 240%, Lulu 270%): the page and coverage named"},
+		{CodeOutOfGamut, Warning, "fogra39", "a picture with colours estimated outside the press gamut: its share named, before or after separation"},
+		{CodeRichBlack, Warning, "fogra39", "text printed in a rich black (chromatic inks under a heavy black) where K100 is wanted: small text misregisters"},
 		{"diagram_unreadable", Error, "", "a diagram block whose spec does not read (TOML or DOT InqWire cannot read, an attribute " +
 			"that does not read): nothing is drawn"},
 		{CodeDiagramStyle, Error, "", "a diagram's style sheet (its style=, its spec's own, or the document's diagram-style) cannot be " +

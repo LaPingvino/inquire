@@ -60,11 +60,23 @@ func (d *Document) AddImageData(data []byte) (*Image, error) {
 	return nil, ErrImage
 }
 
-// AddImage adds a picture: grey or RGB, 8 bits a channel, its alpha as a
-// soft mask.
+// AddImage adds a picture: grey, RGB or CMYK, 8 bits a channel, its
+// alpha as a soft mask (a CMYK picture is opaque: image.CMYK has no
+// alpha to keep).
 func (d *Document) AddImage(img image.Image) *Image {
 	b := img.Bounds()
 	im := &Image{W: b.Dx(), H: b.Dy(), bits: 8}
+	if cmyk, ok := img.(*image.CMYK); ok {
+		im.cs = "DeviceCMYK"
+		im.data = make([]byte, 0, im.W*im.H*4)
+		for y := b.Min.Y; y < b.Max.Y; y++ {
+			for x := b.Min.X; x < b.Max.X; x++ {
+				c := cmyk.CMYKAt(x, y)
+				im.data = append(im.data, c.C, c.M, c.Y, c.K)
+			}
+		}
+		return d.addImage(im)
+	}
 	gray := false
 	switch img.ColorModel() {
 	case color.GrayModel, color.Gray16Model:
