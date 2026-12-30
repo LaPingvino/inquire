@@ -19,6 +19,7 @@ import (
 
 	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/inquire/check"
+	"github.com/LaPingvino/inquire/houses"
 	"github.com/LaPingvino/inquire/render"
 	"github.com/LaPingvino/inquire/units"
 )
@@ -96,6 +97,28 @@ type Spec struct {
 	// Fonts: no font was substituted, and every font the pages use is
 	// embedded in the PDF
 	Fonts bool `toml:"fonts,omitempty"`
+	// ColorSpace is the output colour space asked: "cmyk" (no RGB ink,
+	// no RGB picture), "fogra39"/"fogra47" (painted for that press
+	// condition), "rgb" (not separated for a press)
+	ColorSpace string `toml:"color-space,omitempty"`
+	// MaxInk is the most total ink a page may lay down, in percent
+	// (300: a coated press's limit); scoped by In
+	MaxInk *float64 `toml:"max-ink,omitempty"`
+	// BlackText: no text in a rich black; black text is K100 alone
+	BlackText bool `toml:"black-text,omitempty"`
+	// OutputIntent: true, an output intent is embedded; a condition
+	// name ("fogra39"), that condition's
+	OutputIntent any `toml:"output-intent,omitempty"`
+	// ImagesCMYK: every picture drawn is CMYK or grey; scoped by In
+	ImagesCMYK bool `toml:"images-cmyk,omitempty"`
+	// MaxGamut is the most of a picture's colours, in percent, that
+	// may fall outside the press gamut; scoped by In
+	MaxGamut *float64 `toml:"max-gamut,omitempty"`
+	// House is an editing house's preset (package houses: "kdp",
+	// "ingram", "lulu", "pt-academic", "pt-editora"): the colour
+	// assertions its requirements imply, each overridable by giving
+	// the key itself
+	House string `toml:"house,omitempty"`
 }
 
 // Text asks for strings on a page (or a range of them, on one of them),
@@ -167,6 +190,34 @@ func Parse(src string) (Spec, error) {
 	}
 	if s.Hyphens != nil && *s.Hyphens < 0 {
 		return s, fmt.Errorf("hyphens: %d is not a count", *s.Hyphens)
+	}
+	if s.House != "" {
+		if _, ok := houses.Of(s.House); !ok {
+			return s, fmt.Errorf("house: %q is no house in the registry (%s)", s.House, strings.Join(houses.Names(), ", "))
+		}
+	}
+	switch s.ColorSpace {
+	case "", "rgb", "cmyk", "fogra39", "fogra47":
+	default:
+		return s, fmt.Errorf("color-space: %q is none of rgb, cmyk, fogra39, fogra47", s.ColorSpace)
+	}
+	if s.MaxInk != nil && (*s.MaxInk <= 0 || *s.MaxInk > 400) {
+		return s, fmt.Errorf("max-ink: %v is no percentage of total ink (0-400)", *s.MaxInk)
+	}
+	if s.MaxGamut != nil && (*s.MaxGamut < 0 || *s.MaxGamut > 100) {
+		return s, fmt.Errorf("max-gamut: %v is no percentage (0-100)", *s.MaxGamut)
+	}
+	switch v := s.OutputIntent.(type) {
+	case nil, bool:
+	case string:
+		if v != "fogra39" && v != "fogra47" {
+			return s, fmt.Errorf("output-intent: %q is neither true nor a press condition (fogra39, fogra47)", v)
+		}
+	default:
+		return s, fmt.Errorf("output-intent: %v is neither true nor a press condition (fogra39, fogra47)", v)
+	}
+	if b, ok := s.OutputIntent.(bool); ok && !b {
+		s.OutputIntent = nil
 	}
 	for _, f := range []struct {
 		name string
@@ -388,6 +439,7 @@ func Run(d Doc, s Spec) []Outcome {
 	if s.Fonts {
 		out = append(out, fontsOutcome(d))
 	}
+	out = append(out, pressOutcomes(d, ix, s)...)
 	return out
 }
 

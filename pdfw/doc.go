@@ -62,6 +62,10 @@ type Document struct {
 	// "UseOutlines"); "" leaves them out. PageMode is UseOutlines when
 	// the document has an outline and it is not set.
 	PageLayout, PageMode string
+	// OutputIntent, when set, is written in the catalog: the press
+	// condition the document's CMYK numbers mean (PDF/X's output
+	// intent), with its ICC profile embedded.
+	OutputIntent *OutputIntent
 
 	pages    []*Page
 	fonts    []*Font
@@ -79,6 +83,17 @@ type Document struct {
 	// pages' content is gone)
 	sink *writer
 	done bool
+}
+
+// OutputIntent is a press condition a document's colours are meant
+// for: Identifier the registry name ("FOGRA39"), Info a human
+// description, Profile the ICC output profile embedded as the
+// destination profile (nil: named only, no profile embedded).
+// Writing one does not by itself make a PDF/X file; it is the
+// output-intent part of one.
+type OutputIntent struct {
+	Identifier, Info string
+	Profile          []byte
 }
 
 // Info is a document's metadata.
@@ -327,7 +342,17 @@ func (d *Document) Write(out io.Writer) error {
 		meta = w.alloc()
 		w.stream(meta, "/Type /Metadata /Subtype /XML ", d.xmp(), true)
 	}
-	w.obj(plan.catalog, w.catalog(pages, plan.pagesObj, plan.structRoot, outline, mode, meta))
+	if plan.intent != 0 {
+		oi := d.OutputIntent
+		dict := fmt.Sprintf("<< /Type /OutputIntent /S /GTS_PDFX /OutputConditionIdentifier %s "+
+			"/RegistryName (http://www.color.org) /Info %s", textString(oi.Identifier), textString(oi.Info))
+		if plan.profile != 0 {
+			w.stream(plan.profile, "/N 4 ", oi.Profile, false)
+			dict += " /DestOutputProfile " + ref(plan.profile)
+		}
+		w.obj(plan.intent, dict+" >>")
+	}
+	w.obj(plan.catalog, w.catalog(pages, plan, outline, mode, meta))
 	w.obj(plan.info, d.Info.dict())
 	if w.err != nil {
 		return w.err
@@ -406,6 +431,7 @@ func (d *Document) written() []*Page {
 // annotation the page it goes to.
 type plan struct {
 	pagesObj, catalog, info, structRoot int
+	intent, profile                     int            // the output intent and its ICC profile (0: none)
 	gs                                  map[string]int // graphics states, by resource name
 }
 
@@ -474,7 +500,14 @@ func (w *writer) number(pages []*Page) plan {
 			d.structs.pageParent(p)
 		}
 	}
-	return plan{pagesObj: w.alloc(), catalog: w.alloc(), info: w.alloc(), structRoot: structRoot, gs: gs}
+	pl := plan{pagesObj: w.alloc(), catalog: w.alloc(), info: w.alloc(), structRoot: structRoot, gs: gs}
+	if d.OutputIntent != nil {
+		pl.intent = w.alloc()
+		if d.OutputIntent.Profile != nil {
+			pl.profile = w.alloc()
+		}
+	}
+	return pl
 }
 
 // resources writes the fonts, pictures and graphics states.
@@ -501,10 +534,13 @@ func (w *writer) resources(gs map[string]int) error {
 
 // catalog is the catalog dictionary: the outline, structure and
 // metadata it refers to are written before it (Write).
-func (w *writer) catalog(pages []*Page, pagesObj, structRoot, outline int, mode string, meta int) string {
+func (w *writer) catalog(pages []*Page, plan plan, outline int, mode string, meta int) string {
 	d := w.d
 	var cat strings.Builder
-	fmt.Fprintf(&cat, "<< /Type /Catalog /Pages %s", ref(pagesObj))
+	fmt.Fprintf(&cat, "<< /Type /Catalog /Pages %s", ref(plan.pagesObj))
+	if plan.intent != 0 {
+		fmt.Fprintf(&cat, " /OutputIntents [%s]", ref(plan.intent))
+	}
 	if outline != 0 {
 		fmt.Fprintf(&cat, " /Outlines %s", ref(outline))
 	}
@@ -520,7 +556,7 @@ func (w *writer) catalog(pages []*Page, pagesObj, structRoot, outline int, mode 
 		fmt.Fprintf(&cat, " /Lang %s", textString(d.Lang))
 	}
 	if d.structs != nil {
-		fmt.Fprintf(&cat, " /StructTreeRoot %s /MarkInfo << /Marked true >>", ref(structRoot))
+		fmt.Fprintf(&cat, " /StructTreeRoot %s /MarkInfo << /Marked true >>", ref(plan.structRoot))
 	}
 	if d.Info.Title != "" {
 		cat.WriteString(" /ViewerPreferences << /DisplayDocTitle true >>")

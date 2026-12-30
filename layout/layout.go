@@ -166,8 +166,17 @@ type Page struct {
 	// ColorSpace "cmyk" paints the PDF in device CMYK, for a press: CMYK
 	// colours as given, greys and black (InQuire's own black text, its
 	// rules) on the black ink alone, any other RGB colour converted
-	// without a profile; "" or "rgb" as asked (RGB, CMYK where given)
+	// without a profile; "fogra39" (coated) or "fogra47" (uncoated)
+	// paints for that press condition: colours and RGB pictures
+	// separated by InQuire's parametric model for it (package press,
+	// not a measured ICC profile), black on the black ink alone, the
+	// PDF carrying the condition's output intent; "" or "rgb" as
+	// asked (RGB, CMYK where given)
 	ColorSpace string `toml:"color-space,omitempty"`
+	// ColorIntent is the rendering intent a press color-space
+	// separates with: "perceptual" (the default, a painting's),
+	// "relative", "saturation" or "absolute"
+	ColorIntent string `toml:"color-intent,omitempty"`
 	// TitlePage: a page of its own before the text, the title and the
 	// author (meta's) centred on it, not numbered
 	TitlePage bool `toml:"title-page,omitempty"`
@@ -506,8 +515,13 @@ func (l *Layout) BadValues() []string {
 	if o := l.Page.Openings; o != "" && o != OpeningsFooter && o != OpeningsHeader && o != OpeningsBoth && o != OpeningsNone {
 		out = append(out, "[page] openings = "+strconv.Quote(o)+": is none of footer, header, both, none (footer is used)")
 	}
-	if c := strings.ToLower(l.Page.ColorSpace); c != "" && c != "rgb" && c != "cmyk" {
-		out = append(out, "[page] color-space = "+strconv.Quote(l.Page.ColorSpace)+": is none of rgb, cmyk (rgb is used)")
+	if c := strings.ToLower(l.Page.ColorSpace); c != "" && c != "rgb" && c != "cmyk" && c != "fogra39" && c != "fogra47" {
+		out = append(out, "[page] color-space = "+strconv.Quote(l.Page.ColorSpace)+": is none of rgb, cmyk, fogra39, fogra47 (rgb is used)")
+	}
+	switch strings.ToLower(l.Page.ColorIntent) {
+	case "", "perceptual", "relative", "saturation", "absolute":
+	default:
+		out = append(out, "[page] color-intent = "+strconv.Quote(l.Page.ColorIntent)+": is none of perceptual, relative, saturation, absolute (perceptual is used)")
 	}
 	if m := l.Page.MarginNotes; m != "" && m != MarginOutside && m != MarginInside && m != "left" && m != "right" {
 		out = append(out, "[page] margin-notes = "+strconv.Quote(m)+": is none of outside, inside, left, right (outside is used)")

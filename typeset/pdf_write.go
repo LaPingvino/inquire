@@ -19,6 +19,7 @@ import (
 
 	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/inquire/pdfw"
+	"github.com/LaPingvino/inquire/press"
 	"golang.org/x/text/unicode/norm"
 
 	"github.com/LaPingvino/inquire/images"
@@ -327,6 +328,10 @@ func (d *Doc) WritePDFOpts(w io.Writer, f PDFFonts, o PDFOptions) (canvas.Drawin
 	})
 	doc0.Tag(d.Lang)
 	doc0.SetDeviceCMYK(d.Layout.DeviceCMYK)
+	if prof, ok := press.Of(d.Layout.PressProfile); ok {
+		intent, _ := press.IntentOf(d.Layout.PressIntent)
+		doc0.SetPressProfile(prof, intent)
+	}
 	if !d.Created.IsZero() {
 		doc0.SetCreationDate(d.Created)
 	}

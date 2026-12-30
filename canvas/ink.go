@@ -1,9 +1,11 @@
 package canvas
 
 import (
+	"image"
 	"image/color"
 
 	"github.com/LaPingvino/inquire/pdfw"
+	"github.com/LaPingvino/inquire/press"
 	"github.com/LaPingvino/inquire/units"
 )
 
@@ -59,11 +61,117 @@ func (c Ink) Device() Ink {
 // a PDF for a press.
 func (d *Doc) SetDeviceCMYK(on bool) { d.deviceCMYK = on }
 
-func (d *Doc) setFill(p *pdfw.Page, c Ink) {
-	if d.deviceCMYK {
-		c = c.Device()
+// SetPressProfile paints for a press condition: every colour
+// separated by the profile's parametric model (press), RGB pictures
+// separated as they are registered, and the PDF carrying the
+// condition's output intent with the generated ICC profile embedded.
+// Black and greys stay on the black ink alone.
+func (d *Doc) SetPressProfile(p press.Profile, intent press.Intent) {
+	d.press, d.pressIntent, d.deviceCMYK = &p, intent, true
+	d.pdf.OutputIntent = &pdfw.OutputIntent{
+		Identifier: p.Condition,
+		Info:       p.Label + " (InQuire parametric separation)",
+		Profile:    p.ICCProfile(),
 	}
+}
+
+// PressProfile is the press condition painted for, if any.
+func (d *Doc) PressProfile() (press.Profile, press.Intent, bool) {
+	if d.press == nil {
+		return press.Profile{}, "", false
+	}
+	return *d.press, d.pressIntent, true
+}
+
+// painted is an ink as this document paints it: a press profile's
+// separation, device CMYK's naive one, or as given.
+func (d *Doc) painted(c Ink) Ink {
 	if c.CMYK {
+		return c
+	}
+	if d.press != nil {
+		s := d.press.Convert(float64(c.R)/255, float64(c.G)/255, float64(c.B)/255, d.pressIntent)
+		return Ink{R: c.R, G: c.G, B: c.B, CMYK: true, C: s.C, M: s.M, Y: s.Y, K: s.K}
+	}
+	if d.deviceCMYK {
+		return c.Device()
+	}
+	return c
+}
+
+// noteInk records a total ink (3.0 is 300%) painted on the current
+// page (Drawing.PageInk).
+func (d *Doc) noteInk(total float64) {
+	if d.page <= 0 || total <= 0 {
+		return
+	}
+	if d.pageInk == nil {
+		d.pageInk = map[int]float64{}
+	}
+	d.pageInk[d.page] = max(d.pageInk[d.page], total)
+}
+
+// noteTextInk records text printed in a rich black (Drawing.RichBlack):
+// chromatic inks together over 30% under a black of 70% or more, where
+// K100 (or a grey on K alone) is what small text wants.
+func (d *Doc) noteTextInk() {
+	c := d.painted(d.txt)
+	if !c.CMYK || c.K < 0.7 || c.C+c.M+c.Y <= 0.3 || d.page <= 0 {
+		return
+	}
+	if d.richBlack == nil {
+		d.richBlack = map[int]Ink{}
+	}
+	if _, ok := d.richBlack[d.page]; !ok {
+		d.richBlack[d.page] = c
+	}
+}
+
+// proofInto fills a Drawing's proof fields from the document.
+func (d *Doc) proofInto(out *Drawing) {
+	if d.press != nil {
+		out.Press = d.press.Name
+		out.OutputIntent = d.pdf.OutputIntent != nil
+	}
+	out.ImageProof = d.imageProof
+	out.PageInk = d.pageInk
+	out.RichBlack = d.richBlack
+}
+
+// pictureInk is a CMYK or grey picture's most total ink, sampled;
+// ok false for an RGB one (its ink is a conversion's to say).
+func pictureInk(img image.Image) (float64, bool) {
+	b := img.Bounds()
+	step := 1
+	for (b.Dx()/step)*(b.Dy()/step) > 1<<20 {
+		step++
+	}
+	var most float64
+	switch img.(type) {
+	case *image.CMYK:
+		for y := b.Min.Y; y < b.Max.Y; y += step {
+			for x := b.Min.X; x < b.Max.X; x += step {
+				c := color.CMYKModel.Convert(img.At(x, y)).(color.CMYK)
+				most = max(most, (float64(c.C)+float64(c.M)+float64(c.Y)+float64(c.K))/255)
+			}
+		}
+		return most, true
+	case *image.Gray, *image.Gray16:
+		for y := b.Min.Y; y < b.Max.Y; y += step {
+			for x := b.Min.X; x < b.Max.X; x += step {
+				g := color.GrayModel.Convert(img.At(x, y)).(color.Gray)
+				most = max(most, 1-float64(g.Y)/255)
+			}
+		}
+		return most, true
+	}
+	return 0, false
+}
+
+func (d *Doc) setFill(p *pdfw.Page, c Ink) {
+	c = d.painted(c)
+	if c.CMYK {
+		d.noteInk(c.C + c.M + c.Y + c.K)
 		p.SetFillCMYK(c.C, c.M, c.Y, c.K)
 		return
 	}
@@ -72,10 +180,9 @@ func (d *Doc) setFill(p *pdfw.Page, c Ink) {
 }
 
 func (d *Doc) setStroke(p *pdfw.Page, c Ink) {
-	if d.deviceCMYK {
-		c = c.Device()
-	}
+	c = d.painted(c)
 	if c.CMYK {
+		d.noteInk(c.C + c.M + c.Y + c.K)
 		p.SetStrokeCMYK(c.C, c.M, c.Y, c.K)
 		return
 	}

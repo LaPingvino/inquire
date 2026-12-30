@@ -233,6 +233,12 @@ type Layout struct {
 	// DeviceCMYK paints every colour in device CMYK (canvas.Ink.Device):
 	// a PDF for a press
 	DeviceCMYK bool
+	// PressProfile paints for a press condition ("fogra39",
+	// "fogra47": package press): colours and RGB pictures separated
+	// by its parametric model, the PDF carrying its output intent;
+	// PressIntent the rendering intent ("" perceptual)
+	PressProfile string
+	PressIntent  string
 	// Held reports whether page n has frames of its own on it (anchored
 	// to it by number): a first page holding them is not empty, so a
 	// page break before the text's first block is kept there (a cover

@@ -634,6 +634,10 @@ func (r *renderer) document() *typeset.Doc {
 	}
 	lay.SpaceAtTop = b.Layout.Page.SpaceAtTop
 	lay.DeviceCMYK = strings.EqualFold(b.Layout.Page.ColorSpace, "cmyk")
+	if cs := strings.ToLower(b.Layout.Page.ColorSpace); cs == "fogra39" || cs == "fogra47" {
+		lay.PressProfile = cs
+		lay.PressIntent = strings.ToLower(b.Layout.Page.ColorIntent)
+	}
 	ownFoot := !b.Layout.HasRegion(layout.RegionFooter) // a footer of its own has the numbers it shows
 	if b.Layout.Page.PageNumbers != nil {
 		ownFoot = *b.Layout.Page.PageNumbers

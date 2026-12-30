@@ -954,7 +954,22 @@ whole PDF in device CMYK for a press: CMYK colours as given, greys and
 black on the black ink alone, other RGB colours converted without a
 profile (a picture keeps its own colours, and an EMF/WMF picture's
 vectors stay RGB); `check --profile print` says what is still RGB
-(`rgb_color`, docs/CHECKS.md).
+(`rgb_color`, docs/CHECKS.md). `color-space = "fogra39"` (coated) or
+`"fogra47"` (uncoated) separates for that press condition instead
+(package `press`): a parametric model of the condition — GCR black
+generation, dot-gain compensation, total-ink limiting (300%/260%),
+rendering intent by `color-intent` (perceptual default) — honestly
+not a measured ICC profile, no measured profile being licence-clean
+to bundle. Black and greys separate to K alone under every intent,
+so K100 text survives; opaque pictures separate to DeviceCMYK
+(transparent ones stay RGB, CMYK having nowhere for alpha, and are
+said); the PDF embeds an output intent naming the condition with a
+generated ICC profile of the model — an intent, not a PDF/X claim.
+The Drawing keeps the proof (per-page most ink, rich-black text,
+per-picture gamut/ink), which the press check profiles
+(`fogra39`, `fogra47`, and the houses `kdp`/`ingram`/`lulu`/
+`pt-academic`/`pt-editora` deriving from package `houses`' sourced
+registry) and the test engine's colour assertions measure.
 
 A face that is not the one asked is said, never silent: a family the
 computer lacks warns `font_substituted` (it prints in Noto Sans), one

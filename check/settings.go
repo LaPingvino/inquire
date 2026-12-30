@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/houses"
 	"github.com/LaPingvino/inquire/layout"
 )
 
@@ -18,6 +19,18 @@ var Profiles = map[string]string{
 		"or stopping short in the bleed, frames past the trim",
 	"kdp": "print's, KDP's margins (0.25in, 0.375in with bleed) as the safe margin, and its least gutter for the " +
 		"page count",
+	"fogra39": "print's, proofed for coated paper (FOGRA39): RGB ink flagged, total ink over 300%, " +
+		"pictures with out-of-gamut colours, rich-black text",
+	"fogra47": "print's, proofed for uncoated paper (FOGRA47): RGB ink flagged, total ink over 260%, " +
+		"pictures with out-of-gamut colours, rich-black text",
+	"ingram": "print's, IngramSpark's numbers (package houses): CMYK only, total ink over 240%, " +
+		"out-of-gamut pictures, rich-black text, its gutter for the page count",
+	"lulu": "print's, Lulu's numbers (package houses): sRGB welcome, total ink over 270%, " +
+		"rich-black text, its recommended gutter for the page count",
+	"pt-academic": "print's, the Portuguese academic norm (16×23cm, FOGRA39): RGB ink flagged, " +
+		"total ink over 300%, out-of-gamut pictures, rich-black text",
+	"pt-editora": "print's, the generic Portuguese editora norm (FOGRA39): RGB ink flagged, " +
+		"total ink over 300%, out-of-gamut pictures, rich-black text",
 }
 
 // Settings are how check checks: layout.toml's [check], with the
@@ -107,7 +120,29 @@ func Apply(ps []Problem, s Settings) (out []Problem, failed bool) {
 }
 
 // PrintProfile reports whether the settings name a print profile.
-func PrintProfile(s Settings) bool { return s.Profile == "print" || s.Profile == "kdp" }
+func PrintProfile(s Settings) bool {
+	if s.Profile == "print" || s.Profile == "fogra39" || s.Profile == "fogra47" {
+		return true
+	}
+	_, ok := houses.Of(s.Profile)
+	return ok
+}
+
+// PressProfile is the press condition a profile proofs for
+// ("fogra39", "fogra47": a fogra profile's own, a house profile's
+// from the registry), "" for the other profiles.
+func PressProfile(s Settings) string {
+	if s.Profile == "fogra39" || s.Profile == "fogra47" {
+		return s.Profile
+	}
+	if h, ok := houses.Of(s.Profile); ok {
+		return h.PressProfile
+	}
+	return ""
+}
+
+// House is the registry entry a house profile derives from, if any.
+func House(s Settings) (houses.House, bool) { return houses.Of(s.Profile) }
 
 // Raise gives the problems the profile's severities: under a print
 // profile any font substitution is a warning (a stand-in too).

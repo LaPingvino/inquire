@@ -5,6 +5,8 @@ import (
 	"image/color"
 	"io"
 	"slices"
+
+	"github.com/LaPingvino/inquire/press"
 )
 
 // Drawer is what the PDF writers (typeset, Lexington's screenplay) draw with: a Doc, or a
@@ -102,6 +104,21 @@ type Drawing struct {
 	// RGB: the PDF paints a colour of its own in RGB (a fill, a stroke, a
 	// gradient; not a picture's pixels): a press converts it
 	RGB bool
+	// Press is the press profile the document painted for
+	// (Doc.SetPressProfile: "fogra39"), "" for none; OutputIntent
+	// whether the PDF carries that condition's output intent
+	Press        string
+	OutputIntent bool
+	// ImageProof is each converted picture's proof statistics, by
+	// name (press.Stats: its ink and out-of-gamut share)
+	ImageProof map[string]press.Stats
+	// PageInk is the most total ink (3.0 is 300%) painted on a page,
+	// by page number: a colour's, a gradient stop's, a picture's
+	PageInk map[int]float64
+	// RichBlack is a page's text ink where text printed in a rich
+	// black (chromatic inks under a heavy black), by page number:
+	// small text so printed misregisters
+	RichBlack map[int]Ink
 	// Unembedded are the fonts the PDF uses without embedding them (the
 	// standard fonts: Helvetica, Times-Roman…), by their PostScript names
 	Unembedded []string
@@ -243,6 +260,7 @@ func NewRecorder(d *Doc) *Recorder {
 func (r *Recorder) Drawing() Drawing {
 	d := r.drawing
 	d.RGB = r.paintedRGB
+	r.Doc.proofInto(&d)
 	d.Unembedded = r.pdf.StdFontNames()
 	r.recorded(r.PageCount())
 	d.Pages = slices.Clone(r.drawing.Pages[:r.PageCount()])

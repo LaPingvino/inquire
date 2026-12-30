@@ -332,7 +332,11 @@ fails it under `--strict`, an info never does.
 - `--strict` — warnings fail too; over layout.toml's `[check] strict`.
 - `--error CODE,...` — codes that are errors; `--ignore CODE,...` —
   codes to leave out; both over the document's `[check]` table.
-- `--profile NAME` — heavier checks: `layout`, `print`, `kdp`.
+- `--profile NAME` — heavier checks: `layout`, `print`, `fogra39`,
+  `fogra47`, and the editing houses `kdp`, `ingram`, `lulu`,
+  `pt-academic`, `pt-editora` (their numbers in the houses registry;
+  a custom trim, ink over the house's limit, out-of-gamut pictures
+  and rich-black text are said).
 
 ## test
 
@@ -356,6 +360,15 @@ profile = "layout"
 fail-on = "warning"      # the least severity that fails (default: error)
 deny = ["cell_overflow"]
 allow = ["sparse_page"]
+
+# print and colour (scopeable with in = "Cover"):
+house = "ingram"         # preset: kdp, ingram, lulu, pt-academic, pt-editora
+color-space = "fogra39"  # rgb, cmyk, fogra39, fogra47
+max-ink = 240            # most total ink on a page, percent
+black-text = true        # black text on K alone, no rich black
+output-intent = "fogra39"
+images-cmyk = true
+max-gamut = 5            # percent of a picture outside the press gamut
 ```
 
 Without a file, the defaults run: no empty pages, the text inside the
