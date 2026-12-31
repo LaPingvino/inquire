@@ -6,10 +6,10 @@ import (
 	"image/color"
 	"image/png"
 	"os"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/LaPingvino/tompouce"
 )
 
 // inkImage is a white page with one black bar of "ink" on it: enough
@@ -29,64 +29,108 @@ func inkImage() image.Image {
 	return img
 }
 
-// fakeTesseract is a tesseract program that only answers --list-langs,
-// with eng and fas data.
-func fakeTesseract(t *testing.T) *Tesseract {
-	t.Helper()
-	if runtime.GOOS == "windows" {
-		t.Skip("shell script fake")
-	}
-	path := filepath.Join(t.TempDir(), "tesseract")
-	script := "#!/bin/sh\necho 'List of available languages in \"/fake\" (2):'\necho eng\necho fas\n"
-	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	return &Tesseract{Path: path}
-}
-
+// TestPreferredOCR pins the order: a discovered installed model
+// for the language first, the caller-supplied model as fallback,
+// else an honest none — never another language, never the
+// tesseract program.
 func TestPreferredOCR(t *testing.T) {
 	model := []byte("not really a model")
-	installed := func(tess *Tesseract) func() (*Tesseract, bool) {
-		return func() (*Tesseract, bool) { return tess, tess != nil }
+	discovered := func(codes map[string]string) func(string) (*tompouce.OCR, error) {
+		return func(tag string) (*tompouce.OCR, error) {
+			if code, ok := codes[tag]; ok {
+				return &tompouce.OCR{Language: tag, ModelCode: code,
+					ModelPath: "/fake/tessdata/" + code + ".traineddata"}, nil
+			}
+			return nil, tompouce.ErrModelNotFound
+		}
 	}
 	cases := []struct {
 		name     string
-		tess     *Tesseract
+		codes    map[string]string // tag -> discovered model code
 		model    []byte
 		language string
-		want     string // "tesseract", "builtin", "none"
+		want     string // discovered model code, "supplied", "none"
 	}{
-		{"installed, no language", fakeTesseract(t), model, "", "tesseract"},
-		{"installed, has the language", fakeTesseract(t), model, "fa", "tesseract"},
-		{"installed, lacks the language, model supplied", fakeTesseract(t), model, "he", "builtin"},
-		{"installed, lacks the language, no model", fakeTesseract(t), nil, "he", "tesseract"},
-		{"not installed, model supplied", nil, model, "en", "builtin"},
-		{"not installed, no model", nil, nil, "en", "none"},
+		{"discovered model for the language", map[string]string{"fa": "fas"}, model, "fa", "fas"},
+		{"discovered script fallback", map[string]string{"tet": "script/Latin"}, nil, "tet", "script/Latin"},
+		{"no language reads as English", map[string]string{"en": "eng"}, model, "", "eng"},
+		{"not discovered, model supplied", nil, model, "he", "supplied"},
+		{"not discovered, no model", nil, nil, "he", "none"},
+		{"no language, nothing anywhere", nil, nil, "", "none"},
 	}
 	for _, c := range cases {
-		ocr, ok := preferredOCR(installed(c.tess), c.model, c.language)
-		switch c.want {
-		case "none":
+		ocr, ok := preferredOCR(discovered(c.codes), c.model, c.language)
+		if c.want == "none" {
 			if ok || ocr != nil {
 				t.Errorf("%s: got %v, %v; want none", c.name, ocr, ok)
 			}
-		case "tesseract":
-			if !ok {
-				t.Errorf("%s: got none, want tesseract", c.name)
-			} else if _, is := ocr.(*Tesseract); !is {
-				t.Errorf("%s: got %T, want *Tesseract", c.name, ocr)
+			continue
+		}
+		if !ok {
+			t.Errorf("%s: got none, want %s", c.name, c.want)
+			continue
+		}
+		b, is := ocr.(*BuiltinOCR)
+		if !is {
+			t.Errorf("%s: got %T, want *BuiltinOCR", c.name, ocr)
+			continue
+		}
+		if _, is := ocr.(StructuredOCR); !is {
+			t.Errorf("%s: %T is no StructuredOCR", c.name, ocr)
+		}
+		if _, is := ocr.(ResolutionOCR); !is {
+			t.Errorf("%s: %T is no ResolutionOCR", c.name, ocr)
+		}
+		if c.want == "supplied" {
+			if b.ModelCode() != "" || b.ModelPath() != "" {
+				t.Errorf("%s: ModelCode/Path = %q/%q, want empty for a supplied model",
+					c.name, b.ModelCode(), b.ModelPath())
 			}
-		case "builtin":
-			if !ok {
-				t.Errorf("%s: got none, want builtin", c.name)
-			} else if _, is := ocr.(StructuredOCR); !is {
-				t.Errorf("%s: got %T, want a StructuredOCR (BuiltinOCR)", c.name, ocr)
+		} else if b.ModelCode() != c.want || !strings.HasSuffix(b.ModelPath(), c.want+".traineddata") {
+			t.Errorf("%s: ModelCode/Path = %q/%q, want %s", c.name, b.ModelCode(), b.ModelPath(), c.want)
+		}
+	}
+}
+
+// The real discovery path, where this machine has installed models:
+// PreferredOCR finds them by language without the tesseract
+// program, and DiscoveredLanguages lists them as tags. Skips where
+// nothing is installed (bare CI, the browser).
+func TestPreferredOCRDiscovered(t *testing.T) {
+	codes := tompouce.DiscoverModels(nil).Codes()
+	if len(codes) == 0 {
+		t.Skip("no installed traineddata models to discover")
+	}
+	langs := DiscoveredLanguages()
+	for _, code := range codes {
+		if tag := modelTag(code); tag != "" {
+			found := false
+			for _, l := range langs {
+				found = found || l == tag
+			}
+			if !found {
+				t.Errorf("DiscoveredLanguages = %v, missing %s for %s", langs, tag, code)
 			}
 		}
-		if ok {
-			if _, is := ocr.(ResolutionOCR); !is {
-				t.Errorf("%s: %T is no ResolutionOCR", c.name, ocr)
-			}
+	}
+	// English and Persian are the pair this was proven with; either
+	// may be absent elsewhere, so each is checked only if installed.
+	for tag, code := range map[string]string{"en": "eng", "fa": "fas"} {
+		installed := false
+		for _, c := range codes {
+			installed = installed || c == code
+		}
+		if !installed {
+			continue
+		}
+		ocr, ok := PreferredOCR(nil, tag)
+		if !ok {
+			t.Errorf("PreferredOCR(nil, %q): none, want discovered %s", tag, code)
+			continue
+		}
+		if b := ocr.(*BuiltinOCR); b.ModelCode() != code || b.ModelPath() == "" {
+			t.Errorf("PreferredOCR(nil, %q): ModelCode/Path = %q/%q, want %s and a path",
+				tag, b.ModelCode(), b.ModelPath(), code)
 		}
 	}
 }

@@ -9,8 +9,9 @@ import (
 )
 
 // Tesseract is the tesseract program as OCR; in the browser there is no
-// program to run, so it reads nothing (an OCR built for the browser, a
-// WebAssembly program itself, is given as an OCR of its own).
+// program to run, so it reads nothing. It is retained for consumers
+// that ask for the CLI by name; PreferredOCR never picks it, here or
+// anywhere (docs/OCR.md).
 type Tesseract struct {
 	Path     string
 	Language string

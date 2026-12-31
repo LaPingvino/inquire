@@ -29,8 +29,20 @@ releases before it are described by their tags' messages.)
   surface via `Options.Warn`, `Document.Warnings`,
   `Layout.Warnings` and bundle notes, `info` narration filtered by
   kind. hOCR stays the border for engines without structured
-  evidence. docs/OCR.md records what still has to be true before
-  the Tesseract CLI dependency can go.
+  evidence.
+- **tompouce first, Tesseract dependency removed** (tompouce
+  v0.15.0): `pdfread.PreferredOCR` now reads with the installed
+  `.traineddata` model discovered for the language
+  (`DiscoverModels`/`ForLanguage` over the standard tessdata
+  directories — the same files a tesseract install carries, read
+  without the program), else the caller-supplied model, else an
+  honest none; never another language, never the program. The
+  loaded model is named by `BuiltinOCR.ModelCode()`/`ModelPath()`
+  (a script fallback says so), and `pdfread.DiscoveredLanguages()`
+  lists installed models as tags. The `Tesseract` CLI type stays
+  as explicit opt-in for consumers that still ask for it by name;
+  nothing in InQuire picks it. docs/OCR.md records the removal
+  state and the parity evidence.
 - **Table cell spans**: a cell's colspan/rowspan is model intention
   (`Block.Spans`; `.dj` writes a covered cell `>` or `^`, `.inqs`
   `:cols`/`:rows`). HTML/EPUB, DOCX (gridSpan/vMerge), ODT

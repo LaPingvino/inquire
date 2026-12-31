@@ -69,9 +69,9 @@ type Options struct {
 	// OCR reads a scanned PDF's pages (pdfread.OCR; a StructuredOCR's
 	// evidence is used as it stands). Nil: no OCR — a conversion
 	// never silently starts OCRing image pages. A caller that wants
-	// scans read passes pdfread.PreferredOCR(model, lang) (the
-	// installed tesseract where it has the language, else tompouce
-	// with the supplied model); InQuire embeds no model
+	// scans read passes pdfread.PreferredOCR(model, lang) (tompouce
+	// with the installed model discovered for the language, else
+	// the supplied model); InQuire embeds no model
 	// (docs/OCR.md).
 	OCR pdfread.OCR
 }

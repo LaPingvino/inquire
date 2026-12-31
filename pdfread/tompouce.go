@@ -3,8 +3,11 @@ package pdfread
 import (
 	"context"
 	"image"
+	"sort"
+	"strings"
 
 	"github.com/LaPingvino/tompouce"
+	"golang.org/x/text/language"
 )
 
 // StructuredOCR is an OCR that returns structured evidence, not only
@@ -18,10 +21,11 @@ type StructuredOCR interface {
 }
 
 // BuiltinOCR is tompouce, the pure-Go OCR engine, as OCR: the
-// fallback where no tesseract program is installed (the browser
-// included — this file has no build tags). The Tesseract CLI stays
-// preferred where installed; see PreferredOCR and docs/OCR.md for
-// what still has to be true before that changes.
+// preferred engine (the browser included — this file has no build
+// tags), reading installed .traineddata models discovered on disk
+// or a model the caller supplies. The Tesseract CLI type remains
+// for consumers that ask for it by name; PreferredOCR no longer
+// picks it (docs/OCR.md).
 //
 // No model is embedded: the English tessdata_fast model alone is
 // 4.11 MB, and which languages to carry is the consuming program's
@@ -56,8 +60,20 @@ type BuiltinOCR struct {
 // .traineddata. The bytes are kept, not copied; the caller must not
 // mutate them while the reader lives.
 func NewBuiltinOCR(trainingData []byte, language string) *BuiltinOCR {
-	return &BuiltinOCR{engine: &tompouce.OCR{Language: language, TrainingData: trainingData}, Alternatives: 2}
+	return builtinFrom(&tompouce.OCR{Language: language, TrainingData: trainingData})
 }
+
+func builtinFrom(engine *tompouce.OCR) *BuiltinOCR {
+	return &BuiltinOCR{engine: engine, Alternatives: 2}
+}
+
+// ModelCode and ModelPath name the installed model a discovered
+// reader loaded ("fas", "/usr/share/tesseract-ocr/5/tessdata/
+// fas.traineddata") — which may be a fallback (a script model)
+// rather than the language's own. Both are "" for a caller-supplied
+// model.
+func (b *BuiltinOCR) ModelCode() string { return b.engine.ModelCode }
+func (b *BuiltinOCR) ModelPath() string { return b.engine.ModelPath }
 
 // HOCR is the image's text as hOCR, as the OCR interface asks.
 func (b *BuiltinOCR) HOCR(ctx context.Context, img image.Image) (string, error) {
@@ -116,31 +132,94 @@ var (
 	_ StructuredOCR = (*BuiltinOCR)(nil)
 )
 
-// PreferredOCR is the OCR to read language with: the installed
-// tesseract program where there is one that has the language's data,
-// else tompouce with the supplied model, else tesseract anyway (its
-// English default reads more than nothing), else none. language is
-// a tag ("he", "zh-Hans") or Tesseract's code ("heb"); "" names no
-// language. trainingData is the tompouce model's .traineddata for
-// language, nil for no built-in fallback: the caller decides which
-// models to carry, the library embeds none.
+// PreferredOCR is the OCR to read language with: tompouce with the
+// installed .traineddata model discovered for the language
+// (tompouce.ForLanguage over the standard tessdata directories —
+// the same files a tesseract install carries, read without the
+// program), else tompouce with the supplied model, else none.
+// language is a tag ("he", "zh-Hans") or the model's code ("heb");
+// "" names no language and reads as English, the old tesseract
+// default, stated rather than silent. trainingData is the caller's
+// own .traineddata for language (embedded, fetched and cached),
+// nil for none: the library embeds no model, and a supplied model
+// is the fallback where no installed model matches — a caller that
+// must use its own model asks NewBuiltinOCR directly. No engine is
+// ever offered in a language other than the one asked for: where
+// neither source has it, the answer is none, not English.
 //
-// The result is a ResolutionOCR either way, and a StructuredOCR when
-// it is the built-in engine.
+// The result is a ResolutionOCR and a StructuredOCR; ModelCode and
+// ModelPath on it name the installed model actually loaded, which
+// for a language without its own model may be a script fallback.
 func PreferredOCR(trainingData []byte, language string) (OCR, bool) {
-	return preferredOCR(InstalledTesseract, trainingData, language)
+	return preferredOCR(func(tag string) (*tompouce.OCR, error) {
+		return tompouce.ForLanguage(tag, nil)
+	}, trainingData, language)
 }
 
-func preferredOCR(installed func() (*Tesseract, bool), trainingData []byte, language string) (OCR, bool) {
-	t, ok := installed()
-	if ok && (language == "" || t.UseLanguage(language)) {
-		return t, true
+func preferredOCR(find func(string) (*tompouce.OCR, error), trainingData []byte, language string) (OCR, bool) {
+	tag := language
+	if tag == "" {
+		tag = "en"
 	}
+	if engine, err := find(tag); err == nil {
+		return builtinFrom(engine), true
+	}
+	// ErrModelNotFound (or an unreadable model): the supplied model
+	// is the fallback, and no model at all is an honest none.
 	if len(trainingData) > 0 {
 		return NewBuiltinOCR(trainingData, language), true
 	}
-	if ok {
-		return t, true
-	}
 	return nil, false
+}
+
+// DiscoveredLanguages are the languages with an installed
+// .traineddata model tompouce can read, as language tags ("fa",
+// "zh-Hans", "sr-Latn"), for a language picker. Data that is no
+// language to pick (osd, equ, script models, vertical and
+// historical variants) is left out. In the browser there is no
+// filesystem to discover in, and the list is empty.
+func DiscoveredLanguages() []string {
+	seen := map[string]bool{}
+	var langs []string
+	for _, code := range tompouce.DiscoverModels(nil).Codes() {
+		if tag := modelTag(code); tag != "" && !seen[tag] {
+			seen[tag] = true
+			langs = append(langs, tag)
+		}
+	}
+	sort.Strings(langs)
+	return langs
+}
+
+// modelTag is the language tag of a traineddata model's code:
+// "heb" he, "chi_sim" zh-Hans, "srp_latn" sr-Latn, "deu_latf"
+// de-Latf; "" for data that is no language to pick (osd, equ,
+// script/…, vertical and historical variants).
+func modelTag(code string) string {
+	switch code {
+	case "chi_sim":
+		return "zh-Hans"
+	case "chi_tra":
+		return "zh-Hant"
+	case "osd", "equ":
+		return ""
+	}
+	if strings.Contains(code, "/") || strings.HasSuffix(code, "_vert") || strings.HasSuffix(code, "_old") {
+		return ""
+	}
+	base, script, _ := strings.Cut(code, "_")
+	b, err := language.ParseBase(base)
+	if err != nil {
+		return ""
+	}
+	tag := b.String()
+	if script != "" {
+		s, err := language.ParseScript(script)
+		if err != nil {
+			return ""
+		}
+		tag += "-" + s.String()
+	}
+	// canonical: he, not the deprecated iw
+	return language.Make(tag).String()
 }

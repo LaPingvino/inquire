@@ -14,18 +14,20 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-
-	"golang.org/x/text/language"
 )
 
 // Tesseract is the tesseract program as OCR, for -l Language ("eng"
-// if empty).
+// if empty). It is no longer the preferred engine — PreferredOCR
+// reads the same installed models through tompouce, without the
+// program — and stays for consumers that ask for the CLI by name
+// (docs/OCR.md records the removal readiness).
 type Tesseract struct {
 	Path     string
 	Language string
 }
 
 // InstalledTesseract is the tesseract program if it is installed.
+// Explicit opt-in only: PreferredOCR does not consult it.
 func InstalledTesseract() (*Tesseract, bool) {
 	path, err := exec.LookPath("tesseract")
 	if err != nil {
@@ -39,7 +41,7 @@ func InstalledTesseract() (*Tesseract, bool) {
 // Latin in it, if its data is installed; it reports whether it is.
 func (t *Tesseract) UseLanguage(lang string) bool {
 	for _, code := range t.installed() {
-		if code == lang || tesseractTag(code) == lang {
+		if code == lang || modelTag(code) == lang {
 			t.Language = code
 			if code != "eng" {
 				t.Language += "+eng"
@@ -58,7 +60,7 @@ func (t *Tesseract) Languages() []string {
 	seen := map[string]bool{}
 	var langs []string
 	for _, code := range t.installed() {
-		if tag := tesseractTag(code); tag != "" && !seen[tag] {
+		if tag := modelTag(code); tag != "" && !seen[tag] {
 			seen[tag] = true
 			langs = append(langs, tag)
 		}
@@ -83,39 +85,6 @@ func (t *Tesseract) installed() []string {
 		codes = append(codes, l)
 	}
 	return codes
-}
-
-// tesseractTag is the language tag of Tesseract's name for a language's
-// data: "heb" he, "chi_sim" zh-Hans, "srp_latn" sr-Latn, "deu_latf"
-// de-Latf; "" for data that is no language to pick (osd, equ, script/…,
-// vertical and historical variants).
-func tesseractTag(code string) string {
-	switch code {
-	case "chi_sim":
-		return "zh-Hans"
-	case "chi_tra":
-		return "zh-Hant"
-	case "osd", "equ":
-		return ""
-	}
-	if strings.Contains(code, "/") || strings.HasSuffix(code, "_vert") || strings.HasSuffix(code, "_old") {
-		return ""
-	}
-	base, script, _ := strings.Cut(code, "_")
-	b, err := language.ParseBase(base)
-	if err != nil {
-		return ""
-	}
-	tag := b.String()
-	if script != "" {
-		s, err := language.ParseScript(script)
-		if err != nil {
-			return ""
-		}
-		tag += "-" + s.String()
-	}
-	// canonical: he, not the deprecated iw
-	return language.Make(tag).String()
 }
 
 func (t *Tesseract) HOCR(ctx context.Context, img image.Image) (string, error) {

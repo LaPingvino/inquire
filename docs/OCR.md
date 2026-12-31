@@ -4,15 +4,30 @@ Scanned pages are read through `pdfread.OCR` (hOCR out), with
 `pdfread.ResolutionOCR` for engines that can be told the scan's dpi.
 Two engines implement them:
 
-- **Tesseract CLI** (`pdfread.Tesseract`, `InstalledTesseract`): the
-  `tesseract` program, where installed. Preferred. Not available in
-  the browser build.
-- **tompouce** (`pdfread.BuiltinOCR`, pinned v0.14.0): the pure-Go
+- **tompouce** (`pdfread.BuiltinOCR`, pinned v0.15.0): the pure-Go
   engine (github.com/LaPingvino/tompouce, Apache-2.0, credited in
-  NOTICE), compiled in, browser included. The fallback where no
-  tesseract program is installed, or where it lacks the language's
-  data and a model is supplied. `pdfread.PreferredOCR(model,
-  language)` picks.
+  NOTICE), compiled in, browser included. **Preferred.**
+  `pdfread.PreferredOCR(model, language)` picks it with the
+  installed `.traineddata` model discovered for the language
+  (tompouce v0.15.0 discovery: `DiscoverModels` / `ForLanguage`
+  over `$TESSDATA_PREFIX`, `~/.local/share/tessdata`,
+  `/usr/share/tesseract-ocr/*/tessdata` and kin — the same files a
+  tesseract install carries, read without the program), else with
+  the caller-supplied model, else none. No engine is offered in a
+  language other than the one asked for; `""` reads as English,
+  the old tesseract default, stated rather than silent. Which
+  model actually loaded — the language's own, or a script fallback
+  for a language without one — is on the result as `ModelCode()` /
+  `ModelPath()`, and `pdfread.DiscoveredLanguages()` lists the
+  installed models as language tags for a picker. Discovery is
+  filesystem-only: in the browser it finds nothing and the
+  supplied model is the path.
+- **Tesseract CLI** (`pdfread.Tesseract`, `InstalledTesseract`):
+  the `tesseract` program, where installed. No longer preferred
+  and never picked by `PreferredOCR`; retained only because
+  consumers still ask for it by name (Lexington's CLI, Accolade's
+  OCR wiring at the time of writing). Not available in the
+  browser build. See "Removing the Tesseract CLI type" below.
 
 `BuiltinOCR` also implements `pdfread.StructuredOCR`
 (`ReadPage` → `*tompouce.Page`), and the reading path consumes the
@@ -89,57 +104,61 @@ InQuire embeds no trained model. The English tessdata_fast model
 alone is 4.11 MB (gzip 1.98 MB); which languages a program carries —
 embedded, fetched on first OCR and cached, read from disk — is that
 program's call, and a library default would tax every consumer,
-browser downloads included, for languages most never read. The
-caller passes the `.traineddata` bytes and language to
-`NewBuiltinOCR` / `PreferredOCR`; a nil model is never offered as an
-engine (tompouce's model-less baseline says in its warnings that it
-read nothing real). Models from tessdata_fast are Apache-2.0; whoever
-ships one carries its credit (see NOTICE).
+browser downloads included, for languages most never read. Where
+models are already installed on the machine, discovery (above)
+supplies them per language with no carrying at all; the caller's
+own `.traineddata` bytes, passed to `NewBuiltinOCR` /
+`PreferredOCR`, are the fallback where none is installed, and the
+only path in the browser. A nil model with nothing discovered is
+never offered as an engine (tompouce's model-less baseline says in
+its warnings that it read nothing real). Models from tessdata_fast
+are Apache-2.0; whoever ships one carries its credit (see NOTICE).
 
 The test suite likewise carries no model fixture:
 `TestBuiltinOCRRealModel` runs only where `INQUIRE_OCR_TRAINEDDATA`
 and `INQUIRE_OCR_PAGE` name a model and a page (proven 2026-12-28
 with tompouce's own `testdata/eng.traineddata` + `testdata/page.png`).
 
-## Before the Tesseract CLI can go
+## Removing the Tesseract CLI type
 
-Joop, 2026-12-28: replace the Tesseract dependency "when the rest is
-there". tompouce v0.14.0 (pinned) closed more of it: beam decoding
-with the model's own dictionary by default, alternatives/bias/
-lexicon applied, deskew, junk-line suppression counted in
-warnings, ar/fa RTL, the structure stage above (roles, columns,
-table cells, spot ink, per-block decoding hints), and the
-typographic evidence (Weight/Shear, ink, rise, baseline,
-x-height size, cell width) — all consumed by the reading path, so
-a scan now feeds the guesser the same kinds of evidence a text
-layer does. What remains, and what evidence closes each:
+Joop, 2026-12-28: replace the Tesseract dependency "when the rest
+is there"; 2026-12-31: remove it, installed tessdata via tompouce
+discovery. That is now the wiring: `PreferredOCR` is
+tompouce-first with discovered installed models (language-aware,
+script fallback named in `ModelCode()`), the supplied model is the
+fallback, and nothing falls back to the program or to another
+language. A consumer no longer needs a tesseract install to read
+scans in any language whose model is installed — and where no
+model is installed it gets an honest none, not English.
 
-1. **Multi-language model supply.** Tesseract reads every language
-   whose data is installed (`Tesseract.Languages`); tompouce reads
-   the one model it is handed, and nothing yet supplies models per
-   language. Closing evidence: a model-supply mechanism (fetch/cache
-   or embed-per-language) covering the languages consumers actually
-   pick, with each model's licence credited, and `PreferredOCR`
-   choosing by language from it — demonstrated on at least one
-   non-English, non-Latin-script language end to end.
-2. **Layout and evidence on real scans, scored.** The structure
-   and typographic evidence now exists and is consumed, but its
-   thresholds here are calibrated on a handful of screenplay pages
-   and synthetic fixtures. Closing evidence: a real-scan corpus —
-   skewed, speckled, multi-column, tables, headers/footers, mixed
-   sizes, bold/italic — scored against Tesseract CLI output on the
-   same pages, at parity or better on the cases InQuire's guesser
-   depends on, with the role/weight/shear thresholds checked
-   against it.
-3. **Speed.** Closing evidence: a repeatable per-page timing on
-   representative scans, within a small factor of the CLI, or a
-   stated budget consumers accept — browser included.
-4. **Confidence calibration.** tompouce's word confidence is mean
-   char peak softmax, explicitly not Tesseract's `x_wconf`
-   statistic, and its role scores are uncalibrated heuristics; the
-   suspect and role thresholds here are tuned to those scales.
-   Closing evidence: confidence-vs-correctness measured on the
-   corpus from (2).
+The `Tesseract` type itself is retained for now, explicit opt-in
+only, because known consumers still call `InstalledTesseract`
+(Lexington's CLI, Accolade's OCR wiring). Deleting it is a
+one-commit change once those call sites move to `PreferredOCR` /
+`DiscoveredLanguages`; nothing in InQuire depends on it. That is
+the remaining removal step, and it is a consumer migration, not an
+engine gap.
 
-Until then: CLI preferred where installed, tompouce the fallback,
-and no consumer should drop its tesseract install on InQuire's say-so.
+Parity evidence so far: through `PreferredOCR` with discovered
+models on this machine (eng/fas/osd installed), 2026-12-31, the
+screenplay fixture page read word-identical to the CLI — scene
+numbers kept where the CLI dropped them — at mean line confidence
+0.991, and the Persian fixture line read correctly (سلام دنیا)
+where the CLI garbled it; a language with no installed model
+returned none. First read including model load: 4.7s English
+against the CLI's 1.8s, 0.38s Persian against 0.58s. On the dirty
+Alien (1979) scan, tompouce's
+structured read measured mean word confidence 0.938 (2026-12-29,
+the benchmark Accolade's OCR was iterated against; the clean
+Aliens scan read basically perfectly). The structure and
+typographic evidence is consumed by the reading path, so a scan
+feeds the guesser the same kinds of evidence a text layer does.
+Still open, and now quality questions rather than dependency
+blockers: a scored real-scan corpus (skewed, speckled,
+multi-column, tables, headers/footers, mixed sizes, bold/italic)
+against the CLI on the same pages, with the role/weight/shear
+thresholds checked against it; repeatable per-page timing,
+browser included; confidence-vs-correctness calibration (word
+confidence is mean char peak softmax, not Tesseract's `x_wconf`;
+role scores are uncalibrated heuristics, and the suspect and role
+thresholds here are tuned to those scales).
