@@ -39,10 +39,11 @@ releases before it are described by their tags' messages.)
   honest none; never another language, never the program. The
   loaded model is named by `BuiltinOCR.ModelCode()`/`ModelPath()`
   (a script fallback says so), and `pdfread.DiscoveredLanguages()`
-  lists installed models as tags. The `Tesseract` CLI type stays
-  as explicit opt-in for consumers that still ask for it by name;
-  nothing in InQuire picks it. docs/OCR.md records the removal
-  state and the parity evidence.
+  lists installed models as tags. The `pdfread.Tesseract` CLI type
+  and `InstalledTesseract` are deleted (tompouce pinned v0.16.0):
+  a consumer that asked for the program by name now asks
+  `PreferredOCR` / `DiscoveredLanguages`. docs/OCR.md records the
+  removal state and the parity evidence.
 - **Table cell spans**: a cell's colspan/rowspan is model intention
   (`Block.Spans`; `.dj` writes a covered cell `>` or `^`, `.inqs`
   `:cols`/`:rows`). HTML/EPUB, DOCX (gridSpan/vMerge), ODT

@@ -1,8 +1,8 @@
 // Package pdfread reads the text of a PDF as it is printed: each page's
 // lines, top to bottom, each a row of runs (text printed in one go) with
 // where they stand, their size, weight, slant and ink; a scanned page read
-// with OCR (an OCR is given: Tesseract, or any program that writes
-// hOCR); right-to-left pages mirrored so they read as written; small
+// with OCR (an OCR is given: the built-in tompouce, or any engine
+// that writes hOCR); right-to-left pages mirrored so they read as written; small
 // capitals read back in their case; a scan's poor text layer told apart
 // (TextQuality). On these lines it guesses a document's structure
 // (ReadProse; the formats registry's "pdf" reader).

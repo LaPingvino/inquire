@@ -23,9 +23,7 @@ type StructuredOCR interface {
 // BuiltinOCR is tompouce, the pure-Go OCR engine, as OCR: the
 // preferred engine (the browser included — this file has no build
 // tags), reading installed .traineddata models discovered on disk
-// or a model the caller supplies. The Tesseract CLI type remains
-// for consumers that ask for it by name; PreferredOCR no longer
-// picks it (docs/OCR.md).
+// or a model the caller supplies (docs/OCR.md).
 //
 // No model is embedded: the English tessdata_fast model alone is
 // 4.11 MB, and which languages to carry is the consuming program's

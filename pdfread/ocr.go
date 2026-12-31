@@ -17,7 +17,7 @@ type OCR interface {
 }
 
 // ResolutionOCR is an OCR that can be told a scan's resolution, in pixels
-// per inch. Tesseract guesses it otherwise, from the letters, and a guess
+// per inch. An engine guesses it otherwise, from the letters, and a guess
 // too high takes small words for specks: a scene number alone in the
 // margin is lost.
 type ResolutionOCR interface {
