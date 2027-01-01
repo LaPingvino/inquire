@@ -387,6 +387,7 @@ type pendingText struct {
 	body      bytes.Buffer // the TJ array being built, "[" first
 	segStart  int          // where the current line's segment begins in body
 	segClean  bool         // the segment is one string, no adjustments: Tj, not TJ
+	segStrs   int          // strings in the segment: a second one is TJ's array, not Tj
 	leading   float64      // the line spacing T* moves by, once a line sets it
 	inStr     bool         // a glyph string is open in body
 	rise      float64      // the rise as body last set it
@@ -485,6 +486,18 @@ func (r *pendingText) newSeg() {
 	r.body.WriteString("\n[")
 	r.segStart = r.body.Len() - 1
 	r.segClean = true
+	r.segStrs = 0
+}
+
+// openStr counts a string beginning in the segment: the second
+// string makes it an array's (TJ), however clean the joins were —
+// several strings before one Tj is no operator a reader can parse
+// (adjacent ShowStd letters, a small-caps word a letter at a time).
+func (r *pendingText) openStr() {
+	r.segStrs++
+	if r.segStrs > 1 {
+		r.segClean = false
+	}
 }
 
 // line moves the pending run to a new baseline x, y inside the same
@@ -609,6 +622,7 @@ func (p *Page) ShowGlyphs(f *Font, size, x, y float64, glyphs []Glyph, o TextOpt
 		}
 		adjust(-g.XOff)
 		if !r.inStr {
+			r.openStr()
 			b.WriteByte('(')
 			r.inStr = true
 		}
@@ -643,6 +657,7 @@ func (p *Page) ShowStd(f *StdFont, size, x, y float64, s string, o TextOptions) 
 		p.FlushText()
 		r = p.startText(res, nil, f, size, x, y, o)
 	}
+	r.openStr()
 	r.body.WriteString(literal(s))
 	for i := 0; i < len(s); i++ {
 		adv := float64(f.widths[s[i]])/1000*r.sizeEff + r.tc

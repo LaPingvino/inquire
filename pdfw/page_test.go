@@ -143,3 +143,25 @@ func TestShowStdMergesWords(t *testing.T) {
 		t.Errorf("second word placed at %v, want 140.25 (adjustment %v):\n%s", placed, adj, c)
 	}
 }
+
+// Adjacent ShowStd calls with no gap to adjust (a word processor's
+// small caps, a letter at a time) merge into a valid operator: one
+// string with Tj, or an array with TJ — never several strings
+// before one Tj, which no reader can parse.
+func TestShowStdAdjacentLetters(t *testing.T) {
+	d := New()
+	p := d.AddPage(595, 842)
+	f := d.StdFont("Courier")
+	x := 72.0
+	for _, s := range []string{"I", "Z", "I", "M", "A"} {
+		p.ShowStd(f, 12, x, 100, s, TextOptions{})
+		x += 7.2 // Courier's advance at 12pt
+	}
+	c := string(p.Content())
+	if strings.Contains(c, ")(") && strings.Contains(c, ") Tj") {
+		t.Errorf("several strings before one Tj:\n%s", c)
+	}
+	if !strings.Contains(c, "(IZIMA) Tj") && !strings.Contains(c, "[(I)(Z)(I)(M)(A)] TJ") {
+		t.Errorf("adjacent letters not shown whole:\n%s", c)
+	}
+}
