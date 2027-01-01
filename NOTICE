@@ -37,6 +37,14 @@ tompouce's own NOTICE credits, carried here as its licence asks:
    tompouce's Mongolian glyph templates are derived from shaped
    renderings of it.
 
+JPEG 2000 decoder (internal/jpeg2000)
+
+The decode side of github.com/smartcard-go/jpeg2000 v0.1.0, vendored
+under its MIT License; see internal/jpeg2000/NOTICE and
+internal/jpeg2000/LICENSE. The JBIG2 decoder (internal/jbig2) is a
+port of pdf.js under the Apache License 2.0; see
+internal/jbig2/NOTICE.
+
 Braille table data (braille/tables.go, braille/tenji.go)
 
 The letter, digraph and indicator assignments in the grade-1

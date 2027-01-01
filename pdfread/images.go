@@ -10,24 +10,46 @@ import (
 	"golang.org/x/image/ccitt"
 
 	"github.com/LaPingvino/inquire/internal/jbig2"
+	"github.com/LaPingvino/inquire/internal/jpeg2000"
 
 	"github.com/LaPingvino/inquire/pdfparse"
 )
 
 // PageImage is the largest image on a page: the scan of a scanned page.
 func PageImage(p pdfparse.Page) (image.Image, error) {
-	x := scanOf(p)
+	x, mask := scanOf(p)
 	if x.IsNull() {
 		return nil, fmt.Errorf("no text and no image on the page")
 	}
-	return DecodeImage(x)
+	img, err := DecodeImage(x)
+	if err != nil || !mask {
+		return img, err
+	}
+	// A mask is alpha, not a picture: 0 is transparent (the paper)
+	// and 1 opaque (the ink), through its Decode array either way,
+	// so rendering it as a picture gives white ink on black paper.
+	// Turn it round: ink black, paper white, as OCR expects.
+	return inverted(img), nil
+}
+
+// inverted is img with its luminance turned round.
+func inverted(img image.Image) image.Image {
+	b := img.Bounds()
+	gray := image.NewGray(b)
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			g := color.GrayModel.Convert(img.At(x, y)).(color.Gray)
+			gray.SetGray(x, y, color.Gray{Y: 255 - g.Y})
+		}
+	}
+	return gray
 }
 
 // scanOf is the image on a page OCR reads: the largest; for a scan in
 // layers (the Internet Archive's: a JPEG 2000 foreground, coloured,
-// shown through a 1-bit mask), the mask, which is the ink. Null if the
-// page has no image.
-func scanOf(p pdfparse.Page) pdfparse.Value {
+// shown through a 1-bit mask), the mask, which is the ink, and then
+// mask is true. Null if the page has no image.
+func scanOf(p pdfparse.Page) (pdfparse.Value, bool) {
 	xobjects := p.V.Key("Resources").Key("XObject")
 	var best pdfparse.Value
 	area := int64(0)
@@ -42,10 +64,10 @@ func scanOf(p pdfparse.Page) pdfparse.Value {
 	}
 	if filterOf(best) == "JPXDecode" {
 		if m := best.Key("SMask"); m.Kind() == pdfparse.Stream && m.Key("BitsPerComponent").Int64() == 1 && readable(m) {
-			return m
+			return m, true
 		}
 	}
-	return best
+	return best, false
 }
 
 // filterOf is the name of an image's own filter (the last one).
@@ -59,10 +81,11 @@ func filterOf(x pdfparse.Value) string {
 	return filter.Name()
 }
 
-// readable says if decodeImage can decode an image (JPEG 2000 it cannot).
-func readable(x pdfparse.Value) bool { return !x.IsNull() && filterOf(x) != "JPXDecode" }
+// readable says if DecodeImage can decode an image.
+func readable(x pdfparse.Value) bool { return !x.IsNull() }
 
-// DecodeImage decodes a PDF image: JPEG, fax (CCITT) or plain pixels.
+// DecodeImage decodes a PDF image: JPEG, JPEG 2000, fax (CCITT), JBIG2
+// or plain pixels.
 func DecodeImage(x pdfparse.Value) (img image.Image, err error) {
 	defer func() {
 		if p := recover(); p != nil {
@@ -121,14 +144,30 @@ func DecodeImage(x pdfparse.Value) (img image.Image, err error) {
 		}
 		return gray, nil
 	case "JPXDecode":
-		return nil, fmt.Errorf("the scan is in %s, which cannot be read yet", filter.Name())
+		// The stream is a JPEG 2000 codestream (sometimes a whole JP2
+		// file). Its colour is the codestream's own. One case it
+		// cannot know: a PDF ColorSpace of DeviceCMYK over four
+		// components, where the decoder takes the fourth component
+		// for opacity — colours come out wrong, luminance roughly
+		// right, which is what OCR reads.
+		img, jerr := jpeg2000.Decode(x.RawReader())
+		if jerr != nil {
+			return nil, fmt.Errorf("the JPEG 2000 scan: %w", jerr)
+		}
+		return img, nil
 	}
 	// plain pixels, perhaps Flate-compressed
 	data, err := io.ReadAll(x.Reader())
 	if err != nil {
 		return nil, err
 	}
-	return rawImage(data, w, h, int(x.Key("BitsPerComponent").Int64()), components(x.Key("ColorSpace")))
+	bits := int(x.Key("BitsPerComponent").Int64())
+	img, err = rawImage(data, w, h, bits, components(x.Key("ColorSpace")))
+	if err == nil && bits == 1 && paperIsZero(x) {
+		// as with JBIG2 above: the PDF turns its samples round
+		img = inverted(img)
+	}
+	return img, err
 }
 
 func components(cs pdfparse.Value) int {
