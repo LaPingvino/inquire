@@ -256,7 +256,7 @@ func CountGarbled(layers []PageText) (garbled int) {
 // page's shape, at 100 dots an inch or more (not a logo on a title
 // page), that can be decoded.
 func IsScan(p pdfparse.Page) bool {
-	x := scanOf(p)
+	x, _ := scanOf(p)
 	if !readable(x) {
 		return false
 	}
