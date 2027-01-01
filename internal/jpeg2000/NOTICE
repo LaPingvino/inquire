@@ -1,0 +1,9 @@
+Package github.com/LaPingvino/inquire/internal/jpeg2000 is the decode
+side of github.com/smartcard-go/jpeg2000 v0.1.0, vendored 2026-12-31:
+
+  codestream.go, decode.go, dwt.go, jpeg2000.go, mq.go, tier1.go,
+  tier2.go        Copyright (c) 2026 The smartcard-go Authors
+
+These files are licensed under the MIT License; the full text is in
+LICENSE in this directory. The encoder (encode.go) and the upstream
+tests were not taken; doc.go is InQuire's. No other changes.

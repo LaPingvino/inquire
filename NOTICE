@@ -51,3 +51,7 @@ as also encoded in liblouis's ja-kantenji table's kana rules.
 When the table generator lands (docs/BRAILLE.md), its generated
 files will carry the liblouis notices of the tables they were
 generated from, in place of this summary.
+
+The JPEG 2000 decoder (internal/jpeg2000) is the decode side of
+github.com/smartcard-go/jpeg2000 v0.1.0, vendored under its MIT
+License; see internal/jpeg2000/NOTICE and internal/jpeg2000/LICENSE.

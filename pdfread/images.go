@@ -10,6 +10,7 @@ import (
 	"golang.org/x/image/ccitt"
 
 	"github.com/LaPingvino/inquire/internal/jbig2"
+	"github.com/LaPingvino/inquire/internal/jpeg2000"
 
 	"github.com/LaPingvino/inquire/pdfparse"
 )
@@ -59,10 +60,11 @@ func filterOf(x pdfparse.Value) string {
 	return filter.Name()
 }
 
-// readable says if decodeImage can decode an image (JPEG 2000 it cannot).
-func readable(x pdfparse.Value) bool { return !x.IsNull() && filterOf(x) != "JPXDecode" }
+// readable says if DecodeImage can decode an image.
+func readable(x pdfparse.Value) bool { return !x.IsNull() }
 
-// DecodeImage decodes a PDF image: JPEG, fax (CCITT) or plain pixels.
+// DecodeImage decodes a PDF image: JPEG, JPEG 2000, fax (CCITT), JBIG2
+// or plain pixels.
 func DecodeImage(x pdfparse.Value) (img image.Image, err error) {
 	defer func() {
 		if p := recover(); p != nil {
@@ -121,7 +123,17 @@ func DecodeImage(x pdfparse.Value) (img image.Image, err error) {
 		}
 		return gray, nil
 	case "JPXDecode":
-		return nil, fmt.Errorf("the scan is in %s, which cannot be read yet", filter.Name())
+		// The stream is a JPEG 2000 codestream (sometimes a whole JP2
+		// file). Its colour is the codestream's own. One case it
+		// cannot know: a PDF ColorSpace of DeviceCMYK over four
+		// components, where the decoder takes the fourth component
+		// for opacity — colours come out wrong, luminance roughly
+		// right, which is what OCR reads.
+		img, jerr := jpeg2000.Decode(x.RawReader())
+		if jerr != nil {
+			return nil, fmt.Errorf("the JPEG 2000 scan: %w", jerr)
+		}
+		return img, nil
 	}
 	// plain pixels, perhaps Flate-compressed
 	data, err := io.ReadAll(x.Reader())

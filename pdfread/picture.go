@@ -14,7 +14,7 @@ import (
 // pictureFile is an image XObject as a picture file: a JPEG as it is
 // stored (its own file), else its pixels decoded (grey, RGB or CMYK, 1 to
 // 8 bits, a palette; its soft mask as alpha) as a PNG; nil when it
-// cannot be read (JPEG 2000, an unknown colour space).
+// cannot be read (an unknown colour space).
 func pictureFile(x pdfparse.Value) (data []byte, ext string) {
 	defer func() {
 		if p := recover(); p != nil {
@@ -49,10 +49,8 @@ func pictureFile(x pdfparse.Value) (data []byte, ext string) {
 //nolint:gocyclo // a case a colour space and depth
 func colourImage(x pdfparse.Value) (image.Image, error) {
 	switch filterOf(x) {
-	case "DCTDecode", "CCITTFaxDecode", "JBIG2Decode":
+	case "DCTDecode", "CCITTFaxDecode", "JBIG2Decode", "JPXDecode":
 		return DecodeImage(x)
-	case "JPXDecode":
-		return nil, fmt.Errorf("JPEG 2000 is not read")
 	}
 	w, h := int(x.Key("Width").Int64()), int(x.Key("Height").Int64())
 	bits := int(x.Key("BitsPerComponent").Int64())
