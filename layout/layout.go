@@ -37,6 +37,13 @@ type Frame struct {
 	// middle, bottom) align it in the column or page instead of x and y
 	Anchor string `toml:"anchor,omitempty"`
 	Page   int    `toml:"page,omitempty"`
+	// AnchorTo is the id of the block whose page a page frame stands
+	// on, instead of a page number: the frame follows the block when
+	// the document reflows (editorial furniture on its section's
+	// page, however pagination shifts). It implies AnchorPage; Page
+	// is then only where it stands until the block's page is known
+	// (and when no block has the id: check says unknown_anchor)
+	AnchorTo string `toml:"anchor-to,omitempty"`
 	// Pages, for a page's frame: "all" puts it on every page, "after" on
 	// every page after Page
 	Pages string `toml:"pages,omitempty"`
@@ -246,9 +253,13 @@ const (
 type Part struct {
 	// Master is the master page its first page uses (an opener): the
 	// part starts on a new page on it, whatever Start says, and the
-	// pages after it go back to the sequence until the next binding
-	// (a part's master, or a block's {master=NAME})
+	// pages after it go back to the sequence (or MasterRest) until
+	// the next binding (a part's master, or a block's {master=NAME})
 	Master string `toml:"master,omitempty"`
+	// MasterRest is the master its pages after the first use, until
+	// the next binding (a part's, a block's {master=NAME}, or an
+	// unbound top heading): "" is the sequence, as before
+	MasterRest string `toml:"master-rest,omitempty"`
 	// Start is where it starts: "page" (a new page), "right" (the next
 	// right-hand page, a blank one before it if need be), "left", or
 	// "continue" (where the text has got to; the default)

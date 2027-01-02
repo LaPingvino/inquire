@@ -216,11 +216,20 @@ func (r *renderer) framed(b *model.Block) ([]*typeset.Block, bool) {
 	if !ok {
 		return nil, false
 	}
-	if lf.Anchor == layout.AnchorPage {
+	if lf.Anchor == layout.AnchorPage || lf.AnchorTo != "" {
 		if r.pageFloats == nil {
 			r.pageFloats = map[int][]*typeset.Float{}
 		}
 		n := max(lf.Page, 1)
+		if lf.AnchorTo != "" {
+			// on the page its block starts on, wherever reflow put
+			// it (settled over layings out, as a page reference is);
+			// until that is known, its page number stands
+			r.needAnchor = true
+			if at := r.o.anchorPages[lf.AnchorTo]; at > 0 {
+				n = at
+			}
+		}
 		r.noteFields(f, b)
 		switch lf.Pages {
 		case "all":

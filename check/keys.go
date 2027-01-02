@@ -69,6 +69,7 @@ func LayerKeys(b *bundle.Bundle) []Problem {
 	ps = append(ps, frontTables(b)...)
 	ps = append(ps, unknownMasters(b)...)
 	ps = append(ps, unknownFrames(b)...)
+	ps = append(ps, unknownAnchors(b)...)
 	if b.Doc != nil {
 		model.Walk(b.Doc.Blocks, func(bl, _ *model.Block) bool {
 			if name := bl.Attr.Get("part"); name != "" && (b.Layout == nil || b.Layout.Parts[name] == nil) {
@@ -111,6 +112,7 @@ func unknownMasters(b *bundle.Bundle) []Problem {
 	for _, name := range slices.Sorted(maps.Keys(b.Layout.Parts)) {
 		if p := b.Layout.Parts[name]; p != nil {
 			say("[parts."+name+"] master", p.Master, "the part's first page uses the sequence's master")
+			say("[parts."+name+"] master-rest", p.MasterRest, "the part's later pages use the sequence's master")
 		}
 	}
 	if b.Doc != nil && (!b.Meta.Slides() || len(b.Layout.Masters) > 0) {
@@ -124,8 +126,39 @@ func unknownMasters(b *bundle.Bundle) []Problem {
 				}
 				say("{master="+name+"}", name, instead)
 			}
+			if name := bl.Attr.Get("master-rest"); name != "" && !seen["rest:"+name] {
+				seen["rest:"+name] = true
+				say("{master-rest="+name+"}", name, "the later pages use the sequence's master instead")
+			}
 			return true
 		})
+	}
+	return ps
+}
+
+// unknownAnchors are the page frames whose anchor-to names no block
+// id in the document: the frame stands on its page number instead of
+// following a block, so it is said (furniture silently on the wrong
+// page is the misalignment anchor-to exists to prevent).
+func unknownAnchors(b *bundle.Bundle) []Problem {
+	if b.Layout == nil || b.Doc == nil {
+		return nil
+	}
+	ids := map[string]bool{}
+	model.Walk(b.Doc.Blocks, func(bl, _ *model.Block) bool {
+		if id := bl.ID(); id != "" {
+			ids[id] = true
+		}
+		return true
+	})
+	var ps []Problem
+	for _, f := range b.Layout.AnchoredFrames {
+		if f.AnchorTo != "" && !ids[f.AnchorTo] {
+			where := "frame " + f.Name + " anchor-to"
+			ps = append(ps, Problem{Severity: Warning, Code: CodeUnknownAnchor, Address: where,
+				Message: where + ": no block has id " + fmt.Sprintf("%q", f.AnchorTo) +
+					": the frame stands on its page number instead of following a block"})
+		}
 	}
 	return ps
 }

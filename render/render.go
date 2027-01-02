@@ -83,6 +83,9 @@ type Options struct {
 	// printed, by id (a {{pageref:id}} field's numbers; nil: none
 	// known yet)
 	refPages map[string]string
+	// anchorPages are the pages blocks with an id were laid out on,
+	// by id, for page frames anchored to a block (anchor-to)
+	anchorPages map[string]int
 	// diagrams keeps the diagrams drawn, across layings out
 	diagrams *diagram.Cache
 }
@@ -141,6 +144,7 @@ type Result struct {
 	NotesPlaced bool
 	run         *running
 	toc         map[string]string // the headings' pages, as printed, by id
+	anchorAt    map[string]int    // first page of each block id (anchor-to settling)
 	fits        map[int]fit       // the writing lines fitted to their line, by place (writingline.go)
 	// Diagrams are the diagram blocks as drawn, in the document's order
 	// (InqWire's results: problems, assertions, the fit; diagrams.go)
@@ -309,7 +313,7 @@ func PDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
 		doc := r.document()
 		// a page's frame shows {{pages}}, a table of contents the headings'
 		// pages, a page reference its block's: laid out until they settle
-		if (r.needPages || r.needFirst || r.hasTOC || r.hasRefs) && o.pages == 0 {
+		if (r.needPages || r.needFirst || r.hasTOC || r.hasRefs || r.needAnchor) && o.pages == 0 {
 			res, err = settled(b, w, o, r.hasTOC)
 		} else {
 			res, err = r.once(doc, w)
@@ -461,6 +465,15 @@ func (r *renderer) once(doc *typeset.Doc, w io.Writer) (*Result, error) {
 		res.Diagrams = r.diagrams()
 	}
 	res.Boxes = placed.rounded()
+	res.anchorAt = map[string]int{}
+	for _, bx := range res.Boxes {
+		if strings.Contains(bx.ID, "/") {
+			continue
+		}
+		if _, ok := res.anchorAt[bx.ID]; !ok {
+			res.anchorAt[bx.ID] = bx.Page
+		}
+	}
 	res.Refs = r.refs
 	// the page of each block with an id, as printed (a page
 	// reference's number): the block's first box; a cell's or margin
@@ -601,7 +614,10 @@ type renderer struct {
 	// (the section on its page, a part's numbers); run is what this one
 	// finds (running.go); section and subsection the headings a fixed
 	// frame shows
-	needFirst           bool
+	needFirst bool
+	// needAnchor: a page frame is anchored to a block (anchor-to),
+	// whose page only a laying out knows
+	needAnchor          bool
 	run                 *running
 	section, subsection string
 	// heldPages are the pages frames of their own are anchored to (not
@@ -669,7 +685,7 @@ func (r *renderer) document() *typeset.Doc {
 	r.collectFrames(b.Doc.Blocks)
 	w, h := PageSize(b)
 	doc := &typeset.Doc{Title: b.Meta.Title, Lang: b.Meta.Lang, Blocks: r.topBlocks(b.Doc.Blocks), Created: r.o.Created}
-	lay := &typeset.Layout{W: w, H: h}
+	lay := &typeset.Layout{W: w, H: h, FramesAhead: true}
 	if r.o.pages > 0 {
 		lay.Pages = r.o.pages // known from a laying out before: Over shows the count
 	}
@@ -1166,32 +1182,44 @@ func (r *renderer) block(b *model.Block, def string) []*typeset.Block {
 // bindMaster binds a block to a master page: its own {master=NAME},
 // else its part's master ([parts.NAME] master in layout.toml). The
 // block starts a page on that master (typeset.Look.Master); the
-// pages after it fall back to the sequence. A div's binding is its
-// first block's, and a first block's own binding wins over its
-// container's. A master layout.toml has not got is not bound: the
+// pages after it use {master-rest=NAME} (or the part's master-rest)
+// when one is bound, else fall back to the sequence, until the next
+// binding or an unbound top heading (a new section: ClearMasterRest).
+// A div's binding is its first block's, and a first block's own
+// binding wins over its container's, each of master and master-rest
+// on its own. A master layout.toml has not got is not bound: the
 // sequence's page is used, and check says it (unknown_master, in
 // LayerKeys, as render's own warnings include).
 func (r *renderer) bindMaster(b *model.Block, pbs []*typeset.Block) {
 	if len(pbs) == 0 || r.listStyle != "" { // a slide's master is the slide's (slides.go)
 		return
 	}
-	name := b.Attr.Get("master")
-	if name == "" {
-		if part := b.Attr.Get("part"); part != "" && r.b.Layout.Parts[part] != nil {
+	name, rest := b.Attr.Get("master"), b.Attr.Get("master-rest")
+	if part := b.Attr.Get("part"); part != "" && r.b.Layout.Parts[part] != nil {
+		if name == "" {
 			name = r.b.Layout.Parts[part].Master
 		}
-	}
-	if name == "" || pbs[0].Look != nil && pbs[0].Look.Master != "" {
-		return
-	}
-	if _, ok := r.b.Layout.Masters[name]; !ok {
-		return
+		if rest == "" {
+			rest = r.b.Layout.Parts[part].MasterRest
+		}
 	}
 	lk := typeset.Look{}
 	if pbs[0].Look != nil {
 		lk = *pbs[0].Look
 	}
-	lk.Master = name
+	if name == "" && rest == "" {
+		if b.Kind == model.Heading && b.Level == 1 && lk.Master == "" && lk.MasterRest == "" {
+			lk.ClearMasterRest = true
+			pbs[0].Look = &lk
+		}
+		return
+	}
+	if _, ok := r.b.Layout.Masters[name]; name != "" && ok && lk.Master == "" {
+		lk.Master = name
+	}
+	if _, ok := r.b.Layout.Masters[rest]; rest != "" && ok && lk.MasterRest == "" {
+		lk.MasterRest = rest
+	}
 	pbs[0].Look = &lk
 }
 
