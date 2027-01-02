@@ -218,6 +218,72 @@ func TestFrameOverflowAndGrow(t *testing.T) {
 	}
 }
 
+// Furniture before the heading on a right-half opener: kicker,
+// heading and byline sit in a top frame wider than a column, on the
+// page's right, over two columns. When the standfirst spills past
+// the top frame, the spilled lines are rebroken for the column they
+// land in — the pre-branch magazine build overprinted the columns
+// here and had to mirror the editorial to the left half.
+func TestFrameOverflowFurnitureBeforeHeadingRightHalf(t *testing.T) {
+	src := `+++
+[layout.page]
+paper = "a4"
+page-numbers = false
+[layout.master.Opener]
+frames = [
+  { name = "top", x = "200pt", y = "40pt", w = "355pt", h = "250pt", flow = "main" },
+  { name = "col1", x = "40pt", y = "310pt", w = "250pt", h = "480pt", flow = "main" },
+  { name = "col2", x = "305pt", y = "310pt", w = "250pt", h = "480pt", flow = "main" },
+  { name = "foot", x = "40pt", y = "800pt", w = "515pt", h = "14pt", text = "OPENER" },
+]
+[[layout.sequence]]
+master = "Opener"
++++
+KICKER · THE DEPARTMENT
+
+# The Feature Heading
+
+Byline Writer Name
+
+` + fillerWords("Standfirst", 400) + "{frame-break=true}\n" + fillerWords("Columns", 60)
+	_, res := renderDoc(t, src)
+
+	said := false
+	for _, w := range res.Warnings {
+		if w.Code == "frame_overflow" && strings.Contains(w.Message, `"top"`) {
+			said = true
+		}
+	}
+	if !said {
+		t.Errorf("no frame_overflow naming the top frame: %v", res.Warnings)
+	}
+	// the furniture and heading stay on the right, in the top frame
+	for _, word := range []string{"KICKER", "Feature", "Byline"} {
+		tx := find(texts(res.Drawing.Pages[0]), word)
+		if tx == nil {
+			t.Fatalf("%s missing from page 1", word)
+		}
+		if tx.X < 200 || tx.Y >= 310 {
+			t.Errorf("%s at %.0f,%.0f, want the right-half top frame", word, tx.X, tx.Y)
+		}
+	}
+	// no text in the column band overprints its neighbour column:
+	// every run there lies inside col1 (40–290) or col2 (305–555)
+	for _, tx := range texts(res.Drawing.Pages[0]) {
+		if tx.Y < 310 || tx.Y >= 790 {
+			continue
+		}
+		if tx.X < 305 && tx.X+tx.Width > 291 {
+			t.Errorf("spilled text overprints the second column: %q at %.0f,%.0f w %.0f", tx.Text, tx.X, tx.Y, tx.Width)
+			break
+		}
+		if tx.X >= 305 && tx.X+tx.Width > 556 {
+			t.Errorf("spilled text runs past the second column: %q at %.0f,%.0f w %.0f", tx.Text, tx.X, tx.Y, tx.Width)
+			break
+		}
+	}
+}
+
 // Content taller than its frame is set past the frame's foot, over
 // what follows: said as frame_overflow too.
 func TestFrameOverflowPastFoot(t *testing.T) {
