@@ -487,10 +487,13 @@ type pdfWriter struct {
 	// overflowTold are the frame overflows already told, by page,
 	// frame and kind
 	pageMaster, pendingMaster string
-	furniturePending, blank   bool
-	frameBreaks               int
-	frameUsed                 []float64
-	overflowTold              map[[3]int]bool
+	// restMaster is the master governing continuation pages
+	// (Look.MasterRest), "" for the layout's own choice
+	restMaster              string
+	furniturePending, blank bool
+	frameBreaks             int
+	frameUsed               []float64
+	overflowTold            map[[3]int]bool
 	// pageFresh: nothing of the flowing text is on the page yet; fixed:
 	// laying out placed blocks, which never go on to another frame
 	pageFresh, fixed bool

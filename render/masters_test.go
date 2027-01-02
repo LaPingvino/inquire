@@ -513,3 +513,155 @@ Body alpha bravo charlie delta echo foxtrot golf hotel india juliet.
 		t.Errorf("picture centre pixel %+v, want the art's blue", c)
 	}
 }
+
+// A long paragraph begun in an opener's wide head frame and splitting
+// onto a two-column continuation page breaks its later lines for the
+// column they land in: broken for the head frame, they overprint both
+// columns at the column tops (the magazine v9 split-paragraph bug).
+func TestSplitParagraphOntoNarrowerContinuation(t *testing.T) {
+	src := `+++
+[layout.page]
+paper = "a4"
+margins = "0pt"
+page-numbers = false
+[layout.master.Opener]
+frames = [
+  { name = "top", x = "28pt", y = "46pt", w = "539pt", h = "250pt", flow = "main", grow = true },
+  { name = "left", x = "28pt", y = "312pt", w = "262pt", h = "460pt", flow = "main" },
+  { name = "right", x = "305pt", y = "312pt", w = "262pt", h = "460pt", flow = "main" },
+]
+[layout.master.Two]
+frames = [
+  { name = "left", x = "28pt", y = "64pt", w = "262pt", h = "726pt", flow = "main" },
+  { name = "right", x = "305pt", y = "64pt", w = "262pt", h = "726pt", flow = "main" },
+]
+[[layout.sequence]]
+master = "Two"
+pages = 99
+[styles.paragraph.Normal]
+size = "9.8pt"
+leading = 1.34
+space-after = "6pt"
+widows = 2
+orphans = 2
++++
+
+# Feature {#feat master=Opener}
+
+`
+	words := strings.Fields("alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango uniform victor whiskey xray yankee zulu")
+	for _, n := range []int{161, 106, 229, 282, 73, 46, 280, 172, 159, 138, 280, 283, 243, 117, 158, 117, 239, 47, 72, 121, 61, 194, 55, 177} {
+		var ws []string
+		for i := 0; i < n; i++ {
+			ws = append(ws, words[i%len(words)])
+		}
+		src += strings.Join(ws, " ") + ".\n\n"
+	}
+	_, res := renderDoc(t, src)
+	if len(res.Drawing.Pages) < 3 {
+		t.Fatalf("%d pages, want the feature to run past its opener", len(res.Drawing.Pages))
+	}
+	for pi, page := range res.Drawing.Pages[1:] {
+		for _, tx := range texts(page) {
+			if tx.X < 290 && tx.X+tx.Width > 300 {
+				t.Errorf("page %d: text crosses the gutter: %q at %.0f,%.0f w %.0f", pi+2, tx.Text, tx.X, tx.Y, tx.Width)
+			}
+		}
+	}
+}
+
+// {master-rest=NAME} governs a section's continuation pages instead
+// of the sequence; an unbound top heading ends it. Without it, the
+// sequence governs continuations as before.
+func TestMasterRestGovernsContinuations(t *testing.T) {
+	src := `+++
+[layout.page]
+paper = "a4"
+margins = "0pt"
+page-numbers = false
+[layout.master.Opener]
+frames = [ { name = "body", x = "28pt", y = "46pt", w = "539pt", h = "744pt", flow = "main" } ]
+[layout.master.Wide]
+frames = [ { name = "body", x = "28pt", y = "46pt", w = "539pt", h = "744pt", flow = "main" } ]
+[layout.master.Two]
+frames = [
+  { name = "left", x = "28pt", y = "64pt", w = "262pt", h = "726pt", flow = "main" },
+  { name = "right", x = "305pt", y = "64pt", w = "262pt", h = "726pt", flow = "main" },
+]
+[[layout.sequence]]
+master = "Two"
+pages = 99
++++
+
+# Feature {#feat master=Opener master-rest=Wide}
+
+`
+	for i := 0; i < 10; i++ {
+		src += fillerWords("word", 260)
+	}
+	src += "# Next section\n\n"
+	for i := 0; i < 8; i++ {
+		src += fillerWords("word", 260)
+	}
+	_, res := renderDoc(t, src)
+	var masters []string
+	for _, pg := range res.Pages {
+		masters = append(masters, pg.Master)
+	}
+	if len(masters) < 4 || masters[0] != "Opener" || masters[1] != "Wide" {
+		t.Fatalf("page masters %v, want Opener then Wide continuations", masters)
+	}
+	if masters[len(masters)-1] != "Two" {
+		t.Errorf("page masters %v, want the unbound section back on the sequence (Two)", masters)
+	}
+}
+
+// A page frame with anchor-to stands on the page its block starts
+// on, wherever reflow put it: no manual page number to go stale when
+// pagination shifts.
+func TestAnchorToBlockFollowsReflow(t *testing.T) {
+	layout := `+++
+[layout.page]
+paper = "a4"
+margins = "0pt"
+page-numbers = false
+[layout.master.Two]
+frames = [
+  { name = "left", x = "28pt", y = "64pt", w = "262pt", h = "726pt", flow = "main" },
+  { name = "right", x = "305pt", y = "64pt", w = "262pt", h = "726pt", flow = "main" },
+]
+[[layout.sequence]]
+master = "Two"
+pages = 99
+[[layout.frames]]
+name = "furniture"
+anchor = "page"
+anchor-to = "feat"
+x = "28pt"
+y = "800pt"
+w = "262pt"
+h = "30pt"
+wrap = "through"
+z = 2
++++
+
+`
+	for _, intro := range []int{60, 900} {
+		src := layout + "# Intro\n\n" + fillerWords("word", intro) +
+			"# Feature {#feat}\n\n" + fillerWords("word", 200) +
+			"::: {frame=furniture}\nFURNITUREMARK\n:::\n"
+		_, res := renderDoc(t, src)
+		feat, furn := 0, 0
+		for i, page := range res.Drawing.Pages {
+			if find(texts(page), "Feature") != nil {
+				feat = i + 1
+			}
+			if find(texts(page), "FURNITUREMARK") != nil {
+				furn = i + 1
+			}
+		}
+		if feat == 0 || furn != feat {
+			t.Errorf("intro %d words: furniture on page %d, feature on page %d", intro, furn, feat)
+		}
+	}
+}

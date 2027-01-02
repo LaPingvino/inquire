@@ -273,3 +273,49 @@ Words ![Art](assets/art.png){fit=contain} in a line.
 		t.Errorf("%d picture_fit problems, want 5:\n%s", len(got), all)
 	}
 }
+
+// A master-rest naming no master, and an anchor-to naming no block
+// id, are said: each silently falling back is the misalignment the
+// binding exists to prevent.
+func TestUnknownMasterRestAndAnchorWarn(t *testing.T) {
+	b, err := bundle.Parse(`+++
+[layout.master.Body]
+frames = [{ name = "body", x = "40pt", y = "40pt", w = "515pt", h = "750pt", flow = "main" }]
+[[layout.sequence]]
+master = "Body"
+[[layout.frames]]
+name = "furniture"
+anchor = "page"
+anchor-to = "nowhere"
+x = "40pt"
+y = "800pt"
+w = "200pt"
+h = "20pt"
++++
+# One {#one master=Body master-rest=Gone}
+
+Text.
+
+::: {frame=furniture}
+Furniture.
+:::
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rest, anchor bool
+	for _, p := range Run(b) {
+		if p.Code == CodeUnknownMaster && strings.Contains(p.Message, "master-rest") {
+			rest = true
+		}
+		if p.Code == CodeUnknownAnchor && strings.Contains(p.Message, `"nowhere"`) {
+			anchor = true
+		}
+	}
+	if !rest {
+		t.Error("no unknown_master for {master-rest=Gone}")
+	}
+	if !anchor {
+		t.Error("no unknown_anchor for anchor-to = \"nowhere\"")
+	}
+}

@@ -404,11 +404,12 @@ func settleMeasure(o Options, toc bool, lay func(o Options) (*Result, error)) (O
 		labels := res.toc
 		refs := res.RefPages
 		if i > 0 && pages == o.pages && (!toc || maps.Equal(labels, o.toc)) &&
-			(len(res.Refs) == 0 || maps.Equal(refs, o.refPages)) {
+			(len(res.Refs) == 0 || maps.Equal(refs, o.refPages)) &&
+			(len(o.anchorPages) == 0 || maps.Equal(res.anchorAt, o.anchorPages)) {
 			return o, true, nil, nil
 		}
 		moved = changed(o.toc, labels)
-		o.pages, o.prev, o.toc, o.refPages = pages, res.run, labels, refs
+		o.pages, o.prev, o.toc, o.refPages, o.anchorPages = pages, res.run, labels, refs, res.anchorAt
 	}
 	return o, false, moved, nil
 }

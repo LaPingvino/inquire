@@ -171,6 +171,8 @@ func (l *Layout) Encode() string {
 			continue
 		}
 		fmt.Fprintf(&b, "\n[parts.%s]\n", strconv.Quote(name))
+		kv(&b, "master", p.Master)
+		kv(&b, "master-rest", p.MasterRest)
 		kv(&b, "start", p.Start)
 		if n := p.Numbering; n != nil {
 			var f []string
@@ -227,6 +229,7 @@ func sortedMasters(m map[string]*Master) []string {
 func writeFrame(b *strings.Builder, f Frame) {
 	kv(b, "name", f.Name)
 	kv(b, "anchor", f.Anchor)
+	kv(b, "anchor-to", f.AnchorTo)
 	if f.Page > 0 {
 		fmt.Fprintf(b, "page = %d\n", f.Page)
 	}

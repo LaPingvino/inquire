@@ -5,7 +5,31 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+### Fixed
+
+- **Split paragraphs overprinting column tops.** A paragraph begun
+  in a wide frame (an opener's head frame) and splitting onto a
+  narrower continuation page broke its later lines for the wide
+  frame; drawn in the columns, they overprinted both. The width
+  plan now walks the next pages' frames too (on the master
+  governing them), so each line breaks for the frame it lands in.
+
 ### Added
+
+- **Continuation masters.** `{master-rest=Wide}` beside
+  `{master=Opener}` (or `master-rest` in a part) names the master a
+  section's pages after its first use, until the next binding or an
+  unbound top heading, instead of falling back to the sequence —
+  wide tables and graphs past a two-column opener no longer clip in
+  columns. An unknown one is `unknown_master`, as `master` is.
+
+- **Block-anchored page frames.** `anchor-to = "feat"` on a
+  `[[layout.frames]]` page frame stands it on the page the block
+  with that id starts on, settled over layings out as a page
+  reference is, so editorial furniture follows its section however
+  pagination shifts instead of needing a manual page number. An id
+  no block has is the new `unknown_anchor` warning; the frame then
+  stands on its `page`.
 
 - **Documentation front door.** The README now opens with a
   quickstart, when to reach for InQuire (instead of python-docx/

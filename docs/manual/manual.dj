@@ -748,7 +748,12 @@ says which master the pages use in order. A block bound to a master
 says `master = "Opener"` — starts a new page on that master however
 the text before it reflows, so a section opener keeps its design;
 the pages after it fall back to the sequence until the next binding.
-A master the layout has not got is an `unknown_master` warning in
+`{master-rest=Wide}` beside it (or `master-rest` in the part) names
+the master those later pages use instead — a section whose opener is
+one design and whose continuation pages are another, wide tables past
+a two-column opener say — until the next binding or an unbound top
+heading, a new section. A master the layout has not got, `master`
+or `master-rest`, is an `unknown_master` warning in
 `check`. Inside an opener, `{frame-break=true}` on a block starts it
 in the next frame (the columns under a head frame); content before
 the break that does not fit its frame spills into the next and the
@@ -770,7 +775,12 @@ set as a first page.
 A frame the content places is an anchored frame: `[[layout.frames]]`
 gives its place, and the block with `{frame=name}` is its content. A
 page frame stands on its page (`anchor = "page"`, `page = 1`, or
-`pages = "all"`/`"after"` for a running one); a paragraph frame
+`pages = "all"`/`"after"` for a running one); `anchor-to = "feat"`
+stands it on the page the block with that id starts on instead, so
+editorial furniture follows its section however pagination shifts
+(no manual page number to go stale; an id no block has is an
+`unknown_anchor` warning, the frame standing on its `page`); a
+paragraph frame
 (`anchor = "paragraph"`) stands where it is written, the text going
 round it as `wrap` says — `none` (above and below only), `left`,
 `right`, `around` (the wider side), or `through` (the text runs over

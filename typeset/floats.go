@@ -657,37 +657,65 @@ func turner(d canvas.Drawer) (t canvas.Turner, dx float64, ok bool) {
 
 // widthPlan is how much wider (or narrower) than the frame the text is
 // in now each line of a paragraph's will be, its lines lh high: going
-// down the page's frames and bands, as emit will (a band beside a
-// float is narrower; the next frame of a chain may be a column under
-// a wide head frame, and lines broken for the head frame would
-// overprint it). A frame that grows (Frame.Grow) keeps the lines at
-// its width while the frames after it have room to give.
+// down the page's frames and bands, and on through the next pages'
+// frames (the layout is asked for them, on the master governing them:
+// a paragraph begun in a wide head frame and splitting onto a
+// two-column continuation page breaks its later lines for the column
+// they land in, not the head frame — broken wide, they overprint both
+// columns), as emit will (a band beside a float is narrower; the next
+// frame of a chain may be a column under a wide head frame, and lines
+// broken for the head frame would overprint it). A frame that grows
+// (Frame.Grow) keeps the lines at its width while the frames after it
+// have room to give. The next pages' floats are not known to the plan:
+// a line landing beside one there is broken for its frame whole.
 func (p *pdfWriter) widthPlan(lh float64) func(i int) float64 {
 	if p.fixed || p.collect != nil {
 		return func(int) float64 { return 0 }
 	}
 	now := p.right - p.left + p.inR // (inR: a box's right inset, already off the line's width)
-	frame, y, atTop := p.frame, p.y, p.atTop
+	frames, frame, y, atTop := p.frames, p.frame, p.y, p.atTop
+	page := p.textPage()
 	if atTop {
 		y += p.topGap // the space kept over its first line
 	}
 	grown := 0.0 // how far the frame the text is in has grown, in the plan
 	var out []float64
+	nextPage := func() bool {
+		if l := p.doc.Layout; l == nil || !l.FramesAhead {
+			return false
+		}
+		page++
+		frames = nil
+		if l := p.doc.Layout; l != nil && l.Frames != nil {
+			frames = l.Frames(page, p.restMaster)
+		}
+		if len(frames) == 0 {
+			if l := p.doc.Layout; l != nil {
+				frames = []Frame{{X: 72, Y: 72, W: l.W - 144, H: l.H - 144}}
+			}
+		}
+		frame = 0
+		if len(frames) == 0 {
+			return false
+		}
+		y, atTop = frames[0].Y, true
+		return true
+	}
 	return func(i int) float64 {
 		for len(out) <= i {
-			for frame < len(p.frames) {
-				f := p.frames[frame]
+			for frame < len(frames) {
+				f := frames[frame]
 				foot := f.Y + f.H
-				if frame == p.frame {
+				if page == p.textPage() && frame == p.frame {
 					foot += grown
 				}
-				short := atTop && foot-f.Y < lh && frame+1 < len(p.frames)
+				short := atTop && foot-f.Y < lh && frame+1 < len(frames)
 				if y+lh <= foot+0.01 && !short || atTop && !short {
 					break
 				}
-				if f.Grow && frame == p.frame && len(p.excl) == 0 && len(p.frames) == len(p.baseFrames) {
+				if f.Grow && page == p.textPage() && frame == p.frame && len(p.excl) == 0 && len(p.frames) == len(p.baseFrames) {
 					give := 0.0
-					for _, g := range p.frames[frame+1:] {
+					for _, g := range frames[frame+1:] {
 						give += g.H
 					}
 					if delta := min(y+lh-foot, give-grown); delta > 0 {
@@ -696,18 +724,21 @@ func (p *pdfWriter) widthPlan(lh float64) func(i int) float64 {
 					}
 				}
 				frame++
-				if frame < len(p.frames) {
-					y, atTop = p.frames[frame].Y, true
-					if frame > p.frame {
+				if frame < len(frames) {
+					y, atTop = frames[frame].Y, true
+					if page == p.textPage() && frame > p.frame {
 						y += grown // the frames below a grown one moved down
 					}
 				}
 			}
-			if frame >= len(p.frames) { // on the next page: its frames are not cut yet
-				out = append(out, 0)
+			if frame >= len(frames) { // on to the next page's frames
+				if !nextPage() {
+					out = append(out, 0)
+					continue
+				}
 				continue
 			}
-			out = append(out, p.frames[frame].W-now)
+			out = append(out, frames[frame].W-now)
 			y += lh
 			atTop = false
 		}

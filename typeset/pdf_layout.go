@@ -48,6 +48,18 @@ type Look struct {
 	// with it also picks the page's side; any other Break is the
 	// page break the binding already asks for
 	Master string
+	// MasterRest is the master the pages after Master's first page
+	// use, until the next bound block (or a ClearMasterRest block):
+	// a section whose opener is one master and whose continuation
+	// pages are another (wide tables past a two-column opener, or
+	// the other way round), instead of the sequence's choice. ""
+	// with Master: the sequence, as before. Set alone, the block
+	// starts a page on it and it governs the pages after too
+	MasterRest string
+	// ClearMasterRest ends a MasterRest's governing at this block:
+	// the pages from here fall back to the layout's own choice
+	// (a new section with no binding of its own)
+	ClearMasterRest bool
 	// Frame binds the block to a named flow frame of the page's
 	// master: it starts in that frame, the flow advancing through
 	// the frames before it (and on to the next page's, when the
@@ -214,6 +226,13 @@ type Layout struct {
 	// a block starting the page is bound to (Look.Master), "" when
 	// none is: the layout's own choice (a sequence) then.
 	Frames func(n int, master string) []Frame
+	// FramesAhead: Frames may be asked for pages after the one being
+	// laid out (a paragraph's width plan walks them, so lines
+	// splitting onto a narrower page break for its frames): set only
+	// when Frames is a pure function of n and master, with no state
+	// of its own to advance (a presentation's is not: its pages are
+	// its slides, counted as they are asked for)
+	FramesAhead bool
 	// Under is what page n has under its text (a master's background,
 	// fixed text that does not need the page count); master as Frames'.
 	Under func(n int, master string) []Placed
@@ -359,6 +378,9 @@ func (p *pdfWriter) filled() {
 // drawing them here would give.
 func (p *pdfWriter) startPage() {
 	p.pageMaster, p.pendingMaster = p.pendingMaster, ""
+	if p.pageMaster == "" {
+		p.pageMaster = p.restMaster
+	}
 	p.blank = false
 	p.setFrames()
 	p.pageFresh = true
@@ -447,7 +469,7 @@ func (p *pdfWriter) advance(asked bool) {
 // breaks reports whether a look starts its block somewhere else: a
 // break, a master binding, or a named flow frame.
 func (l *Look) breaks() bool {
-	return l != nil && (l.Break != BreakNone || l.Master != "" || l.Frame != "")
+	return l != nil && (l.Break != BreakNone || l.Master != "" || l.MasterRest != "" || l.Frame != "")
 }
 
 // breakBefore starts a block where its look says.
@@ -460,7 +482,10 @@ func (p *pdfWriter) breakBefore(l *Look) {
 		return
 	}
 	p.forced = p.forced || l.breaks() && !p.measuring
-	if l.Master != "" && !p.measuring {
+	if l.ClearMasterRest && !p.measuring {
+		p.restMaster = ""
+	}
+	if (l.Master != "" || l.MasterRest != "") && !p.measuring {
 		p.boundBreak(l)
 		if l.Frame != "" {
 			p.gotoFrame(l.Frame)
@@ -538,11 +563,11 @@ func (p *pdfWriter) pullBreak(b *Block) {
 	for _, next := range p.following(8) {
 		if next.Look.breaks() {
 			fresh := p.pageFresh && !p.heldStart()
-			if next.Look.Master == "" && (next.Look.Break == BreakFrame || next.Look.Frame != "") {
+			if next.Look.Master == "" && next.Look.MasterRest == "" && (next.Look.Break == BreakFrame || next.Look.Frame != "") {
 				fresh = p.atTop && (next.Look.Frame == "" || p.frameName() == next.Look.Frame)
 			}
 			if !fresh {
-				p.breakBefore(&Look{Break: next.Look.Break, Master: next.Look.Master, Frame: next.Look.Frame})
+				p.breakBefore(&Look{Break: next.Look.Break, Master: next.Look.Master, MasterRest: next.Look.MasterRest, Frame: next.Look.Frame})
 			}
 			p.absorbBreak, p.absorbAt = true, len(p.afterStack)
 			return
@@ -559,6 +584,10 @@ func (p *pdfWriter) pullBreak(b *Block) {
 // else the next page, a blank one before it when its break asks for
 // a side the next page is not.
 func (p *pdfWriter) boundBreak(l *Look) {
+	p.restMaster = l.MasterRest
+	if l.Master == "" {
+		l = &Look{Break: l.Break, Master: l.MasterRest, MasterRest: l.MasterRest, Frame: l.Frame}
+	}
 	odd, sided := l.Break == BreakRecto, l.Break == BreakRecto || l.Break == BreakVerso
 	fresh := p.pageFresh && p.frame == 0 && p.furniturePending && !p.heldStart()
 	switch {
