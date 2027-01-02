@@ -1,12 +1,45 @@
 # InQuire on the web, and the GUI: what exists
 
-Plainly: **there is no InQuire GUI yet.** [gui-design.md](gui-design.md)
-is the design, first iteration — a LyX-style structured desk with
-preview and collaboration, in fractalic slices. Nothing in it is
-built. This page documents what *does* exist for web and embedding,
-so nobody has to guess, and no vapourware is implied.
+Plainly: **GUI slice 1 exists; the rest is design.**
+[gui-design.md](gui-design.md) is the LyX-style structured desk in
+fractalic slices — slice 1 (structured editing in the browser PWA)
+is built, canvas preview/direct manipulation/merge/collaboration
+are not. This page documents what *does* exist for web and
+embedding, so nobody has to guess, and no vapourware is implied.
 
 ## What exists today
+
+### The structured desk (GUI slice 1)
+
+The Pages PWA (`app.html`) is an application, not a web page:
+document tabs, a flexible importance-ordered ribbon (groups demote
+into a ⋯ menu as width shrinks, Accolade's pattern), outline |
+blocks | source/check/preview panes, status bar, keyboard-first.
+Open/save `.dj` by picker or drag-drop (local only, no account),
+edit blocks in place, retype/restyle from the ribbon, insert/move/
+delete, undo/redo, live `check` with click-to-block findings, HTML
+preview. Every mutation is a node operation in the core
+(`edit.GUIBlocks/GUISet/GUIInsert/GUIDelete/GUIMove/GUIRetype/
+GUIStyle`) exposed to the shell as one stateless wasm call,
+`inquireOp(json) -> json` (source in; source, blocks with rendered
+HTML, styles, problems and preview out). Operations splice only
+the touched block's bytes: unedited blocks, front matter and text
+between blocks stay byte-identical — the hard rule (never invent a
+representation the source can't say) made mechanical, and pinned
+by tests. Block editing is a textarea with the block's exact
+source, deliberately not contenteditable (rich-text editing would
+invent or drop inline markup).
+
+Widgets are Polymer-style vanilla custom elements
+(`site/static/widgets.js`): declarative elements, properties down,
+events up, a template per widget, no framework dependency and no
+build step. See gui-design.md §3.1 for the model and why light DOM.
+
+Honest residue: single `.dj` files only in the PWA (no bundle
+folder/`.inq` open yet; tabs hold several documents), whole-document
+reparse per operation (the paint-ops/geometry/incremental-relayout
+exports are slice 2), retype only where conversion loses no text,
+no PDF in the shell (font-free core, no faces registered here).
 
 ### CLI preview and watch
 
@@ -59,15 +92,15 @@ registers its own faces and renders PDF+EPUB from the same core.
 
 ## What is design-only
 
-Everything in [gui-design.md](gui-design.md): the structured editor,
-canvas preview with click-to-source, live check badges, direct
-manipulation, merge slots in the UI, collaboration, the PWA on
-GitHub Pages, and the Wails native wrap. The design names the three
-core exports it needs (paint ops per page, geometry/hit map,
-incremental relayout) — none are exported yet.
+The rest of [gui-design.md](gui-design.md): canvas page preview
+with click-to-source, live page badges, direct manipulation, merge
+slots in the UI, collaboration, and the Wails native wrap. The
+design names three core exports preview needs (paint ops per page,
+geometry/hit map, incremental relayout) — none are exported yet;
+slice 1 did not need them.
 
-Until then, the supported surfaces are the CLI, `preview`/`watch`,
-and embedding. A document made for the future GUI is just a `.dj`
-document: the GUI's hard rule is that it never invents a
-representation the source can't say, so nothing written today needs
-converting tomorrow.
+Supported surfaces today: the CLI, `preview`/`watch`, the browser
+desk (slice 1), and embedding. A document made in the GUI is just
+a `.dj` document: the hard rule is that it never invents a
+representation the source can't say, so nothing written today
+needs converting tomorrow.

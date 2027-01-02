@@ -5,6 +5,26 @@ releases before it are described by their tags' messages.)
 
 ## [Unreleased]
 
+### Added
+
+- **GUI slice 1: the structured desk** (docs/gui-design.md §9) in
+  the Pages PWA — application chrome, not a web page: document
+  tabs, flexible importance-ordered ribbon (groups demote into a
+  ⋯ menu), outline | blocks | source/check/preview panes, status
+  bar, keyboard-first, phone and dark mode. Open/save `.dj`
+  (picker, drag-drop, local only), edit blocks in place,
+  retype/restyle/insert/move/delete, undo/redo, live check with
+  click-to-block findings, HTML preview. Node operations in
+  `edit` (`GUIBlocks/GUISet/GUIInsert/GUIDelete/GUIMove/
+  GUIRetype/GUIStyle`) splice only the touched block's bytes, so
+  unedited blocks stay byte-identical; one stateless `inquireOp`
+  wasm call is the whole surface. Widgets are Polymer-style
+  vanilla custom elements (properties down, events up, template
+  per widget; no framework, no build step). Canvas preview,
+  direct manipulation, merge slots and collaboration remain
+  design; no PDF in the shell (font-free core, no faces here).
+
+
 ### Fixed
 
 - **Split paragraphs overprinting column tops.** A paragraph begun

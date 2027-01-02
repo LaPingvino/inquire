@@ -95,13 +95,16 @@ You are the primary user. The loop that works:
 
 ## GUI and web: what exists
 
-There is **no GUI yet** — [docs/gui-design.md](docs/gui-design.md) is
-the design (LyX-style structured editing, preview, collab), first
-iteration, nothing built. What exists today: the CLI, `preview`/
-`watch`, a clean js/wasm build of the core (font-free; the host
-registers faces), and Go packages (`formats`, `twin`) for embedding.
-[docs/WEB.md](docs/WEB.md) says exactly what is real and what is
-design.
+GUI slice 1 is built: the structured desk in the browser PWA
+([docs/gui-design.md](docs/gui-design.md) §9) — document tabs, a
+flexible ribbon, outline | blocks | source/check panes, block
+editing with exact .dj round-trip, live check, HTML preview; the
+real core compiled to WASM, no account. Canvas page preview,
+direct manipulation, merge slots and collaboration are still
+design. Also real: the CLI, `preview`/`watch`, a clean js/wasm
+build of the core (font-free; the host registers faces), and Go
+packages (`formats`, `twin`) for embedding. [docs/WEB.md](docs/WEB.md)
+says exactly what is real and what is design.
 
 ## Install
 

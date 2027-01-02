@@ -1,8 +1,12 @@
 # InQuire GUI — design, first iteration
 
-Status: design note, 2027-01-02. Nothing here is built yet; this is
-the shape to build toward, in fractalic slices (§9), each usable on
-its own. Names cited are current code at the time of writing.
+Status: design note, 2027-01-02. **Slice 1 (§9) is built** — the
+structured desk in the Pages PWA (`site/`): tabs, flexible ribbon,
+outline | blocks | source/check/preview panes, status bar, block
+editing with byte-exact round-trip for unedited blocks, live check.
+The rest is the shape to build toward, in fractalic slices, each
+usable on its own. Names cited are current code at the time of
+writing; slice-1 names are noted where they landed.
 
 ## 1. Vision
 
@@ -104,6 +108,26 @@ itself. Vim mode, checked against vim, as in Accolade.
 Editing is per block over the tree: an edit is a node operation
 (replace text, split, merge, restyle, move), which is also the
 unit of undo, of collaboration (§8), and of incremental relayout.
+
+### 3.1 Widget model (slice 1, as built)
+
+Polymer-style widget programming, without Polymer: declarative
+custom elements, one-way data flow down, events up, properties as
+the API, a template per widget (`site/static/widgets.js` —
+`inq-ribbon`, `inq-doctabs`, `inq-block`, `inq-outline`,
+`inq-check`, `inq-statusbar`, `inq-pane`). The controller
+(`app.js`) holds documents, selection, undo and panes; it sets
+widget properties and listens for their `CustomEvent`s. Widgets
+never reach into each other or the core. Vanilla custom elements
+plus a ~30-line `define` helper suffice, so there is no framework
+dependency and no build step to lock in — bearable if income
+falls, like the rest of the stack. Light DOM on purpose: theme,
+form controls and focus order are one document; the widget
+boundary is the property/event contract, not a shadow tree.
+Block editing is a textarea holding the block's exact source,
+not contenteditable: rich-text editing would have to invent or
+drop inline markup, which the hard rule forbids. The styled view
+shows what it means; the textarea says it exactly.
 
 Shaping is the known hard part: Arabic, Hebrew, Devanagari,
 Tetum diacritics. The browser shapes the editing surface; the
@@ -226,7 +250,18 @@ dictionary, prayer books as the test corpus.
 1. **Structured text in place.** Styled blocks, click to edit,
    style picker, source view, open/save `.dj` bundle in the PWA.
    *Acceptance:* write and restyle a real document end to end;
-   round-trip byte-stable.
+   round-trip byte-stable. **Built** (2027-01-02): node operations
+   in `edit` (`GUIBlocks/GUISet/GUIInsert/GUIDelete/GUIMove/
+   GUIRetype/GUIStyle`) splice only the touched block's bytes —
+   unedited blocks, front matter and text between blocks stay
+   byte-identical, pinned by tests; one stateless `inquireOp`
+   wasm call carries source in, source+blocks+check+preview out.
+   The three exports of §2.1 are not needed yet: slice 1 reparses
+   whole, honest at pamphlet scale, and they remain slice 2's
+   work. Residue, plainly: no `.inq`/bundle-folder open in the
+   PWA (single `.dj` files, tabs for several), no drag reorder
+   (buttons and Alt+arrows), retype only where conversion loses
+   no text (else edit source), no vim mode yet.
 2. **Preview beside it.** Canvas pages via paint ops, hit map,
    click-to-source, live badges, incremental relayout.
    *Acceptance:* magazine opener edited with preview truth;
@@ -249,8 +284,9 @@ slice 2 onward, as blockers and appetite dictate.
 ## 10. Open questions / decisions for Joop
 
 - Name: InQuire is the engine; is the desk named separately?
-- Editor text surface: per-block contenteditable vs a custom
-  editor (Accolade's DOM lessons vs shaping control)?
+- Editor text surface: slice 1 chose per-block source textarea
+  (§3.1); contenteditable/custom editor remains open if shaping
+  or inline-chip editing (§3) wants it.
 - Collab transport/conflict model, and whether it reuses
   Accolade's wire or starts node-op-native.
 - Merge binding format: extend `data.toml`, or a project file
