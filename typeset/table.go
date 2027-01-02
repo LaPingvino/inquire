@@ -225,6 +225,9 @@ func (p *pdfWriter) table(b *Block, left float64) {
 	widths, over := p.columnWidths(b, cols, p.right-left, base, pad, tl)
 	headStyle := base
 	headStyle.bold = !tl.HeaderPlain || base.bold
+	if tl.HeaderInk != nil {
+		headStyle.color = *tl.HeaderInk
+	}
 	// a table read right to left (its first row's first letter) runs from
 	// the right
 	var first []piece

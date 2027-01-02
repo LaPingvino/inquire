@@ -52,6 +52,7 @@ Another start.
 		`[data-drop-cap="2"]::first-letter { initial-letter: 2; }`,
 		`table.Tiles th, table.Tiles td { background-color: #ddeeff; }`,
 		`table.Tiles th { background-color: #224466; }`,
+		`table.Tiles th { color: #ffffff; }`,
 		`style="background-color: #f2a541"`,
 		`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 115 55"`,
 		`aria-label="Barcode 5901234123457"`,

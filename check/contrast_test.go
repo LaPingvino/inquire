@@ -81,3 +81,36 @@ x
 		t.Errorf("an unknown style in invisible-styles not said:\n%s", got)
 	}
 }
+
+// A table style's header text is contrast-checked on its
+// header-background: the readable default (white on a black bar) is
+// silent, an explicit header-color that does not read is said.
+func TestTableHeaderContrast(t *testing.T) {
+	run := func(extra string) string {
+		b, err := bundle.Parse(`+++
+[styles.table.Tiles]
+background = "#FFFFFF"
+header-background = "#111111"
+` + extra + `+++
+{.Tiles}
+| Fact | Detail |
+|------|--------|
+| Alpha | first fact row |
+`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, p := range Run(b) {
+			got = append(got, p.String())
+		}
+		return strings.Join(got, "\n")
+	}
+	if all := run(""); strings.Contains(all, "low_contrast") {
+		t.Errorf("readable default header ink warned:\n%s", all)
+	}
+	all := run("header-color = \"#222222\"\n")
+	if !strings.Contains(all, "low_contrast") || !strings.Contains(all, "header-background") {
+		t.Errorf("unreadable header-color not said:\n%s", all)
+	}
+}

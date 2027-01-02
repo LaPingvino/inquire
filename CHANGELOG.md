@@ -27,6 +27,17 @@ releases before it are described by their tags' messages.)
 
 ### Fixed
 
+- **Grow frames overprinting the footer, black header bars eating
+  their text.** A `grow = true` head frame over side-by-side columns
+  took the sum of their heights as its room and grew past their feet
+  over the footer when a paragraph split across its foot; it now
+  takes only the room the frames below hold together, their feet
+  staying. A table style's dark `header-background` set its header
+  text in the cells' colour (black on black); the header text now
+  takes black or white, whichever reads on the tiles, or
+  `header-color` as written (HTML/EPUB carry it as CSS, `check`
+  contrast-checks it).
+
 - **Split paragraphs overprinting column tops.** A paragraph begun
   in a wide frame (an opener's head frame) and splitting onto a
   narrower continuation page broke its later lines for the wide

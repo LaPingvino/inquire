@@ -110,8 +110,13 @@ type Props struct {
 	DropCap *int `toml:"drop-cap,omitempty"`
 	// HeaderBackground is a table style's header row's fill, over
 	// its Background (every cell's): header tiles of one colour on
-	// body cells of another
+	// body cells of another. HeaderColor is the header row's text
+	// colour over Color (every cell's); with a header-background and
+	// no header-color, the header text takes black or white,
+	// whichever reads on the fill (Props.HeaderInk) — a black header
+	// bar never eats its own text
 	HeaderBackground *string `toml:"header-background,omitempty"`
+	HeaderColor      *string `toml:"header-color,omitempty"`
 	// Badge is a mark over a corner of a paragraph style's box (a
 	// callout's icon): Badge its text (a glyph: "💡", "!", a word),
 	// BadgeImage a picture's file, in a circle BadgeSize across filled
@@ -348,6 +353,7 @@ func Over(base, top Props) Props {
 		o.DropCap = top.DropCap
 	}
 	setS(&o.HeaderBackground, top.HeaderBackground)
+	setS(&o.HeaderColor, top.HeaderColor)
 	setS(&o.Badge, top.Badge)
 	setS(&o.BadgeImage, top.BadgeImage)
 	set(&o.BadgeSize, top.BadgeSize)

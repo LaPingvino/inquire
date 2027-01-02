@@ -155,6 +155,10 @@ type TableLook struct {
 	// nil: none); Fill the header row's (its header-background, else
 	// CellFill, else the default grey)
 	CellFill *canvas.Ink
+	// HeaderInk is the header row's text colour (its table style's
+	// header-color, else black or white reading on its
+	// header-background; nil: the cells' colour)
+	HeaderInk *canvas.Ink
 	// CellFills are cells' own fills, parallel to Rows (nil entry: the
 	// row's fill); a spanned cell's fill covers its whole span, its
 	// padding included

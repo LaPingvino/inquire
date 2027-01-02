@@ -1177,10 +1177,42 @@ func (p *pdfWriter) room(h float64) {
 	}
 }
 
+// growRoom is how far frame i of a chain may still grow: the
+// vertical room the frames after it hold together, from the highest
+// of their tops to the lowest of their feet (side-by-side columns
+// hold that room once, not once each — summing their heights let a
+// three-column opener's head frame grow past the columns' feet and
+// over the footer), and never past that lowest foot itself.
+func growRoom(frames []Frame, i int) float64 {
+	if i+1 >= len(frames) {
+		return 0
+	}
+	top, foot := frames[i+1].Y, 0.0
+	for _, f := range frames[i+1:] {
+		top = min(top, f.Y)
+		foot = max(foot, f.Y+f.H)
+	}
+	return max(min(foot-top, foot-(frames[i].Y+frames[i].H)), 0)
+}
+
+// growShift is how far a frame after a grown one moves down (and
+// shrinks, its foot staying) when the grown frame takes delta: a
+// frame at the first row below moves the whole delta, one stacked
+// under another moves only what the growth reaches past the room
+// over it, and none moves more than its height.
+func growShift(frames []Frame, i, j int, delta float64) float64 {
+	top := frames[i+1].Y
+	for _, f := range frames[i+1:] {
+		top = min(top, f.Y)
+	}
+	return min(max(delta-(frames[j].Y-top), 0), frames[j].H)
+}
+
 // growFrame grows the frame the text is in (Frame.Grow) by what h
 // needs past its foot, taking the room from the frames after it on
-// the page: they move down by as much and shrink in proportion to
-// their heights, their feet staying. It reports whether the frame
+// the page (growRoom): they move down and shrink, their feet
+// staying, so the grown frame never sets text past the lowest foot
+// below it — over the footer, say. It reports whether the frame
 // grew enough for h. A page anchored frames cut the chain on (bands
 // beside floats) does not grow: their places are the page's, and
 // moving the frames under them would set the text through them; the
@@ -1199,21 +1231,20 @@ func (p *pdfWriter) growFrame(h float64) bool {
 	if need <= 0 {
 		return false
 	}
-	give := 0.0
-	for _, f := range p.frames[p.frame+1:] {
-		give += f.H
-	}
-	delta := min(need, give)
+	delta := min(need, growRoom(p.frames, p.frame))
 	if delta <= 0 {
 		return false
+	}
+	shifts := make([]float64, len(p.frames))
+	for j := p.frame + 1; j < len(p.frames); j++ {
+		shifts[j] = growShift(p.frames, p.frame, j, delta)
 	}
 	for _, fs := range [][]Frame{p.frames, p.baseFrames} {
 		fs[p.frame].H += delta
 		for i := p.frame + 1; i < len(fs); i++ {
-			fs[i].Y += delta
-			if give > 0 {
-				fs[i].H -= delta * fs[i].H / give
-			}
+			s := min(shifts[i], fs[i].H)
+			fs[i].Y += s
+			fs[i].H -= s
 		}
 	}
 	p.bottom += delta

@@ -125,6 +125,9 @@ func tableFill(b *strings.Builder, prefix string, p style.Props) {
 	if p.HeaderBackground != nil {
 		rule(b, prefix+"th", []string{"background-color: " + *p.HeaderBackground})
 	}
+	if ink := p.HeaderInk(); ink != "" {
+		rule(b, prefix+"th", []string{"color: " + ink})
+	}
 	if p.Padding != nil {
 		box := p.Padding.Box()
 		rule(b, prefix+"th, "+prefix+"td", []string{"padding: " + num(box[0]) + "pt " + num(box[1]) + "pt " +

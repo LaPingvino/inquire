@@ -96,6 +96,25 @@ func contrast(b *bundle.Bundle, addrs []string) []Problem {
 			}
 		}
 	}
+	for _, n := range b.Styles.Names(style.Table) {
+		if !b.Styles.Own[style.Table][n] {
+			continue
+		}
+		p := b.Styles.Resolve(style.Table, n)
+		where := "styles table." + n
+		cellInk := ink(p, body)
+		if p.Background != nil {
+			sayN(where, cellInk, *p.Background, " (its cells' background)", 1, "")
+		}
+		if p.HeaderBackground != nil {
+			headInk := p.HeaderInk()
+			if headInk == "" {
+				headInk = cellInk
+			}
+			sayN(where, headInk, *p.HeaderBackground, " (its header-background)", 1,
+				"; header-color sets the header row's text colour")
+		}
+	}
 	type pair struct{ fg, bg string }
 	type seen struct {
 		first, on string
