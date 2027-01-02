@@ -12,15 +12,15 @@ func tc(text, pr string) string {
 	return `<w:tc><w:tcPr>` + pr + `</w:tcPr><w:p><w:r><w:t>` + text + `</w:t></w:r></w:p></w:tc>`
 }
 
-// Shaded cells (a header row in a colour of its own) make a grid, which
-// keeps the shading: a pipe table has no room for it.
+// Shaded cells (a header row in a colour of its own) are a pipe
+// table's cell backgrounds now, and round-trip as shading.
 func TestShadedCellsRead(t *testing.T) {
 	shd := `<w:shd w:val="clear" w:color="auto" w:fill="D9E2F3"/>`
 	body := `<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>` +
 		`<w:tr><w:trPr><w:tblHeader/></w:trPr>` + tc("Name", shd) + tc("Value", shd) + `</w:tr>` +
 		`<w:tr>` + tc("a", "") + tc("1", "") + `</w:tr></w:tbl>`
 	got := readBody(t, body)
-	for _, want := range []string{`header-rows=1`, `::: {table=cell background="#D9E2F3"}` + "\nName"} {
+	for _, want := range []string{`| {background="#D9E2F3"} Name | {background="#D9E2F3"} Value |`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %q:\n%s", want, got)
 		}

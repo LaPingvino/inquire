@@ -443,23 +443,30 @@ func (p *pdfWriter) table(b *Block, left float64) {
 				p.d.SetDrawInk(*tl.Rule)
 				p.d.SetLineWidth(tl.Border)
 			}
-			cellRect := func(x, top, w, h float64, head bool) {
+			cellRect := func(x, top, w, h float64, head bool, own *canvas.Ink) {
+				fill := own
+				if fill == nil && head {
+					fill = tl.Fill
+				}
+				if fill == nil {
+					fill = tl.CellFill
+				}
 				switch {
-				case head && tl.Border > 0:
-					p.d.SetFillInk(*tl.Fill)
+				case fill != nil && tl.Border > 0:
+					p.d.SetFillInk(*fill)
 					p.d.Rect(x, top, w, h, "FD")
-				case head:
-					p.d.SetFillInk(*tl.Fill)
-					p.d.Rect(x, top, w, h, "F")
-				case tl.CellFill != nil && tl.Border > 0:
-					p.d.SetFillInk(*tl.CellFill)
-					p.d.Rect(x, top, w, h, "FD")
-				case tl.CellFill != nil:
-					p.d.SetFillInk(*tl.CellFill)
+				case fill != nil:
+					p.d.SetFillInk(*fill)
 					p.d.Rect(x, top, w, h, "F")
 				case tl.Border > 0:
 					p.d.Rect(x, top, w, h, "D")
 				}
+			}
+			ownFill := func(r, c int) *canvas.Ink {
+				if r < len(tl.CellFills) && c < len(tl.CellFills[r]) {
+					return tl.CellFills[r][c]
+				}
+				return nil
 			}
 			for c := 0; c < cols; {
 				sp := b.SpanAt(ri, c)
@@ -481,7 +488,7 @@ func (p *pdfWriter) table(b *Block, left float64) {
 								for k := oc; k < min(oc+b.SpanAt(or, oc).Cols, cols); k++ {
 									sw += widths[k]
 								}
-								cellRect(x, top, sw, h, rows[or].head)
+								cellRect(x, top, sw, h, rows[or].head, ownFill(or, oc))
 								drawSpan(or, oc, x, top, sw, h, false, ri == g.last)
 							}
 						}
@@ -508,7 +515,7 @@ func (p *pdfWriter) table(b *Block, left float64) {
 						drawH = grp.h
 					}
 				}
-				cellRect(x, top, cw, drawH, row.head)
+				cellRect(x, top, cw, drawH, row.head, ownFill(ri, c))
 				y := top + pad[0]
 				var was *pdfw.StructElem
 				if cellEls != nil {

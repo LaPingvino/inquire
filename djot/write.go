@@ -219,6 +219,9 @@ func writeBlock(b *strings.Builder, bl *model.Block, indent, lead string) {
 				if t == ">" || t == "^" { // a cell that says only that is not a span's
 					t = `\` + t
 				}
+				if bg := bl.CellBackgroundAt(r, ci); bg != "" {
+					t = "{background=" + model.QuoteValue(bg) + "} " + t
+				}
 				cells = append(cells, escapeCell(t))
 			}
 			line(l + "| " + strings.Join(cells, " | ") + " |")

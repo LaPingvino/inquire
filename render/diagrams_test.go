@@ -349,7 +349,9 @@ func TestDiagramGrowsFrame(t *testing.T) {
 	}
 	d := res.Diagrams[0].Drawn
 	note := d.FitNote()
-	if !strings.Contains(note, "placed: frame grown from 150 × 46 to ") || d.Room.H <= 50 || d.Room.H > 432-72 {
+	// grown from the frame's own 50pt: no caption room is reserved
+	// under a diagram with no caption
+	if !strings.Contains(note, "placed: frame grown from 150 × 50 to ") || d.Room.H <= 50 || d.Room.H > 432-72 {
 		t.Errorf("room %+v; note %q", d.Room, note)
 	}
 	if !d.Result.Fit.Fits || len(d.Result.Fit.Gave) > 0 || d.H > d.Room.H+0.01 {

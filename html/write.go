@@ -22,6 +22,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/LaPingvino/inquire/barcode"
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/direction"
 	"github.com/LaPingvino/inquire/internal/metaview"
@@ -357,9 +358,16 @@ func (f *Fragment) table(s *strings.Builder, b *model.Block) {
 			if b.Covered(r, c) {
 				continue // a span's covered cells are not cells of their own
 			}
-			st := ""
+			var ds []string
 			if c < len(b.Align) && b.Align[c] != "" {
-				st = ` style="text-align: ` + b.Align[c] + `"`
+				ds = append(ds, "text-align: "+b.Align[c])
+			}
+			if bg := b.CellBackgroundAt(r, c); bg != "" {
+				ds = append(ds, "background-color: "+bg)
+			}
+			st := ""
+			if len(ds) > 0 {
+				st = ` style="` + Esc(strings.Join(ds, "; ")) + `"`
 			}
 			if sp := b.CellSpanAt(r, c); sp.Cols > 1 || sp.Rows > 1 {
 				if sp.Cols > 1 {
@@ -436,7 +444,9 @@ func (f *Fragment) Inlines(s *strings.Builder, ins []model.Inline) {
 		case model.NoteRef:
 			f.noteRef(s, in.Text)
 		case model.Field:
-			if v, ok := f.B.Field(in.Text); ok {
+			if code, is, err := barcode.Parse(in.Text); is && err == nil {
+				s.WriteString(code.SVG())
+			} else if v, ok := f.B.Field(in.Text); ok {
 				s.WriteString(Esc(v))
 			} else {
 				s.WriteString(Esc("{{" + in.Text + "}}"))
@@ -500,8 +510,8 @@ func (f *Fragment) image(s *strings.Builder, in model.Inline) {
 	if in.Title != "" {
 		t = ` title="` + Esc(in.Title) + `"`
 	}
-	if w := in.Attr.Get("width"); w != "" {
-		t += ` style="width: ` + Esc(w) + `"`
+	if ds := imageDecls(in); len(ds) > 0 {
+		t += ` style="` + Esc(strings.Join(ds, "; ")) + `"`
 	}
 	s.WriteString(`<img src="` + Esc(src) + `" alt="` + Esc(in.Text) + `"` + t + attrs(in.Attr, "") + "/>")
 }
@@ -612,4 +622,31 @@ func (f *Fragment) noteBody(s *strings.Builder, label string) {
 	}
 	f.Blocks(s, kids)
 	s.WriteString("<p>" + back + "</p>\n")
+}
+
+// imageDecls are a picture's own attributes as CSS: its slot (width,
+// height), its fit and focal point (object-fit, object-position) and
+// its mat (border, padding, background, radius). Its class's style
+// carries the same through the style sheet (.Framed on the img).
+func imageDecls(in model.Inline) []string {
+	var ds []string
+	for _, k := range []string{"width", "height"} {
+		if v := in.Attr.Get(k); v != "" {
+			ds = append(ds, k+": "+v)
+		}
+	}
+	if fit := style.FitOf(in.Attr.Get("fit")); fit != "" {
+		ds = append(ds, "object-fit: "+fit)
+	}
+	if focal := strings.TrimSpace(in.Attr.Get("focal")); focal != "" {
+		if _, _, ok := style.ParseFocal(focal); ok {
+			ds = append(ds, "object-position: "+focal)
+		}
+	}
+	if d, ok := style.Direct(in.Attr, false); ok {
+		for _, decl := range decls(style.BoxOnly(d), style.Props{}, baseSize) {
+			ds = append(ds, decl)
+		}
+	}
+	return ds
 }

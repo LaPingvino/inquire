@@ -23,7 +23,7 @@ var (
 		"letter-spacing", "small-caps", "keep-with-next", "keep-together", "widows", "orphans", "page-break-before", "hyphenation",
 		"border", "border-top", "border-right", "border-bottom", "border-left", "padding", "padding-top", "padding-right",
 		"padding-bottom", "padding-left", "radius", "badge", "badge-image", "badge-size", "badge-fill", "badge-color",
-		"badge-corner"}
+		"badge-corner", "fit", "focal", "drop-cap"}
 	spanKeys = []string{"font", "size", "weight", "underline", "small-caps", "color", "background", "letter-spacing"}
 )
 
@@ -142,12 +142,23 @@ func setDirect(p *Props, k, v string) bool {
 		return str(&p.BadgeColor)
 	case "badge-corner":
 		return str(&p.BadgeCorner)
+	case "fit":
+		return str(&p.Fit)
+	case "focal":
+		return str(&p.Focal)
 	case "page-break-before":
 		b, ok := ParseBreak(v)
 		if ok {
 			p.PageBreakBefore = &b
 		}
 		return ok
+	case "drop-cap":
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			return false
+		}
+		p.DropCap = &n
+		return true
 	case "widows", "orphans":
 		n, err := strconv.Atoi(v)
 		if err != nil || n < 0 {
@@ -202,7 +213,8 @@ func directValue(p Props, k string) string {
 	strs := map[string]*string{"font": p.Font, "color": p.Color, "background": p.Background, "align": p.Align,
 		"line-height": p.LineHeight, "tabs": p.Tabs, "border": p.Border, "border-top": p.BorderTop,
 		"border-right": p.BorderRight, "border-bottom": p.BorderBottom, "border-left": p.BorderLeft, "badge": p.Badge,
-		"badge-image": p.BadgeImage, "badge-fill": p.BadgeFill, "badge-color": p.BadgeColor, "badge-corner": p.BadgeCorner}
+		"badge-image": p.BadgeImage, "badge-fill": p.BadgeFill, "badge-color": p.BadgeColor, "badge-corner": p.BadgeCorner,
+		"fit": p.Fit, "focal": p.Focal}
 	if k == "padding" && p.Padding != nil {
 		return string(*p.Padding)
 	}
@@ -217,6 +229,9 @@ func directValue(p Props, k string) string {
 	}
 	if k == "page-break-before" && p.PageBreakBefore != nil {
 		return p.PageBreakBefore.String()
+	}
+	if k == "drop-cap" && p.DropCap != nil {
+		return strconv.Itoa(*p.DropCap)
 	}
 	if k == "widows" && p.Widows != nil {
 		return strconv.Itoa(*p.Widows)

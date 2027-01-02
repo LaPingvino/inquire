@@ -1,0 +1,291 @@
+package render
+
+import (
+	"bytes"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/LaPingvino/inquire/bundle"
+	"github.com/LaPingvino/inquire/djot"
+	"github.com/LaPingvino/inquire/model"
+)
+
+// magazineLayout is a generic magazine's masters: an opener (a wide
+// head frame over two columns, its foot naming it) and a body page.
+// The sequence says Body for every page: an opener page is one a
+// block is bound to, never the sequence's doing. grow makes the head
+// frame take the room it needs from the columns.
+func magazineLayout(grow bool) string {
+	g := ""
+	if grow {
+		g = ", grow = true"
+	}
+	return `+++
+[layout.page]
+paper = "a4"
+page-numbers = false
+[layout.master.Opener]
+frames = [
+  { name = "top", x = "40pt", y = "40pt", w = "515pt", h = "250pt", flow = "main"` + g + ` },
+  { name = "col1", x = "40pt", y = "310pt", w = "250pt", h = "480pt", flow = "main" },
+  { name = "col2", x = "305pt", y = "310pt", w = "250pt", h = "480pt", flow = "main" },
+  { name = "foot", x = "40pt", y = "800pt", w = "515pt", h = "14pt", text = "OPENER" },
+]
+[layout.master.Body]
+frames = [
+  { name = "body", x = "40pt", y = "40pt", w = "515pt", h = "750pt", flow = "main" },
+  { name = "foot", x = "40pt", y = "800pt", w = "515pt", h = "14pt", text = "BODY" },
+]
+[[layout.sequence]]
+master = "Body"
+[layout.parts.feature]
+master = "Opener"
+start = "right"
++++
+`
+}
+
+// words is a paragraph of n generic words, tagged so its lines can be
+// told from another paragraph's.
+func fillerWords(tag string, n int) string {
+	return tag + " " + strings.Repeat("word ", n) + "\n\n"
+}
+
+func renderDoc(t *testing.T, src string) (*bundle.Bundle, *Result) {
+	t.Helper()
+	b, err := bundle.Parse(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	res, err := PDF(b, &buf, Options{Resident: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b, res
+}
+
+// pageOf is the page (from 1) a text first appears on, 0 for none.
+func pageOf(res *Result, s string) int {
+	for i, pg := range res.Drawing.Pages {
+		if find(texts(pg), s) != nil {
+			return i + 1
+		}
+	}
+	return 0
+}
+
+func masterOfPage(res *Result, n int) string {
+	for _, pg := range res.Pages {
+		if pg.N == n {
+			return pg.Master
+		}
+	}
+	return ""
+}
+
+// A section bound to the opener master starts on it wherever the text
+// before it reflows to; the pages after it fall back to the sequence.
+func TestBoundMasterOpener(t *testing.T) {
+	section := func(title string) string {
+		return "# " + title + " {master=Opener}\n\n" + fillerWords("Standfirst", 60) +
+			"{frame-break=true}\n" + fillerWords("Columns", 500) + fillerWords("Afterwards", 400)
+	}
+	for _, filler := range []int{0, 900} {
+		src := magazineLayout(false) + fillerWords("Intro", 400+filler) + section("First Feature") + section("Second Feature")
+		_, res := renderDoc(t, src)
+		for _, title := range []string{"First", "Second"} {
+			n := pageOf(res, title)
+			if n == 0 {
+				t.Fatalf("filler %d: %s Feature not found", filler, title)
+			}
+			if m := masterOfPage(res, n); m != "Opener" {
+				t.Errorf("filler %d: %s Feature on page %d, master %q, want Opener", filler, title, n, m)
+			}
+			if find(texts(res.Drawing.Pages[n-1]), "OPENER") == nil {
+				t.Errorf("filler %d: page %d has no opener foot", filler, n)
+			}
+			// the page after an opener is the sequence's again
+			if n < len(res.Pages) && masterOfPage(res, n+1) == "Opener" &&
+				pageOf(res, "Second") != n+1 {
+				t.Errorf("filler %d: page %d after the opener is on Opener too", filler, n+1)
+			}
+		}
+		if n := pageOf(res, "Intro"); masterOfPage(res, n) != "Body" {
+			t.Errorf("filler %d: intro page %d master %q, want Body (the sequence)", filler, n, masterOfPage(res, n))
+		}
+		for _, w := range res.Warnings {
+			if w.Code == "frame_overflow" {
+				t.Errorf("filler %d: unexpected %v", filler, w)
+			}
+		}
+	}
+}
+
+// A bound block at the document's start, and one landing on the fresh
+// page a page break left, take that page for their master instead of
+// starting another.
+func TestBoundMasterFreshPage(t *testing.T) {
+	src := magazineLayout(false) + "# Cover Story {master=Opener}\n\n" + fillerWords("Standfirst", 40) +
+		"{frame-break=true}\n" + fillerWords("Columns", 100) +
+		"{.PageBreak}\n" + fillerWords("Breaker", 5) +
+		"# Next Feature {master=Opener}\n\n" + fillerWords("Standfirst", 40)
+	_, res := renderDoc(t, src)
+	if m := masterOfPage(res, 1); m != "Opener" {
+		t.Errorf("page 1 master %q, want Opener (bound first block)", m)
+	}
+	n := pageOf(res, "Next")
+	if m := masterOfPage(res, n); m != "Opener" {
+		t.Errorf("Next Feature on page %d, master %q, want Opener", n, m)
+	}
+	if pageOf(res, "Breaker") != n-1 {
+		t.Errorf("Breaker on page %d, Next Feature on %d: a blank page between", pageOf(res, "Breaker"), n)
+	}
+}
+
+// A part's master binds its first page, on the side its start asks
+// for; the blank page that may need has no master's foot.
+func TestPartMaster(t *testing.T) {
+	src := magazineLayout(false) + fillerWords("Intro", 100) +
+		"# The Feature {part=feature}\n\n" + fillerWords("Standfirst", 40) +
+		"{frame-break=true}\n" + fillerWords("Columns", 100)
+	_, res := renderDoc(t, src)
+	n := pageOf(res, "Feature")
+	if n%2 != 1 {
+		t.Errorf("feature on page %d, want a recto (odd)", n)
+	}
+	if m := masterOfPage(res, n); m != "Opener" {
+		t.Errorf("feature page %d master %q, want Opener (the part's master)", n, m)
+	}
+	for _, blank := range res.Blank {
+		if find(texts(res.Drawing.Pages[blank-1]), "OPENER") != nil ||
+			find(texts(res.Drawing.Pages[blank-1]), "BODY") != nil {
+			t.Errorf("blank page %d has a master's foot", blank)
+		}
+	}
+}
+
+// Content before a frame break that does not fit the head frame
+// spills into the columns and the break lands a frame late: said, as
+// frame_overflow naming the frame, master, page and excess. With
+// grow = true the head frame takes the room from the columns
+// instead: no warning, the columns start below the grown head, and
+// the break lands in the first column as written.
+func TestFrameOverflowAndGrow(t *testing.T) {
+	body := "# Feature {master=Opener}\n\n" + fillerWords("Standfirst", 400) +
+		"{frame-break=true}\n" + fillerWords("Columns", 60)
+
+	_, res := renderDoc(t, magazineLayout(false)+body)
+	var said *Warning
+	for i, w := range res.Warnings {
+		if w.Code == "frame_overflow" {
+			said = &res.Warnings[i]
+		}
+	}
+	if said == nil {
+		t.Fatalf("no frame_overflow for the spilled standfirst: %v", res.Warnings)
+	}
+	for _, want := range []string{"page 1", `"top"`, "Opener", "pt"} {
+		if !strings.Contains(said.Message, want) {
+			t.Errorf("frame_overflow %q does not name %q", said.Message, want)
+		}
+	}
+	// the spilled lines are broken for the column they land in, not
+	// set at the head frame's width over the next column
+	for _, tx := range texts(res.Drawing.Pages[0]) {
+		if tx.Y >= 310 && tx.Y < 790 && tx.X < 305 && tx.X+tx.Width > 291 {
+			t.Errorf("text overprints the second column: %q at %.0f,%.0f w %.0f", tx.Text, tx.X, tx.Y, tx.Width)
+			break
+		}
+	}
+
+	_, grown := renderDoc(t, magazineLayout(true)+body)
+	for _, w := range grown.Warnings {
+		if w.Code == "frame_overflow" {
+			t.Errorf("grown head frame still warns: %v", w)
+		}
+	}
+	cols := find(texts(grown.Drawing.Pages[0]), "Columns")
+	if cols == nil {
+		t.Fatal("columns text missing")
+	}
+	if cols.X > 100 {
+		t.Errorf("columns start at x %.0f, want the first column (the break as written)", cols.X)
+	}
+	if cols.Y <= 310 {
+		t.Errorf("columns start at y %.0f, want below the grown head frame (310 as written)", cols.Y)
+	}
+}
+
+// Content taller than its frame is set past the frame's foot, over
+// what follows: said as frame_overflow too.
+func TestFrameOverflowPastFoot(t *testing.T) {
+	src := `+++
+[layout.page]
+paper = "a4"
+page-numbers = false
+[layout.master.Single]
+frames = [
+  { name = "head", x = "40pt", y = "40pt", w = "515pt", h = "100pt", flow = "main" },
+]
+[[layout.sequence]]
+master = "Single"
++++
+{size=200pt}
+Huge
+
+` + fillerWords("After", 20)
+	_, res := renderDoc(t, src)
+	found := false
+	for _, w := range res.Warnings {
+		if w.Code == "frame_overflow" && strings.Contains(w.Message, `"head"`) &&
+			strings.Contains(w.Message, "past the frame's foot") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("no frame_overflow past the head frame's foot: %v", res.Warnings)
+	}
+}
+
+// The binding survives the document's own forms: .dj attributes and
+// the .inqs tree both carry master=, and a bound document streams
+// byte-identical to its resident rendering.
+func TestBoundMasterRoundTripAndStreaming(t *testing.T) {
+	src := magazineLayout(false) + "# Feature {master=Opener}\n\n" + fillerWords("Standfirst", 40) +
+		"{frame-break=true}\n" + fillerWords("Columns", 200)
+	b, _ := renderDoc(t, src)
+	if dj := djot.Write(b.Doc.Blocks); !strings.Contains(dj, "master=Opener") {
+		t.Errorf("djot does not carry the binding:\n%s", dj)
+	}
+	back, err := bundle.ParseInqs(b.Inqs(bundle.Embedded))
+	if err != nil {
+		t.Fatal(err)
+	}
+	bound := ""
+	model.Walk(back.Doc.Blocks, func(bl, _ *model.Block) bool {
+		if m := bl.Attr.Get("master"); m != "" {
+			bound = m
+		}
+		return true
+	})
+	if bound != "Opener" {
+		t.Errorf("inqs round trip: master=%q, want Opener", bound)
+	}
+	if back.Layout.Parts["feature"] == nil || back.Layout.Parts["feature"].Master != "Opener" {
+		t.Errorf("inqs round trip: the part's master is %+v", back.Layout.Parts["feature"])
+	}
+
+	created := time.Date(2027, 1, 2, 0, 0, 0, 0, time.UTC)
+	var resident, streamed bytes.Buffer
+	if _, err := PDF(b, &resident, Options{Resident: true, Created: created}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := PDF(b, &streamed, Options{Stream: true, Created: created}); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(resident.Bytes(), streamed.Bytes()) {
+		t.Error("streaming and resident bytes differ for a bound document")
+	}
+}

@@ -40,6 +40,14 @@ type Look struct {
 	IndentLeft, IndentRight, IndentFirst float64
 	// Break is where the block starts: on the next page or frame
 	Break Break
+	// Master binds the block to a master page by name: it starts a
+	// new page on that master (Layout.Frames is told the name), the
+	// pages after it falling back to the layout's own choice until
+	// the next bound block, so a section opener keeps its master
+	// however the text before it reflows. BreakRecto or BreakVerso
+	// with it also picks the page's side; any other Break is the
+	// page break the binding already asks for
+	Master string
 	// KeepWithNext keeps the block on the page of what follows it (a
 	// heading with a nil Look is kept with it)
 	KeepWithNext bool
@@ -74,6 +82,10 @@ type Look struct {
 	// document's
 	Hyphenate bool
 	Lang      string
+	// DropCap is how many lines the paragraph's initial letter spans
+	// (under 2: none): set large at its left, the first DropCap lines
+	// wrapping round it, then full width
+	DropCap int
 }
 
 // LineSpacing is an office line height (a zero one is unset).
@@ -148,6 +160,14 @@ const (
 // Frame is a rectangle on a page, in points from its top left.
 type Frame struct {
 	X, Y, W, H float64
+	// Grow: the frame takes the room its content needs from the
+	// frames after it on the page (they move down and shrink in
+	// proportion, their feet staying), instead of the content
+	// spilling into them before its frame break: an opener's head
+	// frame over columns. It does not grow on a page exclusions
+	// (anchored frames) cut the chain on, nor past the room the
+	// frames after it have to give
+	Grow bool
 }
 
 // Placed is what is on a page besides the flowing text: a frame filled
@@ -173,11 +193,13 @@ type Layout struct {
 	// W and H are the pages' size, in points.
 	W, H float64
 	// Frames are the frames page n (from 1) flows text into, in order;
-	// none is the page inside an inch's margin.
-	Frames func(n int) []Frame
+	// none is the page inside an inch's margin. master is the master
+	// a block starting the page is bound to (Look.Master), "" when
+	// none is: the layout's own choice (a sequence) then.
+	Frames func(n int, master string) []Frame
 	// Under is what page n has under its text (a master's background,
-	// fixed text that does not need the page count).
-	Under func(n int) []Placed
+	// fixed text that does not need the page count); master as Frames'.
+	Under func(n int, master string) []Placed
 	// Over is what page n has over its text (a running head or foot),
 	// laid out as the page is finished, before the next begins, in
 	// both writing modes (PDFOptions.Stream): its glyphs take their
@@ -186,8 +208,16 @@ type Layout struct {
 	// laying out before; the last page's own number on the last page),
 	// and 0 when more pages follow and the count is not known yet: an
 	// Over that shows the count is the caller's to settle first
-	// (Pages), as render does for a {{pages}} field.
-	Over func(n, pages int) []Placed
+	// (Pages), as render does for a {{pages}} field. master as Frames'.
+	Over func(n, pages int, master string) []Placed
+	// FrameOverflow is told when the flowing text overflows a frame
+	// of page n: spill, the content before a frame break ran excess
+	// points into the frames after frame (the frame the break was
+	// written from), so the break lands a frame later than written;
+	// else content was set excess points past frame's foot (a line
+	// or picture taller than the frame), over what follows. Once a
+	// page, frame and kind.
+	FrameOverflow func(n, frame int, excess float64, spill bool)
 	// Pages is the number of the text's pages, known from a laying out
 	// before (0: not known): what Over is told, and Labels.
 	Pages int
@@ -284,8 +314,12 @@ type PageLabel struct {
 	Prefix string
 }
 
-// filled tells the Layout how full the page's frames got.
+// filled tells the Layout how full the page's frames got. The page
+// is ending: its furniture, if its first content never came (a page
+// of anchored frames alone), is drawn first, so what its frames
+// cover counts it.
 func (p *pdfWriter) filled() {
+	p.furniture()
 	l := p.doc.Layout
 	if l.Filled == nil {
 		return
@@ -299,31 +333,65 @@ func (p *pdfWriter) filled() {
 	p.usedPage, p.inked, p.bands = 0, nil, nil
 }
 
-// startPage sets the page's first frame and draws what is under its
-// text.
+// startPage sets the page's first frame. What is under its text
+// (Under, the page floats) waits for its first content (furniture):
+// a block bound to a master (Look.Master) may yet land on the fresh
+// page and pick another master for it, and nothing else draws on a
+// page before its first block, so the order on the page is the one
+// drawing them here would give.
 func (p *pdfWriter) startPage() {
+	p.pageMaster, p.pendingMaster = p.pendingMaster, ""
+	p.blank = false
+	p.setFrames()
+	p.pageFresh = true
+	p.furniturePending = true
+}
+
+// setFrames asks the Layout for this page's frames, on its master
+// (pageMaster), and sets the text in the first of them.
+func (p *pdfWriter) setFrames() {
 	l := p.doc.Layout
-	n := p.textPage()
 	p.frames = nil
 	if l.Frames != nil {
-		p.frames = l.Frames(n)
+		p.frames = l.Frames(p.textPage(), p.pageMaster)
 	}
 	if len(p.frames) == 0 {
-		p.frames = []Frame{{72, 72, l.W - 144, l.H - 144}}
+		p.frames = []Frame{{X: 72, Y: 72, W: l.W - 144, H: l.H - 144}}
 	}
 	p.baseFrames, p.excl = slices.Clone(p.frames), nil
 	p.frameBase = make([]int, len(p.frames))
 	for i := range p.frameBase {
 		p.frameBase[i] = i
 	}
-	p.frame = 0
+	p.frame, p.frameBreaks, p.frameUsed = 0, 0, nil
 	p.setFrame(p.frames[0])
 	p.right -= p.inR // (a box's right inset, the text in it going on)
-	p.pageFresh = true
-	if l.Under != nil {
-		p.place(l.Under(n))
+}
+
+// bindPage puts the fresh page (nothing of the text on it, its
+// furniture not drawn) on master: a bound block landing where the
+// flow left a fresh page starts there, not a page later.
+func (p *pdfWriter) bindPage(master string) {
+	if p.pageMaster == master {
+		return
 	}
-	p.pageFloats(n)
+	p.pageMaster = master
+	p.setFrames()
+}
+
+// furniture draws what is under the page's text, once: its master's
+// background and fixed text (Under) and its page floats, whose
+// exclusions cut its frames. A blank page has none.
+func (p *pdfWriter) furniture() {
+	if !p.furniturePending || p.blank {
+		return
+	}
+	p.furniturePending = false
+	l := p.doc.Layout
+	if l.Under != nil {
+		p.place(l.Under(p.textPage(), p.pageMaster))
+	}
+	p.pageFloats(p.textPage())
 }
 
 func (p *pdfWriter) setFrame(f Frame) {
@@ -335,6 +403,12 @@ func (p *pdfWriter) setFrame(f Frame) {
 // page's last; asked tells whether a break asked for it (else the text
 // overflowed).
 func (p *pdfWriter) advance(asked bool) {
+	for len(p.frameUsed) <= p.frame {
+		p.frameUsed = append(p.frameUsed, 0)
+	}
+	if !p.atTop {
+		p.frameUsed[p.frame] = max(p.frameUsed[p.frame], p.y-p.top)
+	}
 	if p.frame+1 < len(p.frames) && !p.atTop {
 		p.usedPage += p.y - p.top
 		p.bands = append(p.bands, p.band())
@@ -357,14 +431,23 @@ func (p *pdfWriter) breakBefore(l *Look) {
 	if l == nil || p.collect != nil || p.fixed {
 		return
 	}
-	p.forced = p.forced || l.Break != BreakNone && !p.measuring
+	if p.absorbBreak && !p.measuring && len(p.afterStack) <= p.absorbAt &&
+		(l.Break != BreakNone || l.Master != "") {
+		p.absorbBreak = false // taken already, before the block kept with this one
+		return
+	}
+	p.forced = p.forced || (l.Break != BreakNone || l.Master != "") && !p.measuring
+	if l.Master != "" && !p.measuring {
+		p.boundBreak(l)
+		return
+	}
 	switch l.Break {
 	case BreakPage:
 		if !p.pageFresh || p.heldStart() {
 			p.newPage()
 		}
 	case BreakFrame:
-		p.advance(true)
+		p.frameBreak()
 	case BreakRecto, BreakVerso:
 		odd := l.Break == BreakRecto // a recto is an odd page of the PDF
 		switch {
@@ -378,6 +461,110 @@ func (p *pdfWriter) breakBefore(l *Look) {
 			p.newPage()
 		}
 	}
+}
+
+// pullBreak takes, before a block kept with the next one, the break
+// a block in its kept row asks for: a kicker (keep-with-next) over a
+// headline whose style breaks before it starts the headline's page
+// itself, above the headline, instead of stranding at the foot of
+// the page before or alone on a near-blank one. The headline's own
+// break is then absorbed (absorbBreak); on a page (or frame) nothing
+// has flowed on yet, absorbing is all it takes.
+func (p *pdfWriter) pullBreak(b *Block) {
+	if p.collect != nil || p.fixed || p.measuring || !keptWithNext(b) {
+		return
+	}
+	for _, next := range p.following(8) {
+		if next.Look != nil && (next.Look.Break != BreakNone || next.Look.Master != "") {
+			fresh := p.pageFresh && !p.heldStart()
+			if next.Look.Break == BreakFrame && next.Look.Master == "" {
+				fresh = p.atTop
+			}
+			if !fresh {
+				p.breakBefore(&Look{Break: next.Look.Break, Master: next.Look.Master})
+			}
+			p.absorbBreak, p.absorbAt = true, len(p.afterStack)
+			return
+		}
+		if !keptWithNext(next) {
+			return
+		}
+	}
+}
+
+// boundBreak starts a block bound to a master (Look.Master) on a new
+// page on that master: the fresh page the flow left, when there is
+// one (its furniture not drawn yet, so its master can still change),
+// else the next page, a blank one before it when its break asks for
+// a side the next page is not.
+func (p *pdfWriter) boundBreak(l *Look) {
+	odd, sided := l.Break == BreakRecto, l.Break == BreakRecto || l.Break == BreakVerso
+	fresh := p.pageFresh && p.frame == 0 && p.furniturePending && !p.heldStart()
+	switch {
+	case fresh && (!sided || p.d.PageNo()%2 == 1 == odd):
+		p.bindPage(l.Master)
+	case fresh: // an empty page on the other side: left blank
+		p.tellBlank()
+		p.pendingMaster = l.Master
+		p.newPage()
+	default:
+		if sided && (p.d.PageNo()+1)%2 == 1 != odd {
+			p.blankPage()
+		}
+		p.pendingMaster = l.Master
+		p.newPage()
+	}
+}
+
+// frameBreak goes on in the next frame, as a block's frame break
+// asks. Content that already spilled past the frame the break was
+// written from (the breaks taken on this page say which) is told as
+// a frame overflow: the break lands a frame later than written, and
+// what follows is set where the spilled content already is.
+func (p *pdfWriter) frameBreak() {
+	intended := p.frameBreaks + 1 // the frame the break lands in, as written
+	if p.frame >= intended && !p.measuring {
+		spill := 0.0
+		if !p.atTop {
+			spill = p.y - p.top
+		}
+		for i := intended; i < p.frame && i < len(p.frameUsed); i++ {
+			spill += p.frameUsed[i]
+		}
+		if spill > 0.5 {
+			p.frameOverflow(intended-1, spill, true)
+		}
+	}
+	p.frameBreaks++
+	p.advance(true)
+}
+
+// frameOverflow tells the Layout a frame of this page overflowed by
+// excess points (Layout.FrameOverflow), once a page, frame and kind.
+// frame is a frame of the page as the text flows through them; the
+// Layout is told the base frame it is a band of.
+func (p *pdfWriter) frameOverflow(frame int, excess float64, spill bool) {
+	l := p.doc.Layout
+	if l == nil || l.FrameOverflow == nil || p.measuring || p.collect != nil || p.fixed {
+		return
+	}
+	base := frame
+	if frame >= 0 && frame < len(p.frameBase) {
+		base = p.frameBase[frame]
+	}
+	kind := 0
+	if spill {
+		kind = 1
+	}
+	k := [3]int{p.textPage(), base, kind}
+	if p.overflowTold[k] {
+		return
+	}
+	if p.overflowTold == nil {
+		p.overflowTold = map[[3]int]bool{}
+	}
+	p.overflowTold[k] = true
+	l.FrameOverflow(p.textPage(), base, excess, spill)
 }
 
 // blankPage adds a page left blank: nothing under its text, no floats,
@@ -394,6 +581,7 @@ func (p *pdfWriter) blankPage() {
 
 // tellBlank tells the Layout this page is blank.
 func (p *pdfWriter) tellBlank() {
+	p.blank = true
 	if l := p.doc.Layout; l != nil && l.Blank != nil && p.textPage() > 0 {
 		l.Blank(p.textPage())
 	}
@@ -443,7 +631,7 @@ func (p *pdfWriter) place(ps []Placed) {
 		}
 		if pl.Image != nil {
 			if pc := p.pic(pl.Image); pc.err == nil {
-				p.drawPic(pc, pl.X, pl.Y, pl.W, pl.H)
+				p.drawFitted(pl.Image, pc, pl.X, pl.Y, pl.W, pl.H, 0)
 			}
 		}
 		if len(pl.Blocks) > 0 {
@@ -470,6 +658,7 @@ func (p *pdfWriter) leavePage(final bool) {
 	if p.d.PageNo() == 0 {
 		return
 	}
+	p.furniture()  // a page nothing flowed on: its master's background, its anchored frames
 	p.finishPage() // its notes at its foot
 	for _, r := range p.boxStack {
 		if r.part != nil && r.part.page == p.d.PageNo() {
@@ -481,7 +670,7 @@ func (p *pdfWriter) leavePage(final bool) {
 		if pages == 0 && final {
 			pages = p.textPage()
 		}
-		p.place(l.Over(p.textPage(), pages))
+		p.place(l.Over(p.textPage(), pages, p.pageMaster))
 	}
 	if p.stream {
 		if err := p.tag.FlushPage(p.d.PageNo()); err != nil && p.flushErr == nil {
@@ -552,6 +741,9 @@ func lookedOver(base style, l *Look) style {
 	}
 	if l.Weight > 0 {
 		base.weight = l.Weight
+	}
+	if l.DropCap > 0 {
+		base.dropCap = l.DropCap
 	}
 	return base
 }

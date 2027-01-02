@@ -407,6 +407,27 @@ func rowPr(head, cantSplit bool) string {
 	return s
 }
 
+// cellBackground is a simple table cell's fill: its own background,
+// else the header row's header-background, else its table style's
+// background ("" none).
+func (w *writer) cellBackground(tb *model.Block, r, c int) string {
+	if bg := tb.CellBackgroundAt(r, c); bg != "" {
+		return bg
+	}
+	st := tb.Attr.Style()
+	if st == "" || !w.sheet.Has(style.Table, st) {
+		st = "Table"
+	}
+	p := w.sheet.Resolve(style.Table, st)
+	if r == 0 && tb.Header && p.HeaderBackground != nil {
+		return *p.HeaderBackground
+	}
+	if p.Background != nil {
+		return *p.Background
+	}
+	return ""
+}
+
 func sameRow(old []string, row [][]model.Inline) bool {
 	if len(old) != len(row) {
 		return false
@@ -459,6 +480,9 @@ func (w *writer) row(tb *model.Block, r int, row [][]model.Inline, cols int, tr 
 			}
 			if sp.Rows > 1 {
 				b.WriteString(`<w:vMerge w:val="restart"/>`)
+			}
+			if bg := w.cellBackground(tb, r, c); bg != "" {
+				b.WriteString(shd(&bg))
 			}
 			b.WriteString(`</w:tcPr>`)
 		}

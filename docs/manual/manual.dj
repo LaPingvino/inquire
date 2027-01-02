@@ -705,9 +705,316 @@ to no block of the document is a `broken_link` in `check`.
 Layout (`layout.toml`, or the front matter's `[layout.…]`) gives the
 page its paper and margins, columns, and master pages whose frames
 the text flows through; a frame may hold fixed text of its own (a
-running foot with the page field is the usual one). With a title
-page (`[page] title-page` in the layout), formats without one of
-their own get the title and author set as a first page.
+running foot with the page field is the usual one). `[[sequence]]`
+says which master the pages use in order. A block bound to a master
+— `# Feature {master=Opener}`, or a part whose `[parts.feature]`
+says `master = "Opener"` — starts a new page on that master however
+the text before it reflows, so a section opener keeps its design;
+the pages after it fall back to the sequence until the next binding.
+A master the layout has not got is an `unknown_master` warning in
+`check`. Inside an opener, `{frame-break=true}` on a block starts it
+in the next frame (the columns under a head frame); content before
+the break that does not fit its frame spills into the next and the
+break lands a frame late, which `check` says as `frame_overflow`,
+naming the frame, master, page and excess — or the frame can take
+the room itself with `grow = true`, moving the frames below it down
+and shrinking them. With a title page (`[page] title-page` in the
+layout), formats without one of their own get the title and author
+set as a first page.
+
+### Anchored frames, and text over a picture
+
+A frame the content places is an anchored frame: `[[layout.frames]]`
+gives its place, and the block with `{frame=name}` is its content. A
+page frame stands on its page (`anchor = "page"`, `page = 1`, or
+`pages = "all"`/`"after"` for a running one); a paragraph frame
+(`anchor = "paragraph"`) stands where it is written, the text going
+round it as `wrap` says — `none` (above and below only), `left`,
+`right`, `around` (the wider side), or `through` (the text runs over
+it). `z` orders frames on a page, lower under higher. A frame takes
+`background`, `border`, `padding` and `radius`, and the text in it is
+styled as any text, by paragraph styles. A frame holding one picture
+alone is a picture frame: the picture fills it (its mat and fit are
+below).
+
+That is a magazine cover: full-page art under a masthead and cover
+lines. The art is a picture frame the size of the page, cropped to it
+(`fit = "cover"`, its `focal` point kept in view); the masthead and
+the cover lines are text frames over it (`wrap = "through"`, a higher
+`z`), the lines in a panel with a background, padding and rounded
+corners. The cover text stays real text — searchable, and tagged as
+text in the PDF, the art as a figure with its alt text. A
+`{.PageBreak}` before the body puts it on page 2, the cover frames
+keeping page 1:
+
+```toml
+[layout.page]
+paper = "420pt×595pt"
+margins = "36pt"
+page-numbers = false
+[styles.paragraph.Masthead]
+size = 44
+bold = true
+color = "#ffffff"
+align = "center"
+[styles.paragraph.CoverLine]
+size = 16
+bold = true
+color = "#ffffff"
+[[layout.frames]]
+name = "art"
+anchor = "page"
+page = 1
+x = "0pt"
+y = "0pt"
+w = "420pt"
+h = "595pt"
+wrap = "through"
+z = -1
+fit = "cover"
+focal = "25% 50%"
+[[layout.frames]]
+name = "mast"
+anchor = "page"
+page = 1
+x = "36pt"
+y = "30pt"
+w = "348pt"
+h = "70pt"
+wrap = "through"
+z = 2
+[[layout.frames]]
+name = "lines"
+anchor = "page"
+page = 1
+x = "36pt"
+y = "430pt"
+w = "250pt"
+h = "110pt"
+wrap = "through"
+z = 2
+background = "#224466"
+padding = "10pt"
+radius = "8pt"
+```
+
+```djot
+::: {frame=art}
+![Cover art](assets/art.png)
+:::
+
+::: {frame=mast}
+{.Masthead}
+The Example
+:::
+
+::: {frame=lines}
+{.CoverLine}
+Big story inside
+
+{.CoverLine}
+Plus ten small ones
+:::
+
+{.PageBreak}
+# Inside
+```
+
+### Pictures: a mat, and fitting a slot
+
+A picture standing alone in its paragraph is a picture block. Its
+style's (or its own) `background`, `border`, `padding` and `radius`
+draw a *mat* tight round it, not round the column: the padding is
+the mat's width, the background its colour, the border its edge, and
+the radius rounds the corners and clips the picture to them. The
+caption (its title) stands inside the mat, under the picture. The
+style may sit on the paragraph or on the picture, and the properties
+may be written on either; the picture's own win:
+
+```toml
+[styles.paragraph.Framed]
+background = "#eeeeee"
+border = "2pt #224466"
+padding = "12pt"
+radius = "10pt"
+```
+
+```djot
+{.Framed}
+![The harbour](assets/harbour.jpg "The harbour at dawn"){width=252pt}
+
+![The harbour](assets/harbour.jpg){width=252pt .Framed}
+```
+
+A picture given both `width=` and `height=` has a slot. Without more
+it is stretched to the slot. `fit = "cover"` scales it to cover the
+slot and crops what runs past; `fit = "contain"` scales it to fit
+inside and letterboxes, the mat's background (or the page) showing in
+the bands. `focal = "30% 70%"` says where the crop or the letterbox
+is centred — that point of the picture at that point of the slot, as
+CSS `object-position`; `left`, `center`, `right`, `top` and `bottom`
+are words for it, and the centre is the default. `fit` and `focal`
+are style properties too, and a frame's keys in the layout (above);
+a height alone with a fit takes the column's width as the slot's. A
+fit with no slot height to crop into — no `height=`, a frame with no
+`h` — is `check`'s `picture_fit`, as are a fit neither `cover` nor
+`contain` and a focal point it cannot read. A picture in a line fits
+the same way when both sides are given; a mat is a block picture's.
+
+HTML and EPUB carry all of it as CSS (`object-fit`,
+`object-position`, the mat's border, padding, background and
+`border-radius` on the picture). Word and OpenDocument keep a mat as
+the paragraph's box (its shading, border and padding, the full
+column wide) and do not carry `fit` or `focal`; a picture frame's
+fit likewise stays in the PDF and the layout.
+
+A picture exactly its page's size fits it exactly: no caption room is
+reserved under a picture with no caption, and a shrink under half a
+percent — a picture a hair taller than its page, set to the page —
+is not warned about (`picture_shrunk` is for a shrink that shows).
+
+### Drop caps
+
+`drop-cap = 3` on a paragraph style (or `{drop-cap=3}` on the
+paragraph) sets its first letter as an initial three lines tall:
+the first three lines wrap round it, then the text is full width
+again. An opening quote travels with the letter. A narrow initial
+(an *I*) takes only its own width; a paragraph with fewer lines
+than the cap spans, a column too narrow for it, and a right-to-left
+paragraph set plain, the letter at the text's size. Near a column's
+foot the initial moves with the lines it spans. HTML and EPUB carry
+it as CSS `initial-letter` (a reader without that sets the letter
+plain); Word, OpenDocument and Scribus do not carry it.
+
+```toml
+[styles.paragraph.Lead]
+based-on = "Body"
+drop-cap = 3
+```
+
+### Tables with coloured cells
+
+A table style's `background` fills every cell, padding included,
+and its `header-background` fills the header row over it — header
+tiles in one colour, the body in another. A cell's own background
+is written at its head and wins over both, across its span:
+
+```toml
+[styles.table.Tiles]
+background = "#ddeeff"
+header-background = "#224466"
+padding = "8pt"
+```
+
+```djot
+{.Tiles}
+| Name | Value |
+|------|-------|
+| {background=#f2a541} Wide | > |
+| One | two |
+```
+
+HTML and EPUB carry the three as CSS; Word and OpenDocument write
+each cell's shading and read a shaded table back as cell
+backgrounds (more header rows than one still read as a grid).
+Scribus does not carry a cell's own background or
+`header-background`. On a style of the wrong family both properties
+are said in `check` to do nothing, as `drop-cap` on a table style
+is.
+
+### Captions, boxes and kickers: keeps and breaks
+
+A picture's caption (its title) travels with it, inside its mat or
+under it: picture and caption move together when the two do not fit
+the rest of a column. A caption written as its own paragraph is
+bound the same way by `keep-with-next = true` on the picture
+paragraph's style — the caption never strands at a column's head
+with its picture in the column before.
+
+Boxed paragraphs in a row (a sidebar style with `background`,
+`border` and `padding`) join into one box, as in Word — unless the
+next one asks `space-before`, on its style or itself
+(`{.Sidebar space-before=18pt}`): then it is a box of its own, and
+the space stands between the two boxes, unfilled. `space-after`
+inside a joined box stays paragraph spacing inside the fill.
+
+A kicker kept with its headline (`keep-with-next = true` on the
+kicker's style) is not separated from it by the headline style's
+`page-break-before`: the break goes before the kicker, so the two
+open the new page together, with no near-blank kicker page before
+it. When both styles break, the two breaks are one; at the
+document's start neither makes a blank first page.
+
+### Pull-quotes across the gutter
+
+A pull-quote straddling two columns is an anchored paragraph frame
+placed across the gutter (`hrel = "page"`, so its `x` is from the
+page's edge) with `wrap = "around"`, written before the text that
+wraps round it: the text runs on both sides of it, in both columns,
+and never through it. Below it the columns are full width again.
+
+```toml
+[[layout.frames]]
+name = "pull"
+anchor = "paragraph"
+hrel = "page"
+x = "126pt"
+y = "10pt"
+w = "120pt"
+h = "70pt"
+wrap = "around"
+background = "#ddeeff"
+padding = "8pt"
+margin = "6pt"
+```
+
+```djot
+Intro paragraph here.
+
+::: {frame=pull}
+{.Pull}
+The words worth pulling
+:::
+
+The article's text, wrapping round the quote on both sides…
+```
+
+### Barcodes, and rotated furniture
+
+`{{barcode:5901234123457}}` is a barcode field: its bars print as a
+picture, its value as the caption under a block one and as its alt
+text. Thirteen digits are an EAN-13, twelve a UPC-A, eight an
+EAN-8; a kind may be named (`{{barcode:ean13:…}}`,
+`{{barcode:upc:…}}`, `{{barcode:ean8:…}}`, `{{barcode:code128:…}}`),
+and an EAN or UPC written without its check digit has it made.
+Anything else is Code 128 subset B (printable ASCII). A wrong check
+digit, a kind InQuire has not got, or a character Code 128 B cannot
+hold is `check`'s `barcode_invalid`, and the field prints as
+written. PDF, HTML and EPUB draw the bars; Word, OpenDocument and
+Scribus write the field itself. A module is 0.75pt, so an EAN-13
+stands about 86pt wide.
+
+Cover furniture turned on its side is a frame with `rotate = 90`
+(or 270): a barcode in a rotated page frame is the spine's.
+
+```toml
+[[layout.frames]]
+name = "Spine"
+anchor = "page"
+page = 1
+x = "360pt"
+y = "520pt"
+w = "100pt"
+h = "55pt"
+rotate = 90
+wrap = "through"
+```
+
+```djot
+::: {frame=Spine}
+{{barcode:5901234123457}}
+:::
+```
 
 # Batches and tracked changes
 

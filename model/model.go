@@ -80,7 +80,6 @@ func (a *Attr) SetStyle(s string) {
 // PageBreakClass is the class that starts a block on a new page.
 const PageBreakClass = "PageBreak"
 
-
 // Get is the value of key ("" if absent).
 func (a Attr) Get(key string) string {
 	for _, kv := range a.KV {
@@ -272,6 +271,12 @@ type Block struct {
 	// no spans write the origin's text once and the covered cells
 	// empty, and say so.
 	Spans [][]CellSpan
+	// CellBackgrounds is a table's cells' own backgrounds, parallel
+	// to Rows (a colour: "#dceeff"; "" the table style's): a cell
+	// written {background=#dceeff} at its head in .dj. Nil when no
+	// cell has one, so a table without is exactly as it was. A
+	// spanned cell's background covers its whole span.
+	CellBackgrounds [][]string
 
 	Label string // a footnote's label
 
@@ -337,6 +342,28 @@ func (b *Block) Origin(r, c int) (int, int) {
 		}
 	}
 	return r, c
+}
+
+// CellBackgroundAt is the background of the cell at row r, column c
+// ("" when it has none of its own).
+func (b *Block) CellBackgroundAt(r, c int) string {
+	if r < len(b.CellBackgrounds) && c < len(b.CellBackgrounds[r]) {
+		return b.CellBackgrounds[r][c]
+	}
+	return ""
+}
+
+// HasCellBackgrounds reports whether any cell of a table has a
+// background of its own.
+func (b *Block) HasCellBackgrounds() bool {
+	for _, row := range b.CellBackgrounds {
+		for _, bg := range row {
+			if bg != "" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // HasSpans reports whether any cell of a table spans.

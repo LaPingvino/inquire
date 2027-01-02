@@ -3,6 +3,7 @@ package render
 import (
 	"strings"
 
+	"github.com/LaPingvino/inquire/barcode"
 	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/inquire/typeset"
 
@@ -85,6 +86,7 @@ func (r *renderer) inlines(out *[]typeset.Span, ins []model.Inline, f fmtState) 
 			img := r.image(in.URL)
 			img.Alt, img.Title = in.Text, in.Title
 			img.W, img.H = attrLen(in.Attr, "width"), attrLen(in.Attr, "height")
+			applyFit(img, r.pictureProps(&in))
 			if in.Attr.Get("anchor") == "paragraph" {
 				img.Anchored, img.X, img.Y = true, signedLen(in.Attr, "x"), signedLen(in.Attr, "y")
 				img.Through = in.Attr.Get("wrap") == "through"
@@ -112,6 +114,16 @@ func (r *renderer) inlines(out *[]typeset.Span, ins []model.Inline, f fmtState) 
 				text("[^"+in.Text+"]", f)
 			}
 		case model.Field:
+			if code, is, err := barcode.Parse(in.Text); is && err == nil {
+				// a barcode field is a picture: its bars, the value its
+				// caption and alt text; a module 0.75pt, so an EAN-13
+				// stands about 86pt wide. One that cannot be encoded
+				// prints as written (check's barcode_invalid)
+				img := &typeset.Image{Src: in.Text, Alt: "Barcode " + code.Value, Title: code.Value,
+					Data: []byte(code.SVG()), W: float64(len(code.Modules)) * 0.75, H: 41.25}
+				*out = append(*out, typeset.Span{Text: code.Value, Link: f.link, Image: img})
+				continue
+			}
 			text(r.field(in.Text), f)
 		case model.Insert:
 			if r.o.Final {

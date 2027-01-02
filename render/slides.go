@@ -58,7 +58,7 @@ func slidesPDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
 		masterOfPage := map[int]string{}
 		doc := &typeset.Doc{Title: b.Meta.Title, Lang: b.Meta.Lang, Blocks: blocks, Created: o.Created,
 			Layout: &typeset.Layout{W: pw, H: ph, Pages: pages}}
-		doc.Layout.Frames = func(n int) []typeset.Frame {
+		doc.Layout.Frames = func(n int, _ string) []typeset.Frame {
 			if !cont || slide < 0 {
 				slide++
 				res.Slides = append(res.Slides, n)
@@ -76,8 +76,8 @@ func slidesPDF(b *bundle.Bundle, w io.Writer, o Options) (*Result, error) {
 			res.Overflow = append(res.Overflow, n)
 		}
 		doc.Layout.Cut = func(n int) { res.Cut = append(res.Cut, n) }
-		doc.Layout.Under = func(n int) []typeset.Placed { return r.under(masterOfPage[n], pw, ph) }
-		doc.Layout.Over = func(n, pages int) []typeset.Placed { return r.over(masterOfPage[n], n, pages) }
+		doc.Layout.Under = func(n int, _ string) []typeset.Placed { return r.under(masterOfPage[n], pw, ph) }
+		doc.Layout.Over = func(n, pages int, _ string) []typeset.Placed { return r.over(masterOfPage[n], n, pages) }
 		r.fonts = docFonts(o)
 		flushed := o.Flushed
 		if out == io.Discard {

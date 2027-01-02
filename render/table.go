@@ -3,6 +3,8 @@ package render
 import (
 	"strings"
 
+	"github.com/LaPingvino/inquire/canvas"
+
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
 	"github.com/LaPingvino/inquire/typeset"
@@ -47,6 +49,18 @@ func (r *renderer) tableLook(b *model.Block, def string) *typeset.TableLook {
 	if ts.Background != nil { // every cell's fill, the header row's too
 		tl.CellFill = rgb(*ts.Background)
 		tl.Fill = tl.CellFill
+	}
+	if ts.HeaderBackground != nil { // the header row's own tiles, over the cells'
+		tl.Fill = rgb(*ts.HeaderBackground)
+	}
+	if b.HasCellBackgrounds() { // a cell's own background, over its row's
+		for _, row := range b.CellBackgrounds {
+			var fills []*canvas.Ink
+			for _, bg := range row {
+				fills = append(fills, rgb(bg))
+			}
+			tl.CellFills = append(tl.CellFills, fills)
+		}
 	}
 	if ts.Border != nil {
 		if strings.TrimSpace(*ts.Border) == "none" {

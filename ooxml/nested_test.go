@@ -28,8 +28,10 @@ func TestNestedTableRead(t *testing.T) {
 	}
 }
 
-// A grid with a grid in a cell writes and reads back as it was, and an
-// imported one unedited keeps its bytes.
+// A grid with a grid in a cell writes and reads back — the inner
+// grid, one shaded header row, as the pipe table it now is (its
+// cell's background kept), stably — and an imported one unedited
+// keeps its bytes.
 func TestNestedTableRoundTrip(t *testing.T) {
 	const src = `::: {table=grid columns="5cm 5cm"}
 ::: {table=row}
@@ -66,8 +68,33 @@ After.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plain.Content != src {
-		t.Errorf("read back:\n%s\nwant:\n%s", plain.Content, src)
+	want := `::: {table=grid columns="5cm 5cm"}
+::: {table=row}
+::: {table=cell}
+Outer
+:::
+
+::: {table=cell}
+{columns="2cm 2cm"}
+| {background="#d9e2f3"} A | B |
+|---|---|
+
+Caption
+:::
+:::
+:::
+
+After.
+`
+	if plain.Content != want {
+		t.Errorf("read back:\n%s\nwant:\n%s", plain.Content, want)
+	}
+	again, err := Read(export(t, plain), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.Content != want {
+		t.Errorf("second read back:\n%s\nwant:\n%s", again.Content, want)
 	}
 	b2, err := Read(out, Options{Passthrough: true})
 	if err != nil {

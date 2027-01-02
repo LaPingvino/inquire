@@ -275,6 +275,30 @@ func (p *Page) ClipRect(x, y, w, h float64) {
 	p.op("%s %s %s %s re W n", pos(x), pos(p.y(y)), pos(w), pos(-h))
 }
 
+// ClipRoundRect clips to a rectangle with its corners rounded to r
+// (at most half the shorter side), each a quarter circle drawn as a
+// Bézier curve: a picture in a rounded frame keeps its corners inside
+// the frame's.
+func (p *Page) ClipRoundRect(x, y, w, h, r float64) {
+	r = min(r, w/2, h/2)
+	if r <= 0 {
+		p.ClipRect(x, y, w, h)
+		return
+	}
+	c := r * 0.5523 // a quarter circle's control points
+	p.MoveTo(x+r, y)
+	p.LineTo(x+w-r, y)
+	p.CurveTo(x+w-r+c, y, x+w, y+r-c, x+w, y+r)
+	p.LineTo(x+w, y+h-r)
+	p.CurveTo(x+w, y+h-r+c, x+w-r+c, y+h, x+w-r, y+h)
+	p.LineTo(x+r, y+h)
+	p.CurveTo(x+r-c, y+h, x, y+h-r+c, x, y+h-r)
+	p.LineTo(x, y+r)
+	p.CurveTo(x, y+r-c, x+r-c, y, x+r, y)
+	p.ClosePath()
+	p.Clip(false)
+}
+
 // Transform concatenates a matrix to the transformation (in the PDF's
 // own coordinates: from the page's bottom left, y up).
 func (p *Page) Transform(a, b, c, d, e, f float64) {

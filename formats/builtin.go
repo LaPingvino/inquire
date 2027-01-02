@@ -375,11 +375,26 @@ func writeLaTeX(b *bundle.Bundle, w io.Writer, opt Options) error {
 // lossyODT, lossyDOCX: the limits of a frame chain in a word processor
 // (docs/DESIGN.md §5), said by convert where they apply (WriteLosses).
 var (
-	lossyODT  = []string{office.ChainFixedLoss, office.ChainKeptLoss, office.BoxLoss}
+	lossyODT  = []string{office.ChainFixedLoss, office.ChainKeptLoss, office.BoxLoss, PictureFitLoss, DropCapLoss, BarcodeLoss}
 	lossyDOCX = []string{office.ChainFixedLoss, office.ChainKeptLoss, office.ChainNotesLoss, office.ChainNotesKeptLoss,
+		DropCapLoss, BarcodeLoss,
 		"a frame placed on a page keeps its place, not its page number (Word anchors it in a paragraph): read back, it goes with its paragraph",
-		WeightLoss, office.BoxLoss}
+		WeightLoss, office.BoxLoss, PictureFitLoss}
 )
+
+// PictureFitLoss is what the office and Scribus writers do with a
+// picture's fit and focal point: neither is written, the picture
+// stretched to its slot (its mat kept as its paragraph's box).
+// DropCapLoss and BarcodeLoss are what the office and Scribus
+// writers do with a drop cap and a barcode field: neither is
+// written (the initial prints at the text's size, the field as
+// written); PDF, HTML and EPUB carry both.
+const DropCapLoss = "a drop cap (drop-cap): the initial prints at the text's size"
+
+const BarcodeLoss = "a barcode field ({{barcode:…}}): written as the field itself, not its bars"
+
+const PictureFitLoss = "a picture's fit (cover or contain) and focal point: the picture is stretched to its slot, " +
+	"its mat kept as its paragraph's box"
 
 // WeightLoss is what DOCX does with a font weight: Word has bold only, so
 // a weight other than 400 and 700 is written as the name Word gives the
@@ -402,7 +417,9 @@ func writeRTF(b *bundle.Bundle, w io.Writer, opt Options) error {
 // from an .sla keeps the rest of its source).
 var lossySLA = []string{
 	"link targets (links keep their look)", "comments", "tracked changes (accepted)", "raw blocks for other formats",
-	"footnote formatting (plain text in Scribus's notes)", "cell-level table styles",
+	"footnote formatting (plain text in Scribus's notes)", "cell-level table styles", PictureFitLoss,
+	DropCapLoss, BarcodeLoss,
+	"a table cell's own background and a table style's header-background",
 }
 
 func readSLA(r io.ReaderAt, size int64, opt Options) (*bundle.Bundle, error) {

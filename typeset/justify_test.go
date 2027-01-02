@@ -22,8 +22,8 @@ func firstLineEndSpans(t *testing.T, align Align, spans []Span) float64 {
 	t.Helper()
 	doc := &Doc{
 		Blocks: []*Block{{Kind: Para, Look: &Look{Align: align, Size: 10}, Spans: spans}},
-		Layout: &Layout{W: 300, H: 400, Frames: func(int) []Frame {
-			return []Frame{{50, 50, 200, 300}}
+		Layout: &Layout{W: 300, H: 400, Frames: func(int, string) []Frame {
+			return []Frame{{X: 50, Y: 50, W: 200, H: 300}}
 		}},
 	}
 	var buf bytes.Buffer
@@ -90,8 +90,8 @@ func TestSmallCaps(t *testing.T) {
 	yes := true
 	doc := &Doc{
 		Blocks: []*Block{{Kind: Para, Look: &Look{Size: 10, SmallCaps: &yes}, Spans: []Span{{Text: "Código Civil"}}}},
-		Layout: &Layout{W: 300, H: 400, Frames: func(int) []Frame {
-			return []Frame{{50, 50, 200, 300}}
+		Layout: &Layout{W: 300, H: 400, Frames: func(int, string) []Frame {
+			return []Frame{{X: 50, Y: 50, W: 200, H: 300}}
 		}},
 	}
 	var buf bytes.Buffer

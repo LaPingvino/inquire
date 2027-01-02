@@ -445,8 +445,8 @@ func codeText(e *office.Node) string {
 	return b.String()
 }
 
-// table reads a table that maps: one paragraph a cell, no merged or
-// shaded cells.
+// table reads a table that maps: one paragraph a cell; spans and
+// cell shading are the model's own now (a cell's background).
 func (r *reader) table(e *office.Node) (item, bool) {
 	tb := &model.Block{Kind: model.Table}
 	if s := office.StyleName(e.Path(W, "tblPr", "tblStyle").Get(W, "val")); s != "" && s != "Table" && s != "TableGrid" {
@@ -459,19 +459,25 @@ func (r *reader) table(e *office.Node) (item, bool) {
 	// restart with the continues under it), vm the cells a vMerge
 	// continues (they hold nothing)
 	var spans [][]model.CellSpan
+	var backgrounds [][]string
 	var vm [][]bool
 	type restart struct{ r, c, cols int }
 	var restarts []restart
 	for ri, tr := range e.Children(W, "tr") {
-		if ri == 0 && tr.Path(W, "trPr", "tblHeader") != nil {
+		if tr.Path(W, "trPr", "tblHeader") != nil {
+			if ri > 0 {
+				return item{}, false // more header rows than a pipe table has: a grid's
+			}
 			tb.Header = true
 			marked = true
 		}
 		var row [][]model.Inline
 		var vmRow []bool
-		place := func(in []model.Inline, cont bool) {
+		var bgs []string
+		place := func(in []model.Inline, cont bool, bg string) {
 			row = append(row, in)
 			vmRow = append(vmRow, cont)
+			bgs = append(bgs, bg)
 		}
 		for ci, tc := range tr.Elements() {
 			if tc.Is(W, "trPr") || tc.Is(W, "tblPrEx") || tc.Name.Space == W && minor[tc.Name.Local] {
@@ -494,18 +500,22 @@ func (r *reader) table(e *office.Node) (item, bool) {
 			col := len(row)
 			switch merge := pr.Child(W, "vMerge"); {
 			case merge != nil && merge.Get(W, "val") != "restart":
-				place(nil, true) // a vMerge continued: the cell above stands for it
+				place(nil, true, "") // a vMerge continued: the cell above stands for it
 				for k := 1; k < gs; k++ {
-					place(nil, true)
+					place(nil, true, "")
 				}
 			default:
 				if merge != nil {
 					restarts = append(restarts, restart{ri, col, gs})
 				}
-				place(ps.inlines(), false)
+				bg := ""
+				if shd := getShd(pr); shd != nil {
+					bg = *shd
+				}
+				place(ps.inlines(), false, bg)
 				r.cellAlign(tb, len(row)-1, tc)
 				for k := 1; k < gs; k++ {
-					place(nil, false)
+					place(nil, false, "")
 				}
 				if gs > 1 {
 					for len(spans) <= ri {
@@ -519,6 +529,7 @@ func (r *reader) table(e *office.Node) (item, bool) {
 			}
 		}
 		tb.Rows = append(tb.Rows, row)
+		backgrounds = append(backgrounds, bgs)
 		vm = append(vm, vmRow)
 	}
 	for _, rs := range restarts { // a restart's rows: the continues under it
@@ -542,6 +553,10 @@ func (r *reader) table(e *office.Node) (item, bool) {
 				tb.Spans = spans
 			}
 		}
+	}
+	tb.CellBackgrounds = backgrounds
+	if !tb.HasCellBackgrounds() {
+		tb.CellBackgrounds = nil
 	}
 	if len(tb.Rows) == 0 {
 		return item{}, false
@@ -658,8 +673,8 @@ func (r *reader) cell(tc *office.Node) (*pstate, bool) {
 	if !tc.Is(W, "tc") {
 		return nil, false
 	}
-	if pr := tc.Child(W, "tcPr"); pr != nil && (pr.Child(W, "hMerge") != nil || getShd(pr) != nil) {
-		return nil, false // merged the old way or shaded: a grid's cell (gridSpan and vMerge are a simple table's spans)
+	if pr := tc.Child(W, "tcPr"); pr != nil && pr.Child(W, "hMerge") != nil {
+		return nil, false // merged the old way: a grid's cell (gridSpan and vMerge are a simple table's spans; shading is its background)
 	}
 	var ps []*office.Node
 	for _, k := range tc.Elements() {

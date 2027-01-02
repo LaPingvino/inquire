@@ -43,11 +43,11 @@ func TestLayoutFramesAndLooks(t *testing.T) {
 		Layout: &Layout{
 			W: 960, H: 540,
 			Pages:  2, // known from a laying out before: Over shows the count
-			Frames: func(int) []Frame { return []Frame{{50, 30, 860, 80}, {50, 150, 860, 350}} },
-			Over: func(n, pages int) []Placed {
+			Frames: func(int, string) []Frame { return []Frame{{X: 50, Y: 30, W: 860, H: 80}, {X: 50, Y: 150, W: 860, H: 350}} },
+			Over: func(n, pages int, _ string) []Placed {
 				num := "p" + string(rune('0'+n)) + "/" + string(rune('0'+pages))
 				foot := []*Block{{Kind: Para, Spans: []Span{{Text: num}}}}
-				return []Placed{{Frame: Frame{900, 510, 50, 20}, Blocks: foot}}
+				return []Placed{{Frame: Frame{X: 900, Y: 510, W: 50, H: 20}, Blocks: foot}}
 			},
 		},
 	}
@@ -86,7 +86,7 @@ func TestLayoutOverflow(t *testing.T) {
 	}
 	var over []int
 	doc := &Doc{Blocks: blocks, Layout: &Layout{W: 400, H: 300,
-		Frames:   func(int) []Frame { return []Frame{{20, 20, 360, 100}} },
+		Frames:   func(int, string) []Frame { return []Frame{{X: 20, Y: 20, W: 360, H: 100}} },
 		Overflow: func(n int) { over = append(over, n) }}}
 	var buf bytes.Buffer
 	d, err := doc.WritePDF(&buf, PDFFonts{})
@@ -107,7 +107,7 @@ func TestLayoutFrameChainShifts(t *testing.T) {
 		blocks = append(blocks, &Block{Kind: Para, Spans: []Span{{Text: text}}})
 	}
 	doc := &Doc{Blocks: blocks, Layout: &Layout{W: 400, H: 300,
-		Frames: func(int) []Frame { return []Frame{{20, 20, 160, 150}, {220, 20, 160, 150}} }}}
+		Frames: func(int, string) []Frame { return []Frame{{X: 20, Y: 20, W: 160, H: 150}, {X: 220, Y: 20, W: 160, H: 150}} }}}
 	var buf bytes.Buffer
 	d, err := doc.WritePDF(&buf, PDFFonts{})
 	if err != nil {

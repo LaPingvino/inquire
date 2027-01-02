@@ -93,6 +93,25 @@ type Props struct {
 	// Radius rounds a character style's background box's corners, and
 	// a paragraph style's box's
 	Radius *units.Length `toml:"radius,omitempty"`
+	// Fit is how a picture fills its slot (the width and height it is
+	// given, a frame's box): "cover" scales it to cover the slot and
+	// crops what runs past, "contain" scales it to fit inside and
+	// letterboxes on the background (its mat); unset, a picture given
+	// both sides is stretched to them. Focal is where the crop or the
+	// letterbox is centred ("30% 70%", CSS object-position's words:
+	// left, center, right, top, bottom; the centre by default)
+	Fit   *string `toml:"fit,omitempty"`
+	Focal *string `toml:"focal,omitempty"`
+	// DropCap is how many lines a paragraph's initial letter spans
+	// (a drop cap: 3, the following lines wrapping round it, then
+	// full width; under 2, none). A paragraph style's, or a
+	// paragraph's own attribute ({drop-cap=3}); HTML and EPUB carry
+	// it as CSS initial-letter
+	DropCap *int `toml:"drop-cap,omitempty"`
+	// HeaderBackground is a table style's header row's fill, over
+	// its Background (every cell's): header tiles of one colour on
+	// body cells of another
+	HeaderBackground *string `toml:"header-background,omitempty"`
 	// Badge is a mark over a corner of a paragraph style's box (a
 	// callout's icon): Badge its text (a glyph: "💡", "!", a word),
 	// BadgeImage a picture's file, in a circle BadgeSize across filled
@@ -323,6 +342,12 @@ func Over(base, top Props) Props {
 	set(&o.PaddingBottom, top.PaddingBottom)
 	set(&o.PaddingLeft, top.PaddingLeft)
 	set(&o.Radius, top.Radius)
+	setS(&o.Fit, top.Fit)
+	setS(&o.Focal, top.Focal)
+	if top.DropCap != nil {
+		o.DropCap = top.DropCap
+	}
+	setS(&o.HeaderBackground, top.HeaderBackground)
 	setS(&o.Badge, top.Badge)
 	setS(&o.BadgeImage, top.BadgeImage)
 	set(&o.BadgeSize, top.BadgeSize)

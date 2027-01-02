@@ -54,7 +54,12 @@ type Frame struct {
 	VRel string `toml:"vrel,omitempty"`
 	// Grow: h is the least height, the frame grows with its text;
 	// FitWidth: w is the least width, the frame widens to its text's
-	// widest line, set without wrapping
+	// widest line, set without wrapping. On a master's flow frame,
+	// Grow lets it take the room its content needs from the frames
+	// below it in the chain (they move down and shrink, their feet
+	// staying): an opener's head frame over columns. It does not
+	// grow on a page anchored frames cut the chain on (check's
+	// frame_overflow then says the spill)
 	Grow     bool `toml:"grow,omitempty"`
 	FitWidth bool `toml:"fit-width,omitempty"`
 	// Wrap is how the text goes around it (WrapNone, …); Z its place in
@@ -80,6 +85,13 @@ type Frame struct {
 	// at its edges, as print layout does (check's text_overflow still
 	// says it). A master's fixed frames are not clipped.
 	Clip *bool `toml:"clip,omitempty"`
+	// Fit is how a picture frame's picture (or a frame's image) fills
+	// the frame: "cover" scales it to cover and crops what runs past,
+	// "contain" scales it to fit inside and letterboxes on the
+	// frame's background; unset, it is stretched to the frame. Focal
+	// is where the crop or letterbox is centred ("30% 70%")
+	Fit   string `toml:"fit,omitempty"`
+	Focal string `toml:"focal,omitempty"`
 }
 
 // Angle is an angle in degrees: a number, or a string with deg (or
@@ -232,6 +244,11 @@ const (
 // Part is what a part of the document is (docs/SECTIONS.md): a block
 // with part=NAME starts it, layout.toml's [parts.NAME] says how.
 type Part struct {
+	// Master is the master page its first page uses (an opener): the
+	// part starts on a new page on it, whatever Start says, and the
+	// pages after it go back to the sequence until the next binding
+	// (a part's master, or a block's {master=NAME})
+	Master string `toml:"master,omitempty"`
 	// Start is where it starts: "page" (a new page), "right" (the next
 	// right-hand page, a blank one before it if need be), "left", or
 	// "continue" (where the text has got to; the default)

@@ -569,11 +569,25 @@ func parseTable(rows []line) *model.Block {
 			continue
 		}
 		var row [][]model.Inline
+		var raw []string
+		var bgs []string
 		for _, c := range splitCells(t) {
-			row = append(row, parseInlines(strings.Trim(c, " \t"))) // a no-break space is the cell's text
+			c = strings.Trim(c, " \t") // a no-break space is the cell's text
+			bg := ""
+			if a, format, n, ok := ParseAttr(c); ok && format == "" && len(a.Classes) == 0 && a.ID == "" &&
+				len(a.KV) == 1 && a.KV[0].Key == "background" {
+				bg, c = a.KV[0].Value, strings.Trim(c[n:], " \t") // {background=#dceeff} at a cell's head: its fill
+			}
+			row = append(row, parseInlines(c))
+			raw = append(raw, c)
+			bgs = append(bgs, bg)
 		}
 		b.Rows = append(b.Rows, row)
-		rawRows = append(rawRows, splitCells(t))
+		rawRows = append(rawRows, raw)
+		b.CellBackgrounds = append(b.CellBackgrounds, bgs)
+	}
+	if !b.HasCellBackgrounds() {
+		b.CellBackgrounds = nil
 	}
 	spanMarkers(b, rawRows)
 	return b

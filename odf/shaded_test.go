@@ -8,8 +8,8 @@ import (
 	"github.com/LaPingvino/inquire/internal/office/officetest"
 )
 
-// A table with a header row whose cells are shaded is a grid, which
-// keeps the shading (a pipe table would drop it).
+// A table with a header row whose cells are shaded is a pipe table
+// whose cells carry their backgrounds.
 func TestShadedHeaderODT(t *testing.T) {
 	content := `<?xml version="1.0" encoding="UTF-8"?>
 <office:document-content ` + rootNS + `>
@@ -33,7 +33,7 @@ func TestShadedHeaderODT(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"header-rows=1", "::: {table=cell background=\"#d9e2f3\"}\nName"} {
+	for _, want := range []string{`| {background="#d9e2f3"} Name | {background="#d9e2f3"} Value |`} {
 		if !strings.Contains(b.Content, want) {
 			t.Errorf("no %q:\n%s", want, b.Content)
 		}
