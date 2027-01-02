@@ -1,0 +1,48 @@
+name: Pages
+
+# Builds the site from repo sources and deploys it to GitHub Pages.
+# Publishing is the maintainer's switch: enable Pages with
+# "GitHub Actions" as the source, then run this workflow (or push
+# to main). Until then this workflow only runs when dispatched,
+# and a dispatch without Pages enabled fails at the deploy step —
+# by design, nothing publishes itself.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - "docs/**"
+      - "README.md"
+      - ".github/workflows/pages.yml"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: sh site/build.sh _site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

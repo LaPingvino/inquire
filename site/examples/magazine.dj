@@ -1,0 +1,49 @@
++++
+[meta]
+title = "The Weekend Review"
+author = "The Editors"
+
+[layout.page]
+paper = "a4"
+margins = "18mm"
+
+[styles.paragraph.Kicker]
+based-on = "Body"
+size = 9
+color = "#a85410"
+letter-spacing = 2
+
+[styles.paragraph.Deck]
+based-on = "Body"
+size = 13
+color = "#123a6d"
+
+[styles.paragraph.Sidebar]
+based-on = "Body"
+size = 10
+background = "#eef3fa"
+border = "1pt #123a6d"
+padding = 8
++++
+
+{.Kicker}
+CITIES · THE LONG READ
+
+# The city that walks to work
+
+{.Deck}
+One bridge, forty thousand footsteps, and a timetable nobody
+had to enforce.
+
+The first commuters cross at half past five, before the buses
+have decided anything. They are not exercising. They are simply
+going to work the way the city was drawn: on foot, over water,
+in a line that has existed longer than the road beside it.
+
+{.Sidebar}
+*By the numbers* — 40,000 crossings a day · 11 minutes bank
+to bank · 3 cafés that open for the walkers first.
+
+By nine the bridge belongs to everyone else: students, dogs,
+a man teaching his daughter to read a map she will never need.
+The city, having walked to work, settles down to it.

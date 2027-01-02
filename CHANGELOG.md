@@ -7,6 +7,17 @@ releases before it are described by their tags' messages.)
 
 ### Added
 
+- **GitHub Pages site** (`site/`, `.github/workflows/pages.yml`):
+  landing page, documentation and a slice-1 PWA shell, all built
+  from repo sources at build time by `site/build.sh` — manual and
+  docs rendered by InQuire itself, generic example pages rendered
+  close-up, WASM core from a small `site/wasm` main over
+  bundle/edit/check/html. The shell opens a `.dj`, shows styled
+  blocks, runs check and previews HTML in-browser; installable,
+  offline after first load, no account. Publishing stays the
+  maintainer's switch (Pages source: GitHub Actions); nothing
+  deploys itself. See `site/README.md`.
+
 - **Documentation front door.** The README now opens with a
   quickstart, when to reach for InQuire (instead of python-docx/
   LibreOffice or Pandoc, and when not), a feature map, and a

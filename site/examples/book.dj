@@ -1,0 +1,35 @@
++++
+[meta]
+title = "The Harbour Ledger"
+author = "A. Example"
+
+[styles.paragraph.Lead]
+based-on = "Body"
+size = 13
+italic = true
+color = "#123a6d"
++++
+
+# The Harbour Ledger
+
+{.Lead}
+A short book about a port, its clerks, and the book they kept
+for ninety years.[^ledger]
+
+[^ledger]: The ledger itself is in the municipal archive, shelf 4.
+
+## Chapter one: low water
+
+The harbour ledger opens in 1841, in a hand so careful that the
+ink seems ruled rather than written. Every boat that entered was
+entered twice: once for the tide, and once for the truth.
+
+By winter the entries shorten. _Wind NE. Nothing._ The clerk
+had learned what every keeper of records learns: the empty days
+are also days, and they belong in the book.
+
+## Chapter two: the winter entries
+
+When the ice came, the harbour stopped pretending to be a road
+and became a field. People walked where the boats had been, and
+the ledger, unimpressed, recorded the walking.
