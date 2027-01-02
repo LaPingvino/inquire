@@ -630,7 +630,8 @@ diff of the content text instead.
 ## render
 
 `inquire render DOC [-o out.pdf] [--png N] [--scale S] [--report]
-[--fit N]` — the document as PDF (beside DOC by default), laid out by
+[--fit N] [--stream|--resident] [--memory SIZE]` — the document as
+PDF (beside DOC by default), laid out by
 InQuire's typesetter in the document's fonts where the computer has
 them, else a metric-compatible stand-in or Noto Sans. `--png N` writes
 page (or slide) N as a PNG instead, at `--scale` pixels a point (0:
@@ -638,7 +639,13 @@ about 1000 pixels wide). `--final` accepts tracked changes and leaves
 comments out. `--report` says what each page holds: the block it
 starts with, how full it is. `--fit N` fails (exit 1) when the
 document takes more than N pages, saying by how much and what to cut;
-it never shrinks anything.
+it never shrinks anything. A long book streams: pages are written
+as they are laid out, in bounded memory, chosen automatically when
+the estimate says resident would not fit (`--stream` forces it,
+`--resident` forbids it, `--memory 512MB` sets the budget); the
+bytes are identical either way, and the choice is reported on
+stderr and in `--json`. `check`, `test` and `--png` always lay out
+resident.
 
 ## convert
 
@@ -1096,6 +1103,32 @@ Each step's result names the blocks it wrote as they were right after
 it; a step whose address was positional (`#heading/N`, `#/N`, or a
 path with an index) is flagged and warned of, since blocks inserted
 before it move it.
+
+# Notes: footnotes
+
+A footnote is a reference in the text and a definition anywhere in
+the file; the definition's place does not matter, the label joins
+them:
+
+```
+The harbour ledger opens in 1841.[^ledger] Every entry is signed
+twice, once by the clerk and once by the tide.[^tide]
+
+[^ledger]: The ledger itself is in the municipal archive, shelf 4.
+[^tide]: A figure of speech the clerks used for the harbourmaster.
+```
+
+In the PDF the notes print at the foot of the page their call is on,
+numbered in call order, set in the `FootnoteText` style; a note too
+long for the foot continues on the next page. `check` warns of a
+reference with no definition and a definition nobody cites, and the
+test spec can pin placement (`footnotes = true`: every note on the
+page of its call). In formats without a page foot the notes travel
+with the text: EPUB and HTML link call and note both ways, DOCX and
+ODT write real footnotes, braille (BRF) and man pages gather them as
+endnotes. There is no separate endnote placement in print yet: a
+book that wants endnotes today collects them as a section and links
+to it, or takes the BRF/man gathering.
 
 # Citations, sources, languages
 
