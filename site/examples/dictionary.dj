@@ -1,0 +1,36 @@
++++
+[meta]
+title = "A Small Dictionary of the Sea"
+author = "The Editors"
+
+[styles.paragraph.Entry]
+based-on = "Body"
+size = 10.5
+space-after = 4
++++
+
+# A Small Dictionary of the Sea
+
+{.Entry}
+*anchor* _n._ A heavy hook that holds a ship in place; also,
+the part of the day nobody writes down.
+
+{.Entry}
+*ballast* _n._ Weight carried low and unmentioned, so the
+rest may stand upright.
+
+{.Entry}
+*channel* _n._ The deep way through shallow water; the part
+of the harbour that remembers every keel.
+
+{.Entry}
+*dead reckoning* _n._ Knowing where you are by where you
+have been, and how fast, and for how long.
+
+{.Entry}
+*ebb* _n._ The tide going out; the harbour emptying its
+pockets.
+
+{.Entry}
+*fathom* _n._ Six feet, measured by outstretched arms: the
+body as the first instrument.

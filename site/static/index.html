@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>InQuire — documents as plain text, typeset and checked</title>
+<meta name="description" content="InQuire is a document and presentation suite: plain-text source, master pages and frames, a check/test gate, PDF and EPUB out — pure Go, no office suite in the loop.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+<meta name="theme-color" content="#123a6d">
+</head>
+<body>
+<header class="site"><div class="wrap">
+  <a class="brand" href="./"><img src="icon.svg" alt="">InQuire</a>
+  <nav class="main">
+    <a href="app.html">Try it in the browser</a>
+    <a href="docs/manual.html">Manual</a>
+    <a href="docs/">Documentation</a>
+    <a href="https://github.com/LaPingvino/inquire">GitHub</a>
+  </nav>
+</div></header>
+
+<main class="wrap">
+  <div class="hero">
+    <h1>Documents as plain text,<br>typeset <span class="accent">and checked</span>.</h1>
+    <p class="lead">A book draft, a magazine, a dictionary, a prayer book —
+    one text file in, a laid-out PDF (and EPUB, DOCX, HTML…) out, with a
+    gate that says whether it is right. Master pages and frames, columns,
+    footnotes at the foot of their page, CMYK press colour, and a test
+    engine that pins pages, fill, margins and house rules as assertions.
+    Pure Go: no LibreOffice, Word, Python or display needed.</p>
+    <div class="cta">
+      <a class="primary" href="app.html">Open the browser shell</a>
+      <a class="secondary" href="docs/manual.html">Read the manual</a>
+      <a class="secondary" href="https://github.com/LaPingvino/inquire">Source on GitHub</a>
+    </div>
+
+    <div class="shots">
+      <figure><img src="examples/book.png" alt="First page of a typeset book: title, italic lead paragraph, chapter heading, footnote at the foot of the page">
+        <figcaption><b>A book.</b> Lead, chapters, footnote on its call's page — rendered by InQuire from <a href="examples/book.dj">book.dj</a>.</figcaption></figure>
+      <figure><img src="examples/magazine.png" alt="Magazine opener page: orange kicker, headline, blue deck, boxed sidebar">
+        <figcaption><b>A magazine opener.</b> Kicker, deck, framed sidebar — from <a href="examples/magazine.dj">magazine.dj</a>.</figcaption></figure>
+      <figure><img src="examples/dictionary.png" alt="Dictionary page with bold headwords and definitions">
+        <figcaption><b>A dictionary.</b> Styled entries, thousand-page books stream in bounded memory — from <a href="examples/dictionary.dj">dictionary.dj</a>.</figcaption></figure>
+    </div>
+  </div>
+
+  <section>
+    <h2>Quickstart</h2>
+    <pre>go install github.com/LaPingvino/inquire@latest
+inquire new --template book.dj   # starter: lead, footnote, field, sourced quote
+inquire render book.dj           # book.pdf, typeset by InQuire
+inquire check book.dj            # ids, styles, links, notes, overflow…
+inquire test book.dj             # golden assertions from book.test.toml
+inquire preview book.dj          # HTML preview on localhost, reloads on save</pre>
+    <p>A document is plain text a person or a model can read, diff and
+    edit safely: Djot-style content with <code>{.Style #id}</code>
+    attributes, <code>styles.toml</code>, an optional
+    <code>layout.toml</code> with master pages and frames, and
+    <code>data.toml</code> for fields. Office files are imports and
+    exports; a client's file survives an edit without being flattened.</p>
+  </section>
+
+  <section>
+    <h2>What it does</h2>
+    <div class="cards">
+      <div class="card"><h3>Layout that holds</h3><p>Master pages and frame chains, section-bound openers, columns, picture mats and fit/focal, drop caps, cell backgrounds, text over pictures, barcodes.</p></div>
+      <div class="card"><h3>A gate, not eyeballs</h3><p><code>inquire check</code> names problems with stable codes; <code>inquire test</code> pins pages, fill styles, margins, ink, gamut and publisher house rules (KDP, IngramSpark, Lulu, PT norms).</p></div>
+      <div class="card"><h3>Print colour</h3><p>FOGRA39/47-class CMYK separation with K100 text preserved, total-ink and out-of-gamut proof checks, output intent embedded.</p></div>
+      <div class="card"><h3>Long books stream</h3><p>Several-thousand-page volumes render in bounded memory, automatically, byte-identical to the resident render.</p></div>
+      <div class="card"><h3>Many formats, one tree</h3><p>PDF, EPUB, DOCX, ODT, PPTX, HTML, Markdown, man pages, braille BRF — imports and exports with passthrough, so edits change only what was edited.</p></div>
+      <div class="card"><h3>Structure from scans</h3><p>PDF import with tompouce OCR structure evidence: regions, reading order, confidence — InQuire guesses structure, the evidence stays labelled.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Documentation</h2>
+    <table class="map">
+      <tr><td><a href="docs/manual.html">Manual</a></td><td>Every command and flag, the document model, styles, frames, formats. Itself an InQuire document.</td></tr>
+      <tr><td><a href="docs/">Documentation index</a></td><td>Checks and test assertions, design, templates and merge, sections and masters, diagrams, OCR, braille.</td></tr>
+      <tr><td><a href="docs/WEB.html">Web and WASM</a></td><td>What exists today for the browser and embedding — and what is design only, plainly.</td></tr>
+      <tr><td><a href="docs/gui-design.html">GUI design</a></td><td>The LyX-style structured desk, first iteration. Design only; the browser shell here is slice 1.</td></tr>
+    </table>
+  </section>
+
+  <section>
+    <div class="note blue"><strong>Honest status.</strong> The CLI is the
+    product today. The <a href="app.html">browser shell</a> on this site is
+    slice 1 of the GUI design: open a <code>.dj</code>, see its styled
+    blocks, run check, preview HTML — the real core, compiled to WASM.
+    Canvas page preview, direct manipulation, merge slots in the UI and
+    collaboration are design, not built. Nothing here needs an account.</div>
+  </section>
+</main>
+
+<footer class="site"><div class="wrap">
+  InQuire — documents and slides as plain text, for assistants and the
+  people they work with. <a href="https://github.com/LaPingvino/inquire">github.com/LaPingvino/inquire</a>
+</div></footer>
+<script>
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+</script>
+</body>
+</html>

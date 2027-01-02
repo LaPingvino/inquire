@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>InQuire in the browser — slice 1 shell</title>
+<meta name="description" content="Open a .dj document, see its styled blocks, run inquire check, preview HTML. The real InQuire core compiled to WASM; no account, nothing leaves the browser.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+<meta name="theme-color" content="#123a6d">
+</head>
+<body>
+<header class="site"><div class="wrap">
+  <a class="brand" href="./"><img src="icon.svg" alt="">InQuire</a>
+  <nav class="main">
+    <a href="./">Home</a>
+    <a href="docs/manual.html">Manual</a>
+    <a href="docs/">Documentation</a>
+    <a href="https://github.com/LaPingvino/inquire">GitHub</a>
+  </nav>
+</div></header>
+
+<main class="wrap">
+  <section>
+    <h2>InQuire in the browser</h2>
+    <p class="status" id="status">Loading the WASM core…</p>
+    <div class="note"><strong>Slice 1, honestly.</strong> This shell opens a
+    <code>.dj</code> document, shows its styled blocks, runs
+    <code>inquire check</code> and previews HTML — the real core, in your
+    browser, nothing uploaded. Editing blocks in place, canvas page
+    preview with click-to-source, direct manipulation, merge slots and
+    collaboration are <a href="docs/gui-design.html">design</a>, not built
+    yet. PDF export is not offered here: the core is font-free and this
+    host registers no faces, so it refuses rather than fall back.</div>
+  </section>
+
+  <div class="app-grid">
+    <div class="panel">
+      <h2>Source (.dj)</h2>
+      <div class="toolbar">
+        <label for="file">Open .dj…</label>
+        <input id="file" type="file" accept=".dj,.md,.txt" hidden>
+        <button id="sample" type="button">Load sample</button>
+        <button id="download" type="button">Download .dj</button>
+        <button id="run" class="primary" type="button">Check + preview</button>
+      </div>
+      <textarea id="src" spellcheck="false" aria-label="Document source in Djot"></textarea>
+    </div>
+
+    <div>
+      <div class="panel">
+        <h2>Styled blocks</h2>
+        <div id="blocks"><p class="status">No document yet.</p></div>
+      </div>
+      <div class="panel" style="margin-top:18px">
+        <h2>Check</h2>
+        <div id="problems"><p class="status">Not run yet.</p></div>
+      </div>
+      <div class="panel" style="margin-top:18px">
+        <h2>HTML preview</h2>
+        <iframe id="preview" title="HTML preview of the document"></iframe>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer class="site"><div class="wrap">
+  InQuire slice-1 shell — installable, works offline after first load.
+  <a href="docs/WEB.html">What exists on the web, plainly</a>.
+</div></footer>
+
+<script src="wasm_exec.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
