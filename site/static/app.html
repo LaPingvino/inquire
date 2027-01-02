@@ -3,74 +3,102 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>InQuire in the browser — slice 1 shell</title>
-<meta name="description" content="Open a .dj document, see its styled blocks, run inquire check, preview HTML. The real InQuire core compiled to WASM; no account, nothing leaves the browser.">
+<title>InQuire — structured desk</title>
+<meta name="description" content="Edit .dj documents as structured blocks in the browser: styled blocks, source beside them, live check, HTML preview. The real InQuire core compiled to WASM; no account, nothing leaves the browser.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="style.css">
 <meta name="theme-color" content="#123a6d">
 </head>
-<body>
-<header class="site"><div class="wrap">
-  <a class="brand" href="./"><img src="icon.svg" alt="">InQuire</a>
-  <nav class="main">
-    <a href="./">Home</a>
-    <a href="docs/manual.html">Manual</a>
-    <a href="docs/">Documentation</a>
-    <a href="https://github.com/LaPingvino/inquire">GitHub</a>
-  </nav>
-</div></header>
-
-<main class="wrap">
-  <section>
-    <h2>InQuire in the browser</h2>
-    <p class="status" id="status">Loading the WASM core…</p>
-    <div class="note"><strong>Slice 1, honestly.</strong> This shell opens a
-    <code>.dj</code> document, shows its styled blocks, runs
-    <code>inquire check</code> and previews HTML — the real core, in your
-    browser, nothing uploaded. Editing blocks in place, canvas page
-    preview with click-to-source, direct manipulation, merge slots and
-    collaboration are <a href="docs/gui-design.html">design</a>, not built
-    yet. PDF export is not offered here: the core is font-free and this
-    host registers no faces, so it refuses rather than fall back.</div>
-  </section>
-
-  <div class="app-grid">
-    <div class="panel">
-      <h2>Source (.dj)</h2>
-      <div class="toolbar">
-        <label for="file">Open .dj…</label>
-        <input id="file" type="file" accept=".dj,.md,.txt" hidden>
-        <button id="sample" type="button">Load sample</button>
-        <button id="download" type="button">Download .dj</button>
-        <button id="run" class="primary" type="button">Check + preview</button>
-      </div>
-      <textarea id="src" spellcheck="false" aria-label="Document source in Djot"></textarea>
-    </div>
-
-    <div>
-      <div class="panel">
-        <h2>Styled blocks</h2>
-        <div id="blocks"><p class="status">No document yet.</p></div>
-      </div>
-      <div class="panel" style="margin-top:18px">
-        <h2>Check</h2>
-        <div id="problems"><p class="status">Not run yet.</p></div>
-      </div>
-      <div class="panel" style="margin-top:18px">
-        <h2>HTML preview</h2>
-        <iframe id="preview" title="HTML preview of the document"></iframe>
-      </div>
-    </div>
+<body class="app">
+<!-- The desk as declarative widgets (Polymer-style, vanilla custom
+     elements — widgets.js): properties flow down from the controller
+     in app.js, events flow up. This file is the composition. -->
+<div id="app" aria-label="InQuire structured desk">
+  <div class="titlebar">
+    <a class="brand" href="./" aria-label="InQuire home"><img src="icon.svg" alt="">InQuire</a>
+    <inq-doctabs id="doctabs" role="tablist" aria-label="Open documents"></inq-doctabs>
+    <nav class="titlelinks" aria-label="Site">
+      <a href="docs/manual.html">Manual</a>
+      <a href="docs/">Docs</a>
+      <a href="https://github.com/LaPingvino/inquire">GitHub</a>
+    </nav>
   </div>
-</main>
 
-<footer class="site"><div class="wrap">
-  InQuire slice-1 shell — installable, works offline after first load.
-  <a href="docs/WEB.html">What exists on the web, plainly</a>.
-</div></footer>
+  <inq-ribbon id="ribbon" role="toolbar" aria-label="Ribbon"></inq-ribbon>
+
+  <main class="panes" id="panes">
+    <aside class="pane outline-pane" id="pane-outline" aria-label="Outline">
+      <inq-pane title="Outline">
+        <inq-outline id="outline" aria-label="Headings"></inq-outline>
+      </inq-pane>
+    </aside>
+
+    <section class="pane desk-pane" aria-label="Document blocks">
+      <div class="note slim" id="honest"><strong>Slice 1, honestly.</strong>
+        Structured editing is real: blocks, source, check and preview are
+        the core in your browser, nothing uploaded, unedited blocks keep
+        their exact bytes. Canvas page preview, direct manipulation,
+        merge slots and collaboration are
+        <a href="docs/gui-design.html">design</a>, not built yet. No PDF
+        here: the core is font-free and this host registers no faces, so
+        it refuses rather than fall back.
+        <button id="dismiss-note" aria-label="Dismiss this note">✕</button>
+      </div>
+      <div id="blocks" role="list" aria-label="Document blocks"></div>
+      <div class="addrow">
+        <span>Add at end:</span>
+        <button data-append="paragraph">¶ Paragraph</button>
+        <button data-append="heading">H Heading</button>
+        <button data-append="list">☰ List</button>
+        <button data-append="quote">❝ Quote</button>
+        <button data-append="table">▦ Table</button>
+        <button data-append="footnote">† Footnote</button>
+      </div>
+    </section>
+
+    <aside class="pane side-pane" id="pane-side" aria-label="Source, check and preview">
+      <inq-pane title="Source (.dj)" id="pane-source">
+        <textarea id="src" spellcheck="false" aria-label="Document source in Djot"></textarea>
+      </inq-pane>
+      <inq-pane title="Check" id="pane-check">
+        <inq-check id="problems" aria-live="polite"></inq-check>
+      </inq-pane>
+      <inq-pane title="HTML preview" id="pane-preview" hidden>
+        <iframe id="preview" title="HTML preview of the document"></iframe>
+      </inq-pane>
+    </aside>
+  </main>
+
+  <inq-statusbar id="statusbar" aria-label="Status"></inq-statusbar>
+</div>
+
+<input id="file" type="file" accept=".dj,.md,.txt" multiple hidden>
+<div id="dropveil" hidden aria-hidden="true">Drop .dj files to open them — they stay in your browser</div>
+
+<dialog id="help" aria-label="Keyboard shortcuts">
+  <h2>Keyboard</h2>
+  <table class="keys">
+    <tr><td><kbd>Ctrl+O</kbd></td><td>Open .dj</td></tr>
+    <tr><td><kbd>Ctrl+S</kbd></td><td>Save .dj</td></tr>
+    <tr><td><kbd>Ctrl+Z</kbd> / <kbd>Ctrl+Y</kbd></td><td>Undo / redo (document level)</td></tr>
+    <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>Move between blocks</td></tr>
+    <tr><td><kbd>Enter</kbd> or <kbd>F2</kbd></td><td>Edit selected block's source in place</td></tr>
+    <tr><td><kbd>Ctrl+Enter</kbd></td><td>Commit block edit</td></tr>
+    <tr><td><kbd>Esc</kbd></td><td>Cancel block edit</td></tr>
+    <tr><td><kbd>Alt+↑</kbd> <kbd>Alt+↓</kbd></td><td>Move selected block</td></tr>
+    <tr><td><kbd>?</kbd></td><td>This list</td></tr>
+  </table>
+  <p>Block editing is a textarea holding the block's exact .dj source —
+  deliberately not contenteditable: rich-text editing would have to invent
+  or drop inline markup (emphasis, links, footnote refs, attributes),
+  and the desk never invents a representation the source can't say.
+  The styled view shows what it means; the textarea says it exactly.</p>
+  <form method="dialog"><button class="primary">Close</button></form>
+</dialog>
 
 <script src="wasm_exec.js"></script>
+<script src="widgets.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

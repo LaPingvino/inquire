@@ -1,9 +1,9 @@
 // InQuire site service worker: cache the shell and core so the PWA
 // works offline after first load. Bump VERSION when the shell changes.
-const VERSION = "inquire-site-v1";
+const VERSION = "inquire-site-v2";
 const CORE = [
   "./", "index.html", "app.html", "style.css", "app.js",
-  "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png",
+  "widgets.js", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png",
   "wasm_exec.js", "inquire.wasm",
 ];
 

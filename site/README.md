@@ -35,9 +35,18 @@ deploys `_site/` via `actions/deploy-pages`.
 
 ## Honest state
 
-The PWA shell is slice 1 of [docs/gui-design.md](../docs/gui-design.md):
-open a `.dj`, styled blocks, `check`, HTML preview — real core,
-in-browser, no account, installable, offline after first load.
-Canvas preview, direct manipulation, merge UI and collaboration
-are design only. PDF export is not offered in the shell: the core
-is font-free and this host registers no faces.
+The PWA is the structured desk, slice 1 of
+[docs/gui-design.md](../docs/gui-design.md): document tabs, a
+flexible importance-ordered ribbon, outline | blocks |
+source/check/preview panes, status bar; open/save `.dj` (picker
+and drag-drop), edit blocks in place, retype/restyle/insert/move/
+delete, undo — every mutation a core node operation
+(`edit.GUI*` via one stateless `inquireOp` wasm call) splicing
+only the touched block's bytes, so unedited blocks stay
+byte-identical. Widgets are Polymer-style vanilla custom
+elements (`site/static/widgets.js`): properties down, events up,
+a template per widget, no framework and no build step. Real
+core, in-browser, no account, installable, offline after first
+load. Canvas preview, direct manipulation, merge UI and
+collaboration are design only. PDF export is not offered: the
+core is font-free and this host registers no faces.
