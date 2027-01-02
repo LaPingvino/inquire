@@ -479,6 +479,9 @@ within = 1               # pages apart at most (0, or unset: the same page)
 min-fill = 0.25          # every content page uses at least this much of its
 last-page-fill = 0.4     # text area; the second: the last page only. A page
                          # left blank on purpose is exempt from both
+min-fill-scope = "page"  # where fills are measured: "page" (the text
+                         # area), "frames" (the flow frames together),
+                         # "frame:NAME" (that frame alone)
 min-type = 7             # the smallest printed type in the document (pt)
 page-size = "a5"         # the trim size ("148x210mm" also reads)
 min-dpi = 300            # every picture's effective resolution, at least
@@ -496,6 +499,60 @@ hyphens = 2              # at most this many hyphenated lines in a row, in
                          # any paragraph
 fonts = true             # no font substituted, and every font used embedded
 ```
+
+### Fill styles
+
+One fill number rarely fits a whole document: a magazine holds its
+body pages to 95% and lets its cover, its openers and the page a
+section ends on be as sparse as they are. A `[[fill]]` rule names
+the pages it governs — by master, by section, by a block standing
+on them, or by place — and what it asks of them, its own `min-fill`
+or `exempt`:
+
+```toml
+min-fill = 0.95
+
+[[fill]]
+master = "Cover"         # pages set on this master
+exempt = true
+
+[[fill]]
+master = "Opener"
+min-fill = 0.8
+scope = "frames"         # measured in its frames together, not the
+                         # page: a half-empty head frame over full
+                         # columns is not a full opener
+                         # ("frame:top" measures that frame alone)
+
+[[fill]]
+in = "#warnings"         # the pages this section occupies
+min-fill = 0.5
+
+[[fill]]
+match = ".plate"         # the pages a matching block stands on
+exempt = true
+
+[[fill]]
+page = "section-last"    # or 3, "3-5", "last", -1, "section-first":
+exempt = true            # a top-level section's edge page, when no
+                         # other section shares it
+```
+
+A rule gives exactly one of `master`, `in`, `match`, `page`, and
+exactly one of `min-fill`, `exempt`; `scope` is where its fill is
+measured (`page`, `frames`, `frame:NAME`), defaulting to the spec's
+`min-fill-scope`, else `page`. The rules cascade, least specific
+first: the document's `min-fill`, then master rules, then
+`in`/`match` rules, then page rules; within a tier the later rule
+wins, as in CSS. A page nothing governs is not held; a page left
+blank on purpose is exempt whatever the rules say. A rule reaching
+no page — an unknown master, a selector matching nothing laid out,
+a named frame a governed page does not have — fails, named: a fill
+style that silently governs nothing is a typo, not a pass. A
+failure names the page, its fill, where it was measured, the
+threshold, and the rule that set it: `page 4 is 60% filled, under
+95% (min-fill 95%)`, `page 2 is 40% filled in frame top, under 80%
+(master Opener min-fill 80% in frame top)`.
 
 `crossrefs` holds the page references (`{{pageref:id}}` in the text)
 to what the render found: the number each printed against the page

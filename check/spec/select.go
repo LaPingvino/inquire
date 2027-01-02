@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/LaPingvino/inquire/edit"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/render"
 )
@@ -207,11 +208,20 @@ func buildIndex(blocks []*model.Block, res *render.Result) *index {
 				byID[id] = e.b
 			}
 		}
+		// a line's address names its top-level block even when the
+		// block has no id of its own ("#feature/1"): without it a
+		// section's pages are only its heading's, and a fill scope
+		// over the section misses the pages its text fills
+		byAddr := map[string]*model.Block{}
+		addrs := edit.Addresses(&model.Doc{Blocks: blocks})
+		for i, b := range blocks {
+			byAddr[addrs[i]] = b
+		}
 		seen := map[*model.Block]map[int]bool{}
 		for _, l := range res.Lines {
 			b := byID[l.ID]
-			if b == nil && strings.HasPrefix(l.Address, "#") {
-				b = byID[l.Address[1:]]
+			if b == nil {
+				b = byAddr[l.Address]
 			}
 			if b == nil || l.Page < 1 {
 				continue

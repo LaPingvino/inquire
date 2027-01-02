@@ -267,6 +267,17 @@ type Page struct {
 	// when a frame has content there: its fill is Covered/Area then
 	Covered float64 `json:"covered_pt,omitempty"`
 	Area    float64 `json:"area_pt,omitempty"`
+	// Frames is each flow frame's fill, in the master's order: the
+	// height its content covers of its own. A page with no master
+	// has the one unnamed frame its text flows in (or its columns)
+	Frames []FrameFill `json:"frames,omitempty"`
+}
+
+// FrameFill is how full one of a page's flow frames is.
+type FrameFill struct {
+	Name    string  `json:"name,omitempty"`
+	Covered float64 `json:"covered_pt"`
+	Area    float64 `json:"area_pt"`
 }
 
 // PDF writes the document as a PDF, resident or streaming as Options
@@ -367,9 +378,18 @@ func (r *renderer) once(doc *typeset.Doc, w io.Writer) (*Result, error) {
 		}
 		last = mark
 	}
-	doc.Layout.Filled = func(n int, used, free, covered, area float64) {
+	doc.Layout.Filled = func(n int, used, free, covered, area float64, frames []typeset.FrameFill) {
 		pg := page(n)
 		pg.Used, pg.Free, pg.Covered, pg.Area = round1(used), round1(free), round1(covered), round1(area)
+		pg.Frames = nil
+		names := b.Layout.FlowFrames(r.pageMasters[n], "main")
+		for i, f := range frames {
+			name := ""
+			if i < len(names) {
+				name = names[i].Name
+			}
+			pg.Frames = append(pg.Frames, FrameFill{Name: name, Covered: round1(f.Covered), Area: round1(f.Area)})
+		}
 		if pg.First == "" && n > 1 && last != "" {
 			pg.Continues = last
 		}

@@ -170,6 +170,13 @@ type Frame struct {
 	Grow bool
 }
 
+// FrameFill is how full one of a page's flow frames is: the height
+// its content (the flowing text, the page's own floats) covers of
+// the frame's height, in points.
+type FrameFill struct {
+	Covered, Area float64
+}
+
 // Placed is what is on a page besides the flowing text: a frame filled
 // with a colour, a picture stretched over it, blocks laid out in it
 // (never past it: what does not fit is cut).
@@ -236,8 +243,9 @@ type Layout struct {
 	// floats, summed) its own floats' content and the text cover together
 	// when a float has content there (covered; else 0) and the frames'
 	// height (area): a page set in frames is full though its flowing
-	// text is empty.
-	Filled func(n int, used, free, covered, area float64)
+	// text is empty. frames is that coverage frame by frame, always:
+	// how full each of the page's flow frames is, in their order.
+	Filled func(n int, used, free, covered, area float64, frames []FrameFill)
 	// Floats are page n's floats (frames anchored to the page), placed
 	// when it starts: the text flows around them.
 	Floats func(n int) []*Float
@@ -328,8 +336,8 @@ func (p *pdfWriter) filled() {
 	if !p.atTop {
 		used += p.y - p.top
 	}
-	covered, area := p.covered()
-	l.Filled(p.textPage(), used, max(p.limit()-p.y, 0), covered, area)
+	covered, area, frames := p.covered()
+	l.Filled(p.textPage(), used, max(p.limit()-p.y, 0), covered, area, frames)
 	p.usedPage, p.inked, p.bands = 0, nil, nil
 }
 

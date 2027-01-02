@@ -63,6 +63,13 @@ type Spec struct {
 	// on purpose is exempt from both
 	MinFill      float64 `toml:"min-fill,omitempty"`
 	LastPageFill float64 `toml:"last-page-fill,omitempty"`
+	// Fill are [[fill]] rules: a page's least fill by its master,
+	// section, a block standing on it, or its place (fill.go)
+	Fill []FillRule `toml:"fill,omitempty"`
+	// MinFillScope is where the fills are measured: "page" (the
+	// text area, the default), "frames" (the flow frames together),
+	// "frame:NAME" (that frame); a [[fill]] rule's own scope wins
+	MinFillScope string `toml:"min-fill-scope,omitempty"`
 	// MinType is the smallest printed type size in the document (pt)
 	MinType float64 `toml:"min-type,omitempty"`
 	// PageSize pins the trim size ("a5", "148x210mm")
@@ -225,6 +232,14 @@ func Parse(src string) (Spec, error) {
 	}{{"min-fill", s.MinFill}, {"last-page-fill", s.LastPageFill}} {
 		if f.v < 0 || f.v > 1 {
 			return s, fmt.Errorf("%s: %v is no fraction (0-1)", f.name, f.v)
+		}
+	}
+	if err := checkFillScope(s.MinFillScope); err != nil {
+		return s, fmt.Errorf("min-fill-scope: %w", err)
+	}
+	for i, r := range s.Fill {
+		if err := checkFillRule(i, r); err != nil {
+			return s, err
 		}
 	}
 	if s.PageSize != "" {

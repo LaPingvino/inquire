@@ -505,7 +505,11 @@ recto), `[[together]]` (two blocks on one page, or `within` N pages),
 `min-fill` (every content page uses at least this much of its text
 area — the nearly-empty page a chapter break leaves; `last-page-fill`
 is its last-page case; a page left blank on purpose is exempt from
-both), `min-type` (the smallest printed type, the pocket-guide rule),
+both; and `[[fill]]` rules give pages their own fill by master,
+section, a block standing on them or place — a magazine's body at
+95%, its cover and section ends exempt, its openers measured
+`scope = "frames"` or in one named frame, cascading over the
+document's `min-fill` as styles do), `min-type` (the smallest printed type, the pocket-guide rule),
 `page-size` (the trim: `a5`, `148x210mm`), `min-dpi` (a picture's
 effective resolution), `toc` (every contents entry's printed page is
 its heading's), `page-numbers` (no `{{page}}` left unfilled),
@@ -580,6 +584,32 @@ ok   class .warning: also carries .reviewed: 1 blocks
 ok   every page filled 5% in "Harbour Notes"
 11 passed, 0 failed
 ```
+
+A magazine's spec holds its pages to different fills by their
+master and place, measured where each rule says:
+
+```toml
+min-fill = 0.95            # body pages, of their text area
+
+[[fill]]
+master = "Cover"
+exempt = true
+
+[[fill]]
+master = "Opener"
+min-fill = 0.8
+scope = "frames"           # in its frames together ("frame:top"
+                           # measures the head frame alone)
+
+[[fill]]
+page = "section-last"      # the page a section ends on
+exempt = true
+```
+
+A failure names the page, its fill, the threshold and the rule:
+`page 4 is 60% filled, under 95% (min-fill 95%)`. Rules cascade —
+master under section under page, later winning within a tier — and
+a rule reaching no page fails rather than passing silently.
 
 A book's spec holds its references, notes, hyphens and fonts the
 same way:
