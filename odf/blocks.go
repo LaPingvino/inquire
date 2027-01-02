@@ -719,7 +719,7 @@ func (w *writer) row(tb *model.Block, r int, row [][]model.Inline, cols int, ori
 			s.WriteString(t.startTag(cells[c]))
 			p = cells[c].Child(Text, "p")
 		} else {
-			tag := `<table:table-cell table:style-name="` + w.cellStyle(tb) + `" office:value-type="string"`
+			tag := `<table:table-cell table:style-name="` + w.cellStyle(tb, r, c) + `" office:value-type="string"`
 			if sp.Cols > 1 {
 				tag += fmt.Sprintf(` table:number-columns-spanned="%d"`, sp.Cols)
 			}
@@ -746,8 +746,10 @@ func (w *writer) row(tb *model.Block, r int, row [][]model.Inline, cols int, ori
 	return s.String()
 }
 
-// cellStyle is the automatic cell style with the table style's border.
-func (w *writer) cellStyle(tb *model.Block) string {
+// cellStyle is the automatic cell style with the table style's border
+// and the cell's fill: its own background, else the header row's
+// header-background, else the table style's background.
+func (w *writer) cellStyle(tb *model.Block, r, c int) string {
 	st := tb.Attr.Style()
 	if st == "" {
 		st = "Table"
@@ -757,13 +759,24 @@ func (w *writer) cellStyle(tb *model.Block) string {
 	if p.Border != nil {
 		border = borderSpec(*p.Border)
 	}
+	bg := tb.CellBackgroundAt(r, c)
+	if bg == "" && r == 0 && tb.Header && p.HeaderBackground != nil {
+		bg = *p.HeaderBackground
+	}
+	if bg == "" && p.Background != nil {
+		bg = *p.Background
+	}
+	fill := ""
+	if bg != "" {
+		fill = ` fo:background-color="` + office.Attr(bg) + `"`
+	}
 	if p.Padding != nil { // the table style's padding, on each cell (an ODT table style has none of its cells')
 		box := p.Padding.Box()
 		pad = ptf(box[0]) + `" fo:padding-right="` + ptf(box[1]) + `" fo:padding-bottom="` + ptf(box[2]) +
 			`" fo:padding-left="` + ptf(box[3])
-		return w.autoStyle("table-cell", "", `<style:table-cell-properties fo:border="`+border+`" fo:padding-top="`+pad+`"/>`)
+		return w.autoStyle("table-cell", "", `<style:table-cell-properties fo:border="`+border+`" fo:padding-top="`+pad+`"`+fill+`/>`)
 	}
-	return w.autoStyle("table-cell", "", `<style:table-cell-properties fo:border="`+border+`" fo:padding="`+pad+`"/>`)
+	return w.autoStyle("table-cell", "", `<style:table-cell-properties fo:border="`+border+`" fo:padding="`+pad+`"`+fill+`/>`)
 }
 
 // borderSpec is "0.5pt #888888" as an ODF border.

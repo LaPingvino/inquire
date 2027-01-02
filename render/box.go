@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/LaPingvino/inquire/djot"
+	"github.com/LaPingvino/inquire/layout"
 	"github.com/LaPingvino/inquire/model"
 	"github.com/LaPingvino/inquire/style"
 	"github.com/LaPingvino/inquire/typeset"
@@ -121,14 +122,20 @@ func (r *renderer) callout(b *model.Block, p style.Props, def string) *typeset.B
 // joinBoxes draws paragraphs in a row with the same box (its fill,
 // borders, padding, radius, badge and indents alike) as one box round
 // them all, as Word and LibreOffice join their borders and shading: a
-// group of them, its space before the first's, after the last's.
+// group of them, its space before the first's, after the last's. A
+// paragraph that asks space before it (its style's space-before, or
+// its own) starts a box of its own instead, that space standing
+// between the boxes, unfilled: two sidebars in a row are two boxes,
+// not one merged. Space after a paragraph inside the joined box
+// stays paragraph spacing within it, as Word has it.
 func joinBoxes(bs []*typeset.Block) []*typeset.Block {
 	boxed := func(b *typeset.Block) bool {
 		return (b.Kind == typeset.Para || b.Kind == typeset.Heading) && b.Float == nil && b.Look != nil && b.Look.Box != nil
 	}
 	alike := func(a, b *typeset.Block) bool {
 		return a.Look.IndentLeft == b.Look.IndentLeft && a.Look.IndentRight == b.Look.IndentRight &&
-			b.Look.Break == typeset.BreakNone && reflect.DeepEqual(a.Look.Box, b.Look.Box)
+			b.Look.Break == typeset.BreakNone && reflect.DeepEqual(a.Look.Box, b.Look.Box) &&
+			(b.Look.SpaceBefore == nil || *b.Look.SpaceBefore <= 0)
 	}
 	var out []*typeset.Block
 	for i := 0; i < len(bs); {
@@ -154,4 +161,57 @@ func joinBoxes(bs []*typeset.Block) []*typeset.Block {
 		i = j
 	}
 	return out
+}
+
+// pictureProps are a picture's own properties: its class's paragraph
+// style (a picture style: its mat and fit), its direct attributes
+// over it ({width=252pt .Framed}, {fit=cover focal="30% 70%"}).
+func (r *renderer) pictureProps(in *model.Inline) style.Props {
+	var p style.Props
+	if s := in.Attr.Style(); s != "" && r.b.Styles.Has(style.Paragraph, s) {
+		p = r.b.Styles.Resolve(style.Paragraph, s)
+	}
+	if d, ok := style.Direct(in.Attr, false); ok {
+		p = style.Over(p, d)
+	}
+	return p
+}
+
+// applyFit sets a picture's fit and focal point from properties
+// (a value check cannot read, picture_fit, is left out: the picture
+// prints stretched, or centred).
+func applyFit(img *typeset.Image, p style.Props) {
+	if p.Fit != nil {
+		img.Fit = style.FitOf(*p.Fit)
+	}
+	if p.Focal != nil {
+		if x, y, ok := style.ParseFocal(*p.Focal); ok {
+			img.FocalX, img.FocalY, img.FocalSet = x, y, true
+		}
+	}
+}
+
+// frameFit sets a picture's fit and focal point from its frame's
+// layout (fit and focal in layout.toml), over the picture's own.
+func frameFit(img *typeset.Image, lf layout.Frame) {
+	applyFit(img, style.Props{Fit: strPtr(lf.Fit), Focal: strPtr(lf.Focal)})
+}
+
+func strPtr(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+// matOf is a picture's mat from properties: its box, or a radius
+// alone (it clips the picture's corners, drawing nothing else).
+func (r *renderer) matOf(p style.Props) *typeset.Box {
+	if bx := r.boxOf(p); bx != nil {
+		return bx
+	}
+	if p.Radius != nil && p.Radius.Pt() > 0 {
+		return &typeset.Box{Radius: p.Radius.Pt()}
+	}
+	return nil
 }

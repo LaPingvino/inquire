@@ -169,7 +169,7 @@ func fitLook(look *typeset.Look, wd, h float64) (lines, perLine, words int) {
 	var heights []float64
 	doc := &typeset.Doc{Blocks: []*typeset.Block{{Kind: typeset.Para, Spans: []typeset.Span{{Text: strings.Join(ws, " ")}}, Look: look,
 		Boxes: []string{"m"}}}}
-	doc.Layout = &typeset.Layout{W: wd, H: 100000, Frames: func(int) []typeset.Frame { return []typeset.Frame{{W: wd, H: 100000}} },
+	doc.Layout = &typeset.Layout{W: wd, H: 100000, Frames: func(int, string) []typeset.Frame { return []typeset.Frame{{W: wd, H: 100000}} },
 		Placed: func(_ string, _ int, _, _, _, lh float64) { heights = append(heights, lh) }}
 	fonts, _ := typeset.HostFonts() // the host's faces; none: no capacity measured
 	fonts.Family = render.Family

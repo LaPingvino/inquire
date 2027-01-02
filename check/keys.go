@@ -38,6 +38,10 @@ func LayerKeys(b *bundle.Bundle) []Problem {
 				for _, prop := range style.TableOnly(fam, b.Styles.Get(fam, n)) {
 					msg := prop + " is drawn by table styles only: on a " + fam + " style it does nothing"
 					switch {
+					case prop == "header-background":
+						msg = prop + " is a table style's header row's fill: on a " + fam + " style it does nothing"
+					case prop == "drop-cap":
+						msg = prop + " is a paragraph style's initial letter: on a " + fam + " style it does nothing"
 					case fam == style.Table:
 						msg = prop + " is a paragraph style's box's: on a table style it does nothing; a table style's cells take " +
 							"its background, border (all sides) and padding"
@@ -52,6 +56,7 @@ func LayerKeys(b *bundle.Bundle) []Problem {
 		}
 	}
 	ps = append(ps, boxProblems(b)...)
+	ps = append(ps, pictureFitProblems(b)...)
 	if b.Layout != nil {
 		for _, k := range b.Layout.Unknown {
 			ps = append(ps, Problem{Severity: Warning, Code: CodeUnknownLayoutKey, Address: "layout " + k.Table,
@@ -62,11 +67,61 @@ func LayerKeys(b *bundle.Bundle) []Problem {
 		}
 	}
 	ps = append(ps, frontTables(b)...)
+	ps = append(ps, unknownMasters(b)...)
 	if b.Doc != nil {
 		model.Walk(b.Doc.Blocks, func(bl, _ *model.Block) bool {
 			if name := bl.Attr.Get("part"); name != "" && (b.Layout == nil || b.Layout.Parts[name] == nil) {
 				ps = append(ps, Problem{Severity: Warning, Code: CodeUnknownPart, Address: "part " + name,
 					Message: "{part=" + name + "}: layout.toml has no [parts." + name + "]: it starts where the text is, its numbers going on"})
+			}
+			return true
+		})
+	}
+	return ps
+}
+
+// unknownMasters are the masters named where layout.toml has none: a
+// block's {master=name} binding (a slide's too, when the layout
+// defines masters of its own: without any, the default Title,
+// Section and Content are the layout's), a part's master, a sequence
+// step's, a master's based-on. Each is ignored where it is named, so
+// each is said: an opener silently on the sequence's master is the
+// misalignment binding exists to prevent.
+func unknownMasters(b *bundle.Bundle) []Problem {
+	if b.Layout == nil {
+		return nil
+	}
+	var ps []Problem
+	known := func(name string) bool { _, ok := b.Layout.Masters[name]; return ok }
+	say := func(where, name, instead string) {
+		if name != "" && !known(name) {
+			ps = append(ps, Problem{Severity: Warning, Code: CodeUnknownMaster, Address: where,
+				Message: where + ": layout.toml has no master " + fmt.Sprintf("%q", name) + ": " + instead})
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(b.Layout.Masters)) {
+		if m := b.Layout.Masters[name]; m != nil {
+			say("master "+name+" based-on", m.BasedOn, "it inherits nothing")
+		}
+	}
+	for _, s := range b.Layout.Sequence {
+		say("sequence", s.Master, "those pages flow in the page's margins")
+	}
+	for _, name := range slices.Sorted(maps.Keys(b.Layout.Parts)) {
+		if p := b.Layout.Parts[name]; p != nil {
+			say("[parts."+name+"] master", p.Master, "the part's first page uses the sequence's master")
+		}
+	}
+	if b.Doc != nil && (!b.Meta.Slides() || len(b.Layout.Masters) > 0) {
+		seen := map[string]bool{}
+		model.Walk(b.Doc.Blocks, func(bl, _ *model.Block) bool {
+			if name := bl.Attr.Get("master"); name != "" && !seen[name] {
+				seen[name] = true
+				instead := "the page uses the sequence's master instead"
+				if b.Meta.Slides() {
+					instead = "the slide uses another master instead"
+				}
+				say("{master="+name+"}", name, instead)
 			}
 			return true
 		})
@@ -258,4 +313,129 @@ func evenBorder(p style.Props) bool {
 		}
 	}
 	return true
+}
+
+// pictureFitProblems are a picture's fit and focal point as InQuire
+// cannot use them (picture_fit): a fit neither cover nor contain, a
+// focal point it cannot read, or a fit with no slot height to crop or
+// letterbox into — a block picture without height=, a picture in a
+// line without both sides, a frame without h. Said where each is
+// written: a style, a frame, a picture; a fit a style gives a picture
+// is said at the picture, which is where its slot is missing.
+func pictureFitProblems(b *bundle.Bundle) []Problem {
+	var ps []Problem
+	say := func(where, msg string) {
+		ps = append(ps, Problem{Severity: Warning, Code: CodePictureFit, Address: where, Message: msg})
+	}
+	values := func(where, fit, focal string) (valid bool) {
+		if fit != "" && style.FitOf(fit) == "" {
+			say(where, fmt.Sprintf("fit = %q: neither cover nor contain: the picture prints stretched to its slot", fit))
+		}
+		if focal != "" {
+			if _, _, ok := style.ParseFocal(focal); !ok {
+				say(where, fmt.Sprintf("focal = %q: not a focal point (\"30%% 70%%\", \"left top\"): the crop is centred", focal))
+			}
+		}
+		return style.FitOf(fit) != ""
+	}
+	if b.Styles != nil {
+		for _, n := range b.Styles.Names(style.Paragraph) {
+			if !b.Styles.Own[style.Paragraph][n] {
+				continue
+			}
+			p := b.Styles.Get(style.Paragraph, n)
+			fit, focal := "", ""
+			if p.Fit != nil {
+				fit = *p.Fit
+			}
+			if p.Focal != nil {
+				focal = *p.Focal
+			}
+			values("styles paragraph."+n, fit, focal)
+		}
+	}
+	if b.Layout != nil {
+		frame := func(where string, f layout.Frame, picture bool) {
+			if values(where, f.Fit, f.Focal) && picture && f.H == 0 {
+				say(where, fmt.Sprintf("fit = %q with no h: the frame gives the picture no slot height to crop or letterbox into: it prints at the frame's height as it grows, stretched", f.Fit))
+			}
+		}
+		for _, f := range b.Layout.AnchoredFrames {
+			frame("layout frame "+f.Name, f, true)
+		}
+		for _, name := range slices.Sorted(maps.Keys(b.Layout.Masters)) {
+			if m := b.Layout.Masters[name]; m != nil {
+				for _, f := range m.Frames {
+					frame("layout master "+name+" frame "+f.Name, f, f.Image != "")
+				}
+			}
+		}
+	}
+	if b.Doc == nil {
+		return ps
+	}
+	// a picture's properties as render merges them: its paragraph's
+	// style and attributes (a picture alone in it) under its own
+	props := func(bl *model.Block, in *model.Inline) style.Props {
+		var p style.Props
+		if layout.FramePicture(bl) == in && b.Styles != nil {
+			name := bl.Attr.Style()
+			if name == "" || !b.Styles.Has(style.Paragraph, name) {
+				name = "Body"
+			}
+			p = b.Styles.Resolve(style.Paragraph, name)
+			if d, ok := style.Direct(bl.Attr, false); ok {
+				p = style.Over(p, d)
+			}
+		}
+		var own style.Props
+		if s := in.Attr.Style(); s != "" && b.Styles != nil && b.Styles.Has(style.Paragraph, s) {
+			own = b.Styles.Resolve(style.Paragraph, s)
+		}
+		if d, ok := style.Direct(in.Attr, false); ok {
+			own = style.Over(own, d)
+		}
+		return style.Over(p, own)
+	}
+	model.Walk(b.Doc.Blocks, func(bl, parent *model.Block) bool {
+		var walk func(ins []model.Inline)
+		walk = func(ins []model.Inline) {
+			for i := range ins {
+				in := &ins[i]
+				if in.Kind == model.Image {
+					p := props(bl, in)
+					fit := ""
+					if p.Fit != nil {
+						fit = *p.Fit
+					}
+					where := "picture " + in.URL
+					// a style's bad value is said at the style; the
+					// picture's and its paragraph's own attributes here
+					ownFit, ownFocal := in.Attr.Get("fit"), in.Attr.Get("focal")
+					if layout.FramePicture(bl) == in {
+						if ownFit == "" {
+							ownFit = bl.Attr.Get("fit")
+						}
+						if ownFocal == "" {
+							ownFocal = bl.Attr.Get("focal")
+						}
+					}
+					values(where, ownFit, ownFocal)
+					framed := layout.FrameOf(bl) != "" || parent != nil && layout.FrameOf(parent) != ""
+					if style.FitOf(fit) != "" && !framed {
+						switch {
+						case layout.FramePicture(bl) == in && in.Attr.Get("height") == "":
+							say(where, fmt.Sprintf("fit = %q with no height=: the picture has no slot height to crop or letterbox into: give height= (width= alone sets its proportions)", fit))
+						case layout.FramePicture(bl) != in && (in.Attr.Get("width") == "" || in.Attr.Get("height") == ""):
+							say(where, fmt.Sprintf("fit = %q in a line with no slot: give both width= and height= to crop or letterbox into", fit))
+						}
+					}
+				}
+				walk(in.Children)
+			}
+		}
+		walk(bl.Inlines)
+		return true
+	})
+	return ps
 }

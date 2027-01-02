@@ -66,6 +66,7 @@ func CSS(sheet *style.Sheet) string {
 		rule(&b, "table", []string{"border-collapse: collapse"})
 		rule(&b, "th, td", []string{"border: " + border(*tbl.Border), "padding: 0.2em 0.4em"})
 	}
+	tableFill(&b, "", tbl)
 	switch {
 	case tbl.HeaderBold != nil && *tbl.HeaderBold:
 		rule(&b, "th", []string{"font-weight: bold"})
@@ -79,6 +80,18 @@ func CSS(sheet *style.Sheet) string {
 		p := sheet.Resolve(style.Paragraph, name)
 		rule(&b, "."+name, decls(p, normal, base))
 		b.WriteString(badgeRule(name, p))
+		if p.DropCap != nil && *p.DropCap >= 2 {
+			rule(&b, "."+name+"::first-letter", []string{"initial-letter: " + strconv.Itoa(*p.DropCap)})
+		}
+		if p.Fit != nil || p.Focal != nil { // a picture style: its fit is the picture's
+			var ds []string
+			for _, d := range decls(p, normal, base) {
+				if strings.HasPrefix(d, "object-") {
+					ds = append(ds, d)
+				}
+			}
+			rule(&b, "."+name+" > img", ds)
+		}
 	}
 	for _, name := range sheet.Names(style.Character) {
 		rule(&b, "."+name, decls(sheet.Resolve(style.Character, name), style.Props{}, base))
@@ -88,6 +101,10 @@ func CSS(sheet *style.Sheet) string {
 		if p.Border != nil {
 			rule(&b, "table."+name+", table."+name+" th, table."+name+" td", []string{"border: " + border(*p.Border)})
 		}
+		tableFill(&b, "table."+name+" ", p)
+	}
+	for n := 2; n <= 6; n++ { // a paragraph's own {drop-cap=n}
+		rule(&b, `[data-drop-cap="`+strconv.Itoa(n)+`"]::first-letter`, []string{"initial-letter: " + strconv.Itoa(n)})
 	}
 	rule(&b, ".footnote-ref", []string{"text-decoration: none"})
 	rule(&b, "img", []string{"max-width: 100%"})
@@ -96,6 +113,23 @@ func CSS(sheet *style.Sheet) string {
 	rule(&b, "body aside.notes", []string{"display: none"})
 	rule(&b, ".print-notes aside.notes", []string{"display: block", "border-left: 2px solid #888", "padding-left: 0.5em"})
 	return b.String()
+}
+
+// tableFill is a table style's cell fills as CSS: its background on
+// every cell, its header-background on the header row's, its padding
+// inside them (prefix: "table.Name ", "" the default table's).
+func tableFill(b *strings.Builder, prefix string, p style.Props) {
+	if p.Background != nil {
+		rule(b, prefix+"th, "+prefix+"td", []string{"background-color: " + *p.Background})
+	}
+	if p.HeaderBackground != nil {
+		rule(b, prefix+"th", []string{"background-color: " + *p.HeaderBackground})
+	}
+	if p.Padding != nil {
+		box := p.Padding.Box()
+		rule(b, prefix+"th, "+prefix+"td", []string{"padding: " + num(box[0]) + "pt " + num(box[1]) + "pt " +
+			num(box[2]) + "pt " + num(box[3]) + "pt"})
+	}
 }
 
 func rule(b *strings.Builder, sel string, ds []string) {
@@ -236,6 +270,14 @@ func decls(p, normal style.Props, base float64) []string {
 	}
 	if p.Radius != nil {
 		out = append(out, "border-radius: "+num(p.Radius.Pt())+"pt")
+	}
+	if p.Fit != nil && style.FitOf(*p.Fit) != "" {
+		out = append(out, "object-fit: "+style.FitOf(*p.Fit))
+	}
+	if p.Focal != nil {
+		if _, _, ok := style.ParseFocal(*p.Focal); ok {
+			out = append(out, "object-position: "+strings.TrimSpace(*p.Focal))
+		}
 	}
 	if p.Badge != nil || p.BadgeImage != nil {
 		out = append(out, "position: relative")

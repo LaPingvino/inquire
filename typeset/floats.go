@@ -117,7 +117,7 @@ func bands(frames []Frame, ex []exclusion) (out []Frame, base []int) {
 				out[n-1].H += b - a
 				continue
 			}
-			out = append(out, Frame{X: l, Y: a, W: r - l, H: b - a})
+			out = append(out, Frame{X: l, Y: a, W: r - l, H: b - a, Grow: f.Grow})
 			base = append(base, fi)
 		}
 	}
@@ -565,24 +565,35 @@ func (p *pdfWriter) drawFloat(f *Float, x, y, w, h float64) {
 		canvas.RoundedRect(p.d, x, y, w, h, f.Radius, "F")
 	}
 	if c, dx, ok := clipper(p.d); ok && !f.NoClip && (f.Image != nil || len(f.Blocks) > 0) {
-		c.Clip(x+dx, y, w, h) // what runs past the frame's edges is not printed (its border is drawn over)
+		c.ClipRound(x+dx, y, w, h, f.Radius) // what runs past the frame's edges is not printed (its border is drawn over)
 		defer func(d canvas.Drawer) { p.drawBorder(f, x, y, w, h, d) }(p.d)
 		defer c.EndClip()
 	} else {
 		defer p.drawBorder(f, x, y, w, h, p.d)
 	}
 	if f.Image != nil {
+		// a picture frame's picture stands in its mat: inside its
+		// border and padding, its fill the mat (a contain letterbox
+		// shows it), clipped to the corners inside them. A picture
+		// behind a frame's text fills the frame, padding and all.
+		ix, iy, iw, ih, inner := x, y, w, h, f.Radius
+		if len(f.Blocks) == 0 {
+			in := [4]float64{f.Border + f.Padding[0], f.Border + f.Padding[1], f.Border + f.Padding[2], f.Border + f.Padding[3]}
+			ix, iy = x+in[3], y+in[0]
+			iw, ih = max(w-in[1]-in[3], 0), max(h-in[0]-in[2], 0)
+			inner = max(f.Radius-min(in[0], in[1], in[2], in[3]), 0)
+		}
 		if pc := p.pic(f.Image); pc.err == nil {
 			fig := p.tag.OpenStruct("Figure")
 			if fig != nil {
 				fig.Alt = pc.alt
 			}
-			p.drawPic(pc, x, y, w, h) // (a metafile or an SVG as vectors)
+			p.drawFitted(f.Image, pc, ix, iy, iw, ih, inner) // (a metafile or an SVG as vectors)
 			p.tag.CloseStruct()
 		} else {
 			p.d.SetDrawColor(190, 190, 190)
 			p.d.SetLineWidth(0.5)
-			p.d.Rect(x, y, w, h, "D")
+			p.d.Rect(ix, iy, iw, ih, "D")
 		}
 	}
 	if len(f.Blocks) > 0 {
@@ -646,26 +657,50 @@ func turner(d canvas.Drawer) (t canvas.Turner, dx float64, ok bool) {
 
 // widthPlan is how much wider (or narrower) than the frame the text is
 // in now each line of a paragraph's will be, its lines lh high: going
-// down the page's bands, as emit will (a band beside a float is
-// narrower).
+// down the page's frames and bands, as emit will (a band beside a
+// float is narrower; the next frame of a chain may be a column under
+// a wide head frame, and lines broken for the head frame would
+// overprint it). A frame that grows (Frame.Grow) keeps the lines at
+// its width while the frames after it have room to give.
 func (p *pdfWriter) widthPlan(lh float64) func(i int) float64 {
-	if p.fixed || p.collect != nil || len(p.excl) == 0 {
+	if p.fixed || p.collect != nil {
 		return func(int) float64 { return 0 }
 	}
 	now := p.right - p.left
 	frame, y, atTop := p.frame, p.y, p.atTop
+	if atTop {
+		y += p.topGap // the space kept over its first line
+	}
+	grown := 0.0 // how far the frame the text is in has grown, in the plan
 	var out []float64
 	return func(i int) float64 {
 		for len(out) <= i {
 			for frame < len(p.frames) {
 				f := p.frames[frame]
-				short := atTop && f.H < lh && frame+1 < len(p.frames)
-				if y+lh <= f.Y+f.H+0.01 && !short || atTop && !short {
+				foot := f.Y + f.H
+				if frame == p.frame {
+					foot += grown
+				}
+				short := atTop && foot-f.Y < lh && frame+1 < len(p.frames)
+				if y+lh <= foot+0.01 && !short || atTop && !short {
 					break
+				}
+				if f.Grow && frame == p.frame && len(p.excl) == 0 && len(p.frames) == len(p.baseFrames) {
+					give := 0.0
+					for _, g := range p.frames[frame+1:] {
+						give += g.H
+					}
+					if delta := min(y+lh-foot, give-grown); delta > 0 {
+						grown += delta
+						continue
+					}
 				}
 				frame++
 				if frame < len(p.frames) {
 					y, atTop = p.frames[frame].Y, true
+					if frame > p.frame {
+						y += grown // the frames below a grown one moved down
+					}
 				}
 			}
 			if frame >= len(p.frames) { // on the next page: its frames are not cut yet

@@ -596,6 +596,11 @@ func (r *reader) table(e *office.Node) (item, bool) {
 	if !ok || !header { // a table with no header row is a grid: a pipe table has one
 		return item{}, false
 	}
+	for _, k := range e.Elements() {
+		if k.Is(Table, "table-header-rows") && len(k.Children(Table, "table-row")) > 1 {
+			return item{}, false // more header rows than a pipe table has: a grid's
+		}
+	}
 	tb := &model.Block{Kind: model.Table, Header: true}
 	s := e.Get(Table, "style-name")
 	if a := r.auto("table/" + s); a != nil { // its own keeps, under its named style
@@ -617,14 +622,17 @@ func (r *reader) table(e *office.Node) (item, bool) {
 	}
 	it := item{kind: "table", block: tb}
 	var spans [][]model.CellSpan
+	var backgrounds [][]string
 	for _, tr := range rows {
 		var row [][]model.Inline
+		var bgs []string
 		ri := len(tb.Rows)
 		for _, tc := range tr.Elements() {
 			if tc.Is(Table, "covered-table-cell") {
 				n := max(atoi(tc.Get(Table, "number-columns-repeated")), 1)
 				for k := 0; k < n; k++ {
 					row = append(row, nil) // a cell a span covers: empty
+					bgs = append(bgs, "")
 				}
 				continue
 			}
@@ -639,11 +647,19 @@ func (r *reader) table(e *office.Node) (item, bool) {
 			it.carried = append(it.carried, ps.carried...)
 			col := len(row)
 			row = append(row, ps.inlines())
+			bg := ""
+			if cp := r.auto("table-cell/"+tc.Get(Table, "style-name")).Child(Style, "table-cell-properties"); cp != nil {
+				if v := cp.Get(FO, "background-color"); v != "transparent" {
+					bg = v
+				}
+			}
+			bgs = append(bgs, bg)
 			r.cellAlign(tb, col, tc)
 			cs := max(atoi(tc.Get(Table, "number-columns-spanned")), 1)
 			rs := max(atoi(tc.Get(Table, "number-rows-spanned")), 1)
 			for k := 1; k < cs; k++ {
 				row = append(row, nil)
+				bgs = append(bgs, "")
 			}
 			if cs > 1 || rs > 1 {
 				for len(spans) <= ri {
@@ -656,6 +672,11 @@ func (r *reader) table(e *office.Node) (item, bool) {
 			}
 		}
 		tb.Rows = append(tb.Rows, row)
+		backgrounds = append(backgrounds, bgs)
+	}
+	tb.CellBackgrounds = backgrounds
+	if !tb.HasCellBackgrounds() {
+		tb.CellBackgrounds = nil
 	}
 	for _, row := range spans {
 		for _, s := range row {
@@ -681,10 +702,6 @@ func evenColumns(cols string) bool {
 func (r *reader) cell(tc *office.Node) (*pstate, bool) {
 	if !tc.Is(Table, "table-cell") || tc.Has(Table, "number-columns-repeated") {
 		return nil, false // spanned cells are the table's spans (its caller reads them)
-	}
-	cp := r.auto("table-cell/"+tc.Get(Table, "style-name")).Child(Style, "table-cell-properties")
-	if bg := cp.Get(FO, "background-color"); bg != "" && bg != "transparent" {
-		return nil, false // shaded: a grid's cell
 	}
 	els := tc.Elements()
 	if len(els) != 1 || !els[0].Is(Text, "p") {

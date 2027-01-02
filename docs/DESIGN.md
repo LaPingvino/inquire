@@ -191,6 +191,7 @@ plain text.
 | `[^n]` | footnote reference |
 | `{{data.key}}` | field: replaced by `data.toml`'s value when rendered, kept as a field in DOCX/ODT |
 | `{{page}}`, `{{pages}}`, `{{date}}`, `{{title}}` | built-in fields |
+| `{{barcode:5901234123457}}` | barcode field **[done]**: EAN-13/UPC-A/EAN-8 by digit count or named kind (`ean13`, `upc`, `ean8`; the check digit made when omitted, a wrong one check's `barcode_invalid`), else Code 128 subset B; package `barcode` encodes the modules, render draws them as a picture (the value its caption and alt text), HTML/EPUB inline SVG; DOCX/ODT/Scribus write the field itself, said in their loss lists |
 | `{++inserted++}` | tracked insertion |
 | `{--deleted--}` | tracked deletion |
 | `{~~old~>new~~}` | tracked substitution (a deletion and an insertion) |
@@ -906,6 +907,9 @@ header-bold = true
 | `badge`, `badge-image`, `badge-size`, `badge-fill`, `badge-color`, `badge-corner` | none: kept with the box (`inquire:box:paragraph:Style`), read back; `convert` says it | as DOCX | a mark over the box's corner (§4.4) |
 | `padding` (one to four lengths, CSS order; a number is points) | a paragraph style's: `w:pBdr`'s `w:space` (§4.4); a character style's: none, kept as the custom property `inquire:box:Style` ("1pt 4pt; 6pt", with the radius), read back; a table style's: `w:tblCellMar` | a character style's: as DOCX; a table style's: each cell's `fo:padding` | a character style's: room around its text inside its background, the left and right taken into the line (a pill); a box broken over lines closes on each with its padding and rounded ends (CSS's `box-decoration-break: clone`), as LibreOffice and Word draw a character background line by line (they have no padding or radius: kept as the custom property); a table style's: its cells' room inside their borders |
 | `radius` | none: kept with the padding (`inquire:box:Style`; a paragraph style's in `inquire:box:paragraph:Style`), the run's shading or the paragraph's border square; `convert` says it | as DOCX | a character style's background box's corners rounded; a paragraph style's box's (§4.4) |
+| `fit` (`cover`, `contain`), `focal` (`"30% 70%"`, `"left top"`) | none: not carried (the picture stretched to its slot there) | none: as DOCX | a picture's slot (its `width=` by `height=`, a frame's box): `cover` scales it to cover the slot and crops at its edges, `contain` to fit inside and letterboxes on its mat or frame background; `focal` centres the crop or letterbox (that point of the picture at that point of the slot, CSS `object-position`); HTML/EPUB `object-fit`/`object-position`; a fit with no slot height, an unknown fit, or an unreadable focal is check's `picture_fit` (§4.4, §5.0) |
+| `drop-cap` (lines the initial spans, 2 or more; a paragraph style's, or `{drop-cap=3}` on the paragraph) | none: not carried, said in the loss list | none: as DOCX | the first letter (an opening quote with it) set that many lines tall at the paragraph's left, those lines wrapping round it at its measured width, then full width; a paragraph with fewer lines than the cap spans, a column the cap would take over 60% of, and a right-to-left paragraph set plain; orphans rise to the cap's lines so it moves with them at a column's foot; HTML/EPUB CSS `initial-letter` |
+| `header-background` (a table style's) | each header cell's `w:shd` on a fresh write | each header cell's `fo:background-color` | the header row's cells' fill, over the table style's `background` (every cell's); a cell's own background (`{background=#f2a541}` at its head in `.dj`, `(cell :background "#f2a541" …)` in `.inqs`, `model.Block.CellBackgrounds`) wins over both, across its span and padding; HTML/EPUB CSS, a cell's own as its `style`; a shaded DOCX/ODT table reads back as cell backgrounds (more header rows than one: a grid); Scribus carries neither, said in its loss list |
 | `align` (left, center, right, justify) | `w:jc` | `fo:text-align` | alignment (justify stretches every line but the last, and any ending in a hard break, to the measure by its spaces, a space growing to at most four times its width so a short line does not open into rivers) |
 | `space-before`, `space-after` | `w:spacing before/after` | `fo:margin-top/bottom` | gaps (at a page's top: §5, `space-at-top`) |
 | `leading` | `w:spacing line` exact (size × leading; at least that in a paragraph holding a picture) | `fo:line-height` exact (the same; `style:line-height-at-least` with a picture) | line height: size × leading |
@@ -913,12 +917,12 @@ header-bold = true
 | `tabs` (`"8.5cm center; 17cm right ."`) | `w:tabs` (`w:leader`) | `style:tab-stops` (`style:leader-text`) | stops from the text's left: left, center, right, decimal(`,`), an optional leader drawn up to them |
 | `tab-distance` | — | `style:tab-stop-distance` | the default stops past the last (1.25cm) |
 | `indent-left`, `indent-right`, `indent-first` | `w:ind left/right/firstLine` | `fo:margin-left/right`, `fo:text-indent` | indents |
-| `keep-with-next` (headings: on by default) | `w:keepNext` | `fo:keep-with-next` | on the page of the next block's first lines (its orphans; all of a block that does not break): the whole block when it does not break itself (a heading), else its last lines (its widows), as word processors keep with next |
+| `keep-with-next` (headings: on by default) | `w:keepNext` | `fo:keep-with-next` | on a picture paragraph, its caption paragraph bound to the picture (a title caption travels inside the picture's room, mat or not); on the page of the next block's first lines (its orphans; all of a block that does not break): the whole block when it does not break itself (a heading), else its last lines (its widows), as word processors keep with next |
 | `keep-together` (on a paragraph, or a div: its blocks) | `w:keepLines`; a div's paragraphs each with `w:keepLines` and all but the last `w:keepNext` (Word has no group) | `fo:keep-together`; a div as in DOCX | whole on one page when it fits on one; taller than a page it is split and said (`keep_too_tall`) |
 | `widows`, `orphans` (2 by default; 1: none) | `w:widowControl` (on is 2 lines each; other numbers of a style kept as the custom property `inquire:widows:Style`, a paragraph's own said lost) | `fo:widows`, `fo:orphans` (absent: none, so an ODT's style without them reads back as 1) | the fewest lines of a paragraph alone at a page's top and at its foot: a break falls only where both are left, a paragraph too short for both goes whole |
 | `hyphenation` (`true`; off by default; also a block's `hyphenation=` attribute) | `w:autoHyphenation` in settings.xml when anything hyphenates, then `w:suppressAutoHyphens` in docDefaults and `w:val="0"` on what hyphenates (a style, a paragraph); read: on where settings.xml says so and nothing suppresses it | `fo:hyphenate` | a word that does not fit at a line's end, justified or ragged, is broken at the last place its language's Liang patterns (TeX's, from hyph-utf8: eo, en-us, en-gb, de, nl, fr, es, pt, it; `hyphen/patterns/NOTICE`) allow whose head and hyphen still fit, or after a hyphen of its own; the hyphen reads as a soft hyphen (`/ActualText`); a word with a letter the patterns lack (a transliteration's á) stays whole; a language without patterns is said (`no_hyphenation`) |
 | `lang` (a style's language, BCP 47; a block's `lang=` over it, the document's under) | `w:lang` in `w:rPr` | `fo:language`, `fo:country`, `fo:script` (one equal to the document's dropped on reading) | the language hyphenation goes by |
-| `page-break-before` | `w:pageBreakBefore` | `fo:break-before="page"` | new page/frame |
+| `page-break-before` | `w:pageBreakBefore` | `fo:break-before="page"` | new page/frame; through a keep-with-next chain the break is pulled before the chain (a kicker kept with its headline opens the page with it, whichever style breaks; both breaking is one break; at a fresh page/frame no blank page is made) |
 | `outline-level` | `w:outlineLvl` | `style:default-outline-level` | headings only make the PDF outline **[designed: by level]** |
 
 A pill in ODT and DOCX stays a run's shading, square and tight. Neither
@@ -1151,7 +1155,33 @@ block's space before and the last's after are left out: the padding is
 the room there. Paragraphs in a row with the same box (fill, borders,
 padding, radius, badge and indents alike) are drawn as one box, as Word
 and LibreOffice join their borders and shading; a callout written to
-DOCX or ODT reads back as such paragraphs and draws the same.
+DOCX or ODT reads back as such paragraphs and draws the same. The one
+exception: a following paragraph asking `space-before` (its style's or
+its own) starts a box of its own, the space standing unfilled between
+the two — adjacent sidebars separate by their space-before, while
+`space-after` inside a joined box stays paragraph spacing in the fill.
+The separation is render's lowering (`joinBoxes`), before the
+typesetter: each box then opens and closes by the ordinary box rules,
+column advance included.
+
+A **picture block** (a picture alone in its paragraph) takes the same
+properties as a **mat** tight round its slot and caption, not round
+the column: `padding` is the mat's width, `background` its colour (a
+`contain` letterbox shows it), `border` its edge, `radius` rounds the
+corners and clips the picture to them (a radius alone clips, drawing
+nothing else). The properties may sit on the paragraph's style or
+attributes or on the picture's (`![alt](x.jpg){width=252pt .Framed}`,
+`{border="2pt #224466" padding=12pt}`), the picture's own winning;
+`fit`/`focal` (the table above) may sit in the same places. A height
+alone with a fit takes the column's width as the slot's width. In the
+typesetter the mat is `Image.Mat` and the fit `Image.Fit`/`FocalX/Y`;
+the picture is drawn fitted and clipped to its slot
+(`drawFitted`, a rounded clip in canvas/pdfw) in a block, in a line
+(both sides given; a mat is a block's), anchored to a paragraph, in a
+frame, and as a master's frame image. HTML/EPUB carry the mat and fit
+as CSS on the `img` (a picture paragraph's style also reaches its
+picture: `.Framed > img` for the fit); DOCX/ODT keep the mat as the
+paragraph's box, full column wide, and do not carry the fit.
 
 How a callout moves with the text (the rules):
 
@@ -1260,6 +1290,41 @@ master = "TwoColumn"       # the rest
   the flow stay notes inside the first box of an ODT; Word allows no
   note in a text box, so a DOCX whose flow has notes is written as a
   plain body, the chain left out, and `convert` says so. **[done]**
+* **Section-bound masters** **[done]**: the sequence assigns masters
+  by page count, so reflow silently misaligns a section opener. A
+  block bound to a master — `{master=Opener}` on a heading, a
+  paragraph or a div (its first block), the same attribute a slide
+  picks its master with — starts a new page on that master wherever
+  the text before it ends (on the fresh page the flow left, when
+  there is one; a recto/verso break on the block still picks the
+  side, a blank page before it if need be); the pages after it fall
+  back to the sequence until the next binding. A part binds the same
+  way with `[parts.feature] master = "Opener"` (docs/SECTIONS.md:
+  its first page; the master's variants by role are still designed).
+  A master named where layout.toml has none — a binding, a part's
+  master, a sequence step's, a `based-on` — is check's
+  `unknown_master`, never a silent fallback. The page report names
+  each page's master. In the typesetter the binding is `Look.Master`
+  and the layout is told the bound name (`Layout.Frames/Under/Over`);
+  a page's furniture (its master's background, its page floats) is
+  drawn with its first content, so a bound block landing on a fresh
+  page can still pick that page's master — the order on the page is
+  unchanged, and streaming stays byte-identical to resident.
+* **Frame overflow** **[done]**: content before a `{frame-break=true}`
+  that does not fit its frame spills into the next frame of the
+  chain and the break lands a frame later than written, what follows
+  set where the spilled content already is; content taller than its
+  frame is set past its foot. Both are check's `frame_overflow`,
+  naming the frame, master, page and the excess in points — an
+  overprint is never silent. A paragraph crossing into a frame of
+  another width is rebroken for it (the width plan goes down the
+  chain, not only beside floats), so spilled lines no longer run at
+  the head frame's width over the column beside them. A flow frame
+  with `grow = true` takes the room its content needs from the
+  frames below it instead (they move down and shrink in proportion,
+  their feet staying), until they have no more to give; on a page
+  anchored frames cut the chain on it does not grow — their places
+  are the page's — and the spill is said instead.
 * `background = "#…"` or `image = "assets/…"` on a master or frame draws
   behind its text (an anchored frame's `image`: stretched over it in the
   PDF, the ODT frame's `style:background-image`). `[page] background`
@@ -1417,6 +1482,12 @@ radius = "0.3cm"       # rounded corners (DOCX: a roundRect shape; ODT: a text f
                        # holds only paragraphs and lists (LibreOffice 24.2 drew no
                        # table after a paragraph in one box holding all the text, as
                        # 0.9.0 wrote it); read back as the frame, 0.9.0's form too)
+fit = "cover"          # a picture frame's picture (or the frame's image) in
+                       # the frame's box: cover crops, contain letterboxes on
+                       # the background; unset, stretched to the frame. A
+                       # picture frame's padding and border are its mat:
+                       # the picture stands inside them
+focal = "30% 70%"      # where the crop or letterbox is centred
 margin = "0.2cm"       # the space kept around it when text wraps
 clip = false           # print its text past its edges; by default (true) what
                        # does not fit is cut at the frame's edges in the PDF, as
@@ -1426,7 +1497,9 @@ clip = false           # print its text past its edges; by default (true) what
                        # DOCX "overflow", ODT a custom property inquire:clip:Name
                        # (ODF has no frame whose text runs past it), both read
                        # back, the loss said. A master's fixed frames are not cut;
-                       # a rounded frame is cut at its square box.
+                       # a rounded frame is cut at its rounded corners (the
+                       # PDF's clipping path, the recorded drawing's Clip
+                       # radius, Paint's mask).
 ```
 
 ```djot
@@ -1434,6 +1507,14 @@ clip = false           # print its text past its edges; by default (true) what
 Councillors …
 :::
 ```
+
+A pull-quote straddling two columns needs no new mechanism: a
+paragraph-anchored frame with `hrel = "page"` placed across the gutter
+and `wrap = "around"`, written before the text that wraps round it,
+takes its exclusion out of both columns — the text runs on both sides
+of it and full width below (pinned by a geometry test; the manual has
+the recipe). Rotated furniture is `rotate = 90`/`270` on a page frame;
+a barcode field in one is a cover spine's.
 
 Frames on every page (`pages = "all"` or `"after"`) go where a word
 processor keeps them, never into the body (where Word would show them
@@ -1473,7 +1554,15 @@ The PDF/PNG renderer places them: a page frame on its page, a paragraph
 frame at its paragraph (on the next column or page when it does not
 fit); text keeps out of a frame's rectangle line by line (`wrap = left`:
 text on its left only, `none`: above and below only, `through`: over
-it); frames draw in `z` order. A page frame with `wrap = none` at the foot
+it); frames draw in `z` order. That is text over a picture — a
+magazine cover: a full-page picture frame (`wrap = "through"`, `z`
+below, `fit = "cover"` with its `focal` point) under text frames for
+the masthead and cover lines (a higher `z`, a panel's `background`,
+`padding` and `radius`), the cover text real, searchable text tagged
+as text, the art a figure with its alt; a `{.PageBreak}` before the
+body puts it on page 2 while the cover frames keep page 1 (the manual
+has the worked example; `render`'s magazine fixture proves it). A page
+frame with `wrap = none` at the foot
 of the page (a colophon) keeps the text above it, the next column or
 page taking the rest. A text frame without a background is written to
 an ODT as transparent (LibreOffice paints one without white, hiding

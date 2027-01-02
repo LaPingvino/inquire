@@ -45,6 +45,8 @@ var Aliases = map[string]string{
 	"tab-stops": "tabs", "tabstops": "tabs",
 	"hyphenate": "hyphenation", "hyphens": "hyphenation", "auto-hyphenation": "hyphenation", "autohyphenation": "hyphenation",
 	"language": "lang", "locale": "lang",
+	"object-fit": "fit", "object-position": "focal", "focal-point": "focal",
+	"dropcap": "drop-cap", "initial-letter": "drop-cap", "header-background-color": "header-background",
 }
 
 // hints say where a property styles.toml lacks lives instead.
@@ -91,7 +93,8 @@ func TableOnly(fam string, p *Props) []string {
 		for k, v := range map[string]bool{"border-top": p.BorderTop != nil, "border-right": p.BorderRight != nil,
 			"border-bottom": p.BorderBottom != nil, "border-left": p.BorderLeft != nil, "padding-top": p.PaddingTop != nil,
 			"padding-right": p.PaddingRight != nil, "padding-bottom": p.PaddingBottom != nil, "padding-left": p.PaddingLeft != nil,
-			"radius": p.Radius != nil, "badge": p.Badge != nil, "badge-image": p.BadgeImage != nil} {
+			"radius": p.Radius != nil, "badge": p.Badge != nil, "badge-image": p.BadgeImage != nil,
+			"fit": p.Fit != nil, "focal": p.Focal != nil, "drop-cap": p.DropCap != nil} {
 			if v {
 				out = append(out, k)
 			}
@@ -103,7 +106,9 @@ func TableOnly(fam string, p *Props) []string {
 		for k, v := range map[string]bool{"border": p.Border != nil, "border-top": p.BorderTop != nil,
 			"border-right": p.BorderRight != nil, "border-bottom": p.BorderBottom != nil, "border-left": p.BorderLeft != nil,
 			"padding-top": p.PaddingTop != nil, "padding-right": p.PaddingRight != nil, "padding-bottom": p.PaddingBottom != nil,
-			"padding-left": p.PaddingLeft != nil, "badge": p.Badge != nil, "badge-image": p.BadgeImage != nil} {
+			"padding-left": p.PaddingLeft != nil, "badge": p.Badge != nil, "badge-image": p.BadgeImage != nil,
+			"fit": p.Fit != nil, "focal": p.Focal != nil, "drop-cap": p.DropCap != nil,
+			"header-background": p.HeaderBackground != nil} {
 			if v {
 				out = append(out, k)
 			}
@@ -112,6 +117,9 @@ func TableOnly(fam string, p *Props) []string {
 	}
 	if p.HeaderBold != nil {
 		out = append(out, "header-bold")
+	}
+	if fam == Paragraph && p.HeaderBackground != nil {
+		out = append(out, "header-background")
 	}
 	return out
 }

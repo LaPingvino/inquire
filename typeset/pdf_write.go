@@ -475,6 +475,22 @@ type pdfWriter struct {
 	// a Layout's frames on this page, and the one the text is in
 	frames []Frame
 	frame  int
+	// pageMaster is the master a block starting this page is bound
+	// to (Look.Master; "": the layout's own choice), pendingMaster
+	// the next page's, set before it starts; furniturePending: the
+	// page's Under and page floats are not drawn yet (they wait for
+	// its first content, so a bound block landing on a fresh page
+	// can still pick its master); blank: the page is left blank
+	// (no furniture); frameBreaks are the frame breaks taken on
+	// this page, frameUsed the height the text took in each frame
+	// it has left (a frame break's spill is measured from them);
+	// overflowTold are the frame overflows already told, by page,
+	// frame and kind
+	pageMaster, pendingMaster string
+	furniturePending, blank   bool
+	frameBreaks               int
+	frameUsed                 []float64
+	overflowTold              map[[3]int]bool
 	// pageFresh: nothing of the flowing text is on the page yet; fixed:
 	// laying out placed blocks, which never go on to another frame
 	pageFresh, fixed bool
@@ -557,6 +573,14 @@ type pdfWriter struct {
 	// forced: a block's break (a page, frame, recto or verso) came before
 	// the next line traced
 	forced bool
+	// absorbBreak: the next block's break (page, frame, a master) is
+	// already taken, before a block kept with it (a kicker over its
+	// headline: the break goes before the kicker, not between them,
+	// and two breaks in a row make one page, not a near-blank one);
+	// absorbAt is the block-nesting depth it was set at, so blocks
+	// inside the kept block do not spend it
+	absorbBreak bool
+	absorbAt    int
 }
 
 // familyFace is the PDF's face for a family ("" if PDFFonts.Family has
@@ -763,6 +787,46 @@ func (p *pdfWriter) drawPic(pc *pic, x, y, w, h float64) {
 		return
 	}
 	canvas.DrawImage(p.d, pc.name, x, y, w, h)
+}
+
+// fitted is where a picture of pc's proportions is drawn in the slot
+// x, y, w, h under img's fit: cover scales it to cover the slot (the
+// rectangle runs past it, to be clipped to it), contain to fit inside
+// it, centred on the focal point (that share of the picture at that
+// share of the slot, as CSS object-position). No fit, or a slot or
+// picture without proportions: the slot itself (stretched).
+func fitted(img *Image, pc *pic, x, y, w, h float64) (float64, float64, float64, float64) {
+	if img == nil || img.Fit != "cover" && img.Fit != "contain" || pc.w <= 0 || pc.h <= 0 || w <= 0 || h <= 0 {
+		return x, y, w, h
+	}
+	scale := min(w/float64(pc.w), h/float64(pc.h))
+	if img.Fit == "cover" {
+		scale = max(w/float64(pc.w), h/float64(pc.h))
+	}
+	dw, dh := float64(pc.w)*scale, float64(pc.h)*scale
+	fx, fy := 0.5, 0.5
+	if img.FocalSet {
+		fx, fy = img.FocalX, img.FocalY
+	}
+	return x + (w-dw)*fx, y + (h-dh)*fy, dw, dh
+}
+
+// drawFitted draws img's picture in the slot x, y, w, h under its fit,
+// clipped to the slot with its corners rounded to radius: a cover crop
+// shows only the slot, a rounded mat's picture keeps inside it.
+func (p *pdfWriter) drawFitted(img *Image, pc *pic, x, y, w, h, radius float64) {
+	dx, dy, dw, dh := fitted(img, pc, x, y, w, h)
+	if dx == x && dy == y && dw == w && dh == h && radius <= 0 {
+		p.drawPic(pc, x, y, w, h)
+		return
+	}
+	if c, shift, ok := clipper(p.d); ok {
+		c.ClipRound(x+shift, y, w, h, radius)
+		p.drawPic(pc, dx, dy, dw, dh)
+		c.EndClip()
+		return
+	}
+	p.drawPic(pc, dx, dy, dw, dh)
 }
 
 // note is a footnote: its number and text, the chapter of its first
@@ -1092,7 +1156,7 @@ func (p *pdfWriter) finishPage() {
 
 // room makes room for h points, on the next page if this one has not.
 func (p *pdfWriter) room(h float64) {
-	if p.fixed {
+	if p.fixed || p.collect != nil { // collected lines are placed by their collector
 		return
 	}
 	// a band too short for the line (beside or under a float) is passed
@@ -1103,8 +1167,54 @@ func (p *pdfWriter) room(h float64) {
 		if p.y+h <= p.limit()+0.01 || p.atTop && !short {
 			return
 		}
+		if p.growFrame(h) {
+			continue
+		}
 		p.advance(false)
 	}
+}
+
+// growFrame grows the frame the text is in (Frame.Grow) by what h
+// needs past its foot, taking the room from the frames after it on
+// the page: they move down by as much and shrink in proportion to
+// their heights, their feet staying. It reports whether the frame
+// grew enough for h. A page anchored frames cut the chain on (bands
+// beside floats) does not grow: their places are the page's, and
+// moving the frames under them would set the text through them; the
+// spill is then told (frameBreak) instead of silent.
+func (p *pdfWriter) growFrame(h float64) bool {
+	if p.frame+1 >= len(p.frames) || !p.frames[p.frame].Grow || len(p.excl) > 0 ||
+		len(p.frames) != len(p.baseFrames) {
+		return false
+	}
+	for i, base := range p.frameBase {
+		if base != i {
+			return false
+		}
+	}
+	need := p.y + h - p.limit()
+	if need <= 0 {
+		return false
+	}
+	give := 0.0
+	for _, f := range p.frames[p.frame+1:] {
+		give += f.H
+	}
+	delta := min(need, give)
+	if delta <= 0 {
+		return false
+	}
+	for _, fs := range [][]Frame{p.frames, p.baseFrames} {
+		fs[p.frame].H += delta
+		for i := p.frame + 1; i < len(fs); i++ {
+			fs[i].Y += delta
+			if give > 0 {
+				fs[i].H -= delta * fs[i].H / give
+			}
+		}
+	}
+	p.bottom += delta
+	return delta >= need-0.01
 }
 
 // keep keeps h points together (a heading with what follows it).
@@ -1211,6 +1321,12 @@ func (p *pdfWriter) emit(h float64, refs []*note, draw func(y float64)) {
 	}
 	news := p.newNotes(refs, nil)
 	p.makeRoom(h, news)
+	if !p.fixed {
+		p.furniture() // makeRoom may have gone on to a fresh page: its background under this line
+		if p.y+h > p.bottom+0.01 {
+			p.frameOverflow(p.frame, p.y+h-p.bottom, false)
+		}
+	}
 	if p.atTop && !p.fixed && len(p.boxStack) > 0 {
 		p.contBoxes()
 	}
@@ -1507,6 +1623,9 @@ type style struct {
 	hl highlight
 	// hyph hyphenates the paragraph's words (Look.Hyphenate; nil: not)
 	hyph *hyphen.Hyphenator
+	// dropCap is how many lines the paragraph's initial spans
+	// (Look.DropCap; under 2: none)
+	dropCap int
 }
 
 // highlight is a span's background box: its colour, its padding (top,
@@ -1595,6 +1714,7 @@ type piece struct {
 	w      float64
 	note   *note
 	pic    *pic    // a picture in the line, ph high
+	img    *Image  // its picture (its fit in the slot w by ph)
 	ph     float64 //
 	off    int     // where its text starts in its paragraph's (in characters: hangingLines)
 	rtl    bool    // printed right to left (a line's run at an odd level)
@@ -1780,7 +1900,7 @@ func (p *pdfWriter) pieces(spans []Span, base style) []piece {
 				case img.H > 0:
 					w, h = img.H*float64(pc.w)/float64(pc.h), img.H
 				}
-				out = append(out, piece{pic: pc, st: st, ph: h, w: w})
+				out = append(out, piece{pic: pc, img: s.Image, st: st, ph: h, w: w})
 				continue
 			}
 			// its alt text in grey, [in brackets]
@@ -2572,15 +2692,28 @@ func (p *pdfWriter) flowHanging(spans []Span, base style, left, right, hang floa
 		left, right = p.left+p.right-right, p.left+p.right-left
 	}
 	defer func(was bool) { p.lineRTL = was }(p.lineRTL)
+	var cap *dropCap
+	whole := ps
+	if !rtl {
+		ps, cap = p.takeDropCap(ps, base, lh, right-left)
+	}
 	plan := p.widthPlan(lh)
 	room := func(i int) float64 { // line i's width
-		if i == 0 {
-			return right - left + plan(0)
+		w := right - left + plan(i)
+		if i > 0 {
+			w -= hang
 		}
-		return right - left - hang + plan(i)
+		if cap != nil && i < cap.lines { // beside the initial
+			w -= cap.w
+		}
+		return w
 	}
 	p.fitWritingLine(ps, room(0))
 	lines := p.linesAt(ps, room)
+	if cap != nil && len(lines) < cap.lines { // too short to stand beside it: set plain
+		ps, cap = whole, nil
+		lines = p.linesAt(ps, room)
+	}
 	if a == alignJustify {
 		justify(lines, room)
 	}
@@ -2596,12 +2729,20 @@ func (p *pdfWriter) flowHanging(spans []Span, base style, left, right, hang floa
 		}
 		lineRefs[i] = refs(line)
 	}
+	orphans := max(base.orphans, 1)
+	if cap != nil && p.collect == nil && !p.fixed && float64(cap.lines)*lh <= p.frameRoom()+0.01 {
+		orphans = max(orphans, min(cap.lines, len(lines))) // the initial with the lines it spans
+	}
 	for i, line := range lines {
 		// no fewer than its orphans at a page's foot, its widows at the
 		// next one's top (with what it is kept with: tail)
-		p.keepLines(i, hs, lineRefs, max(base.orphans, 1), max(base.widows, 1), tail)
+		p.keepLines(i, hs, lineRefs, orphans, max(base.widows, 1), tail)
 		wide := right + plan(i) // the line's right edge in the band it is planned in
-		x := p.lineX(line, i, left, wide, hang, a, rtl)
+		off := 0.0
+		if cap != nil && i < cap.lines {
+			off = cap.w
+		}
+		x := p.lineX(line, i, left+off, wide, hang, a, rtl)
 		p.lineRTL = rtl // (set again: a note laid out by the line before sets its own)
 		tall := lineHeight(line, lh)
 		baseAt := 0.0
@@ -2639,6 +2780,16 @@ func (p *pdfWriter) flowHanging(spans []Span, base style, left, right, hang floa
 			}
 			if i == 0 {
 				p.drawAnchored(anchored, left+hang, y)
+			}
+			if i == 0 && cap != nil { // its baseline the last spanned line's
+				baseAtCap := lh/2 + 0.3*base.size
+				if baseAt > 0 {
+					baseAtCap = baseAt
+				}
+				was := p.baseline
+				p.baseline = y + float64(cap.lines-1)*lh + baseAtCap
+				p.draw(cap.pc, left, y, lh)
+				p.baseline = was
 			}
 			if baseAt > 0 {
 				was := p.baseline
@@ -2800,7 +2951,7 @@ func (p *pdfWriter) drawAnchored(imgs []*Image, left, top float64) {
 		if fig != nil {
 			fig.Alt = cmp.Or(pc.alt, "Picture")
 		}
-		p.drawPic(pc, left+img.X, top+img.Y, w, h)
+		p.drawFitted(img, pc, left+img.X, top+img.Y, w, h, 0)
 		p.tag.CloseStruct()
 	}
 }
@@ -3046,10 +3197,10 @@ func (p *pdfWriter) draw(pc piece, x, y, lh float64) {
 		}
 		base := y + lh/2 + 0.3*pc.st.size
 		if p.baseline > 0 {
-			p.drawPic(pc.pic, x, p.baseline-pc.ph, pc.w, pc.ph)
+			p.drawFitted(pc.img, pc.pic, x, p.baseline-pc.ph, pc.w, pc.ph, 0)
 			return
 		}
-		p.drawPic(pc.pic, x, base+0.15*pc.st.size-pc.ph, pc.w, pc.ph)
+		p.drawFitted(pc.img, pc.pic, x, base+0.15*pc.st.size-pc.ph, pc.w, pc.ph, 0)
 		return
 	}
 	if pc.tab {
@@ -3152,6 +3303,23 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 	body := style{size: textSize, italic: quoted}
 	look := b.Look
 	p.breakBefore(look)
+	p.pullBreak(b)
+	if p.absorbBreak && p.collect == nil && !p.fixed && !p.measuring && len(p.afterStack) <= p.absorbAt &&
+		(look == nil || look.Break == BreakNone && look.Master == "") && !keptWithNext(b) {
+		p.absorbBreak = false // the kept row ended without the break it was for:
+		// a block that neither breaks nor keeps with the next one (a
+		// chapter's text after its heading) ends the chain, and the
+		// next chapter's break is its own again
+	}
+	defer func() {
+		if p.collect == nil && !p.fixed && !p.measuring && look != nil &&
+			(look.Break != BreakNone || look.Master != "") && keptWithNext(b) {
+			p.absorbBreak, p.absorbAt = true, len(p.afterStack)
+		}
+	}()
+	if p.collect == nil && !p.fixed && !p.measuring {
+		p.furniture() // the page's background and floats, before its first block measures itself against them
+	}
 	p.lang = b.Lang
 	if b.Tell && p.collect == nil && !p.fixed {
 		p.begun = b
@@ -3191,14 +3359,13 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 		p.gapTop(look, textSize*0.6, first)
 		bx := boxOf(look)
 		if img := b.Picture(); img != nil {
-			if bx != nil {
-				l, r, _ := indents(look, left, p.right)
-				run, l, _ := p.openBox(bx, l, r, textSize*leading)
-				p.picture(img, b.Spans, l+bx.inset(3))
-				p.closeBox(run)
-				return
+			if img.Mat == nil {
+				img.Mat = bx // its paragraph's box is its mat, tight round it
 			}
-			p.picture(img, b.Spans, left)
+			p.keepAhead(b, indent, quoted) // keep-with-next: its caption paragraph with it
+			moved()
+			l, r, _ := indents(look, left, p.right)
+			p.picture(img, b.Spans, l, r)
 			return
 		}
 		defer p.open(cmp.Or(b.Tag, "P"))()
@@ -3364,12 +3531,19 @@ func (p *pdfWriter) open(typ string) func() {
 	return p.tag.CloseStruct
 }
 
-// picture prints a picture on a line of its own, from left to the text's
-// right edge: as wide as that at most and never larger than it is (at 96
-// dpi), on one page, its caption under it. One that cannot be read is a
-// grey box with its alt text and where it is (a link, for one on the web).
-func (p *pdfWriter) picture(img *Image, spans []Span, left float64) {
-	width := p.right - left
+// picture prints a picture on a line of its own, between left and
+// right: as wide as that at most and never larger than it is (at 96
+// dpi), on one page, its caption under it. A mat (img.Mat, its
+// paragraph's box) is drawn tight round its slot and caption: the
+// padding is the mat's width, the fill shows in a contain letterbox,
+// the picture is clipped to the mat's rounded corners. Its slot is
+// the width and height given (a fit with only a height given takes
+// the column's width); fit cover crops to the slot, contain
+// letterboxes in it, neither stretches. One that cannot be read is a
+// grey box with its alt text and where it is (a link, for one on the
+// web).
+func (p *pdfWriter) picture(img *Image, spans []Span, left, right float64) {
+	width := right - left
 	caption := img.Title
 	capSt := style{size: noteSize, italic: true, color: canvas.RGBInk(90, 90, 90)}
 	href := ""
@@ -3380,7 +3554,16 @@ func (p *pdfWriter) picture(img *Image, spans []Span, left float64) {
 	}
 	if img.Make != nil { // drawn for its room: the column's width, its height under the caption
 		left, width = p.made(img, caption, capSt, left, width)
+		right = left + width
 	}
+	mat := img.Mat
+	var in [4]float64 // the mat's insets: top, right, bottom, left
+	if mat != nil {
+		for i := range in {
+			in[i] = mat.inset(i)
+		}
+	}
+	avail := max(width-in[1]-in[3], 1) // the slot's most width
 	pc := p.pic(img)
 	if pc.err != nil { // its alt text and where it is, a figure described
 		lh := noteSize * leading
@@ -3402,68 +3585,139 @@ func (p *pdfWriter) picture(img *Image, spans []Span, left float64) {
 			where = where[:117] + "…"
 		}
 		st := style{size: noteSize, color: canvas.RGBInk(110, 110, 110)}
-		lines := p.lines(p.pieces([]Span{{Text: label, Italic: true}}, st), width-16)
+		lines := p.lines(p.pieces([]Span{{Text: label, Italic: true}}, st), avail-16)
 		srcSt := st
 		if images.IsRemote(img.Src) && safeAddress(img.Src) {
 			srcSt.href, srcSt.color = img.Src, canvas.RGBInk(26, 13, 171)
 		}
-		lines = append(lines, p.lines(p.pieces([]Span{{Text: where + " (" + images.Why(pc.err) + ")"}}, srcSt), width-16)...)
+		lines = append(lines, p.lines(p.pieces([]Span{{Text: where + " (" + images.Why(pc.err) + ")"}}, srcSt), avail-16)...)
 		h := float64(len(lines))*lh + 12
-		p.emit(h, nil, func(y float64) {
+		totalW, totalH := avail+in[1]+in[3], h+in[0]+in[2]
+		x := left + (width-totalW)/2
+		p.emit(totalH, nil, func(y float64) {
+			paintMat(p, mat, x, y, totalW, totalH)
 			p.d.SetDrawColor(190, 190, 190)
 			p.d.SetLineWidth(0.5)
-			p.d.Rect(left, y+1, width, h-2, "D")
-			ly := y + 6
+			p.d.Rect(x+in[3], y+in[0]+1, avail, h-2, "D")
+			ly := y + in[0] + 6
 			for _, l := range lines {
-				p.drawLine(l, left+8, ly, lh)
+				p.drawLine(l, x+in[3]+8, ly, lh)
 				ly += lh
 			}
+			borderMat(p, mat, x, y, totalW, totalH)
 		})
 		return
 	}
-	w := math.Min(width, float64(pc.w)*0.75)
+	w := math.Min(avail, float64(pc.w)*0.75)
 	shrunk := ""
 	if img.W > 0 {
-		w = math.Min(width, img.W)
-		if img.W > width+0.5 {
-			shrunk = fmt.Sprintf("asked %.0fpt wide, its column is %.0fpt: set %.0f%% of its size", img.W, width, width/img.W*100)
+		w = math.Min(avail, img.W)
+		if img.W > avail+0.5 {
+			shrunk = fmt.Sprintf("asked %.0fpt wide, its column is %.0fpt: set %.0f%% of its size", img.W, avail, avail/img.W*100)
 		}
 	}
 	h := w * float64(pc.h) / float64(pc.w)
-	if img.H > 0 && img.W > 0 {
+	switch {
+	case img.H > 0 && img.W > 0:
 		h = img.H * w / img.W
+	case img.H > 0 && img.Fit != "": // a slot's height alone: its width is the column's
+		w, h = avail, img.H
+	}
+	capW := width
+	if mat != nil {
+		capW = w // the caption stands in the mat, under the picture
 	}
 	capLines := [][]piece(nil)
 	if caption != "" {
-		capLines = p.lines(p.pieces([]Span{{Text: caption}}, capSt), width)
+		capLines = p.lines(p.pieces([]Span{{Text: caption}}, capSt), capW)
 	}
 	capH := float64(len(capLines)) * noteSize * leading
-	if most := p.limit() - p.top - capH - 4; h > most && most > 0 { // a page's height at most
-		shrunk = fmt.Sprintf("%.0fpt tall, the page holds %.0fpt: set %.0f%% of its size", h, most, most/h*100)
-		h = most
-		w = h * float64(pc.w) / float64(pc.h)
+	capGap := 0.0      // the room over a caption: none when there is none, so a
+	if caption != "" { // picture exactly a page tall fits its page exactly
+		capGap = 4
 	}
-	p.room(h + capH + 4)
-	x := left + (width-w)/2
+	if most := p.limit() - p.top - capH - capGap - in[0] - in[2]; h > most && most > 0 { // a page's height at most
+		if most/h < 0.995 { // a shrink under half a percent is exact fit, not news
+			shrunk = fmt.Sprintf("%.0fpt tall, the page holds %.0fpt: set %.0f%% of its size", h, most, most/h*100)
+		}
+		w, h = w*most/h, most
+		if mat != nil && caption != "" {
+			capLines = p.lines(p.pieces([]Span{{Text: caption}}, capSt), w)
+			capH = float64(len(capLines)) * noteSize * leading
+		}
+	}
+	totalW := w + in[1] + in[3]
+	totalH := in[0] + h + in[2]
+	if caption != "" && mat != nil {
+		totalH += 4 + capH
+	}
+	if mat != nil {
+		p.room(totalH)
+	} else {
+		p.room(h + capH + capGap)
+	}
+	x := left + (width-totalW)/2 // the mat's left; the slot's is in[3] in
 	fig := p.tag.OpenStruct("Figure")
 	defer p.tag.CloseStruct()
 	if fig != nil {
 		fig.Alt = cmp.Or(pc.alt, caption, "Picture")
 	}
 	p.traceHere(Trace{Kind: TracePicture, Note: img.Alt})
-	p.emit(h, nil, func(y float64) {
-		p.drawPic(pc, x, y, w, h)
-		p.link(href, x, y, w, h)
+	inner := 0.0
+	if mat != nil {
+		inner = max(mat.Radius-min(in[0], in[1], in[2], in[3]), 0)
+	}
+	p.emit(totalH, nil, func(y float64) {
+		paintMat(p, mat, x, y, totalW, totalH)
+		p.drawFitted(img, pc, x+in[3], y+in[0], w, h, inner)
+		p.link(href, x+in[3], y+in[0], w, h)
 		if shrunk != "" {
-			p.tell(TraceShrunk, shrunk, x, y, w, h)
+			p.tell(TraceShrunk, shrunk, x+in[3], y+in[0], w, h)
+		}
+		borderMat(p, mat, x, y, totalW, totalH)
+		if mat != nil && caption != "" {
+			closeCaption := p.open("Caption")
+			ly := y + in[0] + h + 4
+			for _, l := range capLines {
+				p.drawLine(l, x+in[3]+(w-lineWidth(l))/2, ly, noteSize*leading)
+				ly += noteSize * leading
+			}
+			closeCaption()
 		}
 	})
-	if caption != "" {
+	if caption != "" && mat == nil {
 		p.gap(4)
 		defer p.open("Caption")()
 		p.captioning = true
-		p.flow([]Span{{Text: caption}}, capSt, left, p.right, alignCenter, nil)
+		p.flow([]Span{{Text: caption}}, capSt, left, right, alignCenter, nil)
 		p.captioning = false
+	}
+}
+
+// paintMat fills a picture's mat (nil: nothing) under its picture.
+func paintMat(p *pdfWriter, mat *Box, x, y, w, h float64) {
+	if mat != nil && mat.Fill != nil {
+		p.d.SetFillInk(*mat.Fill)
+		canvas.RoundedRect(p.d, x, y, w, h, mat.Radius, "F")
+	}
+}
+
+// borderMat draws a picture's mat's border and badge over its picture.
+func borderMat(p *pdfWriter, mat *Box, x, y, w, h float64) {
+	if mat == nil {
+		return
+	}
+	run := &boxRun{box: mat, w: w}
+	if mat.even() {
+		l := mat.Lines[0]
+		p.d.SetDrawInk(l.Color)
+		p.d.SetLineWidth(l.W)
+		canvas.RoundedRect(p.d, x+l.W/2, y+l.W/2, w-l.W, h-l.W, max(mat.Radius-l.W/2, 0), "D")
+	} else {
+		run.bars(p.d, x, y, w, h, false, false)
+	}
+	if mat.Badge != nil {
+		run.badge(p, p.d, x, y, h)
 	}
 }
 
@@ -3482,16 +3736,19 @@ func (p *pdfWriter) made(img *Image, caption string, capSt style, left, width fl
 		return float64(len(p.lines(p.pieces([]Span{{Text: caption}}, capSt), width))) * noteSize * leading
 	}
 	ch := capH(width)
-	room := Room{W: width, H: max(0, p.limit()-p.top-ch-4), Page: p.textPage()} // (what a picture is shrunk to below)
+	if caption != "" {
+		ch += 4 // the room over the caption (none without one: picture)
+	}
+	room := Room{W: width, H: max(0, p.limit()-p.top-ch), Page: p.textPage()} // (what a picture is shrunk to below)
 	switch {
 	case p.roomH > 0: // in a frame of a fixed height
-		room.H = max(0, p.roomH-ch-4)
+		room.H = max(0, p.roomH-ch)
 		if p.roomGrow[0] > 0.5 || p.roomGrow[1] > 0.5 {
 			room.GrowW, room.GrowH = room.W+p.roomGrow[0], room.H+p.roomGrow[1]
 		}
 		room.GrownW, room.GrownH = p.roomFrom[0], p.roomFrom[1]
 	case p.collect == nil && !p.fixed && !p.measuring && !p.atTop:
-		if here := max(0, p.limit()-p.y-ch-4); here < room.H-0.01 {
+		if here := max(0, p.limit()-p.y-ch); here < room.H-0.01 {
 			room.H, room.Fresh = here, room.H
 		}
 	}
@@ -3503,7 +3760,7 @@ func (p *pdfWriter) made(img *Image, caption string, capSt style, left, width fl
 		left = p.left + indent
 		width = p.right - left
 		ch = capH(width)
-		room = Room{W: width, H: max(0, p.limit()-p.top-ch-4), Page: p.textPage(), From: room.Page, Left: room.H}
+		room = Room{W: width, H: max(0, p.limit()-p.top-ch), Page: p.textPage(), From: room.Page, Left: room.H}
 		m = img.Make(p.svgFonts(), room)
 	case (m.GrowW > room.W+0.5 || m.GrowH > room.H+0.5) && (room.GrowW > 0 || room.GrowH > 0):
 		gw, gh := min(max(m.GrowW, room.W), room.GrowW), min(max(m.GrowH, room.H), room.GrowH)

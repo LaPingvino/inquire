@@ -251,6 +251,9 @@ func pageReport(res *render.Result) string {
 		if p.First != "" {
 			what = append(what, "starts "+p.First)
 		}
+		if p.Master != "" {
+			what = append(what, "master "+p.Master)
+		}
 		b.WriteString(" " + strings.Join(what, ", "))
 		fmt.Fprintf(&b, "  (text %s, free %s at the foot)\n", lines(p.Used, res.BodyLine), lines(p.Free, res.BodyLine))
 	}

@@ -131,3 +131,98 @@ Text.
 		t.Errorf("%d problems, want 4 (none of Good):\n%s", len(got), all)
 	}
 }
+
+// A master named where layout.toml has none is said wherever it is
+// named (a block's binding, a part's master, a sequence step's, a
+// based-on): each is ignored there, and an opener silently on the
+// sequence's master is the misalignment binding exists to prevent. A
+// binding to a master there is says nothing.
+func TestUnknownMasterWarns(t *testing.T) {
+	b, err := bundle.Parse(`+++
+[layout.master.Body]
+frames = [{ name = "body", x = "40pt", y = "40pt", w = "515pt", h = "750pt", flow = "main" }]
+[layout.master.Opener]
+based-on = "Missing"
+frames = [{ name = "top", x = "40pt", y = "40pt", w = "515pt", h = "250pt", flow = "main" }]
+[[layout.sequence]]
+master = "Gone"
+[layout.parts.feature]
+master = "Absent"
++++
+# One {master=Opener}
+
+Text.
+
+# Two {master=Nowhere}
+
+More.
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, p := range Run(b) {
+		if p.Code == CodeUnknownMaster {
+			got = append(got, p.Message)
+		}
+	}
+	all := strings.Join(got, "\n")
+	for _, want := range []string{`"Missing"`, `"Gone"`, `"Absent"`, `"Nowhere"`} {
+		if !strings.Contains(all, want) {
+			t.Errorf("no unknown_master naming %s in\n%s", want, all)
+		}
+	}
+	if len(got) != 4 {
+		t.Errorf("%d unknown_master problems, want 4:\n%s", len(got), all)
+	}
+}
+
+// A picture's fit without a slot height, a fit neither cover nor
+// contain, and a focal point that does not read are picture_fit, said
+// where written; a fit with its slot is quiet.
+func TestPictureFitWarns(t *testing.T) {
+	b, err := bundle.Parse(`+++
+[styles.paragraph.Cropped]
+fit = "cover"
+[styles.paragraph.Wrong]
+fit = "fill"
+focal = "over there"
+[[layout.frames]]
+name = "art"
+anchor = "page"
+page = 1
+w = "200pt"
+fit = "cover"
++++
+{.Cropped}
+![Art](assets/art.png){width=200pt}
+
+![Art](assets/art.png){width=200pt height=100pt fit=cover focal="30% 70%"}
+
+Words ![Art](assets/art.png){fit=contain} in a line.
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, p := range Run(b) {
+		if p.Code == CodePictureFit {
+			got = append(got, p.String())
+		}
+	}
+	all := strings.Join(got, "\n")
+	for _, want := range []string{
+		`styles paragraph.Wrong: fit = "fill": neither cover nor contain`,
+		`styles paragraph.Wrong: focal = "over there": not a focal point`,
+		`layout frame art: fit = "cover" with no h`,
+		`picture assets/art.png: fit = "cover" with no height=`,
+		`picture assets/art.png: fit = "contain" in a line with no slot`,
+	} {
+		if !strings.Contains(all, want) {
+			t.Errorf("no %q in\n%s", want, all)
+		}
+	}
+	if len(got) != 5 {
+		t.Errorf("%d picture_fit problems, want 5:\n%s", len(got), all)
+	}
+}

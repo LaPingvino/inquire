@@ -44,6 +44,10 @@ const (
 	CodeFieldBraces       = "field_braces"
 	CodeLayoutValue       = "layout_value"
 	CodeUnknownPart       = "unknown_part"
+	CodeUnknownMaster     = "unknown_master"
+	CodeFrameOverflow     = "frame_overflow"
+	CodePictureFit        = "picture_fit"
+	CodeBarcodeInvalid    = "barcode_invalid"
 	CodeTOCUnsettled      = "toc_unsettled"
 	CodeNoHyphenation     = "no_hyphenation"
 	CodeFrontMatterTable  = "front_matter_table"
@@ -70,6 +74,7 @@ var Codes = func() map[string]CodeInfo {
 		{"broken_link", Error, "", "a #link to no id"},
 		{"unknown_style", Warning, "", "a block or table in a style the styles do not have (a div: info)"},
 		{"unknown_field", Warning, "", "a {{field}} with no value"},
+		{"barcode_invalid", Warning, "", "a {{barcode:…}} field that cannot be encoded (a wrong check digit, a kind or character it has not got): it prints as written"},
 		{"unknown_citation", Warning, "", "a [@key] no work in the bibliography has (with the near key meant)"},
 		{"bibliography", Warning, "", "the bibliography file is missing or unreadable (error), or part of it was skipped"},
 		{"duplicate_reference", Warning, "", "two bibliography keys that look like the same work, or differ only in case"},
@@ -111,6 +116,12 @@ var Codes = func() map[string]CodeInfo {
 		{CodeFrameOnBlankPage, Warning, "", "a frame anchored to a page left blank (a break to a recto or verso, padding): not drawn"},
 		{CodeLayoutValue, Warning, "", "a layout.toml value its key does not take (number-format, openings, a part's start…): its default"},
 		{CodeUnknownPart, Warning, "", "a block's {part=name} with no [parts.name] in layout.toml"},
+		{CodeUnknownMaster, Warning, "", "a master named where layout.toml has none: a block's {master=name}, a part's master, " +
+			"a sequence step's, a master's based-on (the sequence's master, or none, is used instead)"},
+		{CodeFrameOverflow, Warning, "", "the flowing text overflowing a master frame: the content before a frame break " +
+			"spilling into the next frame(s), so the break lands a frame later than written (the frame, master, page and " +
+			"excess named; grow = true on the frame lets it take the room from the frames below), or content set past a " +
+			"frame's foot over what follows"},
 		{CodeTOCUnsettled, Warning, "", "a table of contents whose page numbers kept changing over layings out: the last is printed"},
 		{CodeFrontMatterTable, Warning, "", "a layout or styles table at the top of the front matter ([master.X]): read as data"},
 		{CodeNoHyphenation, Warning, "", "hyphenation = true on text whose language has no hyphenation patterns: its words are not hyphenated"},
@@ -126,6 +137,7 @@ var Codes = func() map[string]CodeInfo {
 		{CodeCaptionAlone, Warning, "", "a caption (style Caption, a figure or table counter) with no picture or table beside it"},
 		{"svg_labels", Warning, "", "an SVG picture's text overlapping other text in it, or cut by its edges (the viewBox): with its page"},
 		{"picture_shrunk", Warning, "", "a picture asked wider than its column, or taller than a page: set smaller, with its page"},
+		{CodePictureFit, Warning, "", "a picture's fit (cover or contain) or focal point as InQuire cannot use it: a value neither cover nor contain, a focal point it cannot read, or a fit with no slot height to crop or letterbox into (a block picture's height=, a frame's h): the picture prints stretched or at its own proportions, centred"},
 		{"heading_at_foot", Warning, "layout", "a heading alone at a page's (or column's) foot, what follows it on the next"},
 		{"table_apart", Warning, "layout", "a heading or caption on another page than its table"},
 		{"header_at_foot", Warning, "layout", "a table's header row alone at a page's foot, its first row on the next"},

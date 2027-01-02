@@ -7,6 +7,73 @@ releases before it are described by their tags' messages.)
 
 ### Added
 
+- **Magazine furniture: drop caps, coloured cells, captions that
+  stay, pull-quotes, barcodes.** `drop-cap = 3` on a paragraph style
+  (or `{drop-cap=3}`) sets the initial three lines tall, the text
+  wrapping round it then full width — narrow initials take their own
+  width, too-short paragraphs and narrow columns set plain; HTML and
+  EPUB carry it as CSS `initial-letter`. A table style's
+  `header-background` tiles the header row over its `background`,
+  and a cell's own `{background=#f2a541}` wins over both, across its
+  span and padding; HTML/EPUB as CSS, Word/OpenDocument as cell
+  shading (a shaded table now reads back as cell backgrounds, not a
+  grid, unless it has more header rows than one). `keep-with-next`
+  on a picture paragraph binds its caption paragraph to it, as a
+  title caption already travelled. Adjacent boxed paragraphs whose
+  style asks `space-before` are separate boxes with that space
+  unfilled between them, instead of one merged box. A kicker kept
+  with its headline is not separated by the headline's
+  `page-break-before` — the break goes before the kicker, both
+  styles breaking is one break, and neither makes a blank first
+  page. An exactly-page-size picture fits exactly (no caption room
+  reserved without a caption; a shrink under half a percent is not
+  `picture_shrunk`). The manual's pull-quote recipe (an anchored
+  `wrap = "around"` frame straddling the gutter, `hrel = "page"`)
+  is pinned by a geometry test. `{{barcode:5901234123457}}` prints
+  its bars (EAN-13/UPC-A/EAN-8 by digit count or named kind, check
+  digit made when omitted, Code 128 subset B otherwise), its value
+  as caption and alt text; an unencodable one is check's new
+  `barcode_invalid` and prints as written. In a `rotate = 90` page
+  frame it is the spine's furniture. Word, OpenDocument and Scribus
+  do not carry drop caps or barcodes, and say so in their loss
+  lists.
+
+- **Covers, picture mats, and image fit.** Text over a picture is
+  anchored frames: a full-page picture frame (`wrap = "through"`, a
+  low `z`) under text frames for a masthead and cover lines (a higher
+  `z`, a panel's `background`, `padding` and `radius`), the cover text
+  staying real, searchable, tagged text — the manual has the worked
+  cover. A picture block's `background`, `border`, `padding` and
+  `radius` — from its paragraph style, a class on the picture
+  (`![alt](x.jpg){width=252pt .Framed}`), or attributes on either —
+  draw a mat tight round the picture and its caption, the radius
+  clipping its corners (a rounded frame's contents are now cut at its
+  rounded corners too). `fit = "cover"` crops a picture to its slot
+  (its `width=` by `height=`, a frame's box), `fit = "contain"`
+  letterboxes it on its mat or frame background, and
+  `focal = "30% 70%"` centres the crop; `fit` and `focal` are style
+  properties and frame keys. A fit with no slot height, an unknown
+  fit, or an unreadable focal point is check's new `picture_fit`.
+  HTML and EPUB carry mat and fit as CSS (`object-fit`,
+  `object-position`); Word and OpenDocument keep the mat as the
+  paragraph's box and do not carry the fit.
+
+- **Section-bound masters and frame overflow.** A block bound to a
+  master (`# Feature {master=Opener}`, or a part's
+  `[parts.feature] master = "Opener"`) starts a new page on that
+  master however the text before it reflows — an opener no longer
+  drifts when earlier pages change length — and the pages after it
+  fall back to `[[sequence]]` until the next binding. A master named
+  where `layout.toml` has none is check's new `unknown_master`.
+  Content before a `{frame-break=true}` that does not fit its frame
+  (spilling into the next, the break landing a frame late), and
+  content set past a frame's foot, are check's new `frame_overflow`,
+  naming frame, master, page and excess; a paragraph crossing into a
+  narrower frame is rebroken for it instead of overprinting the next
+  column, and a flow frame with `grow = true` takes the room it
+  needs from the frames below it. The page report names each page's
+  master.
+
 - **CMYK print: press profiles, proof checks, a houses registry.**
   `[layout.page] color-space = "fogra39"`/`"fogra47"` (with
   `color-intent`) separates RGB colours and opaque pictures to

@@ -31,7 +31,7 @@ func (r *renderer) grid(b *model.Block, def string) *typeset.Block {
 			ruled = *ts.Border
 		}
 	}
-	for _, row := range b.Children {
+	for ri, row := range b.Children {
 		var rh typeset.RowHeight
 		if l, err := units.ParseLength(row.Attr.Get("height")); err == nil {
 			rh = typeset.RowHeight{H: l, Exact: true}
@@ -42,6 +42,9 @@ func (r *renderer) grid(b *model.Block, def string) *typeset.Block {
 		var cells []typeset.GridCell
 		for _, c := range row.Children {
 			gc := r.gridCell(c, def, ruled)
+			if gc.Fill == nil && ri < g.Header && ts.HeaderBackground != nil {
+				gc.Fill = rgb(*ts.HeaderBackground)
+			}
 			if gc.Fill == nil && ts.Background != nil {
 				gc.Fill = rgb(*ts.Background)
 			}

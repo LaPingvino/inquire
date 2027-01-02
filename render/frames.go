@@ -48,10 +48,30 @@ func (r *renderer) float(b *model.Block) (*typeset.Float, layout.Frame, bool) {
 	if img := layout.FramePicture(b); img != nil {
 		f.Image = r.image(img.URL)
 		f.Image.Alt, f.Image.Title = img.Text, img.Title
+		// the picture's own style is its mat where the frame's
+		// layout says nothing: background, border, padding, radius
+		props := r.pictureProps(img)
+		applyFit(f.Image, props)
+		if mat := r.matOf(props); mat != nil {
+			if f.Fill == nil && f.Gradient == nil {
+				f.Fill = mat.Fill
+			}
+			if f.Border == 0 && mat.Lines[0].W > 0 && mat.Lines[1] == mat.Lines[0] && mat.Lines[2] == mat.Lines[0] && mat.Lines[3] == mat.Lines[0] {
+				f.Border, f.BorderColor = mat.Lines[0].W, mat.Lines[0].Color
+			}
+			if f.Padding == [4]float64{} {
+				f.Padding = mat.Padding
+			}
+			if f.Radius == 0 {
+				f.Radius = mat.Radius
+			}
+		}
+		frameFit(f.Image, lf) // the frame's fit over the picture's
 		return f, lf, true
 	}
 	if lf.Image != "" { // a picture behind its text, filling it
 		f.Image = r.image(lf.Image)
+		frameFit(f.Image, lf)
 	}
 	for _, c := range layout.FrameBlocks(b) {
 		if r.inLine(c) {

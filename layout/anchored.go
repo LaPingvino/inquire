@@ -275,6 +275,8 @@ func writeFrame(b *strings.Builder, f Frame) {
 		kv(b, "margin", s)
 	}
 	kv(b, "image", f.Image)
+	kv(b, "fit", f.Fit)
+	kv(b, "focal", f.Focal)
 }
 
 func kv(b *strings.Builder, k, v string) {

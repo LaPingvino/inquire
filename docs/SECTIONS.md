@@ -54,9 +54,13 @@ numbering = "continue"
 `start = "right"` is the intention ("chapters open on a right-hand page");
 the blank page it may need is a *page role*, not content.
 
-**[done: `start` and `numbering`]** A part's `start` (`page`, `right`,
-`left`, `continue`) and `numbering = { restart, format }` are laid out;
-its `master` waits for masters' variants. `page-break-before = "recto"`
+**[done: `start`, `numbering` and `master`]** A part's `start` (`page`,
+`right`, `left`, `continue`) and `numbering = { restart, format }` are
+laid out; its `master` binds its first page to that master (the part
+starts on a new page on it, on the side `start` asks; the pages after
+it fall back to the layout's sequence until the next part or a block's
+own `{master=name}` binding, which is the same binding without a
+part). The master's variants by role below still wait. `page-break-before = "recto"`
 (or `"verso"`) on a style or block is the same start without a part: a
 blank page is put in when the next page is on the other side. A blank page
 has no running head or foot, no page frames (a frame anchored to it is

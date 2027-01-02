@@ -152,9 +152,14 @@ type TableLook struct {
 	Rule        *canvas.Ink
 	Fill        *canvas.Ink
 	// CellFill fills the body rows' cells (its table style's background;
-	// nil: none)
+	// nil: none); Fill the header row's (its header-background, else
+	// CellFill, else the default grey)
 	CellFill *canvas.Ink
-	Cols     []ColWidth
+	// CellFills are cells' own fills, parallel to Rows (nil entry: the
+	// row's fill); a spanned cell's fill covers its whole span, its
+	// padding included
+	CellFills [][]*canvas.Ink
+	Cols      []ColWidth
 	// Align are the columns' alignments (AlignDefault: left, or right
 	// in a table read right to left)
 	Align []Align
@@ -199,6 +204,20 @@ type Image struct {
 	// W and H are its size in points when the document gives it (0: the
 	// picture's own)
 	W, H float64
+	// Fit is how it fills its slot (W by H, a frame's box): "cover"
+	// scales it to cover the slot and crops what runs past, "contain"
+	// scales it to fit inside and letterboxes; "" stretches it to a
+	// slot given both sides, else keeps its proportions. FocalX and
+	// FocalY are where the crop or letterbox is centred, shares of
+	// the slot (0.5, 0.5 the centre; FocalSet false: the centre)
+	Fit            string
+	FocalX, FocalY float64
+	FocalSet       bool
+	// Mat is a block picture's frame drawn tight round its slot (and
+	// its caption under it): its fill behind the picture (a contain
+	// letterbox shows it), its padding the mat's width, its border
+	// and rounded corners, the picture clipped to them. Nil: none
+	Mat *Box
 	// Anchored: drawn X, Y from its paragraph's left edge and top (a
 	// picture anchored to the paragraph in a frame's text). The
 	// paragraph's text goes on under it, unless Through (the text runs

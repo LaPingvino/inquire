@@ -176,11 +176,14 @@ func (p *pdfWriter) frameRoom() float64 { return p.columnOf().H }
 // keptLines is where the lines that go with row[0] end: along the row
 // while a block does not break and is kept with the next, the last
 // one's first lines; more: the row ran out before that was known.
-func keptLines(row []*Block, m measured) (end int, more bool) {
+func keptLines(row []*Block, m measured, absorb bool) (end int, more bool) {
 	end = m.ends[0]
 	for i := 1; i < len(row) && keptWithNext(row[i-1]); i++ {
-		if row[i].Look != nil && row[i].Look.Break != BreakNone { // a break between: nothing to keep with
-			return end, false
+		if row[i].Look != nil && (row[i].Look.Break != BreakNone || row[i].Look.Master != "") {
+			if !absorb { // a break between: nothing to keep with
+				return end, false
+			}
+			absorb = false // the break was taken before the row (pullBreak)
 		}
 		from, to := m.ends[i-1], m.ends[i]
 		ls := m.lines[from:to]
@@ -231,7 +234,7 @@ func (p *pdfWriter) keepAhead(b *Block, indent float64, quoted bool) {
 		}
 		m = p.measure(row, indent, quoted)
 		var more bool
-		end, more = keptLines(row, m)
+		end, more = keptLines(row, m, p.absorbBreak && len(p.afterStack) <= p.absorbAt)
 		if !more || n >= 8 || len(row) < n+1 {
 			break
 		}

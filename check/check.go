@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/LaPingvino/inquire/barcode"
 	"github.com/LaPingvino/inquire/biblio"
 	"github.com/LaPingvino/inquire/bundle"
 	"github.com/LaPingvino/inquire/djot"
@@ -239,7 +240,11 @@ func checkInlines(b *bundle.Bundle, ins []model.Inline, at string, ids, refs map
 			}
 			switch in.Kind {
 			case model.Field:
-				if target, ok := strings.CutPrefix(in.Text, "pageref:"); ok {
+				if _, is, err := barcode.Parse(in.Text); is {
+					if err != nil {
+						add(Warning, CodeBarcodeInvalid, at, "{{%s}}: %s", in.Text, err)
+					}
+				} else if target, ok := strings.CutPrefix(in.Text, "pageref:"); ok {
 					// a page reference prints its target's page: the
 					// target must be a block of the document
 					if !ids[target] {

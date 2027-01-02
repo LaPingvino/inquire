@@ -1027,19 +1027,22 @@ func (im *Importer) table(n *xhtml.Node) *model.Block {
 		}
 		spans[r][c] = sp
 	}
+	var backgrounds [][]string
 	for i, r := range rows {
 		var row [][]model.Inline
+		var bgs []string
 		allTH := true
 		ids := rowIDs[r]
 		ri := len(t.Rows) // the row's index, if it is kept
 		c := 0
-		place := func(cell []model.Inline) {
+		place := func(cell []model.Inline, bg string) {
 			row = append(row, cell)
+			bgs = append(bgs, bg)
 			c++
 		}
 		skipCovered := func() {
 			for c < len(covered) && covered[c] > 0 {
-				place(nil) // a cell a rowspan from above covers: empty
+				place(nil, "") // a cell a rowspan from above covers: empty
 			}
 		}
 		for cell := r.FirstChild; cell != nil; cell = cell.NextSibling {
@@ -1059,7 +1062,11 @@ func (im *Importer) table(n *xhtml.Node) *model.Block {
 				in = []model.Inline{{Kind: model.Span, Attr: model.Attr{ID: im.giveID(ids[j])}, Children: in}}
 			}
 			ids = nil
-			place(in)
+			bg := attr(cell, "bgcolor")
+			if m := regexp.MustCompile(`background-color:\s*([^;]+)`).FindStringSubmatch(attr(cell, "style")); m != nil {
+				bg = strings.TrimSpace(m[1])
+			}
+			place(in, bg)
 			cs, rs := atoi(attr(cell, "colspan")), atoi(attr(cell, "rowspan"))
 			if cs > 1 || rs > 1 {
 				spanAt(ri, col, model.CellSpan{Cols: cs, Rows: rs})
@@ -1067,7 +1074,7 @@ func (im *Importer) table(n *xhtml.Node) *model.Block {
 					covered = append(covered, 0)
 				}
 				for k := 0; k+1 < cs; k++ {
-					place(nil) // the cells its colspan covers
+					place(nil, "") // the cells its colspan covers
 				}
 				if rs > 1 {
 					for k := 0; k < cs; k++ {
@@ -1102,6 +1109,7 @@ func (im *Importer) table(n *xhtml.Node) *model.Block {
 		}
 		width = max(width, len(row))
 		t.Rows = append(t.Rows, row)
+		backgrounds = append(backgrounds, bgs)
 	}
 	if len(t.Rows) == 0 {
 		return nil
@@ -1113,6 +1121,10 @@ func (im *Importer) table(n *xhtml.Node) *model.Block {
 	}
 	for len(t.Align) < width {
 		t.Align = append(t.Align, "")
+	}
+	t.CellBackgrounds = backgrounds
+	if !t.HasCellBackgrounds() {
+		t.CellBackgrounds = nil
 	}
 	for _, row := range spans {
 		for _, s := range row {

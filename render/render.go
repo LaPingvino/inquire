@@ -254,11 +254,14 @@ func (bs *boxes) rounded() []Box {
 // its text takes and leaves free at its foot, in points (and what its
 // frames' content covers beside it).
 type Page struct {
-	N         int     `json:"page"`
-	First     string  `json:"first,omitempty"`
-	Continues string  `json:"continues,omitempty"`
-	Used      float64 `json:"used_pt"`
-	Free      float64 `json:"free_pt"`
+	N         int    `json:"page"`
+	First     string `json:"first,omitempty"`
+	Continues string `json:"continues,omitempty"`
+	// Master is the master page it uses: a bound block's ({master=…},
+	// a part's master) on an opener, else the sequence's
+	Master string  `json:"master,omitempty"`
+	Used   float64 `json:"used_pt"`
+	Free   float64 `json:"free_pt"`
 	// Covered is the height of its text area (Area, its frames' summed)
 	// its text and its own anchored frames' content cover together, set
 	// when a frame has content there: its fill is Covered/Area then
@@ -372,6 +375,27 @@ func (r *renderer) once(doc *typeset.Doc, w io.Writer) (*Result, error) {
 		}
 	}
 	doc.Layout.Cut = func(n int) { res.Cut = append(res.Cut, n) }
+	doc.Layout.FrameOverflow = func(n, frame int, excess float64, spill bool) {
+		master := r.pageMasters[n]
+		name := "frame " + strconv.Itoa(frame+1)
+		if fs := b.Layout.FlowFrames(master, "main"); frame >= 0 && frame < len(fs) && fs[frame].Name != "" {
+			name = strconv.Quote(fs[frame].Name)
+		}
+		where := "page " + strconv.Itoa(n) + ": frame " + name
+		if master != "" {
+			where += " of master " + master
+		}
+		if spill {
+			warned.warn("frame_overflow", fmt.Sprintf(
+				"%s: the content before a frame break overflowed it by %.0fpt into the next frame(s), "+
+					"so the break lands a frame later than written and what follows is set where the spilled "+
+					"content already is (grow = true on the frame lets it take the room from the frames below)",
+				where, excess))
+		} else {
+			warned.warn("frame_overflow", fmt.Sprintf(
+				"%s: content runs %.0fpt past the frame's foot, over what follows", where, excess))
+		}
+	}
 	var placed boxes
 	traced := &lines{r: r}
 	// placed boxes are kept even in a measure pass: a page
@@ -449,6 +473,9 @@ func (r *renderer) once(doc *typeset.Doc, w io.Writer) (*Result, error) {
 	}
 	for len(res.Pages) < pages {
 		page(len(res.Pages) + 1)
+	}
+	for i := range res.Pages {
+		res.Pages[i].Master = r.pageMasters[res.Pages[i].N]
 	}
 	return res, nil
 }
@@ -569,6 +596,9 @@ type renderer struct {
 	// hasTOC: the document has a table of contents (its page numbers
 	// settle over layings out)
 	hasTOC bool
+	// pageMasters are the masters the pages use, by page (a bound
+	// block's or the sequence's), as their frames are asked for
+	pageMasters map[int]string
 }
 
 // PageSize is the document's paper, in points: layout.toml's, styles'
@@ -646,14 +676,22 @@ func (r *renderer) document() *typeset.Doc {
 		b.Layout.Page.FooterVerso != "") {
 		ownFoot = false // its own footer has the numbers it shows
 	}
+	// masterOf is page n's master: the one a block starting it is
+	// bound to, else the sequence's (the fallback for unbound pages)
+	masterOf := func(n int, bound string) string {
+		if bound != "" {
+			return bound
+		}
+		return b.Layout.MasterOf(n)
+	}
 	if len(b.Layout.Masters) == 0 {
-		lay.Frames = plainOf
+		lay.Frames = func(n int, _ string) []typeset.Frame { return plainOf(n) }
 		if c, g := rgb(b.Layout.Page.Background), gradient(b.Layout.Page.Background); c != nil || g != nil {
-			lay.Under = func(int) []typeset.Placed {
+			lay.Under = func(int, string) []typeset.Placed {
 				return []typeset.Placed{{Frame: typeset.Frame{W: w, H: h}, Fill: c, Gradient: g}}
 			}
 		}
-		lay.Over = func(n, pages int) []typeset.Placed {
+		lay.Over = func(n, pages int, _ string) []typeset.Placed {
 			// pages 0: more pages follow (typeset.Layout.Over), so the
 			// document is no one-pager and its number prints; pages 1
 			// is the one page there is, and it goes unnumbered
@@ -666,9 +704,14 @@ func (r *renderer) document() *typeset.Doc {
 				W: units.Length(w - m[1] - m[3]), H: 20, Text: "{{page}}", Style: "Footer"}, n, pages)}
 		}
 	} else {
-		lay.Frames = func(n int) []typeset.Frame {
+		lay.Frames = func(n int, bound string) []typeset.Frame {
+			master := masterOf(n, bound)
+			if r.pageMasters == nil {
+				r.pageMasters = map[int]string{}
+			}
+			r.pageMasters[n] = master
 			var fs []typeset.Frame
-			for _, f := range b.Layout.FlowFrames(b.Layout.MasterOf(n), "main") {
+			for _, f := range b.Layout.FlowFrames(master, "main") {
 				fs = append(fs, frameOf(f))
 			}
 			if len(fs) == 0 {
@@ -676,15 +719,17 @@ func (r *renderer) document() *typeset.Doc {
 			}
 			return fs
 		}
-		lay.Under = func(n int) []typeset.Placed { return r.under(b.Layout.MasterOf(n), w, h) }
-		lay.Over = func(n, pages int) []typeset.Placed { return r.over(b.Layout.MasterOf(n), n, pages) }
+		lay.Under = func(n int, bound string) []typeset.Placed { return r.under(masterOf(n, bound), w, h) }
+		lay.Over = func(n, pages int, bound string) []typeset.Placed {
+			return r.over(masterOf(n, bound), n, pages)
+		}
 	}
 	over := lay.Over
-	lay.Over = func(n, pages int) []typeset.Placed { // none on a blank page; the running head and foot
+	lay.Over = func(n, pages int, bound string) []typeset.Placed { // none on a blank page; the running head and foot
 		if r.run.blank[n] {
 			return nil
 		}
-		return append(over(n, pages), r.runningOver(n, pages, w, h)...)
+		return append(over(n, pages, bound), r.runningOver(n, pages, w, h)...)
 	}
 	lay.Blank = func(n int) { r.run.blank[n] = true }
 	lay.Begun = r.run.begun
@@ -725,7 +770,7 @@ func (r *renderer) document() *typeset.Doc {
 }
 
 func frameOf(f layout.Frame) typeset.Frame {
-	return typeset.Frame{X: f.X.Pt(), Y: f.Y.Pt(), W: f.W.Pt(), H: f.H.Pt()}
+	return typeset.Frame{X: f.X.Pt(), Y: f.Y.Pt(), W: f.W.Pt(), H: f.H.Pt(), Grow: f.Grow}
 }
 
 // under is a master's background and its frames' fills and pictures.
@@ -746,7 +791,9 @@ func (r *renderer) under(master string, w, h float64) []typeset.Placed {
 			out = append(out, typeset.Placed{Frame: frameOf(f), Fill: c, Gradient: g, Rotate: float64(f.Rotate)})
 		}
 		if f.Image != "" {
-			out = append(out, typeset.Placed{Frame: frameOf(f), Image: r.image(f.Image), Rotate: float64(f.Rotate)})
+			img := r.image(f.Image)
+			frameFit(img, f)
+			out = append(out, typeset.Placed{Frame: frameOf(f), Image: img, Rotate: float64(f.Rotate)})
 		}
 	}
 	return out
@@ -967,6 +1014,9 @@ func LookOf(p style.Props) *typeset.Look {
 	if p.Lang != nil {
 		l.Lang = *p.Lang
 	}
+	if p.DropCap != nil {
+		l.DropCap = *p.DropCap
+	}
 	l.Break = breakOf(p.PageBreakBefore)
 	return l
 }
@@ -980,7 +1030,9 @@ func (r *renderer) styleOf(b *model.Block, def string) string {
 	return def
 }
 
-func (r *renderer) look(b *model.Block, def string) *typeset.Look {
+// lookProps are a block's properties: its style resolved, its direct
+// formatting over it (a callout's block without the callout's box).
+func (r *renderer) lookProps(b *model.Block, def string) (style.Props, bool) {
 	name := r.styleOf(b, def)
 	p := resolveLine(r.b.Styles, name)
 	if name == r.unboxedStyle && b.Attr.Style() != name { // a callout's block: the box is the callout's
@@ -990,9 +1042,14 @@ func (r *renderer) look(b *model.Block, def string) *typeset.Look {
 	if direct { // its direct formatting over its style
 		p = style.GrownBy(p, d) // (a bigger size under an exact line: at least it)
 	}
+	return p, direct && d.SpaceBefore != nil
+}
+
+func (r *renderer) look(b *model.Block, def string) *typeset.Look {
+	p, keepSpace := r.lookProps(b, def)
 	l := LookOf(p)
 	l.Box = r.boxOf(p)
-	l.KeepSpace = direct && d.SpaceBefore != nil // (kept at a page's top)
+	l.KeepSpace = keepSpace // (kept at a page's top)
 	if b.Attr.HasClass("PageBreak") && l.Break == typeset.BreakNone {
 		l.Break = typeset.BreakPage
 	}
@@ -1062,6 +1119,7 @@ func (r *renderer) block(b *model.Block, def string) []*typeset.Block {
 		}
 	}
 	r.tell(b, pbs)
+	r.bindMaster(b, pbs)
 	if n := b.Attr.Get("margin-note"); n != "" && len(pbs) > 0 && (b.Kind == model.Para || b.Kind == model.Heading) {
 		note := &typeset.Block{Kind: typeset.Para, Spans: r.spans(djot.ParseInlines(n)), Look: r.look(&model.Block{}, "MarginNote")}
 		if id := b.ID(); id != "" {
@@ -1084,6 +1142,38 @@ func (r *renderer) block(b *model.Block, def string) []*typeset.Block {
 	return pbs
 }
 
+// bindMaster binds a block to a master page: its own {master=NAME},
+// else its part's master ([parts.NAME] master in layout.toml). The
+// block starts a page on that master (typeset.Look.Master); the
+// pages after it fall back to the sequence. A div's binding is its
+// first block's, and a first block's own binding wins over its
+// container's. A master layout.toml has not got is not bound: the
+// sequence's page is used, and check says it (unknown_master, in
+// LayerKeys, as render's own warnings include).
+func (r *renderer) bindMaster(b *model.Block, pbs []*typeset.Block) {
+	if len(pbs) == 0 || r.listStyle != "" { // a slide's master is the slide's (slides.go)
+		return
+	}
+	name := b.Attr.Get("master")
+	if name == "" {
+		if part := b.Attr.Get("part"); part != "" && r.b.Layout.Parts[part] != nil {
+			name = r.b.Layout.Parts[part].Master
+		}
+	}
+	if name == "" || pbs[0].Look != nil && pbs[0].Look.Master != "" {
+		return
+	}
+	if _, ok := r.b.Layout.Masters[name]; !ok {
+		return
+	}
+	lk := typeset.Look{}
+	if pbs[0].Look != nil {
+		lk = *pbs[0].Look
+	}
+	lk.Master = name
+	pbs[0].Look = &lk
+}
+
 //nolint:gocyclo,funlen // one case a kind of block
 func (r *renderer) lowered(b *model.Block, def string) []*typeset.Block {
 	if def == "" {
@@ -1092,6 +1182,18 @@ func (r *renderer) lowered(b *model.Block, def string) []*typeset.Block {
 	switch b.Kind {
 	case model.Para:
 		tb := &typeset.Block{Kind: typeset.Para, Spans: r.spans(r.labelled(b)), Look: r.look(b, def)}
+		if pic := tb.Picture(); pic != nil {
+			if in := layout.FramePicture(b); in != nil {
+				// a picture block's box is its mat, tight round it:
+				// its paragraph's style and attributes under the
+				// picture's own ({.Framed} on either)
+				para, _ := r.lookProps(b, def)
+				merged := style.Over(para, r.pictureProps(in))
+				pic.Mat = r.matOf(merged)
+				applyFit(pic, merged)
+				tb.Look.Box, tb.Look.Background = nil, nil
+			}
+		}
 		if k, ok := r.lines[b]; ok {
 			if r.writing == nil {
 				r.writing = map[*typeset.Block]int{}

@@ -136,6 +136,9 @@ func Block(b *model.Block) Node {
 					cell = append(cell, Kw("rows"), IntNode(int64(s.Rows)))
 				}
 			}
+			if bg := b.CellBackgroundAt(ri, ci); bg != "" {
+				cell = append(cell, Kw("background"), Str(bg))
+			}
 			row.Items = append(row.Items, L(append(cell, Inlines(c)...)...))
 		}
 		n.Items = append(n.Items, row)
@@ -278,14 +281,24 @@ func ReadBlock(n Node) (*model.Block, error) {
 		case h == "row":
 			row := [][]model.Inline{}
 			var spans []model.CellSpan
+			var bgs []string
 			for _, c := range it.Items[1:] {
 				if c.Head() != "cell" {
 					return nil, errAt(c, "a row holds (cell …), not %s", short(Flat(c)))
 				}
 				items := c.Items[1:]
 				var sp model.CellSpan
-				for len(items) >= 2 && items[0].Kind == Keyword && (items[0].Text == "cols" || items[0].Text == "rows") {
+				bg := ""
+				for len(items) >= 2 && items[0].Kind == Keyword &&
+					(items[0].Text == "cols" || items[0].Text == "rows" || items[0].Text == "background") {
 					v := items[1]
+					if items[0].Text == "background" {
+						if v.Kind != String {
+							return nil, errAt(v, ":background is a colour string")
+						}
+						bg, items = v.Text, items[2:]
+						continue
+					}
 					if v.Kind != Int {
 						return nil, errAt(v, ":cols and :rows are whole numbers, not %s", short(Flat(v)))
 					}
@@ -309,6 +322,7 @@ func ReadBlock(n Node) (*model.Block, error) {
 				}
 				row = append(row, ins)
 				spans = append(spans, sp)
+				bgs = append(bgs, bg)
 			}
 			b.Rows = append(b.Rows, row)
 			if b.Spans != nil || spansUsed(spans) {
@@ -316,6 +330,16 @@ func ReadBlock(n Node) (*model.Block, error) {
 					b.Spans = append(b.Spans, nil)
 				}
 				b.Spans = append(b.Spans, spans)
+			}
+			bgUsed := false
+			for _, bg := range bgs {
+				bgUsed = bgUsed || bg != ""
+			}
+			if b.CellBackgrounds != nil || bgUsed {
+				for len(b.CellBackgrounds) < len(b.Rows)-1 {
+					b.CellBackgrounds = append(b.CellBackgrounds, nil)
+				}
+				b.CellBackgrounds = append(b.CellBackgrounds, bgs)
 			}
 		case isBlockName(h):
 			c, err := ReadBlock(it)
