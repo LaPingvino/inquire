@@ -7,6 +7,25 @@ releases before it are described by their tags' messages.)
 
 ### Added
 
+- **Fill styles in `inquire test`.** A page's least fill is no
+  longer one number for a whole document: `[[fill]]` rules govern
+  pages by master (`master = "Cover"`), by section (`in =
+  "#warnings"`), by a block standing on them (`match = ".plate"`),
+  or by place (`page = 3`, `"last"`, `"section-first"`,
+  `"section-last"` — a top-level section's edge page when no other
+  section shares it), each asking its own `min-fill` or `exempt`.
+  Where the fill is measured is its own dimension: `scope =
+  "page"` (the text area, the default), `"frames"` (the flow
+  frames together), or `"frame:top"` (that frame alone), with
+  `min-fill-scope` setting it for the document's fills. The rules
+  cascade over the document's `min-fill` — master, then
+  section/match, then page; later wins within a tier — and a
+  failure names the page, its fill, where it was measured, the
+  threshold and the rule that set it. A rule reaching no page
+  fails rather than passing silently. The page report now carries
+  each flow frame's fill (`frames` in `--report`), and a section's
+  pages are the pages its text occupies, not only its heading's.
+
 - **GUI design note, first iteration** (`docs/gui-design.md`): a
   LyX-style WYSIWYM desk for InQuire — structured editing in place,
   canvas preview from the real layout with click-to-source, live

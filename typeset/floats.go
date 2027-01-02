@@ -767,14 +767,11 @@ func (p *pdfWriter) ink(f *Float, x, y, w, h float64) {
 // covered is the height of the page's frames (before floats cut them)
 // the text and the page's own floats' content cover together, summed
 // over the frames, and the frames' height (0, 0: no float has content in
-// them).
-func (p *pdfWriter) covered() (covered, area float64) {
-	if len(p.inked) == 0 {
-		return 0, 0
-	}
+// them); and that coverage frame by frame, always, float or none: a
+// frame's fill is its content's height over its own.
+func (p *pdfWriter) covered() (covered, area float64, frames []FrameFill) {
 	bands := append(slices.Clone(p.bands), p.band())
 	for i, fr := range p.baseFrames {
-		area += fr.H
 		var spans [][2]float64
 		for _, k := range p.inked {
 			if k.X >= fr.X+fr.W || k.X+k.W <= fr.X {
@@ -790,12 +787,15 @@ func (p *pdfWriter) covered() (covered, area float64) {
 				text = append(text, [2]float64{b.y0, b.y1})
 			}
 		}
-		covered += union(append(spans, text...))
+		c := union(append(spans, text...))
+		frames = append(frames, FrameFill{Covered: c, Area: fr.H})
+		covered += c
+		area += fr.H
 	}
-	if covered == 0 {
-		return 0, 0
+	if len(p.inked) == 0 || covered == 0 {
+		return 0, 0, frames
 	}
-	return covered, area
+	return covered, area, frames
 }
 
 // union is the length the spans cover together.
