@@ -7,6 +7,16 @@ releases before it are described by their tags' messages.)
 
 ### Added
 
+- **Documentation front door.** The README now opens with a
+  quickstart, when to reach for InQuire (instead of python-docx/
+  LibreOffice or Pandoc, and when not), a feature map, and a
+  for-agents loop; `docs/README.md` indexes the documentation;
+  `docs/WEB.md` states plainly what exists for web/embedding (CLI
+  preview/watch, clean js/wasm core, font-free host split, Go
+  packages) and that the GUI is design-only; the manual gains a
+  footnotes section with a worked example and the render streaming
+  flags. No code changed.
+
 - **Fill styles in `inquire test`.** A page's least fill is no
   longer one number for a whole document: `[[fill]]` rules govern
   pages by master (`master = "Cover"`), by section (`in =

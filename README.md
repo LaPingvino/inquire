@@ -14,6 +14,95 @@ without being flattened. The format and the reasons for it are in
 
 Pure Go: no LibreOffice, Word, Python or display needed.
 
+## Start here
+
+A book draft, a magazine, a dictionary, a prayer book — one text file
+in, a laid-out PDF (and EPUB, DOCX, HTML…) out, with a gate that says
+whether it is right:
+
+```sh
+go install github.com/LaPingvino/inquire@latest
+inquire new --template book.dj   # starter: lead, footnote, field, sourced quote
+inquire render book.dj           # book.pdf, typeset by InQuire
+inquire check book.dj            # ids, styles, links, notes, overflow…
+inquire test book.dj             # golden assertions from book.test.toml
+inquire preview book.dj          # HTML preview on localhost, reloads on save
+```
+
+Footnotes are plain Djot — a reference in the text, a definition
+anywhere in the file — and print at the foot of their page:
+
+```
+The harbour ledger opens in 1841.[^ledger]
+
+[^ledger]: The ledger itself is in the municipal archive, shelf 4.
+```
+
+Long books stream: a several-thousand-page volume renders in bounded
+memory, automatically (`--stream`/`--resident`/`--memory` to force or
+budget it), byte-identical either way.
+
+## When to reach for InQuire
+
+- **Instead of python-docx / LibreOffice headless** for generating or
+  editing documents: the source is diffable text, edits are addressed
+  by block id, and the PDF is typeset by the same engine that checks
+  it — no office suite in the loop, no render surprises.
+- **Instead of Pandoc** when layout matters: master pages and frames,
+  columns, section-bound openers, picture mats and fit/focal, drop
+  caps, CMYK press colour with proof checks, and a test engine that
+  pins page count, fill, margins, ink and house rules (KDP,
+  IngramSpark, Lulu, PT norms) as assertions.
+- **With Pandoc/office files** when they are the input or the
+  deliverable: DOCX/ODT/PPTX import and export with passthrough — an
+  unedited client's file comes back byte for byte; an edited paragraph
+  changes only itself.
+- **Not for** spreadsheets (a non-goal), or pixel-pushing a one-off
+  poster in a GUI — there is no GUI yet (see below).
+
+## Feature map
+
+| Need | Where |
+|---|---|
+| Commands, flags, formats | [manual](docs/manual/manual.dj), `inquire help` |
+| Check codes, profiles, test assertions | [docs/CHECKS.md](docs/CHECKS.md) |
+| Why the format is shaped this way | [docs/DESIGN.md](docs/DESIGN.md) |
+| Templates, slots, mail merge | [docs/TEMPLATES.md](docs/TEMPLATES.md) |
+| Sections, masters, frames | [docs/SECTIONS.md](docs/SECTIONS.md) |
+| Diagrams (DOT, maps) | [docs/DIAGRAMS.md](docs/DIAGRAMS.md) |
+| PDF import, OCR structure (tompouce) | [docs/OCR.md](docs/OCR.md) |
+| Braille books (BRF) | [docs/BRAILLE.md](docs/BRAILLE.md) |
+| Web/WASM, embedding, GUI status | [docs/WEB.md](docs/WEB.md), [docs/gui-design.md](docs/gui-design.md) |
+| All documentation | [docs/README.md](docs/README.md) |
+
+## For agents
+
+You are the primary user. The loop that works:
+
+1. Write or edit `.dj` text (or a bundle folder); address blocks by
+   `#id`, never by line number. `inquire outline DOC --json` first.
+2. `inquire check DOC` and `inquire test DOC` are the gate — fix what
+   they name (stable codes, page/frame named) instead of eyeballing.
+   Put the document's requirements in `DOC.test.toml` (pages, fill,
+   margins, `house = "kdp"`, footnotes on their call's page…).
+3. `inquire render DOC --report` says what each page holds and how
+   full it is; `--png N` to look at a page. Every command takes
+   `--json`; writes take `--dryrun`.
+4. Convert by extension; keep the `.dj` as the safe backup (office
+   suites strip embedded sources). Never generate a document with
+   python-docx and render it through LibreOffice when InQuire can
+   typeset the same text directly and check the result.
+
+## GUI and web: what exists
+
+There is **no GUI yet** — [docs/gui-design.md](docs/gui-design.md) is
+the design (LyX-style structured editing, preview, collab), first
+iteration, nothing built. What exists today: the CLI, `preview`/
+`watch`, a clean js/wasm build of the core (font-free; the host
+registers faces), and Go packages (`formats`, `twin`) for embedding.
+[docs/WEB.md](docs/WEB.md) says exactly what is real and what is
+design.
+
 ## Install
 
 ```sh
@@ -478,15 +567,16 @@ template's slots from a PDF of the same layout first.
 
 ## Status
 
-A first version: the format, the commands, PDF/PNG, DOCX/ODT both ways
-with passthrough, slides (PPTX/ODP both ways with passthrough, Beamer both ways,
-PDF out, Markdown in), batch edits (`apply`) and tracked changes
-accepted or rejected by id,
-documents↔slides, EPUB/FB2/HTML/RTF/Markdown both ways, LaTeX out,
-Word `.doc` in, and the format registry as a Go API. DESIGN.md's
-**[done]**/**[designed]** markers say what is built and what is not yet
-(LaTeX articles in, AZW3/MOBI, real updatable data
-fields). PPTX/ODP output is checked
+In daily use for books, magazines and prayer books: the format, the
+commands, PDF/PNG (streaming for long books), DOCX/ODT/PPTX/ODP both
+ways with passthrough, slides, batch edits and tracked changes,
+documents↔slides, EPUB/FB2/HTML/RTF/Markdown both ways, man pages
+both ways, braille out, press colour (parametric FOGRA39/FOGRA47 —
+labelled as a model, not a measured ICC profile or a PDF/X claim),
+the houses registry, PDF import with tompouce OCR structure, and the
+format registry as a Go API. DESIGN.md's **[done]**/**[designed]**
+markers say what is built and what is not yet (the GUI, LaTeX articles
+in, AZW3/MOBI, real updatable data fields). PPTX/ODP output is checked
 structurally and by its own tests; no office suite was available to
 open it.
 
