@@ -20,9 +20,9 @@ func (b *le) u16(v ...int) *le {
 	return b
 }
 
-func (b *le) u32(v ...int) *le {
+func (b *le) u32(v ...uint32) *le {
 	for _, x := range v {
-		_ = binary.Write(&b.Buffer, binary.LittleEndian, uint32(int32(x)))
+		_ = binary.Write(&b.Buffer, binary.LittleEndian, x)
 	}
 	return b
 }
@@ -36,7 +36,7 @@ func (b *le) f32(v ...float32) *le {
 
 // wmfRecord appends a WMF record: its function and 16-bit parameters.
 func wmfRecord(b *le, fn int, params ...int) {
-	b.u32(3 + len(params)).u16(fn).u16(params...)
+	b.u32(uint32(3 + len(params))).u16(fn).u16(params...)
 }
 
 // WMF is a placeable WMF 1 inch by half an inch (1440 units an
@@ -62,7 +62,7 @@ func WMF() []byte {
 
 // emfRecord appends an EMF record.
 func emfRecord(b *le, typ int, body []byte) {
-	b.u32(typ, 8+len(body))
+	b.u32(uint32(typ), uint32(8+len(body)))
 	b.Write(body)
 }
 
@@ -105,7 +105,7 @@ func EMF() []byte {
 
 // svmAction appends an SVM action.
 func svmAction(b *le, typ int, body []byte) {
-	b.u16(typ, 1).u32(len(body))
+	b.u16(typ, 1).u32(uint32(len(body)))
 	b.Write(body)
 }
 
@@ -128,7 +128,7 @@ func SVM() []byte {
 	a.u32(1000, 0, 1999, 999)
 	var g le
 	g.u16(0).u16(0x8000, 0, 0, 0).u16(0x8000, 0xFFFF, 0xFFFF, 0xFFFF).u16(900, 0, 50, 50, 100, 100, 0)
-	a.u16(1).u32(g.Len())
+	a.u16(1).u32(uint32(g.Len()))
 	a.Write(g.Bytes())
 	svmAction(&acts, 125, a.Bytes())
 	a.Reset()
@@ -139,7 +139,7 @@ func SVM() []byte {
 	var f le
 	f.u16(5).WriteString("Arial")
 	f.u16(0).u32(0, 400).u16(1, 0, 0, 5, 0, 0, 0, 0, 0, 0)
-	a.u16(1).u32(f.Len())
+	a.u16(1).u32(uint32(f.Len()))
 	a.Write(f.Bytes())
 	svmAction(&acts, 138, a.Bytes())
 	a.Reset()
@@ -153,7 +153,7 @@ func SVM() []byte {
 	hdr.u16(1).u32(27).u16(0).u32(0, 0, 1, 1, 1, 1)
 	hdr.WriteByte(1)
 	hdr.u32(2000, 1000, 8)
-	b.u16(1).u32(hdr.Len())
+	b.u16(1).u32(uint32(hdr.Len()))
 	b.Write(hdr.Bytes())
 	b.Write(acts.Bytes())
 	return b.Bytes()

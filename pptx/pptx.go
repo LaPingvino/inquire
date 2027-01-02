@@ -142,7 +142,7 @@ func (w *writer) writeMaster() {
 		var lr rels
 		lr.add(relMaster, "../slideMasters/slideMaster1.xml")
 		w.p.add(relsName(part), lr.xml(), "")
-		fmt.Fprintf(&ids, `<p:sldLayoutId id="%d" r:id="%s"/>`, 2147483649+i, mr.add(relLayout, fmt.Sprintf("../slideLayouts/slideLayout%d.xml", n)))
+		fmt.Fprintf(&ids, `<p:sldLayoutId id="%d" r:id="%s"/>`, int64(2147483649)+int64(i), mr.add(relLayout, fmt.Sprintf("../slideLayouts/slideLayout%d.xml", n)))
 	}
 	mr.add(relTheme, "../theme/theme1.xml")
 	content := slides.MasterOf(w.l, slides.ContentMaster)
