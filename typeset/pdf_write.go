@@ -796,6 +796,9 @@ type footLine struct {
 	reach float64
 	// refs are the notes the line refers to (a block measured: keeps.go)
 	refs []*note
+	// pad marks box border/padding strips so keeps.go does not count them
+	// as text lines for widow/orphan and keep-with-next measurement.
+	pad bool
 }
 
 // scriptFaces are the script faces this document prints in:
@@ -3190,7 +3193,7 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 		if img := b.Picture(); img != nil {
 			if bx != nil {
 				l, r, _ := indents(look, left, p.right)
-				run := p.openBox(bx, l, r, textSize*leading)
+				run, l, _ := p.openBox(bx, l, r, textSize*leading)
 				p.picture(img, b.Spans, l+bx.inset(3))
 				p.closeBox(run)
 				return
@@ -3206,7 +3209,7 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 		defer func() { p.tailKeep = 0 }()
 		p.noteWith(b)
 		if bx != nil {
-			run := p.openBox(bx, l, r, st.lineHeight()*float64(min(st.orphans, 2)))
+			run, l, r := p.openBox(bx, l, r, st.lineHeight()*float64(min(st.orphans, 2)))
 			p.flowHanging(b.Spans, st, l+bx.inset(3)+firstLine, r-bx.inset(1), -firstLine, alignOf(look), nil)
 			p.closeBox(run)
 			return
@@ -3224,7 +3227,7 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 		p.noteWith(b)
 		var run *boxRun
 		if bx := boxOf(look); bx != nil {
-			run = p.openBox(bx, l, r, st.lineHeight())
+			run, l, r = p.openBox(bx, l, r, st.lineHeight())
 			l, r = l+bx.inset(3), r-bx.inset(1)
 		}
 		p.flowHanging(b.Spans, st, l+firstLine, r, -firstLine, alignOf(look),

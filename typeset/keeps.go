@@ -130,17 +130,43 @@ func (p *pdfWriter) measure(bs []*Block, indent float64, quoted bool) measured {
 	return m
 }
 
-// headLines is how many of a block's n lines must go with what is kept
-// with it: all of a block kept together or too short to break (fewer
-// than its orphans and widows), else its orphans.
-func headLines(b *Block, n int) int {
-	switch b.Kind {
-	case Para, Heading, Group:
-		if b.Look != nil && b.Look.KeepTogether || b.Kind != Group && n < orphansOf(b.Look)+widowsOf(b.Look) {
-			return n
+// textLines counts non-padding lines in ls: box border/padding strips
+// are emitted as lines for height but are not lines of text.
+func textLines(ls []footLine) int {
+	n := 0
+	for _, l := range ls {
+		if !l.pad {
+			n++
 		}
 	}
-	return min(n, orphansOf(b.Look)) // a list's, a table's, a div's first lines
+	return n
+}
+
+// headLines is how many of a block's measured lines ls must go with what
+// is kept with it: all of a block kept together or too short to break
+// (fewer text lines than its orphans and widows), else through its
+// orphans' text lines (not counting box padding strips as text lines).
+func headLines(b *Block, ls []footLine) int {
+	switch b.Kind {
+	case Para, Heading, Group:
+		if b.Look != nil && b.Look.KeepTogether || b.Kind != Group && textLines(ls) < orphansOf(b.Look)+widowsOf(b.Look) {
+			return len(ls)
+		}
+	}
+	want := orphansOf(b.Look) // a list's, a table's, a div's first lines
+	if b.Kind == Group && len(b.Children) > 0 && b.Children[0].Kind == Para {
+		want = max(want, orphansOf(b.Children[0].Look))
+	}
+	got := 0
+	for i, l := range ls {
+		if !l.pad {
+			got++
+			if got == want {
+				return i + 1
+			}
+		}
+	}
+	return len(ls)
 }
 
 // frameRoom is the most a frame of the page holds: what a block must fit
@@ -157,8 +183,9 @@ func keptLines(row []*Block, m measured) (end int, more bool) {
 			return end, false
 		}
 		from, to := m.ends[i-1], m.ends[i]
-		if !unbreakable(row[i], to-from) || !keptWithNext(row[i]) {
-			return from + headLines(row[i], to-from), false
+		ls := m.lines[from:to]
+		if !unbreakable(row[i], ls) || !keptWithNext(row[i]) {
+			return from + headLines(row[i], ls), false
 		}
 		end = to
 		if i == len(row)-1 {
@@ -168,14 +195,14 @@ func keptLines(row []*Block, m measured) (end int, more bool) {
 	return end, false
 }
 
-// unbreakable reports whether a block of n lines goes on one page whole:
-// kept together, a paragraph or heading too short to leave its orphans
-// and widows on two pages.
-func unbreakable(b *Block, n int) bool {
+// unbreakable reports whether a block of measured lines ls goes on one
+// page whole: kept together, a paragraph or heading with fewer text
+// lines than its orphans and widows.
+func unbreakable(b *Block, ls []footLine) bool {
 	if b.Look != nil && b.Look.KeepTogether {
 		return true
 	}
-	return (b.Kind == Para || b.Kind == Heading) && n < orphansOf(b.Look)+widowsOf(b.Look)
+	return (b.Kind == Para || b.Kind == Heading) && textLines(ls) < orphansOf(b.Look)+widowsOf(b.Look)
 }
 
 // keepAhead, at the start of block b (after its gap), makes the room it
@@ -209,7 +236,7 @@ func (p *pdfWriter) keepAhead(b *Block, indent float64, quoted bool) {
 			break
 		}
 	}
-	whole = unbreakable(b, m.ends[0])
+	whole = unbreakable(b, m.lines[:m.ends[0]])
 	if together {
 		if h := p.height(m.lines, 0, m.ends[0]); h > room+0.01 && b.Look.KeepSoft {
 			whole = false

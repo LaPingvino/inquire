@@ -151,31 +151,50 @@ func (p *pdfWriter) boxGroup(b *Block, bx *Box, left float64, quoted, first bool
 	left = p.left + indent // (keeping it may have gone on a column or page: see block's moved)
 	p.tailKeep = 0         // (a group's own lines are its children's)
 	l, r, _ := indents(look, left, p.right)
-	run := p.openBox(bx, l, r, textSize*leading)
+	firstH := textSize * leading
+	if len(kids) > 0 && kids[0].Kind == Para {
+		st := p.looked(style{size: textSize, italic: quoted}, kids[0].Look)
+		firstH = st.lineHeight() * float64(min(orphansOf(kids[0].Look), 2))
+	}
+	run, l, _ := p.openBox(bx, l, r, firstH)
 	inner := l + bx.inset(3) - p.left
 	p.eachBlock(kids, func(i int, c *Block) { p.block(c, inner, quoted, i == 0) })
 	p.closeBox(run)
 }
 
+// emitPad emits a box's top or bottom border/padding strip: tagged as
+// neither text nor a line for keep-with-next / widow-orphan counting.
+func (p *pdfWriter) emitPad(h float64, draw func(float64)) {
+	was := p.tag.SetStruct(nil)
+	p.emit(h, nil, draw)
+	p.tag.SetStruct(was)
+	if p.collect != nil && len(*p.collect) > 0 {
+		(*p.collect)[len(*p.collect)-1].pad = true
+	}
+}
+
 // openBox starts a box from left to right (its outer edges, in the text's
 // coordinates): its top border and padding laid out as a line kept with
 // first more (its first line or lines), its right inset taken off the
-// text's width (inR) while its blocks are laid out. The run is closed by
-// closeBox.
-func (p *pdfWriter) openBox(b *Box, left, right, first float64) *boxRun {
-	r := &boxRun{box: b, rel: left - p.left, w: right - left, x0: left, collected: p.collect != nil}
+// text's width (inR) while its blocks are laid out. It returns the run
+// and the box's outer left and right edges in the frame it now sits in
+// (p.keep may have advanced to the next column or page). The run is
+// closed by closeBox.
+func (p *pdfWriter) openBox(b *Box, left, right, first float64) (*boxRun, float64, float64) {
+	relL, relR := left-p.left, p.right-right
 	top := b.inset(0)
 	p.keep(top + first)
+	left, right = p.left+relL, p.right-relR
+	p.origin = p.left
+	r := &boxRun{box: b, rel: relL, w: right - left, x0: left, collected: p.collect != nil}
 	p.boxStack = append(p.boxStack, r)
 	r.cut = max(p.right-(right-b.inset(1)), 0)
 	p.inR += r.cut
 	p.right -= r.cut
 	if top > 0 || b.Badge != nil {
-		was := p.tag.SetStruct(nil)
-		p.emit(top, nil, func(float64) {})
-		p.tag.SetStruct(was)
+		p.emitPad(top, func(float64) {})
 	}
-	return r
+	return r, left, right
 }
 
 // closeBox ends the box run r: its bottom padding and border (at a page's
@@ -188,9 +207,7 @@ func (p *pdfWriter) closeBox(r *boxRun) {
 	}
 	end := func(float64) { r.close(p, true) }
 	if bottom > 0 || !flowing {
-		was := p.tag.SetStruct(nil)
-		p.emit(bottom, nil, end)
-		p.tag.SetStruct(was)
+		p.emitPad(bottom, end)
 	} else if !p.measuring {
 		r.close(p, true)
 	}

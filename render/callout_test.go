@@ -2,6 +2,7 @@ package render
 
 import (
 	"bytes"
+	"fmt"
 	"image/color"
 	"strings"
 	"testing"
@@ -305,5 +306,129 @@ Three.
 `)
 	if bs, _ := fills(res, 0, tint); len(bs) != 2 {
 		t.Errorf("%d fills, want the two Tips joined and the Other alone: %+v", len(bs), bs)
+	}
+}
+
+// A boxed paragraph or joined box group whose openBox keep advances from
+// one flow column to the next must lay its text out in the new column,
+// not at the previous column's X over the column's top.
+func TestBoxOpenColumnAdvance(t *testing.T) {
+	for _, kind := range []string{"single", "group"} {
+		t.Run(kind, func(t *testing.T) {
+			moved := 0
+			for gap := 130; gap <= 185; gap += 3 {
+				body := "{.Tip}\nMOVEDTEXT alpha beta gamma delta epsilon zeta eta theta iota kappa lambda.\n"
+				if kind == "group" {
+					body += "\n{.Tip}\nSecond joined paragraph inside the same box.\n"
+				}
+				src := fmt.Sprintf(`+++
+[layout.page]
+paper = "372pt×260pt"
+page-numbers = false
+[layout.master.Two]
+frames = [
+  { name = "col1", x = "36pt",  y = "36pt", w = "140pt", h = "188pt", flow = "main" },
+  { name = "col2", x = "196pt", y = "36pt", w = "140pt", h = "188pt", flow = "main" },
+]
+[[layout.sequence]]
+master = "Two"
+pages = 1
+[styles.paragraph.Gap]
+based-on = "Body"
+space-after = "%dpt"
+[styles.paragraph.Tip]
+background = "#EEF6F3"
+border = "0.6pt #007A33"
+padding = "6pt 8pt"
++++
+{.Gap}
+TOPHEADING.
+
+%s`, gap, body)
+				res := calloutPDF(t, src)
+				_, top := firstText(res, 0, "TOPHEADING")
+				_, tx := firstText(res, 0, "MOVEDTEXT")
+				if tx.Text == "" {
+					t.Fatalf("gap %d: MOVEDTEXT missing on page 1", gap)
+				}
+				if tx.Y < top.Y+20 {
+					// Advanced to the top of the next column: X must be in col2 (>= 196), never col1.
+					moved++
+					if tx.X < 196 {
+						t.Fatalf("gap %d: MOVEDTEXT moved to top (y=%.1f) but drew in col1 (x=%.1f, want >= 196)", gap, tx.Y, tx.X)
+					}
+				}
+			}
+			if moved == 0 {
+				t.Fatalf("%s: box never advanced to col2; test did not exercise column break", kind)
+			}
+		})
+	}
+}
+
+// A boxed heading with keep-with-next followed by a boxed group (e.g.
+// BoxHead + joined BoxText) must keep the heading with the group's first
+// text lines, not count the group's top padding strip as a text line and
+// orphan the heading at the column's foot.
+func TestKeepWithNextOverBoxGroup(t *testing.T) {
+	moved := 0
+	for gap := 110; gap <= 185; gap += 2 {
+		src := fmt.Sprintf(`+++
+[layout.page]
+paper = "372pt×260pt"
+page-numbers = false
+[layout.master.Two]
+frames = [
+  { name = "col1", x = "36pt",  y = "36pt", w = "140pt", h = "188pt", flow = "main" },
+  { name = "col2", x = "196pt", y = "36pt", w = "140pt", h = "188pt", flow = "main" },
+]
+[[layout.sequence]]
+master = "Two"
+pages = 1
+[styles.paragraph.Gap]
+based-on = "Body"
+space-after = "%dpt"
+[styles.paragraph.BoxHead]
+background = "#101926"
+color = "#ffffff"
+padding = "4pt 7pt"
+space-after = "0pt"
+keep-with-next = true
+[styles.paragraph.BoxText]
+background = "#EEF6F3"
+border = "0.6pt #007A33"
+padding = "6pt 7pt"
+space-before = "0pt"
++++
+{.Gap}
+TOPHEADING.
+
+{.BoxHead}
+BOXHEADER
+
+{.BoxText}
+FIRSTBODY alpha beta gamma delta epsilon zeta eta theta iota kappa lambda.
+
+{.BoxText}
+Second paragraph inside the joined box.
+`, gap)
+		res := calloutPDF(t, src)
+		_, head := firstText(res, 0, "BOXHEADER")
+		_, body := firstText(res, 0, "FIRSTBODY")
+		if head.Text == "" || body.Text == "" {
+			t.Fatalf("gap %d: missing text (head=%+v body=%+v)", gap, head, body)
+		}
+		headCol2 := head.X >= 190
+		bodyCol2 := body.X >= 190
+		if headCol2 != bodyCol2 {
+			t.Fatalf("gap %d: BOXHEADER (x=%.1f, y=%.1f) orphaned from FIRSTBODY (x=%.1f, y=%.1f)",
+				gap, head.X, head.Y, body.X, body.Y)
+		}
+		if bodyCol2 {
+			moved++
+		}
+	}
+	if moved == 0 {
+		t.Fatal("BoxHead+BoxText never moved to col2; test did not exercise column break")
 	}
 }
