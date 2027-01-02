@@ -68,6 +68,7 @@ func LayerKeys(b *bundle.Bundle) []Problem {
 	}
 	ps = append(ps, frontTables(b)...)
 	ps = append(ps, unknownMasters(b)...)
+	ps = append(ps, unknownFrames(b)...)
 	if b.Doc != nil {
 		model.Walk(b.Doc.Blocks, func(bl, _ *model.Block) bool {
 			if name := bl.Attr.Get("part"); name != "" && (b.Layout == nil || b.Layout.Parts[name] == nil) {
@@ -126,6 +127,40 @@ func unknownMasters(b *bundle.Bundle) []Problem {
 			return true
 		})
 	}
+	return ps
+}
+
+// unknownFrames are the frames named where layout.toml has none: a
+// block's {frame=name} with no anchored frame of that name and no
+// master flow frame of that name. It is ignored where it is named
+// (the block flows where it is), so it is said: a column assignment
+// silently in the first frame is the misalignment naming exists to
+// prevent. A deck's frame= is its slide columns, not this.
+func unknownFrames(b *bundle.Bundle) []Problem {
+	if b.Doc == nil || b.Meta.Slides() {
+		return nil
+	}
+	var ps []Problem
+	seen := map[string]bool{}
+	model.Walk(b.Doc.Blocks, func(bl, _ *model.Block) bool {
+		name := layout.FrameOf(bl)
+		if name == "" || seen[name] {
+			return true
+		}
+		seen[name] = true
+		anchored := false
+		if b.Layout != nil {
+			_, anchored = b.Layout.Anchored(name)
+		}
+		if anchored || b.Layout.HasFlowFrame(name) {
+			return true
+		}
+		where := "{frame=" + name + "}"
+		ps = append(ps, Problem{Severity: Warning, Code: CodeUnknownFrame, Address: where,
+			Message: where + ": layout.toml has no anchored frame and no master flow frame " +
+				fmt.Sprintf("%q", name) + ": the block flows where it is instead"})
+		return true
+	})
 	return ps
 }
 

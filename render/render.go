@@ -790,7 +790,7 @@ func (r *renderer) document() *typeset.Doc {
 }
 
 func frameOf(f layout.Frame) typeset.Frame {
-	return typeset.Frame{X: f.X.Pt(), Y: f.Y.Pt(), W: f.W.Pt(), H: f.H.Pt(), Grow: f.Grow}
+	return typeset.Frame{X: f.X.Pt(), Y: f.Y.Pt(), W: f.W.Pt(), H: f.H.Pt(), Grow: f.Grow, Name: f.Name}
 }
 
 // under is a master's background and its frames' fills and pictures.
@@ -1140,6 +1140,7 @@ func (r *renderer) block(b *model.Block, def string) []*typeset.Block {
 	}
 	r.tell(b, pbs)
 	r.bindMaster(b, pbs)
+	r.bindFrame(b, pbs)
 	if n := b.Attr.Get("margin-note"); n != "" && len(pbs) > 0 && (b.Kind == model.Para || b.Kind == model.Heading) {
 		note := &typeset.Block{Kind: typeset.Para, Spans: r.spans(djot.ParseInlines(n)), Look: r.look(&model.Block{}, "MarginNote")}
 		if id := b.ID(); id != "" {
@@ -1191,6 +1192,33 @@ func (r *renderer) bindMaster(b *model.Block, pbs []*typeset.Block) {
 		lk = *pbs[0].Look
 	}
 	lk.Master = name
+	pbs[0].Look = &lk
+}
+
+// bindFrame binds a block to a named flow frame of the page's
+// master: its own {frame=name}, when no anchored frame has that name
+// (an anchored frame's block is a float, lowered by framed, and
+// never reaches here as flow) and some master's main flow does. The
+// block starts in that frame (typeset.Look.Frame); a div's binding
+// is its first block's, and a first block's own binding wins over
+// its container's. A name neither kind of frame has is not bound:
+// the block flows where it is, and check says it (unknown_frame).
+func (r *renderer) bindFrame(b *model.Block, pbs []*typeset.Block) {
+	if len(pbs) == 0 || r.listStyle != "" {
+		return
+	}
+	name := layout.FrameOf(b)
+	if name == "" || pbs[0].Look != nil && pbs[0].Look.Frame != "" {
+		return
+	}
+	if _, anchored := r.b.Layout.Anchored(name); anchored || !r.b.Layout.HasFlowFrame(name) {
+		return
+	}
+	lk := typeset.Look{}
+	if pbs[0].Look != nil {
+		lk = *pbs[0].Look
+	}
+	lk.Frame = name
 	pbs[0].Look = &lk
 }
 

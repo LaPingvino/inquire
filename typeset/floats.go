@@ -50,9 +50,9 @@ type Float struct {
 	// right, bottom, left
 	Gap [4]float64
 	// Fill, Border (its width; 0: none) in BorderColor, Padding inside it
-	Fill        *canvas.Ink
+	Fill *canvas.Ink
 	// Gradient, when set, fills it instead of Fill
-	Gradient *canvas.Gradient
+	Gradient    *canvas.Gradient
 	Border      float64
 	BorderColor canvas.Ink
 	Padding     [4]float64 // top, right, bottom, left
@@ -666,7 +666,7 @@ func (p *pdfWriter) widthPlan(lh float64) func(i int) float64 {
 	if p.fixed || p.collect != nil {
 		return func(int) float64 { return 0 }
 	}
-	now := p.right - p.left
+	now := p.right - p.left + p.inR // (inR: a box's right inset, already off the line's width)
 	frame, y, atTop := p.frame, p.y, p.atTop
 	if atTop {
 		y += p.topGap // the space kept over its first line

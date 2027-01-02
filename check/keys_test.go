@@ -177,6 +177,53 @@ More.
 	}
 }
 
+// A frame named where layout.toml has none is said: {frame=name}
+// with no anchored frame and no master flow frame of that name is
+// ignored (the block flows where it is), and a column assignment
+// silently in the first frame is the misalignment naming exists to
+// prevent. An anchored name and a flow name say nothing.
+func TestUnknownFrameWarns(t *testing.T) {
+	b, err := bundle.Parse(`+++
+[layout.master.Two]
+frames = [
+  { name = "left", x = "36pt", y = "44pt", w = "252pt", h = "742pt", flow = "main" },
+  { name = "right", x = "307pt", y = "44pt", w = "252pt", h = "742pt", flow = "main" },
+]
+[[layout.frames]]
+name = "art"
+anchor = "page"
+page = 1
+x = "0pt"
+y = "0pt"
+w = "100pt"
+h = "100pt"
++++
+::: {frame=left}
+Left.
+:::
+
+::: {frame=art}
+Art.
+:::
+
+# Head {frame=nosuch}
+
+Text.
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, p := range Run(b) {
+		if p.Code == CodeUnknownFrame {
+			got = append(got, p.Message)
+		}
+	}
+	if len(got) != 1 || !strings.Contains(got[0], `"nosuch"`) {
+		t.Errorf("%d unknown_frame problems, want 1 naming nosuch:\n%s", len(got), strings.Join(got, "\n"))
+	}
+}
+
 // A picture's fit without a slot height, a fit neither cover nor
 // contain, and a focal point that does not read are picture_fit, said
 // where written; a fit with its slot is quiet.

@@ -134,7 +134,7 @@ func joinBoxes(bs []*typeset.Block) []*typeset.Block {
 	}
 	alike := func(a, b *typeset.Block) bool {
 		return a.Look.IndentLeft == b.Look.IndentLeft && a.Look.IndentRight == b.Look.IndentRight &&
-			b.Look.Break == typeset.BreakNone && reflect.DeepEqual(a.Look.Box, b.Look.Box) &&
+			b.Look.Break == typeset.BreakNone && b.Look.Frame == "" && b.Look.Master == "" && reflect.DeepEqual(a.Look.Box, b.Look.Box) &&
 			(b.Look.SpaceBefore == nil || *b.Look.SpaceBefore <= 0)
 	}
 	var out []*typeset.Block

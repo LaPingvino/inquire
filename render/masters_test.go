@@ -2,6 +2,7 @@ package render
 
 import (
 	"bytes"
+	"image/color"
 	"strings"
 	"testing"
 	"time"
@@ -353,5 +354,162 @@ func TestBoundMasterRoundTripAndStreaming(t *testing.T) {
 	}
 	if !bytes.Equal(resident.Bytes(), streamed.Bytes()) {
 		t.Error("streaming and resident bytes differ for a bound document")
+	}
+}
+
+// twoColLayout is a generic two-column master: left and right flow
+// frames, 252pt each on A4.
+const twoColLayout = `+++
+[layout.page]
+paper = "a4"
+margins = "0pt"
+page-numbers = false
+[layout.master.Two]
+frames = [
+  { name = "left", x = "36pt", y = "44pt", w = "252pt", h = "742pt", flow = "main" },
+  { name = "right", x = "307pt", y = "44pt", w = "252pt", h = "742pt", flow = "main" },
+]
+[[layout.sequence]]
+master = "Two"
+pages = 99
+[styles.paragraph.Sidebar]
+size = "9.5pt"
+leading = 1.42
+align = "left"
+hyphenation = false
+background = "#EAF0FA"
+border = "1.4pt #082654"
+radius = "7pt"
+padding = "9pt 10pt 9pt 10pt"
++++
+`
+
+// A div or heading assigned {frame=right} to a master flow frame
+// starts in that frame, not silently in the first; {frame=left}
+// after it goes on to the next page's left frame.
+func TestFrameAssignmentToFlowFrames(t *testing.T) {
+	src := twoColLayout + `
+::: {frame=left}
+LEFTONE alpha bravo charlie delta echo foxtrot golf hotel india juliet.
+:::
+
+::: {frame=right}
+RIGHTONE alpha bravo charlie delta echo foxtrot golf hotel india juliet.
+:::
+
+# Headleft {frame=left}
+
+AFTERHEAD alpha bravo charlie.
+`
+	_, res := renderDoc(t, src)
+	if len(res.Drawing.Pages) != 2 {
+		t.Fatalf("%d pages, want 2", len(res.Drawing.Pages))
+	}
+	left := find(texts(res.Drawing.Pages[0]), "LEFTONE")
+	right := find(texts(res.Drawing.Pages[0]), "RIGHTONE")
+	if left == nil || right == nil {
+		t.Fatalf("page 1 lacks LEFTONE/RIGHTONE: %v", texts(res.Drawing.Pages[0]))
+	}
+	if left.X > 100 {
+		t.Errorf("LEFTONE at x=%v, want in the left frame (36)", left.X)
+	}
+	if right.X < 300 {
+		t.Errorf("RIGHTONE at x=%v, want in the right frame (307)", right.X)
+	}
+	head := find(texts(res.Drawing.Pages[1]), "Headleft")
+	if head == nil || head.X > 100 {
+		t.Errorf("Headleft on page 2 at %v, want in its left frame", head)
+	}
+}
+
+// A heading assigned {frame=right} as the document's first block
+// starts in the right frame; a {frame-break=true} first block
+// advances likewise.
+func TestFrameAssignmentFirstBlock(t *testing.T) {
+	for _, head := range []string{"# Headright {frame=right}", "# Headright {frame-break=true}"} {
+		_, res := renderDoc(t, twoColLayout+"\n"+head+"\n\nAFTERHEAD alpha bravo.\n")
+		got := find(texts(res.Drawing.Pages[0]), "Headright")
+		if got == nil || got.X < 300 {
+			t.Errorf("%s: heading at %v, want in the right frame (307)", head, got)
+		}
+	}
+}
+
+// A boxed paragraph in a narrow flow frame keeps its text inside
+// its border and padding: the width plan must not add the box's
+// right inset back into every line.
+func TestBoxedParagraphInNarrowFrame(t *testing.T) {
+	src := twoColLayout + "\n{.Sidebar}\n" + fillerWords("SIDEBARONE", 120)
+	_, res := renderDoc(t, src)
+	inner := 36.0 + 252 - 10 - 1.4 // frame right edge, less padding and border
+	for _, tx := range texts(res.Drawing.Pages[0]) {
+		if tx.X+tx.Width > inner+0.5 {
+			t.Errorf("text %q ends at %v, past the box's inner right edge %v", tx.Text, tx.X+tx.Width, inner)
+		}
+	}
+	if find(texts(res.Drawing.Pages[0]), "SIDEBARONE") == nil {
+		t.Error("sidebar text missing")
+	}
+}
+
+// A small framed picture (110pt) starting an opener column paints:
+// its image mark is on the page at its slot, caption under it, not
+// a blank reservation. (Magazine v7's blank was a stale checkout
+// without the magazine devices; this pins current main.)
+func TestSmallFramedPictureInOpenerColumn(t *testing.T) {
+	src := `+++
+[layout.page]
+paper = "a4"
+margins = "0pt"
+page-numbers = false
+[layout.master.Opener]
+frames = [
+  { name = "top", x = "36pt", y = "42pt", w = "523pt", h = "178pt", flow = "main", grow = true },
+  { name = "left", x = "36pt", y = "236pt", w = "252pt", h = "550pt", flow = "main" },
+  { name = "right", x = "307pt", y = "236pt", w = "252pt", h = "550pt", flow = "main" },
+]
+[[layout.sequence]]
+master = "Opener"
+pages = 99
+[styles.paragraph.FramedPic]
+background = "#FFFFFF"
+border = "1.6pt #082654"
+padding = "6pt"
+radius = "7pt"
+align = "center"
+keep-with-next = true
+[styles.paragraph.Caption]
+size = "8.6pt"
++++
+
+# Headline alpha bravo
+
+Deck alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango uniform victor whiskey xray yankee zulu alpha bravo charlie delta echo foxtrot.
+
+{.FramedPic frame-break=true}
+![Art](assets/art.png){width=110pt}
+
+{.Caption}
+Caption alpha bravo charlie.
+
+Body alpha bravo charlie delta echo foxtrot golf hotel india juliet.
+`
+	files := map[string][]byte{"assets/art.png": solidPNG(t, 824, 824, color.RGBA{30, 80, 160, 255})}
+	_, res, _ := magazineDoc(t, src, files)
+	pg := res.Drawing.Pages[0]
+	ims := imagesOf(pg)
+	if len(ims) != 1 {
+		t.Fatalf("%d pictures painted, want 1", len(ims))
+	}
+	if ims[0].W != 110 || ims[0].H != 110 || ims[0].X < 36 || ims[0].X > 288 {
+		t.Errorf("picture at %+v, want 110x110 in the left column", ims[0])
+	}
+	if cap := find(texts(pg), "Caption"); cap == nil || cap.Y < ims[0].Y+ims[0].H {
+		t.Errorf("caption not under the picture: %+v", cap)
+	}
+	img := res.Drawing.Image(0, 1)
+	c := img.RGBAAt(int(ims[0].X+55), int(ims[0].Y+55))
+	if c.B < 100 {
+		t.Errorf("picture centre pixel %+v, want the art's blue", c)
 	}
 }
