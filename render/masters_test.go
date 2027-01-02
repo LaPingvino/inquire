@@ -665,3 +665,47 @@ z = 2
 		}
 	}
 }
+
+// A grow top frame over three side-by-side columns takes only the
+// room the columns hold together (their tops to their feet, once):
+// a paragraph splitting across the frame's foot flows on to the next
+// page instead of growing past the columns' feet over the footer.
+func TestGrowTopFrameNeverPastColumnsFoot(t *testing.T) {
+	src := `+++
+[layout.page]
+paper = "a4"
+page-numbers = false
+[layout.master.Three]
+frames = [
+  { name = "top", x = "28pt", y = "46pt", w = "539pt", h = "210pt", flow = "main", grow = true },
+  { name = "c1", x = "28pt", y = "272pt", w = "168pt", h = "500pt", flow = "main" },
+  { name = "c2", x = "214pt", y = "272pt", w = "168pt", h = "500pt", flow = "main" },
+  { name = "c3", x = "399pt", y = "272pt", w = "168pt", h = "500pt", flow = "main" },
+  { name = "foot", x = "28pt", y = "802pt", w = "539pt", h = "18pt", text = "FOOTER" },
+]
+[[layout.sequence]]
+master = "Three"
++++
+# Head
+
+` + fillerWords("Longpara", 2500) + fillerWords("Afterwards", 200)
+	_, res := renderDoc(t, src)
+	if len(res.Drawing.Pages) < 2 {
+		t.Fatalf("%d pages, want the long paragraph to flow on", len(res.Drawing.Pages))
+	}
+	for i, pg := range res.Drawing.Pages {
+		if find(texts(pg), "FOOTER") == nil {
+			t.Errorf("page %d has no footer", i+1)
+		}
+		for _, tx := range texts(pg) {
+			if tx.Text != "FOOTER" && tx.Y > 772 {
+				t.Errorf("page %d: body text %q at y %.0f, past the columns' foot (772) toward the footer (802)",
+					i+1, tx.Text, tx.Y)
+				break
+			}
+		}
+	}
+	if pageOf(res, "Afterwards") == 0 {
+		t.Error("the paragraph after the long one never lands")
+	}
+}

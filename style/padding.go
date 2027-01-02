@@ -2,6 +2,7 @@ package style
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 
@@ -140,6 +141,43 @@ func (p Props) HeaderIsBold() bool {
 		return *p.Bold
 	}
 	return true
+}
+
+// HeaderInk is a table style's header row's text colour: its
+// header-color as written; else, with a header-background, black or
+// white, whichever reads on that fill; else "" (the cells' colour).
+func (p Props) HeaderInk() string {
+	switch {
+	case p.HeaderColor != nil:
+		return *p.HeaderColor
+	case p.HeaderBackground != nil:
+		return ReadableOn(*p.HeaderBackground)
+	}
+	return ""
+}
+
+// ReadableOn is black or white, whichever contrasts more with the
+// colour bg (WCAG relative luminance); "" when bg is no colour.
+func ReadableOn(bg string) string {
+	r, g, b, ok := units.Color(bg)
+	if !ok {
+		return ""
+	}
+	l := 0.2126*pow24(r) + 0.7152*pow24(g) + 0.0722*pow24(b)
+	// contrast with white (1.05/(l+.05)) beats black ((l+.05)/.05)
+	// while l is under sqrt(1.05*.05)-.05
+	if l < 0.179 {
+		return "#ffffff"
+	}
+	return "#000000"
+}
+
+func pow24(v uint8) float64 {
+	s := float64(v) / 255
+	if s <= 0.04045 {
+		return s / 12.92
+	}
+	return math.Pow((s+0.055)/1.055, 2.4)
 }
 
 // TableText are a table style's properties that are its cells' text's:

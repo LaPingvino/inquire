@@ -548,3 +548,35 @@ wrap = "through"
 		t.Errorf("rotated frame: %d barcode pictures, want 1", len(imgs))
 	}
 }
+
+// A dark header-background tiles the header row and its text reads on
+// it (white, not black-on-black eating the row); header-color as
+// written wins over the readable default.
+func TestTableHeaderInkReadsOnTiles(t *testing.T) {
+	table := "\n{.Tiles}\n| Fact | Detail |\n|------|--------|\n| Alpha | first fact row |\n"
+	res := calloutPDF(t, `+++
+[styles.table.Tiles]
+background = "#FFFFFF"
+header-background = "#111111"
+padding = "7pt"
+border = "2pt #111111"
++++`+table)
+	_, head := firstText(res, 0, "Fact")
+	if head.Color != (color.RGBA{255, 255, 255, 255}) {
+		t.Errorf("header text ink %+v on #111111 tiles, want white", head.Color)
+	}
+	_, body := firstText(res, 0, "Alpha")
+	if body.Color != (color.RGBA{0, 0, 0, 255}) {
+		t.Errorf("body text ink %+v on white cells, want black", body.Color)
+	}
+	res = calloutPDF(t, `+++
+[styles.table.Tiles]
+background = "#FFFFFF"
+header-background = "#111111"
+header-color = "#f2a541"
++++`+table)
+	_, head = firstText(res, 0, "Fact")
+	if head.Color != (color.RGBA{0xf2, 0xa5, 0x41, 255}) {
+		t.Errorf("header-color ink %+v, want #f2a541 as written", head.Color)
+	}
+}

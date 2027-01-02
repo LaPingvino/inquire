@@ -31,7 +31,7 @@ func TestCoreEmbedsNoFont(t *testing.T) {
 			t.Errorf("font file in core: %s (hostfonts is where faces live)", path)
 		}
 		if strings.HasSuffix(path, ".go") && !strings.HasSuffix(path, "_test.go") &&
-			!strings.HasPrefix(path, "internal/cli/") {
+			!isHostCLI(path) {
 			data, err := os.ReadFile(path)
 			if err != nil {
 				return err
@@ -44,5 +44,27 @@ func TestCoreEmbedsNoFont(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+// isHostCLI reports whether a walked path is in internal/cli, the
+// host allowed to import hostfonts. Walk paths use the OS
+// separator — backslashes on Windows — so normalise before the
+// prefix check, or the exemption misses there and CI fails on a
+// legitimate import.
+func isHostCLI(path string) bool {
+	return strings.HasPrefix(strings.ReplaceAll(path, `\`, "/"), "internal/cli/")
+}
+
+func TestIsHostCLISeparators(t *testing.T) {
+	for _, path := range []string{"internal/cli/cli.go", `internal\cli\cli.go`} {
+		if !isHostCLI(path) {
+			t.Errorf("isHostCLI(%q) = false, want true", path)
+		}
+	}
+	for _, path := range []string{"internal/cli.go", `internal\cli.go`, "typeset/typeset.go"} {
+		if isHostCLI(path) {
+			t.Errorf("isHostCLI(%q) = true, want false", path)
+		}
 	}
 }

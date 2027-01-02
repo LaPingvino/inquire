@@ -714,11 +714,7 @@ func (p *pdfWriter) widthPlan(lh float64) func(i int) float64 {
 					break
 				}
 				if f.Grow && page == p.textPage() && frame == p.frame && len(p.excl) == 0 && len(p.frames) == len(p.baseFrames) {
-					give := 0.0
-					for _, g := range frames[frame+1:] {
-						give += g.H
-					}
-					if delta := min(y+lh-foot, give-grown); delta > 0 {
+					if delta := min(y+lh-foot, growRoom(frames, frame)-grown); delta > 0 {
 						grown += delta
 						continue
 					}
@@ -727,7 +723,7 @@ func (p *pdfWriter) widthPlan(lh float64) func(i int) float64 {
 				if frame < len(frames) {
 					y, atTop = frames[frame].Y, true
 					if page == p.textPage() && frame > p.frame {
-						y += grown // the frames below a grown one moved down
+						y += growShift(frames, p.frame, frame, grown) // the frames below a grown one moved down
 					}
 				}
 			}

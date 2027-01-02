@@ -108,7 +108,7 @@ func TableOnly(fam string, p *Props) []string {
 			"padding-top": p.PaddingTop != nil, "padding-right": p.PaddingRight != nil, "padding-bottom": p.PaddingBottom != nil,
 			"padding-left": p.PaddingLeft != nil, "badge": p.Badge != nil, "badge-image": p.BadgeImage != nil,
 			"fit": p.Fit != nil, "focal": p.Focal != nil, "drop-cap": p.DropCap != nil,
-			"header-background": p.HeaderBackground != nil} {
+			"header-background": p.HeaderBackground != nil, "header-color": p.HeaderColor != nil} {
 			if v {
 				out = append(out, k)
 			}
@@ -120,6 +120,9 @@ func TableOnly(fam string, p *Props) []string {
 	}
 	if fam == Paragraph && p.HeaderBackground != nil {
 		out = append(out, "header-background")
+	}
+	if fam == Paragraph && p.HeaderColor != nil {
+		out = append(out, "header-color")
 	}
 	return out
 }

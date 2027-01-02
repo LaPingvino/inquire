@@ -53,6 +53,9 @@ func (r *renderer) tableLook(b *model.Block, def string) *typeset.TableLook {
 	if ts.HeaderBackground != nil { // the header row's own tiles, over the cells'
 		tl.Fill = rgb(*ts.HeaderBackground)
 	}
+	if ink := ts.HeaderInk(); ink != "" { // header text reads on its tiles
+		tl.HeaderInk = rgb(ink)
+	}
 	if b.HasCellBackgrounds() { // a cell's own background, over its row's
 		for _, row := range b.CellBackgrounds {
 			var fills []*canvas.Ink
