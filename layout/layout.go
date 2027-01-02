@@ -402,6 +402,23 @@ func (l *Layout) FlowFrames(master, flow string) []Frame {
 	return out
 }
 
+// HasFlowFrame reports whether any master's main flow has a frame
+// of that name: what a block's {frame=name} binds to when no anchored
+// frame has the name.
+func (l *Layout) HasFlowFrame(name string) bool {
+	if l == nil || name == "" {
+		return false
+	}
+	for master := range l.Masters {
+		for _, f := range l.FlowFrames(master, "main") {
+			if f.Name == name {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // Frame is the master's frame of that name.
 func (l *Layout) Frame(master, name string) (Frame, bool) {
 	for _, f := range l.Frames(master) {

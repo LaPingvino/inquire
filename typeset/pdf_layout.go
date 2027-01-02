@@ -48,6 +48,13 @@ type Look struct {
 	// with it also picks the page's side; any other Break is the
 	// page break the binding already asks for
 	Master string
+	// Frame binds the block to a named flow frame of the page's
+	// master: it starts in that frame, the flow advancing through
+	// the frames before it (and on to the next page's, when the
+	// frame is behind the text or the page has none of that name
+	// ahead). Already in it, it stays. A name no page ahead has is
+	// given up on after a page, not chased for ever
+	Frame string
 	// KeepWithNext keeps the block on the page of what follows it (a
 	// heading with a nil Look is kept with it)
 	KeepWithNext bool
@@ -160,6 +167,9 @@ const (
 // Frame is a rectangle on a page, in points from its top left.
 type Frame struct {
 	X, Y, W, H float64
+	// Name is the frame's name in its master ("" unnamed): a block
+	// bound to it (Look.Frame) starts in it
+	Name string
 	// Grow: the frame takes the room its content needs from the
 	// frames after it on the page (they move down and shrink in
 	// proportion, their feet staying), instead of the content
@@ -434,19 +444,27 @@ func (p *pdfWriter) advance(asked bool) {
 	p.newPage()
 }
 
+// breaks reports whether a look starts its block somewhere else: a
+// break, a master binding, or a named flow frame.
+func (l *Look) breaks() bool {
+	return l != nil && (l.Break != BreakNone || l.Master != "" || l.Frame != "")
+}
+
 // breakBefore starts a block where its look says.
 func (p *pdfWriter) breakBefore(l *Look) {
 	if l == nil || p.collect != nil || p.fixed {
 		return
 	}
-	if p.absorbBreak && !p.measuring && len(p.afterStack) <= p.absorbAt &&
-		(l.Break != BreakNone || l.Master != "") {
+	if p.absorbBreak && !p.measuring && len(p.afterStack) <= p.absorbAt && l.breaks() {
 		p.absorbBreak = false // taken already, before the block kept with this one
 		return
 	}
-	p.forced = p.forced || (l.Break != BreakNone || l.Master != "") && !p.measuring
+	p.forced = p.forced || l.breaks() && !p.measuring
 	if l.Master != "" && !p.measuring {
 		p.boundBreak(l)
+		if l.Frame != "" {
+			p.gotoFrame(l.Frame)
+		}
 		return
 	}
 	switch l.Break {
@@ -469,6 +487,41 @@ func (p *pdfWriter) breakBefore(l *Look) {
 			p.newPage()
 		}
 	}
+	if l.Frame != "" && !p.measuring {
+		p.gotoFrame(l.Frame)
+	}
+}
+
+// frameName is the name of the flow frame the text is in (its base
+// frame's, when exclusions cut it into bands).
+func (p *pdfWriter) frameName() string {
+	if p.frame >= 0 && p.frame < len(p.frameBase) && p.frameBase[p.frame] < len(p.baseFrames) {
+		return p.baseFrames[p.frameBase[p.frame]].Name
+	}
+	return ""
+}
+
+// gotoFrame advances the flow to the named frame: through the frames
+// after the one the text is in, on to the next page when the frame
+// is behind it. Already in it, the text stays. A name the next page
+// has not got either is given up on there (check says unknown_frame
+// for a name no master has; a master without it is the sequence's
+// choice, not a chase).
+func (p *pdfWriter) gotoFrame(name string) {
+	for range 2 {
+		for p.frameName() != name {
+			if p.frame+1 >= len(p.frames) {
+				break
+			}
+			p.advance(true)
+		}
+		if p.frameName() == name {
+			p.frameBreaks = max(p.frameBreaks, p.frame)
+			return
+		}
+		p.advance(true) // the next page
+	}
+	p.frameBreaks = max(p.frameBreaks, p.frame)
 }
 
 // pullBreak takes, before a block kept with the next one, the break
@@ -483,13 +536,13 @@ func (p *pdfWriter) pullBreak(b *Block) {
 		return
 	}
 	for _, next := range p.following(8) {
-		if next.Look != nil && (next.Look.Break != BreakNone || next.Look.Master != "") {
+		if next.Look.breaks() {
 			fresh := p.pageFresh && !p.heldStart()
-			if next.Look.Break == BreakFrame && next.Look.Master == "" {
-				fresh = p.atTop
+			if next.Look.Master == "" && (next.Look.Break == BreakFrame || next.Look.Frame != "") {
+				fresh = p.atTop && (next.Look.Frame == "" || p.frameName() == next.Look.Frame)
 			}
 			if !fresh {
-				p.breakBefore(&Look{Break: next.Look.Break, Master: next.Look.Master})
+				p.breakBefore(&Look{Break: next.Look.Break, Master: next.Look.Master, Frame: next.Look.Frame})
 			}
 			p.absorbBreak, p.absorbAt = true, len(p.afterStack)
 			return

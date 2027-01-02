@@ -45,6 +45,7 @@ const (
 	CodeLayoutValue       = "layout_value"
 	CodeUnknownPart       = "unknown_part"
 	CodeUnknownMaster     = "unknown_master"
+	CodeUnknownFrame      = "unknown_frame"
 	CodeFrameOverflow     = "frame_overflow"
 	CodePictureFit        = "picture_fit"
 	CodeBarcodeInvalid    = "barcode_invalid"
@@ -118,6 +119,8 @@ var Codes = func() map[string]CodeInfo {
 		{CodeUnknownPart, Warning, "", "a block's {part=name} with no [parts.name] in layout.toml"},
 		{CodeUnknownMaster, Warning, "", "a master named where layout.toml has none: a block's {master=name}, a part's master, " +
 			"a sequence step's, a master's based-on (the sequence's master, or none, is used instead)"},
+		{CodeUnknownFrame, Warning, "", "a frame named where layout.toml has none: a block's {frame=name} with no anchored frame " +
+			"of that name and no master flow frame of that name (the block flows where it is instead)"},
 		{CodeFrameOverflow, Warning, "", "the flowing text overflowing a master frame: the content before a frame break " +
 			"spilling into the next frame(s), so the break lands a frame later than written (the frame, master, page and " +
 			"excess named; grow = true on the frame lets it take the room from the frames below), or content set past a " +

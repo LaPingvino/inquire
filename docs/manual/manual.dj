@@ -748,7 +748,13 @@ the break that does not fit its frame spills into the next and the
 break lands a frame late, which `check` says as `frame_overflow`,
 naming the frame, master, page and excess — or the frame can take
 the room itself with `grow = true`, moving the frames below it down
-and shrinking them. With a title page (`[page] title-page` in the
+and shrinking them. A block assigned to a named flow frame —
+`::: {frame=right}`, `# Head {frame=right}` — starts in that frame
+of the page's master, the flow advancing through the frames before
+it, and on to the next page's when the frame is behind the text;
+already in it, it stays. A name no anchored frame and no master
+flow frame has is an `unknown_frame` warning in `check`, the block
+flowing where it is. With a title page (`[page] title-page` in the
 layout), formats without one of their own get the title and author
 set as a first page.
 

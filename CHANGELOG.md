@@ -118,6 +118,21 @@ releases before it are described by their tags' messages.)
   `house`, `color-space`, `max-ink`, `black-text`, `output-intent`,
   `images-cmyk` and `max-gamut` assertions.
 
+- **Frame assignment to master flow frames.** `{frame=right}` on a
+  div or heading whose name is a master flow frame (and no anchored
+  frame's) starts the block in that frame, advancing through the
+  frames before it and on to the next page's when it is behind the
+  text; it was silently ignored, both columns' content landing in
+  the first frame. A name neither kind of frame has is the new
+  `unknown_frame` warning in `check`.
+
+### Fixed
+
+- **Boxed paragraph text crossing its right border in a narrow
+  frame.** The line width plan added a box's right inset back into
+  every line, so a sidebar in a 252pt column was set a padding's
+  width too wide; its lines now stay inside border and padding.
+
 ### Changed
 
 - **PDF content streams shrink by a third at book scale.** Per-word

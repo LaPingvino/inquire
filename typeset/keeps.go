@@ -179,7 +179,7 @@ func (p *pdfWriter) frameRoom() float64 { return p.columnOf().H }
 func keptLines(row []*Block, m measured, absorb bool) (end int, more bool) {
 	end = m.ends[0]
 	for i := 1; i < len(row) && keptWithNext(row[i-1]); i++ {
-		if row[i].Look != nil && (row[i].Look.Break != BreakNone || row[i].Look.Master != "") {
+		if row[i].Look.breaks() {
 			if !absorb { // a break between: nothing to keep with
 				return end, false
 			}

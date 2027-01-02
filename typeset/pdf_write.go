@@ -3305,15 +3305,14 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 	p.breakBefore(look)
 	p.pullBreak(b)
 	if p.absorbBreak && p.collect == nil && !p.fixed && !p.measuring && len(p.afterStack) <= p.absorbAt &&
-		(look == nil || look.Break == BreakNone && look.Master == "") && !keptWithNext(b) {
+		!look.breaks() && !keptWithNext(b) {
 		p.absorbBreak = false // the kept row ended without the break it was for:
 		// a block that neither breaks nor keeps with the next one (a
 		// chapter's text after its heading) ends the chain, and the
 		// next chapter's break is its own again
 	}
 	defer func() {
-		if p.collect == nil && !p.fixed && !p.measuring && look != nil &&
-			(look.Break != BreakNone || look.Master != "") && keptWithNext(b) {
+		if p.collect == nil && !p.fixed && !p.measuring && look.breaks() && keptWithNext(b) {
 			p.absorbBreak, p.absorbAt = true, len(p.afterStack)
 		}
 	}()
