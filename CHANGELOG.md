@@ -7,6 +7,16 @@ releases before it are described by their tags' messages.)
 
 ### Added
 
+- **GUI design note, first iteration** (`docs/gui-design.md`): a
+  LyX-style WYSIWYM desk for InQuire — structured editing in place,
+  canvas preview from the real layout with click-to-source, live
+  check badges, direct manipulation that writes source attributes
+  only, data-bound merge slots, accessibility as a consequence of
+  editing a tree, Accolade-style collaboration at node level.
+  One frontend, two hosts: landing page + PWA on GitHub Pages
+  (WASM core) and a Wails native wrap. Fractalic slice plan with
+  acceptance per slice; design only, nothing built yet.
+
 - **Magazine furniture: drop caps, coloured cells, captions that
   stay, pull-quotes, barcodes.** `drop-cap = 3` on a paragraph style
   (or `{drop-cap=3}`) sets the initial three lines tall, the text
