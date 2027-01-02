@@ -27,6 +27,12 @@ releases before it are described by their tags' messages.)
 
 ### Fixed
 
+- **Windows CI red on a legitimate import.** `TestCoreEmbedsNoFont`
+  exempted `internal/cli/` by forward-slash prefix; Windows walk
+  paths use backslashes, so the exemption missed and the CLI's
+  hostfonts import failed the test there (ubuntu/macos green). The
+  check now normalises separators, pinned by a separator test.
+
 - **Grow frames overprinting the footer, black header bars eating
   their text.** A `grow = true` head frame over side-by-side columns
   took the sum of their heights as its room and grew past their feet
